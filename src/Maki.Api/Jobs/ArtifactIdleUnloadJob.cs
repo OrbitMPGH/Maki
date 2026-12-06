@@ -1,6 +1,4 @@
 using Maki.Api.Services;
-using Maki.Core.Io;
-using Maki.Core.Quality;
 using Maki.Core.Sources;
 using Maki.Data;
 using Maki.Metadata.Catalogue;
@@ -61,28 +59,20 @@ public class ArtifactIdleUnloadJob(
     ReaderCohortCache cohorts,
     SourceChapterListCache chapterLists,
     ILogger<ArtifactIdleUnloadJob> logger,
+    CoreIdleCleanup core,
     RecommendationService? recommendations = null,
     SimilarSeriesService? similarSeries = null,
     MangaBakaLocalStore? dump = null,
     EfQueryCache? queryCache = null,
     Services.Watermarks.WatermarkPages? watermarks = null,
-    Action? collect = null,
     RabbitHoleService? rabbitHole = null,
-    AppIdleActivity? activity = null,
-    BackgroundWorkProbe? background = null,
-    Action? collectIdle = null,
-    Action? trim = null,
-    Func<bool>? clearSqlitePools = null,
     Func<int>? resolveIdleMinutes = null,
     Func<int>? resolveCoreIdleMinutes = null,
-    Func<bool>? isBackgroundBusy = null,
-    Func<long?>? readTrimmableBytes = null,
     IMemoryCache? memoryCache = null,
     SuwayomiMangaIdCache? suwayomiIds = null,
     SeriesReviewService? reviews = null,
     SourceMatchSearchCache? sourceMatchCache = null,
-    ReaderRecapCache? readerRecap = null,
-    Action? resetUpscalePools = null) : IJob
+    ReaderRecapCache? readerRecap = null) : IJob
 {
     public static readonly JobKey Key = new("artifact-idle-unload");
 
@@ -109,12 +99,6 @@ public class ArtifactIdleUnloadJob(
 
     /// <summary>Quiet period before the watermark templates a page clean loaded are dropped.</summary>
     internal static readonly TimeSpan WatermarkTemplateIdleWindow = TimeSpan.FromMinutes(15);
-
-    /// <summary>Minimum interval between background-triggered SQLite pool clears or lightweight trims.</summary>
-    internal static readonly TimeSpan BackgroundTrimCooldown = TimeSpan.FromMinutes(5);
-
-    /// <summary>Minimum unpurged native allocator slack before an idle tick triggers a lightweight trim.</summary>
-    internal const long IdleNativeTrimThresholdBytes = 2 * 1024 * 1024;
 
     public Task Execute(IJobExecutionContext context)
     {
@@ -174,86 +158,16 @@ public class ArtifactIdleUnloadJob(
             released += vectors.ReleaseIfIdle(TimeSpan.FromMinutes(vectorMinutes)) ? 1 : 0;
         }
 
-        var backgroundBusy = (isBackgroundBusy ?? (background is not null ? () => background.IsBusy : null))?.Invoke() == true;
-        var httpQuiet = activity is null || activity.IsQuiet(coreIdleFor);
-        var coreCleanupCandidate = coreEnabled && !backgroundBusy && httpQuiet && activity?.HasPendingCleanup == true;
-        var artifactOrQueryCollect = released > 0
-            || queriesEvicted >= EfQueryCache.MinEvictionsToCollect
-            || (coreEnabled && !backgroundBusy && httpQuiet && designTimeEvicted > 0);
-
-        var sqlitePoolsCleared = false;
-        var backgroundTrimClaimed = false;
-        var canTouchSqlitePool = coreEnabled && !backgroundBusy && httpQuiet && (activity is not null || clearSqlitePools is not null);
-        if (canTouchSqlitePool)
+        var collectRequested = released > 0 || queriesEvicted >= EfQueryCache.MinEvictionsToCollect;
+        var (collected, sqlitePoolsCleared) = core.Run(coreEnabled, coreIdleFor, collectRequested, designTimeEvicted > 0);
+        if (collected)
         {
-            var clearPools = clearSqlitePools ?? SqlitePragmaInterceptor.ClearIdlePools;
-            if (coreCleanupCandidate || artifactOrQueryCollect)
-            {
-                sqlitePoolsCleared = clearPools();
-            }
-            else if (SqlitePragmaInterceptor.HandlesConfiguredSinceClear > 1
-                && (activity is null || activity.TryClaimBackgroundTrim(BackgroundTrimCooldown)))
-            {
-                sqlitePoolsCleared = clearPools();
-                backgroundTrimClaimed = sqlitePoolsCleared;
-            }
-        }
-
-        // Re-check quietness and atomically claim Core cleanup right before collecting so an HTTP
-        // request arriving mid-tick is never stalled behind a blocking compaction.
-        var coreIdleCollect = coreCleanupCandidate && activity!.TryClaimIdleCleanup(coreIdleFor);
-        if (coreEnabled && !backgroundBusy && httpQuiet)
-        {
-            // Release UpscaleDetector's LOH tile/FFT pools once traffic and background workers are quiet.
-            (resetUpscalePools ?? UpscaleDetector.ResetPools)();
-        }
-
-        if (artifactOrQueryCollect || coreIdleCollect)
-        {
-            // Dropping the references only frees managed heap; without this the process keeps every
-            // page and the number an operator actually watches does not move. Measured on a real
-            // instance: the catalogue indexes unloaded and RSS sat at 459 MB for a further nine
-            // minutes, then drifted UP. Collecting here recovers them.
-            //
-            // A forced blocking compaction is normally the wrong tool, and it is the right one
-            // here for a reason specific to this job: it runs only when something was actually
-            // released, which by definition means the instance has been idle for the whole window,
-            // so there is no request to stall. The large object heap needs asking separately - it
-            // is not compacted by default, and these artifacts are mostly large arrays. Aggressive
-            // also decommits the freed regions instead of keeping them for reuse: 127 MB less RSS
-            // right after an unload than Forced, measured on WSL2, back to the fresh-start level.
-            if (coreIdleCollect || (sqlitePoolsCleared && !backgroundBusy && httpQuiet))
-            {
-                (collectIdle ?? collect ?? NativeHeap.CollectFullyAndTrim)();
-            }
-            else
-            {
-                (collect ?? NativeHeap.CollectAndTrim)();
-            }
-
             cache.Collected(queriesEvicted);
             logger.LogDebug(
                 "Released {Count} idle discovery artifact(s), {Queries} compiled EF Core quer(ies), sqlitePoolsCleared={SqlitePoolsCleared}",
                 released,
                 queriesEvicted,
                 sqlitePoolsCleared);
-        }
-        else if (coreEnabled && !backgroundBusy && httpQuiet)
-        {
-            var trimmable = (readTrimmableBytes ?? (() => NativeHeap.Read()?.TrimmableBytes))();
-            var slackExceedsThreshold = (activity is not null || readTrimmableBytes is not null)
-                && trimmable >= IdleNativeTrimThresholdBytes;
-            var shouldTrim = sqlitePoolsCleared
-                || (slackExceedsThreshold
-                    && (backgroundTrimClaimed || activity is null || activity.TryClaimBackgroundTrim(BackgroundTrimCooldown)));
-            if (shouldTrim)
-            {
-                (trim ?? NativeHeap.Trim)();
-                logger.LogDebug(
-                    "Trimmed idle native heap (sqlitePoolsCleared={SqlitePoolsCleared}, trimmableBytes={TrimmableBytes})",
-                    sqlitePoolsCleared,
-                    trimmable);
-            }
         }
 
         return Task.CompletedTask;

@@ -252,13 +252,6 @@ public sealed unsafe class NativeRaster : IDisposable
         }
     }
 
-    /// <summary>Copies the pixels into a managed <see cref="Raster"/>.</summary>
-    public Raster ToRaster()
-    {
-        var managed = GC.AllocateUninitializedArray<byte>((int)ByteLength);
-        Span.CopyTo(managed);
-        return Raster.Wrap(Width, Height, Bands, managed);
-    }
 
     public void Dispose()
     {

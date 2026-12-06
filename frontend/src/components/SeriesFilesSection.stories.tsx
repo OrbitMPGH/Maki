@@ -103,3 +103,18 @@ export const Reader: Story = {
 export const FolderNotFound: Story = {
   parameters: { msw: seriesMsw(http.get(api('/series/:id/files'), () => failWith(404, 'Series folder not found'))) },
 }
+
+/** Offline with no saved copy of the listing: the folder is not empty, this device just cannot see it. */
+export const Offline: Story = {
+  parameters: {
+    msw: seriesMsw(
+      http.get(api('/series/:id/files'), () =>
+        HttpResponse.json({ code: 'offline.unavailable', error: 'Not available offline' }, { status: 503 }),
+      ),
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Not available offline')).toBeVisible()
+    await expect(canvas.queryByText('No files in the series folder.')).toBeNull()
+  },
+}

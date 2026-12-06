@@ -4838,6 +4838,12 @@ button.site-chip:hover {
 .engine-card .cover-poster {
   height: auto;
 }
+.recommended-stream-sentinel {
+  height: 1px;
+}
+.recommended-next-skeleton {
+  margin-top: var(--mantine-spacing-md);
+}
 /* A minimum height so a row of cards lines up: the reason on up to two lines over its chips, or the
    chips alone in a shorter footer. */
 .rail-skeleton-engine {
@@ -14270,54 +14276,6 @@ button.import-plan-folder-head:hover {
    written desktop-first; everything below is the 47.9375em pass the rest of the
    app already got. */
 
-/* Rewind. The overlay is the whole viewport, so the controls move off the top
-   corners and onto the bottom edge where a thumb reaches them. */
-.rewind-chip-row {
-  max-width: 480px;
-}
-.rewind-slide .rewind-figure-pair {
-  gap: 48px;
-}
-
-@media (max-width: 47.9375em) {
-  .rewind-overlay {
-    /* Bottom padding clears the progress rail and the close button. */
-    padding: 40px 16px 84px;
-  }
-  .rewind-progress {
-    top: auto;
-    bottom: 18px;
-    left: 16px;
-    right: 16px;
-  }
-  .rewind-controls {
-    top: auto;
-    bottom: 34px;
-    right: 8px;
-  }
-  /* The desktop clamps floor at 2rem / 3.5rem, which is wider than 360px once a
-     four-digit count is drawn. */
-  .rewind-title {
-    font-size: clamp(1.6rem, 8.5vw, 2.4rem);
-  }
-  .rewind-big-number {
-    font-size: clamp(2.6rem, 15vw, 4rem);
-  }
-  .rewind-sub {
-    font-size: 0.95rem;
-  }
-  .rewind-summary-number {
-    font-size: 1.6rem;
-  }
-  .rewind-slide[data-wall] {
-    bottom: 64px;
-  }
-  .rewind-slide .rewind-figure-pair {
-    flex-direction: column;
-    gap: 20px;
-  }
-}
-
 /* Scrobble. Both tables keep their scroll container; the fixed column widths are
    here rather than on the `th` so they can be dropped on a phone, which lets the
    table fit instead of scrolling. */
@@ -16597,9 +16555,7 @@ html[data-layout-no-anim] .layout-drop-slot {
   .reading-card:hover > :is(.reading-card-menu, .home-read-button),
   .reading-card:hover > .home-read-button:hover,
   .series-row:hover,
-  .discover-genre-tile:hover,
-  .continue-hero-poster:hover,
-  .discover-hero-poster:hover .series-hero-poster {
+  .continue-hero-poster:hover {
     transform: none;
   }
   .cover-card:active,

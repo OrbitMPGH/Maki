@@ -85,13 +85,6 @@ public class SideInterestRailService(
         return selected;
     }
 
-    internal static IReadOnlyList<string> CoreStoryTags(ReadOnlySpan<byte> blob, IReadOnlyDictionary<int, TagInfo> vocabulary) =>
-        TagMath.Unpack(blob)
-            .Where(t => t.Class == TagMath.Core && vocabulary.TryGetValue(t.Id, out var info)
-                && !info.IsSpoiler && TagMath.IsStoryCategory(info.Category))
-            .Select(t => vocabulary[t.Id].Name)
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-
     internal static IReadOnlyList<string> CoreStoryTags(ReadOnlySpan<byte> blob, IReadOnlyDictionary<int, string> storyTagNames)
     {
         if (blob.IsEmpty || storyTagNames.Count == 0)
@@ -140,9 +133,16 @@ public class SideInterestRailService(
             return cached.Names;
         }
 
-        var vocab = embeddings.GetVocab();
+        var filtered = StoryTagNames(embeddings.GetVocab());
+        _storyTagNames.AddOrUpdate(index, new CachedStoryTags(vocabVersion, indexGen, filtered));
+        return filtered;
+    }
+
+    /// <summary>The non-spoiler story tags a side interest can be named after.</summary>
+    internal static IReadOnlyDictionary<int, string> StoryTagNames(IReadOnlyDictionary<int, TagInfo> vocabulary)
+    {
         var filtered = new Dictionary<int, string>();
-        foreach (var (id, info) in vocab)
+        foreach (var (id, info) in vocabulary)
         {
             if (!info.IsSpoiler && TagMath.IsStoryCategory(info.Category))
             {
@@ -150,7 +150,6 @@ public class SideInterestRailService(
             }
         }
 
-        _storyTagNames.AddOrUpdate(index, new CachedStoryTags(vocabVersion, indexGen, filtered));
         return filtered;
     }
 

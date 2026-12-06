@@ -1208,3 +1208,52 @@
   text-overflow: ellipsis;
   max-width: 28ch;
 }
+
+/* Rewind. The overlay is the whole viewport, so the controls move off the top
+   corners and onto the bottom edge where a thumb reaches them. */
+.rewind-chip-row {
+  max-width: 480px;
+}
+.rewind-slide .rewind-figure-pair {
+  gap: 48px;
+}
+
+@media (max-width: 47.9375em) {
+  .rewind-overlay {
+    /* Bottom padding clears the progress rail and the close button. */
+    padding: 40px 16px 84px;
+  }
+  .rewind-progress {
+    top: auto;
+    bottom: 18px;
+    left: 16px;
+    right: 16px;
+  }
+  .rewind-controls {
+    top: auto;
+    bottom: 34px;
+    right: 8px;
+  }
+  /* The desktop clamps floor at 2rem / 3.5rem, which is wider than 360px once a
+     four-digit count is drawn. */
+  .rewind-title {
+    font-size: clamp(1.6rem, 8.5vw, 2.4rem);
+  }
+  .rewind-big-number {
+    font-size: clamp(2.6rem, 15vw, 4rem);
+  }
+  .rewind-sub {
+    font-size: 0.95rem;
+  }
+  .rewind-summary-number {
+    font-size: 1.6rem;
+  }
+  .rewind-slide[data-wall] {
+    bottom: 64px;
+  }
+  .rewind-slide .rewind-figure-pair {
+    flex-direction: column;
+    gap: 20px;
+  }
+}
+

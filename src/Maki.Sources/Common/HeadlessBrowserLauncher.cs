@@ -294,58 +294,6 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
     }
 
     /// <summary>
-    /// Closes any unleased pooled browsers that have been idle for at least <paramref name="idleFor"/>
-    /// (or immediately when <paramref name="idleFor"/> is zero or negative). Returns the number of
-    /// browsers closed.
-    /// </summary>
-    public async Task<int> ReleaseIdleAsync(TimeSpan idleFor)
-    {
-        var now = _timeProvider.GetUtcNow();
-        List<(IBrowser Browser, EventHandler? Handler)>? toClose = null;
-
-        lock (_poolLock)
-        {
-            List<string>? removeKeys = null;
-            foreach (var (key, slot) in _pool)
-            {
-                if (slot.Leases > 0 || slot.Waiters > 0 || slot.Closing || slot.Browser is null)
-                {
-                    continue;
-                }
-
-                if (idleFor > TimeSpan.Zero && (slot.IdleSince is not { } since || now - since < idleFor))
-                {
-                    continue;
-                }
-
-                (removeKeys ??= []).Add(key);
-                slot.Evicted = true;
-                slot.Closing = true;
-                CancelIdleTimerLocked(slot);
-                (toClose ??= []).Add((slot.Browser, slot.DisconnectedHandler));
-                slot.Browser = null;
-                slot.DisconnectedHandler = null;
-            }
-
-            if (removeKeys is not null)
-            {
-                foreach (var key in removeKeys)
-                {
-                    _pool.Remove(key);
-                }
-            }
-        }
-
-        if (toClose is null)
-        {
-            return 0;
-        }
-
-        await Task.WhenAll(toClose.Select(item => CloseDetachedAsync(item.Browser, item.Handler)));
-        return toClose.Count;
-    }
-
-    /// <summary>
     /// Closes a browser this launcher started. One that already died, or whose close throws or hangs,
     /// is still killed and counted out; a second close of the same browser awaits the first and does
     /// not count it out twice.
@@ -865,6 +813,7 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
     {
         IBrowser? browserToClose = null;
         EventHandler? handlerToDetach = null;
+        var siblingsHoldRetired = false;
 
         lock (_poolLock)
         {
@@ -879,6 +828,7 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
 
                 slot.Evicted = true;
                 CancelIdleTimerLocked(slot);
+                siblingsHoldRetired = !disconnected && slot.Leases > 0;
             }
 
             if (!slot.Closing && (disconnected || (slot.Leases == 0 && slot.Waiters == 0)))
@@ -908,6 +858,29 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
         if (browserToClose is not null)
         {
             await CloseDetachedAsync(browserToClose, handlerToDetach);
+        }
+
+        if (siblingsHoldRetired)
+        {
+            _ = Task.Run(ReleaseEvictedOwnersAsync);
+        }
+    }
+
+    /// <summary>
+    /// Asks every owner to drop a lease on a retired browser, so the process closes now rather than
+    /// at that owner's next scrape while a fresh browser runs beside it.
+    /// </summary>
+    internal async Task ReleaseEvictedOwnersAsync()
+    {
+        foreach (var owner in _owners.Keys)
+        {
+            try
+            {
+                await owner.ReleaseIfEvictedAsync();
+            }
+            catch (Exception)
+            {
+            }
         }
     }
 
@@ -974,7 +947,6 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
     {
         var generation = ++slot.IdleGeneration;
         slot.IdleTimer?.Dispose();
-        slot.IdleSince = _timeProvider.GetUtcNow();
         slot.IdleTimer = _timeProvider.CreateTimer(
             static state =>
             {
@@ -991,7 +963,6 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
         slot.IdleGeneration++;
         slot.IdleTimer?.Dispose();
         slot.IdleTimer = null;
-        slot.IdleSince = null;
     }
 
     private async Task TryCloseIdleSlotSafeAsync(PoolSlot slot, int generation)
@@ -1154,12 +1125,12 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
             return;
         }
 
-        var tokens = ldPreload.Split([':', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+        var tokens = NativeHeap.PreloadEntries(ldPreload);
         var remaining = new List<string>(tokens.Length);
         var stripped = false;
         foreach (var token in tokens)
         {
-            if (IsJemallocLibrary(token))
+            if (NativeHeap.IsJemallocLibrary(token))
             {
                 stripped = true;
             }
@@ -1181,13 +1152,6 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
         {
             env["MALLOC_CONF"] = string.Empty;
         }
-    }
-
-    private static bool IsJemallocLibrary(string path)
-    {
-        var fileName = Path.GetFileName(path);
-        return fileName.Equals("libjemalloc.so", StringComparison.OrdinalIgnoreCase)
-            || fileName.StartsWith("libjemalloc.so.", StringComparison.OrdinalIgnoreCase);
     }
 
     private static IEnumerable<KeyValuePair<string, string>> ReadCurrentEnvironment()
@@ -1240,7 +1204,6 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
         public bool Closing { get; set; }
         public int IdleGeneration { get; set; }
         public ITimer? IdleTimer { get; set; }
-        public DateTimeOffset? IdleSince { get; set; }
         public EventHandler? DisconnectedHandler { get; set; }
     }
 }

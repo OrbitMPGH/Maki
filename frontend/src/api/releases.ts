@@ -52,10 +52,12 @@ export function confidenceLevel(confidence: number): ConfidenceLevel {
   return confidence >= HIGH_CONFIDENCE ? 'high' : confidence >= MIN_CONFIDENCE ? 'medium' : 'low'
 }
 
+export const seriesOutlookKey = (seriesId: number) => ['series', seriesId, 'outlook']
+
 /** Under `['series', id]`, so whatever refreshes the series page refreshes this too. */
 export function useSeriesOutlook(seriesId: number) {
   return useQuery({
-    queryKey: ['series', seriesId, 'outlook'],
+    queryKey: seriesOutlookKey(seriesId),
     queryFn: () => api<ReleaseOutlookDto>(`/series/${seriesId}/outlook`),
   })
 }

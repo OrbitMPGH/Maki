@@ -301,7 +301,7 @@ public static class ReaderCohortIndexBuilder
         }
 
         var handle = conn.Handle ?? throw new InvalidOperationException("SQLite connection is not open.");
-        raw.sqlite3_busy_timeout(handle, 120_000);
+        raw.sqlite3_busy_timeout(handle, RawSql.CohortScanBusyTimeoutMs);
 
         using var idMap = new NativeLongIntMap(16_384);
         using var denseIds = new NativeList<long>(16_384);
@@ -309,17 +309,11 @@ public static class ReaderCohortIndexBuilder
         using var gRaters = new NativeList<int>(16_384);
         using var gMean = new NativeList<float>(16_384);
 
-        var prepRc = raw.sqlite3_prepare_v2(handle, "SELECT id, completions, raters, mean FROM item_global", out var gStmt);
-        if (prepRc != raw.SQLITE_OK)
-        {
-            throw new SqliteException(raw.sqlite3_errmsg(handle).utf8_to_string(), prepRc);
-        }
-
         var hasGlobal = false;
-        try
+        using (var query = RawSql.Prepare(handle, "SELECT id, completions, raters, mean FROM item_global"))
         {
-            int stepRc;
-            while ((stepRc = raw.sqlite3_step(gStmt)) == raw.SQLITE_ROW)
+            var gStmt = query.Handle;
+            while (query.Step())
             {
                 ct.ThrowIfCancellationRequested();
                 hasGlobal = true;
@@ -350,15 +344,6 @@ public static class ReaderCohortIndexBuilder
                     gMean.RefAt(dense) = mean;
                 }
             }
-
-            if (stepRc != raw.SQLITE_DONE)
-            {
-                throw new SqliteException(raw.sqlite3_errmsg(handle).utf8_to_string(), stepRc);
-            }
-        }
-        finally
-        {
-            gStmt.Dispose();
         }
 
         if (!hasGlobal)
@@ -379,16 +364,10 @@ public static class ReaderCohortIndexBuilder
         using var cRaters = new NativeList<int>(65_536);
         using var cMean = new NativeList<float>(65_536);
 
-        prepRc = raw.sqlite3_prepare_v2(handle, "SELECT id, cohort, completions, raters, mean FROM cohort_item", out var cStmt);
-        if (prepRc != raw.SQLITE_OK)
+        using (var query = RawSql.Prepare(handle, "SELECT id, cohort, completions, raters, mean FROM cohort_item"))
         {
-            throw new SqliteException(raw.sqlite3_errmsg(handle).utf8_to_string(), prepRc);
-        }
-
-        try
-        {
-            int stepRc;
-            while ((stepRc = raw.sqlite3_step(cStmt)) == raw.SQLITE_ROW)
+            var cStmt = query.Handle;
+            while (query.Step())
             {
                 ct.ThrowIfCancellationRequested();
                 var cohort = raw.sqlite3_column_int(cStmt, 1);
@@ -415,15 +394,6 @@ public static class ReaderCohortIndexBuilder
                     : (float)raw.sqlite3_column_double(cStmt, 4);
                 cMean.Add(mean > 0f ? mean : 0f);
             }
-
-            if (stepRc != raw.SQLITE_DONE)
-            {
-                throw new SqliteException(raw.sqlite3_errmsg(handle).utf8_to_string(), stepRc);
-            }
-        }
-        finally
-        {
-            cStmt.Dispose();
         }
 
         idMap.Dispose();

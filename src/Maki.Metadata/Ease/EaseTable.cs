@@ -399,15 +399,10 @@ public sealed class EaseTable
             long lastTarget = 0;
             var count = 0;
 
-            var rc = raw.sqlite3_prepare_v2(conn.Handle, "SELECT seed_id, item_id, weight FROM weight", out var stmt);
-            if (rc != raw.SQLITE_OK)
+            using (var query = RawSql.Prepare(conn.Handle, "SELECT seed_id, item_id, weight FROM weight"))
             {
-                SqliteException.ThrowExceptionForRC(rc, conn.Handle);
-            }
-
-            using (stmt)
-            {
-                while ((rc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
+                var stmt = query.Handle;
+                while (query.Step())
                 {
                     var seed = raw.sqlite3_column_int64(stmt, 0);
                     var target = raw.sqlite3_column_int64(stmt, 1);
@@ -478,11 +473,6 @@ public sealed class EaseTable
 
                     weights.Add(weight);
                     count++;
-                }
-
-                if (rc != raw.SQLITE_DONE)
-                {
-                    SqliteException.ThrowExceptionForRC(rc, conn.Handle);
                 }
             }
 

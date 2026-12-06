@@ -255,11 +255,28 @@ public class ReaderService(
     /// <summary>How many archives <see cref="FeedSlicesAsync"/> opens at once.</summary>
     internal const int FeedReadParallelism = 4;
 
+    /// <summary>Coarse filesystems (FAT, SMB) round write times to two seconds.</summary>
+    private static readonly TimeSpan FileTimeSlack = TimeSpan.FromSeconds(2);
+
+    private static DateTime Latest(DateTime added, DateTime? measured, DateTime? converted, DateTime? replaced)
+    {
+        var latest = DateTime.SpecifyKind(added, DateTimeKind.Utc);
+        foreach (var at in (ReadOnlySpan<DateTime?>)[measured, converted, replaced])
+        {
+            if (at is { } value && value > latest)
+            {
+                latest = DateTime.SpecifyKind(value, DateTimeKind.Utc);
+            }
+        }
+
+        return latest;
+    }
+
     /// <summary>
     /// <see cref="SlicesAsync"/> for an OPDS feed, which needs only each chapter's file, version and page
     /// range. A file backing one chapter is read whole, so its stored page count
     /// (<see cref="ChapterFile.SplitPageCount"/> or <see cref="ChapterFile.PageCount"/>) answers without
-    /// opening it, as Komga's book list does, while the file on disk still has the size its row records; a
+    /// opening it, as Komga's book list does, while the file on disk still has the size its row records and was not written after Maki last recorded it; a
     /// cold feed of a long series otherwise opened every archive on it one after another. The rest (a volume's chapters, a file never measured) are read through
     /// <see cref="ReaderArchiveCache"/>, a few at a time. Same drops as <see cref="SlicesAsync"/>, except
     /// that a file with a stored count is not opened to see whether it reads.
@@ -282,6 +299,11 @@ public class ReaderService(
                 c.ChapterFile.RelativePath,
                 c.ChapterFile.Size,
                 Pages = c.ChapterFile.SplitPageCount ?? c.ChapterFile.PageCount,
+                c.ChapterFile.DateAdded,
+                c.ChapterFile.MeasuredAtUtc,
+                // A check that skipped the file wrote nothing, so only a conversion vouches for the count.
+                ConvertedAtUtc = c.ChapterFile.OriginalImageFormat != null ? c.ChapterFile.ConversionCheckedAtUtc : null,
+                c.ChapterFile.ReplacedAtUtc,
                 RootPath = c.Series!.RootFolder!.Path,
                 SharesFile = db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
             })
@@ -298,9 +320,12 @@ public class ReaderService(
                 continue;
             }
 
-            // The stored count describes the file its row was measured from; one of another size is read.
+            // The stored count describes the file Maki last wrote or measured; one of another size, or
+            // written since, is read.
             var stamp = info.LastWriteTimeUtc.Ticks;
-            if (!row.SharesFile && row.Pages is > 0 and var pages && info.Length == row.Size)
+            var recorded = Latest(row.DateAdded, row.MeasuredAtUtc, row.ConvertedAtUtc, row.ReplacedAtUtc);
+            if (!row.SharesFile && row.Pages is > 0 and var pages && info.Length == row.Size &&
+                info.LastWriteTimeUtc <= recorded + FileTimeSlack)
             {
                 slices[row.Id] = new FeedSlice(row.FileId, absolute, row.Size, 0, pages, stamp);
             }

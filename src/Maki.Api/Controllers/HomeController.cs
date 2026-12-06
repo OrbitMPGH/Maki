@@ -596,7 +596,8 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             ? await ScopedBundleRunner.RunInlineAsync<ShortlistController>(HttpContext, (c, _) => c.Ids(ct))
             : null;
 
-        await Task.WhenAll(recentTask, fromAnimeTask);
+        var recentlyAdded = await ScopedBundleRunner.OrNullAsync(recentTask, HttpContext, "recentlyAdded", ct);
+        var fromAnime = await ScopedBundleRunner.OrNullAsync(fromAnimeTask, HttpContext, "fromAnime", ct);
 
         Task<object?>[] slowTasks = [popularTask, recommendedTask, followingFeedTask];
         var pendingSlow = slowTasks.Where(t => !t.IsCompleted).ToArray();
@@ -622,8 +623,8 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         return Ok(new
         {
             reading,
-            recentlyAdded = recentTask.Result,
-            fromAnime = fromAnimeTask.Result,
+            recentlyAdded,
+            fromAnime,
             popular = CompletedOrNull(popularTask),
             recommended = CompletedOrNull(recommendedTask),
             heatmap,

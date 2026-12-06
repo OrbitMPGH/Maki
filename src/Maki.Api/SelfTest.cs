@@ -169,12 +169,7 @@ public static class SelfTest
         var allocator = NativeHeap.Allocator ?? "unknown";
         var info = NativeHeap.Read();
         var preload = Environment.GetEnvironmentVariable("LD_PRELOAD");
-        var expectsJemalloc = !string.IsNullOrWhiteSpace(preload) && preload
-            .Split([':', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries)
-            .Select(Path.GetFileName)
-            .Any(name => name is not null
-                && (name.Equals("libjemalloc.so", StringComparison.OrdinalIgnoreCase)
-                    || name.StartsWith("libjemalloc.so.", StringComparison.OrdinalIgnoreCase)));
+        var expectsJemalloc = NativeHeap.PreloadsJemalloc(preload);
 
         if (expectsJemalloc && allocator != "jemalloc")
         {

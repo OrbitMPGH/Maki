@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Maki.Api.Jobs;
+using Maki.Api.Services;
 using Maki.Core.Entities;
 using Maki.Core.Sources;
 using Maki.Data;
@@ -123,6 +124,25 @@ public sealed class EfQueryCacheTests : IDisposable
         Assert.Equal(0, cache.EvictDesignTimeModels());
         using var after = new MakiDbContext(options);
         Assert.Same(model, after.Model);
+    }
+
+    [Fact]
+    public void EvictDesignTimeModels_during_a_design_time_build_still_evicts_it_once_committed()
+    {
+        using var cache = new EfQueryCache(Window, _clock);
+        using var db = new MakiDbContext(Options(cache));
+        var key = new MakiModelCacheKey(db, designTime: true);
+
+        using (var entry = cache.CreateEntry(key))
+        {
+            entry.Value = new object();
+            entry.Size = 1;
+            Assert.Equal(0, cache.EvictDesignTimeModels());
+        }
+
+        Assert.Single(DesignTimeModelKeys(cache));
+        Assert.Equal(1, cache.EvictDesignTimeModels());
+        Assert.Empty(DesignTimeModelKeys(cache));
     }
 
     [Fact]
@@ -299,9 +319,8 @@ public sealed class EfQueryCacheTests : IDisposable
             new ReaderCohortCache(new ReaderCohortOptions("", staging), NullLogger<ReaderCohortCache>.Instance),
             new SourceChapterListCache(TimeProvider.System, NullLogger<SourceChapterListCache>.Instance),
             NullLogger<ArtifactIdleUnloadJob>.Instance,
-            queryCache: cache,
-            collect: collect,
-            clearSqlitePools: () => false);
+            new CoreIdleCleanup(NullLogger<CoreIdleCleanup>.Instance, collect: collect, clearSqlitePools: () => false),
+            queryCache: cache);
     }
 
     private DbContextOptions<MakiDbContext> Options(EfQueryCache cache) =>

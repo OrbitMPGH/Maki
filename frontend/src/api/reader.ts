@@ -369,6 +369,8 @@ export async function prefetchReaderCredits(queryClient: QueryClient, chapterId:
   }
 }
 
+export const READER_USED_KEY = ['reader-used']
+
 /**
  * Whether the built-in reader has ever been used, and whether Kavita is connected. Kavita's state
  * comes from here rather than `useConnectionSettings('kavita')`, which is admin-only and 403s for
@@ -376,7 +378,7 @@ export async function prefetchReaderCredits(queryClient: QueryClient, chapterId:
  */
 export function useReaderUsed() {
   return useQuery({
-    queryKey: ['reader-used'],
+    queryKey: READER_USED_KEY,
     queryFn: () => api<{ used: boolean; kavita?: boolean }>('/reader/used'),
     staleTime: 60_000,
   })
@@ -405,9 +407,11 @@ export function useSeriesReadProgress(seriesId: number, enabled = true) {
   })
 }
 
+export const readerContinueKey = (seriesId: number) => ['reader-continue', seriesId]
+
 export function useContinueReading(seriesId: number, enabled = true) {
   return useQuery({
-    queryKey: ['reader-continue', seriesId],
+    queryKey: readerContinueKey(seriesId),
     queryFn: () =>
       api<{ chapterId: number; page: number } | null>(`/reader/series/${seriesId}/continue`).catch(
         () => null,

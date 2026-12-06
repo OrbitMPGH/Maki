@@ -250,7 +250,8 @@ try
     builder.Services.AddSingleton<MangaBakaDumpService>();
     builder.Services.AddSingleton<Maki.Api.Jobs.MangaBakaDumpRetry>();
     builder.Services.AddSingleton<MangaBakaLocalStore>();
-    builder.Services.AddSingleton(sp => new ScoreStandings(sp.GetRequiredService<MangaBakaDumpOptions>()));
+    builder.Services.AddSingleton(sp => new ScoreStandings(
+        sp.GetRequiredService<MangaBakaDumpOptions>(), logger: sp.GetRequiredService<ILogger<ScoreStandings>>()));
     // Credits and the title-index term dictionary, both RAM-resident and both built lazily from the
     // dump. They are what answer "junji ito" and what let a misspelled title still find its series;
     // DiscoverCacheWarmJob builds them after a dump install so the cost never lands on a keystroke.
@@ -442,6 +443,7 @@ try
     builder.Services.AddSingleton<MemoryDiagnostics>();
     builder.Services.AddSingleton<AppIdleActivity>();
     builder.Services.AddSingleton<BackgroundWorkProbe>();
+    builder.Services.AddSingleton<CoreIdleCleanup>();
     builder.Services.AddHostedService<StartupIdleTrimService>();
     builder.Services.AddSingleton<ProcessCpuSampler>();
     builder.Services.AddScoped<HealthRunningWork>();

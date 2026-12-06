@@ -239,6 +239,8 @@ export function useInbox(filter?: { unreadOnly?: boolean; type?: InboxEventType 
   })
 }
 
+export const INBOX_UNREAD_KEY = ['inbox', 'unread']
+
 /**
  * The header badge. Its own query rather than reading the feed's `unread`, so the bell has a number
  * before anyone opens it. The SignalR push patches this directly; the interval is the safety net for
@@ -246,7 +248,7 @@ export function useInbox(filter?: { unreadOnly?: boolean; type?: InboxEventType 
  */
 export function useInboxUnread() {
   return useQuery({
-    queryKey: ['inbox', 'unread'],
+    queryKey: INBOX_UNREAD_KEY,
     queryFn: () => api<{ count: number }>('/inbox/unread-count'),
     refetchInterval: 300_000,
   })

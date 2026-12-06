@@ -122,11 +122,11 @@ public static class ImageCodec
             if (TryBmp(prefix, out var bmp)) return bmp;
             if (JpegXl.HasSignature(prefix))
             {
-                var buffer = ArrayPool<byte>.Shared.Rent(JpegXlHeaderBytes);
+                var buffer = ArrayPool<byte>.Shared.Rent(HeaderPrefixBytes);
                 try
                 {
                     prefix.CopyTo(buffer);
-                    var more = stream.ReadAtLeast(buffer.AsSpan(read, JpegXlHeaderBytes - read), JpegXlHeaderBytes - read, throwOnEndOfStream: false);
+                    var more = stream.ReadAtLeast(buffer.AsSpan(read, HeaderPrefixBytes - read), HeaderPrefixBytes - read, throwOnEndOfStream: false);
                     var (width, height, _) = JpegXlHeader(buffer.AsSpan(0, read + more));
                     return new ImageHeader(width, height, ImageFormat.Jxl);
                 }
@@ -144,7 +144,11 @@ public static class ImageCodec
     /// <summary>Width, height and bands from the header, or null when no permitted loader reads it.</summary>
     public static (int Width, int Height, int Bands)? TryShape(byte[] bytes) => TryShape(bytes.AsSpan());
 
-    private const int HeaderPrefixBytes = 64 * 1024;
+    /// <summary>
+    /// Enough of a page to read its header from: the size of nearly every page, and the whole JPEG XL
+    /// header, which comes before any ICC profile or pixels. A page whose header is further in is read whole.
+    /// </summary>
+    internal const int HeaderPrefixBytes = 64 * 1024;
 
     /// <inheritdoc cref="TryShape(byte[])"/>
     public static (int Width, int Height, int Bands)? TryShape(ReadOnlySpan<byte> bytes)
@@ -959,12 +963,12 @@ public static class ImageCodec
 
             if (JpegXl.HasSignature(prefix))
             {
-                var rented = ArrayPool<byte>.Shared.Rent(JpegXlHeaderBytes);
+                var rented = ArrayPool<byte>.Shared.Rent(HeaderPrefixBytes);
                 try
                 {
                     prefix.CopyTo(rented);
                     var more = stream.ReadAtLeast(
-                        rented.AsSpan(read, JpegXlHeaderBytes - read), JpegXlHeaderBytes - read, throwOnEndOfStream: false);
+                        rented.AsSpan(read, HeaderPrefixBytes - read), HeaderPrefixBytes - read, throwOnEndOfStream: false);
                     return JpegXlHeader(rented.AsSpan(0, read + more));
                 }
                 finally
@@ -1328,47 +1332,32 @@ public static class ImageCodec
     public const long MaxUpscalePixels = 16_000_000;
 
     /// <summary>
+    /// <see cref="DecodeForUpscaleNative"/> copied into a managed raster, for the sample page, the engine check
+    /// and tests. The server's pages go through the native one.
+    /// </summary>
+    public static (Raster? Raster, string? SkipReason) DecodeForUpscale(byte[] source, bool preserveGrey = false)
+    {
+        var (native, skip) = DecodeForUpscaleNative(source, preserveGrey);
+        if (native is null)
+        {
+            return (null, skip);
+        }
+
+        using (native)
+        {
+            return (Raster.Wrap(native.Width, native.Height, native.Bands, native.Span.ToArray()), null);
+        }
+    }
+
+    /// <summary>
     /// Decodes a page for an upscale model, or returns a reason it cannot be: the bytes do not decode
     /// cleanly (<see cref="UpscaleReasons.Unreadable"/>), more than 8 bits per channel, or over
     /// <see cref="PageConversion.MaxEdge"/> or <see cref="MaxUpscalePixels"/>.
     /// Orientation is applied, transparency lands on white, an embedded profile, CMYK and greyscale
     /// become sRGB, and the result has 3 bands (or 1 when <paramref name="preserveGrey"/> is set and
     /// the page is greyscale). The output is untagged sRGB, so a page in another profile (Adobe RGB
-    /// colour pages) has to be converted here or it shows washed out.
-    /// </summary>
-    public static (Raster? Raster, string? SkipReason) DecodeForUpscale(byte[] source, bool preserveGrey = false)
-    {
-        try
-        {
-            if (JpegXl.HasSignature(source))
-            {
-                var (width, height, _) = JpegXlHeader(source);
-                if (Math.Max(width, height) > PageConversion.MaxEdge || (long)width * height > MaxUpscalePixels)
-                {
-                    return (null, UpscaleReasons.TooLarge);
-                }
-
-                return (JpegXlForUpscale(source, preserveGrey), null);
-            }
-
-            using var u8 = OpenForUpscale(source, preserveGrey, out var skip);
-            if (u8 is null)
-            {
-                return (null, skip);
-            }
-
-            return (Raster.Wrap(u8.Width, u8.Height, u8.Bands, u8.WriteToMemory<byte>()), null);
-        }
-        catch (VipsException)
-        {
-            return (null, UpscaleReasons.Unreadable);
-        }
-    }
-
-    /// <summary>
-    /// As <see cref="DecodeForUpscale"/>, keeping the decoded pixels in native memory rather than a
-    /// managed large-object array. Avoids the native-to-managed copy on libvips decodes and frees
-    /// the buffer immediately on dispose instead of waiting for a gen2 collection.
+    /// colour pages) has to be converted here or it shows washed out. The pixels stay in native memory,
+    /// freed on dispose rather than at a gen2 collection.
     /// </summary>
     public static (NativeRaster? Raster, string? SkipReason) DecodeForUpscaleNative(byte[] source, bool preserveGrey = false)
     {
@@ -1454,6 +1443,11 @@ public static class ImageCodec
         }
     }
 
+    /// <summary>
+    /// A JPEG XL page straight from libjxl's buffer. libjxl hands back untagged 8-bit sRGB or grey with
+    /// orientation applied and no alpha, for which the libvips pipeline is the identity, so going through
+    /// libvips only made a second copy of the raster.
+    /// </summary>
     private static unsafe NativeRaster JpegXlForUpscaleNative(byte[] source, bool preserveGrey)
     {
         IntPtr pixels;
@@ -1504,72 +1498,14 @@ public static class ImageCodec
     }
 
     /// <summary>
-    /// A JPEG XL page for <see cref="DecodeForUpscale"/> straight from libjxl's buffer. libjxl hands back
-    /// untagged 8-bit sRGB or grey with orientation applied and no alpha, for which that method's
-    /// pipeline is the identity, so going through libvips only made a second copy of the raster.
+    /// libvips's Lanczos3 resize of interleaved 8-bit RGB: the reference <see cref="Upscaling.Lanczos3"/> is tested
+    /// against. Tests only.
     /// </summary>
-    private static Raster JpegXlForUpscale(byte[] source, bool preserveGrey)
-    {
-        byte[] pixels;
-        int width, height, bands;
-        try
-        {
-            (pixels, width, height, bands) = JpegXl.Decode(source, Reading.ArchiveHealthAnalyzer.MaxPixels);
-        }
-        catch (JpegXlException ex)
-        {
-            throw new VipsException($"JPEG XL: {ex.Message}");
-        }
-
-        if (bands == 3 || preserveGrey)
-        {
-            return Raster.Wrap(width, height, bands, pixels);
-        }
-
-        var rgb = new byte[pixels.Length * 3];
-        for (int i = 0, o = 0; i < pixels.Length; i++, o += 3)
-        {
-            rgb[o] = rgb[o + 1] = rgb[o + 2] = pixels[i];
-        }
-
-        return Raster.Wrap(width, height, 3, rgb);
-    }
-
-    /// <summary>
-    /// Resizes interleaved 8-bit RGB by <paramref name="scale"/> with Lanczos3, for a 4× model whose
-    /// output the reader gets at 2×.
-    /// </summary>
-    public static (byte[] Rgb, int Width, int Height) ResizeRgb(byte[] rgb, int width, int height, double scale)
+    internal static (byte[] Rgb, int Width, int Height) ResizeRgb(byte[] rgb, int width, int height, double scale)
     {
         using var image = FromMemory(rgb, width, height, 3);
         using var resized = image.Resize(scale, kernel: Enums.Kernel.Lanczos3);
         return (resized.WriteToMemory<byte>(), resized.Width, resized.Height);
-    }
-
-    /// <summary>
-    /// <see cref="ResizeRgb(byte[], int, int, double)"/> into <paramref name="into"/>, which must hold the
-    /// result. Only the first <c>width * height * 3</c> bytes of <paramref name="rgb"/> are read.
-    /// </summary>
-    public static (int Width, int Height) ResizeRgb(byte[] rgb, int width, int height, double scale, byte[] into)
-    {
-        using var image = FromMemory(rgb, width, height, 3);
-        using var resized = image.Resize(scale, kernel: Enums.Kernel.Lanczos3);
-        var pixels = resized.WriteToMemory(out var size);
-        try
-        {
-            if (size > (ulong)into.Length)
-            {
-                throw new ArgumentException("The buffer is smaller than the resized image.", nameof(into));
-            }
-
-            System.Runtime.InteropServices.Marshal.Copy(pixels, into, 0, (int)size);
-        }
-        finally
-        {
-            global::NetVips.NetVips.Free(pixels);
-        }
-
-        return (resized.Width, resized.Height);
     }
 
     /// <summary>WebP's hard limit on either edge; an upscaled page past it is saved as JPEG.</summary>
@@ -1927,25 +1863,8 @@ public static class ImageCodec
     /// </summary>
     internal static LoadedImage ThumbnailLoaded(Stream stream, int width, int height, Enums.Size size, string? outputProfile = null)
     {
-        Stream? ownedCopy = null;
-        var input = stream;
-        if (!input.CanSeek)
-        {
-            var copy = PooledStreams.Get("thumb-stream");
-            try
-            {
-                input.CopyTo(copy);
-                copy.Position = 0;
-            }
-            catch
-            {
-                copy.Dispose();
-                throw;
-            }
-
-            ownedCopy = copy;
-            input = copy;
-        }
+        var input = PooledStreams.EnsureSeekable(stream, "thumb-stream", leaveOpen: true);
+        var ownedCopy = ReferenceEquals(input, stream) ? null : input;
 
         try
         {
@@ -2006,7 +1925,7 @@ public static class ImageCodec
             using var raw = VipsImage.NewFromMemory(pixels, (ulong)byteLength, w, h, bands, Enums.BandFormat.Uchar);
             using var decoded = raw.Copy(interpretation: bands == 1 ? Enums.Interpretation.Bw : Enums.Interpretation.Srgb);
             var thumb = decoded.ThumbnailImage(width, height: height, size: size, outputProfile: outputProfile);
-            var owner = new HGlobalOwner(pixels);
+            var owner = NativeByteBuffer.Adopt(pixels, checked((int)byteLength));
             pixels = IntPtr.Zero;
             return new LoadedImage(thumb, null, owner);
         }
@@ -2023,30 +1942,6 @@ public static class ImageCodec
         }
     }
 
-    private sealed class HGlobalOwner(IntPtr ptr) : IDisposable
-    {
-        private IntPtr _ptr = ptr;
-
-        public void Dispose()
-        {
-            Release();
-            GC.SuppressFinalize(this);
-        }
-
-        ~HGlobalOwner() => Release();
-
-        private void Release()
-        {
-            var p = Interlocked.Exchange(ref _ptr, IntPtr.Zero);
-            if (p != IntPtr.Zero)
-            {
-                Marshal.FreeHGlobal(p);
-            }
-        }
-    }
-
-    /// <summary>Enough of a file for the JPEG XL header, which comes before any ICC profile or pixels.</summary>
-    private const int JpegXlHeaderBytes = 64 * 1024;
 
     /// <summary>
     /// A JPEG XL image decoded into libvips memory, at most the health scan's pixel limit. A libjxl failure

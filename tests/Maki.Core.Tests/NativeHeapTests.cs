@@ -45,6 +45,15 @@ public class NativeHeapTests
         Assert.Null(info.RetainedBytes);
     }
 
+    /// <summary>The one parse of <c>LD_PRELOAD</c> that the self-test, this test and the browser launcher share.</summary>
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("/usr/lib/x86_64-linux-gnu/libjemalloc.so.2", true)]
+    [InlineData("/opt/libfoo.so libjemalloc.so", true)]
+    [InlineData("/opt/libfoo.so:/opt/libjemalloc_extra.so", false)]
+    public void Preloads_jemalloc_reads_every_preload_entry(string? preload, bool expected) =>
+        Assert.Equal(expected, NativeHeap.PreloadsJemalloc(preload));
+
     [Fact]
     public void Read_and_trim_match_platform_behaviour()
     {
@@ -58,12 +67,7 @@ public class NativeHeapTests
             Assert.Contains(allocator, new[] { "glibc", "jemalloc", "unknown" });
 
             var preload = Environment.GetEnvironmentVariable("LD_PRELOAD");
-            var expectsJemalloc = !string.IsNullOrWhiteSpace(preload) && preload
-                .Split([':', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries)
-                .Select(Path.GetFileName)
-                .Any(name => name is not null
-                    && (name.Equals("libjemalloc.so", StringComparison.OrdinalIgnoreCase)
-                        || name.StartsWith("libjemalloc.so.", StringComparison.OrdinalIgnoreCase)));
+            var expectsJemalloc = NativeHeap.PreloadsJemalloc(preload);
 
             if (expectsJemalloc)
             {

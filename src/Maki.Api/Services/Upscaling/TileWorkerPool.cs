@@ -3,11 +3,9 @@ using Maki.Core.Io;
 namespace Maki.Api.Services.Upscaling;
 
 /// <summary>
-/// Lightweight reusable background-thread pool for blocking upscaler tile workers and streamed page encoders.
-/// Eliminates per-page OS thread creation/destruction (<c>TaskCreationOptions.LongRunning</c>) without risking
-/// .NET ThreadPool starvation during synchronous native inference or libjxl/libvips callbacks.
-/// Idle threads exit automatically after <see cref="DefaultIdleTimeout"/> or immediately on <see cref="Trim"/>
-/// / <see cref="Dispose"/>, keeping idle thread count and allocator tcache retention at zero.
+/// Reusable background threads for the upscaler's blocking tile workers and streamed encoders, so a page neither
+/// starts new OS threads nor blocks the .NET thread pool. Idle threads exit after <see cref="DefaultIdleTimeout"/>
+/// or at once on <see cref="Trim"/> and <see cref="Dispose"/>.
 /// </summary>
 internal sealed class TileWorkerPool : IDisposable
 {
@@ -60,8 +58,7 @@ internal sealed class TileWorkerPool : IDisposable
             }
             finally
             {
-                // Flush the worker thread's allocator tcache before publishing completion so an immediate
-                // arena purge on the caller sees all freed allocations from this thread.
+                // Before completion is published, so the caller's PurgeAllocator() sees this thread's frees.
                 NativeHeap.FlushThreadCache();
             }
 
@@ -95,7 +92,6 @@ internal sealed class TileWorkerPool : IDisposable
         worker.Start();
     }
 
-    /// <summary>Signals every idle worker thread to exit immediately so idle stacks and allocator tcaches are freed.</summary>
     public void Trim()
     {
         lock (_lock)
@@ -151,7 +147,7 @@ internal sealed class TileWorkerPool : IDisposable
                 IsBackground = true,
                 Name = "maki-upscale-worker",
             };
-            // Start with a clean default ExecutionContext; each dispatched item runs under its own captured context.
+            // Each item runs under its own captured context, so the thread starts with none.
             using (ExecutionContext.SuppressFlow())
             {
                 thread.Start();
@@ -204,7 +200,6 @@ internal sealed class TileWorkerPool : IDisposable
                         item.Context?.Dispose();
                         if (item.Done is not null)
                         {
-                            // Flush tcache before publishing completion so caller's PurgeAllocator() sees all freed memory.
                             NativeHeap.FlushThreadCache();
                         }
                     }

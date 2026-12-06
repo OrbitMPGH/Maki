@@ -23,14 +23,14 @@ const seriesLookupQuery = {
 
 const hasActiveSeries = (rows: SeriesLookupRow[]) => rows.some((s) => !s.archived)
 
-/**
- * Whether the library holds any active series. A boolean rather than the list, so a page that only
- * needs to know doesn't re-render each time the lookup refreshes.
- */
 export function useSeriesLookup() {
   return useQuery(seriesLookupQuery)
 }
 
+/**
+ * Whether the library holds any active series. A boolean rather than the list, so a page that only
+ * needs to know doesn't re-render each time the lookup refreshes.
+ */
 export function useHasLibrary() {
   return useQuery({ ...seriesLookupQuery, select: hasActiveSeries })
 }

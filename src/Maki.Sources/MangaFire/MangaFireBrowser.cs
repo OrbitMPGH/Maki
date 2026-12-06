@@ -2,9 +2,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Maki.Core;
 using Maki.Core.Configuration;
-using Maki.Core.Http.Proxy;
 using Maki.Core.Http;
 using Maki.Sources.Common;
 using Microsoft.Extensions.Logging;
@@ -47,97 +45,41 @@ public sealed partial class MangaFireBrowser(
     private const int KeyWaitMs = 3_000;
     private const string KeyProperty = "__makiMfKey";
 
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private HeadlessBrowserLauncher.BrowserLease? _lease;
-    private IBrowserContext? _context;
-    private BrowserProfile? _profile;
+    private readonly LeasedBrowserSession _session = new(
+        "MangaFire",
+        SourceName,
+        Host,
+        $"{BaseUrl}/home",
+        fetcher,
+        launcher,
+        logger,
+        async ct =>
+        {
+            // The ~100 MB headless shell, not full Chromium: we never render headed, and it keeps the
+            // Docker image far smaller. With no custom resolver rules, this shares one process with
+            // TopManhua through isolated browser contexts.
+            var args = new List<string>();
+            var resolverRules = await settings.GetAsync(SettingKeys.MangaFireBrowserHostResolverRules, ct);
+            if (!string.IsNullOrWhiteSpace(resolverRules))
+            {
+                args.Add($"--host-resolver-rules={resolverRules.Trim()}");
+            }
 
-    /// <summary>The route the current context was made with, and the clearance it holds was earned through.</summary>
-    private ProxyRoute _route = ProxyRoute.Direct;
-    private readonly IdleStamp _idle = new();
+            return args;
+        },
+        ProfileFor);
 
-    public string BrowserName => "MangaFire";
+    public string BrowserName => _session.BrowserName;
 
-    public bool IsRunning => _lease is not null;
+    public bool IsRunning => _session.IsRunning;
 
     /// <summary>
     /// Closes the browser session once nothing has scraped for
     /// <paramref name="idleFor"/>. See <see cref="IIdleBrowser"/> for what that is worth.
     /// </summary>
-    public async Task<bool> ReleaseIfIdleAsync(TimeSpan idleFor)
-    {
-        if (_lease is null || (idleFor > TimeSpan.Zero && _idle.Idle < idleFor))
-        {
-            return false;
-        }
+    public Task<bool> ReleaseIfIdleAsync(TimeSpan idleFor) => _session.ReleaseIfIdleAsync(idleFor);
 
-        // Zero timeout on purpose. The gate is held for the whole of a scrape, so failing to take
-        // it means one is running and this is not an idle browser after all; there is nothing to
-        // wait for, the next pass will find it idle.
-        if (!await _gate.WaitAsync(0))
-        {
-            return false;
-        }
-
-        try
-        {
-            if (_lease is null || (idleFor > TimeSpan.Zero && _idle.Idle < idleFor))
-            {
-                return false;
-            }
-
-            var idle = _idle.Idle;
-            await ShutdownAsync();
-            if (idleFor > TimeSpan.Zero)
-            {
-                logger.LogInformation(
-                    "Closed the MangaFire browser after {Minutes:F0} idle minute(s); it relaunches on next use",
-                    idle.TotalMinutes);
-            }
-            else
-            {
-                logger.LogInformation("Closed the MangaFire browser; it relaunches on next use");
-            }
-
-            return true;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
-    /// <summary>Closes the context, then releases the shared browser lease.</summary>
-    private async Task ShutdownAsync(bool faulted = false)
-    {
-        var context = _context;
-        var lease = _lease;
-        _context = null;
-        _lease = null;
-        _profile = null;
-
-        var closed = false;
-        try
-        {
-            closed = await BrowserSupport.TryCloseAsync(context);
-        }
-        finally
-        {
-            if (lease is not null)
-            {
-                // Retire the shared slot if context disposal could not be confirmed so a leaked
-                // context does not remain resident inside a process kept alive by another source.
-                if (faulted || !closed)
-                {
-                    await lease.InvalidateAsync();
-                }
-                else
-                {
-                    await lease.DisposeAsync();
-                }
-            }
-        }
-    }
+    public Task<bool> ReleaseIfEvictedAsync() => _session.ReleaseIfEvictedAsync();
 
     /// <summary>
     /// Search-results JSON for a keyword (the <c>/api/v2/titles?keyword=…</c> payload), best match
@@ -207,123 +149,115 @@ public sealed partial class MangaFireBrowser(
     public async Task<(IReadOnlyList<string> Items, bool LanguageMatched, bool Complete)> ChaptersAsync(
         string seriesId, string language, CancellationToken ct, Func<IReadOnlyList<string>, bool>? stopAt = null)
     {
-        await _gate.WaitAsync(ct);
-        try
+        return await _session.RunAsync(async page =>
         {
-            return await WithPageAsync(async page =>
+            var items = new Dictionary<string, string>();
+            var pageItems = new List<string>();
+            int? lastPage = null;
+            string? listLanguage = null;
+
+            async Task CollectAsync(IResponse response)
             {
-                var items = new Dictionary<string, string>();
-                var pageItems = new List<string>();
-                int? lastPage = null;
-                string? listLanguage = null;
-
-                async Task CollectAsync(IResponse response)
+                pageItems.Clear();
+                if (!IsChaptersUrl(response.Url))
                 {
-                    pageItems.Clear();
-                    if (!IsChaptersUrl(response.Url))
-                    {
-                        return;
-                    }
+                    return;
+                }
 
-                    if (response.Status == HttpStatusCode.Forbidden)
-                    {
-                        throw new ChallengeException();
-                    }
+                if (response.Status == HttpStatusCode.Forbidden)
+                {
+                    throw new ChallengeException();
+                }
 
-                    using var doc = JsonDocument.Parse(await ReadBodyAsync(page, response, ct));
-                    var root = doc.RootElement;
-                    if (root.TryGetProperty("data", out var arr) || root.TryGetProperty("items", out arr))
+                using var doc = JsonDocument.Parse(await ReadBodyAsync(page, response, ct));
+                var root = doc.RootElement;
+                if (root.TryGetProperty("data", out var arr) || root.TryGetProperty("items", out arr))
+                {
+                    foreach (var item in arr.EnumerateArray())
                     {
-                        foreach (var item in arr.EnumerateArray())
+                        if (item.TryGetProperty("id", out var id))
                         {
-                            if (item.TryGetProperty("id", out var id))
-                            {
-                                var text = item.GetRawText();
-                                items[id.ValueKind == JsonValueKind.String ? id.GetString()! : id.GetRawText()] = text;
-                                pageItems.Add(text);
-                            }
+                            var text = item.GetRawText();
+                            items[id.ValueKind == JsonValueKind.String ? id.GetString()! : id.GetRawText()] = text;
+                            pageItems.Add(text);
                         }
                     }
-
-                    if (root.TryGetProperty("meta", out var meta))
-                    {
-                        if (meta.TryGetProperty("last_page", out var lp) || meta.TryGetProperty("lastPage", out lp))
-                        {
-                            lastPage = lp.GetInt32();
-                        }
-
-                        listLanguage = meta.TryGetProperty("language", out var ml) && ml.ValueKind == JsonValueKind.String
-                            ? ml.GetString()
-                            : null;
-                    }
                 }
 
-                var firstWait = page.WaitForResponseAsync(r => IsChaptersUrl(r.Url), Wait(ResponseTimeoutMs, ct));
-                var firstResponse = await NavigateAndCaptureAsync(page, firstWait, $"{BaseUrl}/title/{seriesId}", ct);
-                await CollectAsync(firstResponse);
-
-                // let the chapter list + toolbar paint and bring them on-screen before driving them
-                await ScrollIntoViewAsync(page, "section.chapters, .title-detail__chapters", 8000, ct);
-
-                await Task.Delay(500, ct);
-
-                // The first request carries no language parameter; the list's meta block says which
-                // language the site picked.
-                var loadedLanguage = listLanguage ?? QueryParam(firstResponse.Url, "language") ?? string.Empty;
-                var alreadyLoaded = language.Equals(loadedLanguage, StringComparison.OrdinalIgnoreCase);
-                var languageMatched = alreadyLoaded;
-                if (!string.IsNullOrWhiteSpace(language) && !alreadyLoaded)
+                if (root.TryGetProperty("meta", out var meta))
                 {
-                    var switched = await SwitchLanguageAsync(page, language, loadedLanguage, ct);
-                    if (switched == null)
+                    if (meta.TryGetProperty("last_page", out var lp) || meta.TryGetProperty("lastPage", out lp))
                     {
-                        logger.LogInformation(
-                            "MangaFire {Series}: could not switch from '{Loaded}' to '{Wanted}'; keeping the loaded list",
-                            seriesId, loadedLanguage, language);
+                        lastPage = lp.GetInt32();
                     }
-                    else
-                    {
-                        // the list was replaced wholesale; the previous language's items don't belong
-                        items.Clear();
-                        lastPage = null;
-                        await CollectAsync(switched);
-                        languageMatched = true;
-                    }
-                }
 
-                var expected = lastPage ?? 1;
-                for (var pageNo = 2; pageNo <= expected; pageNo++)
+                    listLanguage = meta.TryGetProperty("language", out var ml) && ml.ValueKind == JsonValueKind.String
+                        ? ml.GetString()
+                        : null;
+                }
+            }
+
+            var firstWait = page.WaitForResponseAsync(r => IsChaptersUrl(r.Url), Wait(ResponseTimeoutMs, ct));
+            var firstResponse = await NavigateAndCaptureAsync(page, firstWait, $"{BaseUrl}/title/{seriesId}", ct);
+            await CollectAsync(firstResponse);
+
+            // let the chapter list + toolbar paint and bring them on-screen before driving them
+            await ScrollIntoViewAsync(page, "section.chapters, .title-detail__chapters", 8000, ct);
+
+            await Task.Delay(500, ct);
+
+            // The first request carries no language parameter; the list's meta block says which
+            // language the site picked.
+            var loadedLanguage = listLanguage ?? QueryParam(firstResponse.Url, "language") ?? string.Empty;
+            var alreadyLoaded = language.Equals(loadedLanguage, StringComparison.OrdinalIgnoreCase);
+            var languageMatched = alreadyLoaded;
+            if (!string.IsNullOrWhiteSpace(language) && !alreadyLoaded)
+            {
+                var switched = await SwitchLanguageAsync(page, language, loadedLanguage, ct);
+                if (switched == null)
                 {
-                    if (stopAt?.Invoke(pageItems) == true)
-                    {
-                        logger.LogDebug("MangaFire {Series}: stopped at page {Page} of {Last}, nothing new past it",
-                            seriesId, pageNo - 1, expected);
-                        return ((IReadOnlyList<string>)items.Values.ToList(), languageMatched, false);
-                    }
+                    logger.LogInformation(
+                        "MangaFire {Series}: could not switch from '{Loaded}' to '{Wanted}'; keeping the loaded list",
+                        seriesId, loadedLanguage, language);
+                }
+                else
+                {
+                    // the list was replaced wholesale; the previous language's items don't belong
+                    items.Clear();
+                    lastPage = null;
+                    await CollectAsync(switched);
+                    languageMatched = true;
+                }
+            }
 
-                    ct.ThrowIfCancellationRequested();
-                    var wait = page.WaitForResponseAsync(
-                        r => IsChaptersUrl(r.Url) && r.Url.Contains($"page={pageNo}", StringComparison.Ordinal),
-                        Wait(PageResponseTimeoutMs, ct));
-
-                    var advanced = await ClickNextPageAsync(page, pageNo, ct);
-                    if (!advanced)
-                    {
-                        logger.LogWarning("MangaFire pager stalled at page {Page}/{Last} for {Series}", pageNo, expected, seriesId);
-                    }
-
-                    EnsurePagerAdvanced(advanced, pageNo, expected);
-
-                    await CollectAsync(await wait);
+            var expected = lastPage ?? 1;
+            for (var pageNo = 2; pageNo <= expected; pageNo++)
+            {
+                if (stopAt?.Invoke(pageItems) == true)
+                {
+                    logger.LogDebug("MangaFire {Series}: stopped at page {Page} of {Last}, nothing new past it",
+                        seriesId, pageNo - 1, expected);
+                    return ((IReadOnlyList<string>)items.Values.ToList(), languageMatched, false);
                 }
 
-                return ((IReadOnlyList<string>)items.Values.ToList(), languageMatched, true);
-            }, ct);
-        }
-        finally
-        {
-            _gate.Release();
-        }
+                ct.ThrowIfCancellationRequested();
+                var wait = page.WaitForResponseAsync(
+                    r => IsChaptersUrl(r.Url) && r.Url.Contains($"page={pageNo}", StringComparison.Ordinal),
+                    Wait(PageResponseTimeoutMs, ct));
+
+                var advanced = await ClickNextPageAsync(page, pageNo, ct);
+                if (!advanced)
+                {
+                    logger.LogWarning("MangaFire pager stalled at page {Page}/{Last} for {Series}", pageNo, expected, seriesId);
+                }
+
+                EnsurePagerAdvanced(advanced, pageNo, expected);
+
+                await CollectAsync(await wait);
+            }
+
+            return ((IReadOnlyList<string>)items.Values.ToList(), languageMatched, true);
+        }, ct);
     }
 
     /// <summary>
@@ -340,177 +274,16 @@ public sealed partial class MangaFireBrowser(
     }
 
     /// <summary>Navigate <paramref name="navUrl"/> and return the first response body whose URL matches.</summary>
-    private async Task<string> CaptureAsync(string navUrl, Func<string, bool> matches, CancellationToken ct)
-    {
-        await _gate.WaitAsync(ct);
-        try
+    private Task<string> CaptureAsync(string navUrl, Func<string, bool> matches, CancellationToken ct) =>
+        _session.RunAsync(async page =>
         {
-            return await WithPageAsync(async page =>
-            {
-                var wait = page.WaitForResponseAsync(r => matches(r.Url), Wait(ResponseTimeoutMs, ct));
-                var response = await NavigateAndCaptureAsync(page, wait, navUrl, ct);
-                return await ReadBodyAsync(page, response, ct);
-            }, ct);
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
+            var wait = page.WaitForResponseAsync(r => matches(r.Url), Wait(ResponseTimeoutMs, ct));
+            var response = await NavigateAndCaptureAsync(page, wait, navUrl, ct);
+            return await ReadBodyAsync(page, response, ct);
+        }, ct);
 
-    /// <summary>Runs <paramref name="action"/> on a fresh page; on a 403/challenge, re-solves once and retries.</summary>
-    private async Task<T> WithPageAsync<T>(Func<IPage, Task<T>> action, CancellationToken ct)
-    {
-        _idle.Touch();
-        var challenged = false;
-        var resetContext = false;
-        var relaunched = false;
-        while (true)
-        {
-            IBrowserContext context;
-            BrowserProfile profile;
-            try
-            {
-                (context, profile) = await EnsureContextAsync(ct);
-            }
-            catch (PuppeteerException) when (!relaunched && _lease is not { Browser.IsConnected: true })
-            {
-                relaunched = true;
-                logger.LogWarning("MangaFire browser disconnected while creating a context; relaunching it");
-                await ShutdownAsync(faulted: true);
-                continue;
-            }
-
-            IPage? opened = null;
-            try
-            {
-                opened = await context.NewPageAsync();
-                await BrowserSupport.PreparePageAsync(opened, profile);
-            }
-            catch (Exception ex)
-            {
-                await BrowserSupport.CloseQuietlyAsync(opened);
-                if (ex is not PuppeteerException)
-                {
-                    throw;
-                }
-
-                if (_lease is not { Browser.IsConnected: true })
-                {
-                    if (relaunched)
-                    {
-                        throw;
-                    }
-
-                    relaunched = true;
-                    logger.LogWarning("MangaFire browser process disconnected while opening a page; relaunching it");
-                    await ShutdownAsync(faulted: true);
-                    continue;
-                }
-
-                // Retry a context-local failure on the connected shared process before retiring it.
-                if (!resetContext)
-                {
-                    resetContext = true;
-                    logger.LogWarning("MangaFire browser could not open a page; resetting its context");
-                    await ResetContextAsync();
-                    continue;
-                }
-
-                if (relaunched)
-                {
-                    throw;
-                }
-
-                relaunched = true;
-                logger.LogWarning("MangaFire browser could not open a page after context reset; relaunching it");
-                await ShutdownAsync(faulted: true);
-                continue;
-            }
-
-            var page = opened;
-
-            try
-            {
-                return await CancellableBrowserCall.RunAsync(() => BrowserSupport.CloseQuietlyAsync(page), () => action(page), ct);
-            }
-            catch (NavigationException ex) when (BrowserSupport.ProxyFailure(ex, _route, SourceName) is { } proxyFailure)
-            {
-                throw proxyFailure;
-            }
-            catch (ChallengeException) when (!challenged)
-            {
-                challenged = true;
-                logger.LogInformation("MangaFire browser hit a challenge; re-solving clearance and retrying");
-                fetcher.InvalidateSession(Host, _route);
-                await ResetContextAsync();
-            }
-            finally
-            {
-                await BrowserSupport.CloseQuietlyAsync(page);
-                _idle.Touch();
-            }
-        }
-    }
-
-    private async Task<(IBrowserContext Context, BrowserProfile Profile)> EnsureContextAsync(CancellationToken ct)
-    {
-        if (_lease is { Browser.IsConnected: false })
-        {
-            logger.LogWarning("The MangaFire browser process is gone; relaunching it");
-            await ShutdownAsync(faulted: true);
-        }
-        else if (_lease is { IsEvicted: true })
-        {
-            logger.LogInformation("The shared MangaFire browser slot was retired; migrating to a fresh process");
-            await ShutdownAsync(faulted: false);
-        }
-
-        // Resolved once per context: the context's proxy, its clearance and every request it makes
-        // share one egress for as long as the context lives.
-        var route = await fetcher.RouteForAsync(SourceName, ct);
-        if (_context != null && _profile != null)
-        {
-            if (route.Equals(_route))
-            {
-                return (_context, _profile);
-            }
-
-            logger.LogInformation("MangaFire's proxy setting changed; starting a new browser context");
-            await ResetContextAsync();
-        }
-
-        var session = await fetcher.GetBrowserSessionAsync($"{BaseUrl}/home", route, ct);
-
-        if (_lease == null)
-        {
-            // The ~100 MB headless shell, not full Chromium: we never render headed, and it keeps the
-            // Docker image far smaller. With no custom resolver rules, this shares one process with
-            // TopManhua through isolated browser contexts.
-            var args = new List<string>();
-            var resolverRules = await settings.GetAsync(SettingKeys.MangaFireBrowserHostResolverRules, ct);
-            if (!string.IsNullOrWhiteSpace(resolverRules))
-            {
-                args.Add($"--host-resolver-rules={resolverRules.Trim()}");
-            }
-
-            _lease = await launcher.AcquireAsync(args, ct, this);
-        }
-
-        var context = await _lease.Browser.CreateBrowserContextAsync(BrowserSupport.ContextOptions(route));
-        try
-        {
-            await context.SetCookieAsync(BrowserSupport.SessionCookies(session.Cookies, Host));
-        }
-        catch
-        {
-            await BrowserSupport.CloseQuietlyAsync(context);
-            throw;
-        }
-
-        _route = route;
-
-        _profile = new BrowserProfile(
+    private static BrowserProfile ProfileFor(ChallengeAwareFetcher.BrowserSession session) =>
+        new(
             session.UserAgent,
             1280,
             900,
@@ -534,22 +307,6 @@ public sealed partial class MangaFireBrowser(
             request => BrowserSupport.IsImage(request) ||
                        request.ResourceType is ResourceType.Media or ResourceType.Font ||
                        BrowserSupport.IsUnneeded(request.Url));
-
-        _context = context;
-        return (_context, _profile);
-    }
-
-    private async Task ResetContextAsync()
-    {
-        var context = _context;
-        _context = null;
-        _profile = null;
-        if (!await BrowserSupport.TryCloseAsync(context) && _lease is { } lease)
-        {
-            _lease = null;
-            await lease.InvalidateAsync();
-        }
-    }
 
     /// <summary>
     /// MangaFire language codes to the label its language dropdown shows (minus the flag).
@@ -911,11 +668,7 @@ public sealed partial class MangaFireBrowser(
         return dash > 0 ? seriesId[..dash] : seriesId;
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        await ShutdownAsync();
-        _gate.Dispose();
-    }
+    public ValueTask DisposeAsync() => _session.DisposeAsync();
 
     /// <summary>Navigate, then await the pre-armed response wait, turning an opaque timeout into a
     /// diagnosable cause (Cloudflare challenge vs. a page that simply never issued the request).</summary>

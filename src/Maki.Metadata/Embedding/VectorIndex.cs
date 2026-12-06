@@ -1170,7 +1170,7 @@ public sealed class VectorIndex(
         // Chunked SOH scan + bounded min-heap: keeps per-search working memory at 16 KB off the
         // LOH instead of three catalogue-sized (~1.5 MB) arrays per concurrent query.
         const int chunkRows = 4096;
-        var heap = new TopRowHeap(Math.Min(take, Count));
+        var heap = new TopRowHeap<float>(Math.Min(take, Count));
         var parallelOpts = new ParallelOptions { CancellationToken = ct };
         var chunk = SohPools.Floats.Rent(chunkRows);
         try

@@ -16,6 +16,7 @@ import {
 } from '../lib/icons'
 import { notifications } from '../lib/toast'
 import { useSeriesFiles, useDeleteSeriesFiles } from '../api/hooks'
+import { isOfflineUnavailable } from '../api/client'
 import { offersPermanentDelete, useRecycleBinDays } from '../api/recycleBin'
 import { PermanentDeleteFallback } from './PermanentDeleteFallback'
 import { useSetFileTrusted } from '../api/upgrades'
@@ -88,7 +89,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const { data: fetchedFiles, isLoading, isFetching, refetch } = useSeriesFiles(seriesId)
+  const { data: fetchedFiles, isLoading, isFetching, refetch, error: filesError } = useSeriesFiles(seriesId)
   // Rows render in a deferred pass, like the chapter table's: a long folder took a second or two to
   // render, and the old tab stayed on screen until it had. The skeleton shows in the meantime. The
   // initial value is null, not undefined: React ignores an undefined one, so a cached listing would
@@ -236,6 +237,8 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
               </Table>
             </Table.ScrollContainer>
           </Panel>
+        ) : !files && isOfflineUnavailable(filesError) ? (
+          <EmptyState compact framed art="offline" title={t`Not available offline`} />
         ) : !files || files.length === 0 ? (
           <EmptyState compact framed mood="asleep" title={t`No files in the series folder.`} />
         ) : (

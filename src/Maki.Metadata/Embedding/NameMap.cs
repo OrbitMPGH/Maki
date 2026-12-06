@@ -28,12 +28,18 @@ internal sealed class NameMap : IReadOnlyDictionary<string, int>
         }
 
         var names = _names;
-        Array.Sort(order, (a, b) =>
-        {
-            var cmp = names[a].CompareTo(names[b], StringComparison.OrdinalIgnoreCase);
-            return cmp != 0 ? cmp : a.CompareTo(b);
-        });
+        Array.Sort(order, (a, b) => Order(names[a], a, names[b], b));
         _order = order;
+    }
+
+    /// <summary>
+    /// The lookup order: names by <see cref="StringComparison.OrdinalIgnoreCase"/>, equal names by id.
+    /// Every sort here and <see cref="ReadFrom"/>'s check use it, so a written order always passes.
+    /// </summary>
+    private static int Order(ReadOnlySpan<char> name, int id, ReadOnlySpan<char> otherName, int otherId)
+    {
+        var cmp = name.CompareTo(otherName, StringComparison.OrdinalIgnoreCase);
+        return cmp != 0 ? cmp : id.CompareTo(otherId);
     }
 
     private NameMap(TextBlob names, Column<int> order)
@@ -71,30 +77,20 @@ internal sealed class NameMap : IReadOnlyDictionary<string, int>
             order[i] = i;
         }
 
+        // The concrete types skip an interface call per comparison; the order is the same.
         if (namesById is string[] arr)
         {
-            order.Sort((a, b) =>
-            {
-                var cmp = string.Compare(arr[a], arr[b], StringComparison.OrdinalIgnoreCase);
-                return cmp != 0 ? cmp : a.CompareTo(b);
-            });
+            order.Sort((a, b) => Order(arr[a], a, arr[b], b));
         }
         else if (namesById is PagedList<string> paged)
         {
-            order.Sort((a, b) =>
-            {
-                var cmp = string.Compare(paged[a], paged[b], StringComparison.OrdinalIgnoreCase);
-                return cmp != 0 ? cmp : a.CompareTo(b);
-            });
+            order.Sort((a, b) => Order(paged[a], a, paged[b], b));
         }
         else
         {
-            order.Sort((a, b) =>
-            {
-                var cmp = namesById[a].AsSpan().CompareTo(namesById[b].AsSpan(), StringComparison.OrdinalIgnoreCase);
-                return cmp != 0 ? cmp : a.CompareTo(b);
-            });
+            order.Sort((a, b) => Order(namesById[a], a, namesById[b], b));
         }
+
         SnapshotFile.WriteArray(writer, (ReadOnlySpan<int>)order);
     }
 
@@ -115,15 +111,9 @@ internal sealed class NameMap : IReadOnlyDictionary<string, int>
                 return null;
             }
 
-            if (i > 0)
+            if (i > 0 && Order(names[span[i - 1]], span[i - 1], names[span[i]], span[i]) >= 0)
             {
-                var prev = span[i - 1];
-                var curr = span[i];
-                var cmp = names[prev].CompareTo(names[curr], StringComparison.OrdinalIgnoreCase);
-                if (cmp > 0 || (cmp == 0 && prev >= curr))
-                {
-                    return null;
-                }
+                return null;
             }
         }
 

@@ -1,6 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 
+/** Status that changes on its own (background jobs), with no live event to refresh it. */
+export const STATUS_STALE_MS = 15_000
+
 export interface HealthCheck {
   id: string
   category: string
@@ -319,6 +322,7 @@ export function useHealthData<T>(path = '', enabled = true, poll: HealthPoll<T> 
     queryKey: ['health-workspace', path],
     queryFn: () => api<T>(`/health${path}`),
     enabled,
+    staleTime: STATUS_STALE_MS,
     refetchInterval: typeof poll === 'function' ? (query) => poll(query.state.data as T | undefined) : poll,
     refetchIntervalInBackground: false,
   })

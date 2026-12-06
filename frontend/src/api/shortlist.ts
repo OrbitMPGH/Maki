@@ -106,7 +106,7 @@ export interface RemovedShortlistEntry {
   createdAtUtc: string
 }
 
-const IDS_KEY = ['shortlist-ids'] as const
+export const SHORTLIST_IDS_KEY = ['shortlist-ids'] as const
 const LIST_KEY = ['shortlist'] as const
 
 const fetchIds = () => api<ShortlistIdsResponse>('/shortlist/ids')
@@ -115,7 +115,7 @@ const toCount = (data: ShortlistIdsResponse) => data.count
 /** How many titles are on the list, for the tab count. */
 export function useShortlistCount() {
   return useQuery({
-    queryKey: IDS_KEY,
+    queryKey: SHORTLIST_IDS_KEY,
     queryFn: fetchIds,
     staleTime: 10 * 60 * 1000,
     select: toCount,
@@ -155,9 +155,9 @@ function subscribeShortlist(client: QueryClient, onStoreChange: () => void): () 
   const store = getShortlistStore(client)
   store.listeners.add(onStoreChange)
   if (!store.unsubscribe) {
-    store.lastNotified = client.getQueryData<ShortlistIdsResponse>(IDS_KEY)
+    store.lastNotified = client.getQueryData<ShortlistIdsResponse>(SHORTLIST_IDS_KEY)
     const observer = new QueryObserver<ShortlistIdsResponse>(client, {
-      queryKey: IDS_KEY,
+      queryKey: SHORTLIST_IDS_KEY,
       queryFn: fetchIds,
       staleTime: 10 * 60 * 1000,
     })
@@ -189,7 +189,7 @@ export function useIsShortlisted(providerId: string): boolean {
     subscribe,
     () => {
       if (!Number.isSafeInteger(id) || id <= 0) return false
-      return idsSetOf(client.getQueryData<ShortlistIdsResponse>(IDS_KEY))?.has(id) ?? false
+      return idsSetOf(client.getQueryData<ShortlistIdsResponse>(SHORTLIST_IDS_KEY))?.has(id) ?? false
     },
   )
 }
@@ -207,12 +207,12 @@ function patchList(client: QueryClient, update: (entries: ShortlistEntry[]) => S
 }
 
 function invalidateShortlist(client: QueryClient) {
-  void client.invalidateQueries({ queryKey: IDS_KEY })
+  void client.invalidateQueries({ queryKey: SHORTLIST_IDS_KEY })
   void client.invalidateQueries({ queryKey: LIST_KEY })
 }
 
 function patchIds(client: QueryClient, id: number, present: boolean) {
-  client.setQueryData<ShortlistIdsResponse>(IDS_KEY, (data) => {
+  client.setQueryData<ShortlistIdsResponse>(SHORTLIST_IDS_KEY, (data) => {
     const ids = data?.ids ?? []
     const count = data?.count ?? 0
     const had = ids.includes(id)
@@ -239,8 +239,8 @@ function saveToShortlistOptions(
         }),
       }),
     onMutate: async ({ id }) => {
-      await client.cancelQueries({ queryKey: IDS_KEY })
-      const wasSaved = client.getQueryData<ShortlistIdsResponse>(IDS_KEY)?.ids.includes(id) ?? false
+      await client.cancelQueries({ queryKey: SHORTLIST_IDS_KEY })
+      const wasSaved = client.getQueryData<ShortlistIdsResponse>(SHORTLIST_IDS_KEY)?.ids.includes(id) ?? false
       patchIds(client, id, true)
       return { wasSaved }
     },
@@ -330,7 +330,7 @@ function removeFromShortlistOptions(
     mutationFn: ({ id }) =>
       api<RemovedShortlistEntry | undefined>(`/shortlist/${id}`, { method: 'DELETE' }),
     onMutate: async ({ id }) => {
-      await client.cancelQueries({ queryKey: IDS_KEY })
+      await client.cancelQueries({ queryKey: SHORTLIST_IDS_KEY })
       await client.cancelQueries({ queryKey: LIST_KEY })
       patchIds(client, id, false)
       patchList(client, (entries) => entries.filter((e) => e.mangaBakaId !== id && e.item?.providerId !== String(id)))
@@ -360,7 +360,7 @@ function restoreShortlistEntryOptions(
     mutationFn: (entry) =>
       api<void>(`/shortlist/${entry.mangaBakaId}/restore`, { method: 'POST', body: JSON.stringify(entry) }),
     onMutate: async (entry) => {
-      await client.cancelQueries({ queryKey: IDS_KEY })
+      await client.cancelQueries({ queryKey: SHORTLIST_IDS_KEY })
       patchIds(client, entry.mangaBakaId, true)
     },
     onError: (_error, entry) => patchIds(client, entry.mangaBakaId, false),

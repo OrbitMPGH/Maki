@@ -652,9 +652,11 @@ export interface SeriesScanStatus {
   skipped: Record<string, number> | null
 }
 
+export const upgradeScanStatusKey = (seriesId: number) => ['upgrade-scan-status', seriesId]
+
 export function useSeriesUpgradeScanStatus(seriesId: number, enabled = true) {
   return useQuery({
-    queryKey: ['upgrade-scan-status', seriesId],
+    queryKey: upgradeScanStatusKey(seriesId),
     queryFn: async () =>
       (await api<SeriesScanStatus | undefined>(`/upgrades/scan/status?seriesId=${seriesId}`)) ?? null,
     enabled: enabled && Number.isFinite(seriesId) && seriesId > 0,
@@ -666,9 +668,11 @@ export function useSeriesUpgradeScanStatus(seriesId: number, enabled = true) {
   })
 }
 
+export const sourceOrderKey = (seriesId: number) => ['source-order', seriesId]
+
 export function useSourceOrder(seriesId: number) {
   return useQuery({
-    queryKey: ['source-order', seriesId],
+    queryKey: sourceOrderKey(seriesId),
     queryFn: () => api<SourceOrderDto>(`/sourcemapping/quality?seriesId=${seriesId}`),
     refetchInterval: (query) => (query.state.data?.scout?.running ? 2000 : false),
   })
@@ -698,9 +702,11 @@ export function useSetSourceOrderMode(seriesId: number) {
   })
 }
 
+export const UPGRADE_PROFILES_KEY = ['upgrade-profiles']
+
 export function useUpgradeProfiles(enabled = true) {
   return useQuery({
-    queryKey: ['upgrade-profiles'],
+    queryKey: UPGRADE_PROFILES_KEY,
     queryFn: () => api<UpgradeProfileDto[]>('/upgrade-profiles'),
     // Changes only through the profile editor, which invalidates it.
     staleTime: 5 * 60 * 1000,

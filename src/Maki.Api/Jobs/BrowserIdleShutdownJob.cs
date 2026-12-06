@@ -35,8 +35,7 @@ namespace Maki.Api.Jobs;
 [DisallowConcurrentExecution]
 public class BrowserIdleShutdownJob(
     IEnumerable<IIdleBrowser> browsers,
-    ILogger<BrowserIdleShutdownJob> logger,
-    HeadlessBrowserLauncher? launcher = null) : IJob
+    ILogger<BrowserIdleShutdownJob> logger) : IJob
 {
     public static readonly JobKey Key = new("browser-idle-shutdown");
 
@@ -58,25 +57,13 @@ public class BrowserIdleShutdownJob(
         {
             try
             {
-                closed |= await browser.ReleaseIfIdleAsync(idleFor);
+                closed |= await browser.ReleaseIfEvictedAsync() | await browser.ReleaseIfIdleAsync(idleFor);
             }
             catch (Exception ex)
             {
                 // A browser that will not close is a reason to leave it alone, not to skip the
                 // others. It stays resident until the next pass or a restart.
                 logger.LogWarning(ex, "Could not close the idle {Browser} browser", browser.BrowserName);
-            }
-        }
-
-        if (launcher is not null)
-        {
-            try
-            {
-                closed |= await launcher.ReleaseIdleAsync(idleFor) > 0;
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Could not close idle pooled headless browsers");
             }
         }
 

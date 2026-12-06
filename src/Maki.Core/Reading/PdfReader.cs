@@ -52,7 +52,7 @@ public static class PdfReader
     private const int MaxCachedDocuments = 2;
     private const int MaxPooledBuffers = 2;
     private const int MaxPendingEvictions = 64;
-    private const nuint MaxRetainedBufferBytes = 32 * 1024 * 1024;
+    private const int MaxRetainedBufferBytes = 32 * 1024 * 1024;
     private const long MaxBytesReadPerDocument = 12L * 1024 * 1024;
     private const int MaxRendersPerDocument = 16;
     private static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(30);
@@ -63,7 +63,7 @@ public static class PdfReader
     private static readonly Lock PdfiumLock = new();
     private static readonly Lock PoolLock = new();
     private static readonly List<CachedDocument> DocumentCache = new(MaxCachedDocuments);
-    private static readonly List<NativeBuffer> BufferPool = new(MaxPooledBuffers);
+    private static readonly List<NativeByteBuffer> BufferPool = new(MaxPooledBuffers);
     private static readonly ConcurrentDictionary<string, byte> PendingEvictions = new(PathComparer);
     private static readonly Timer IdleTimer = new(OnIdleTimer);
 
@@ -326,7 +326,7 @@ public static class PdfReader
 
     internal readonly record struct RenderedPdfPage(MemoryStream Stream, int Width, int Height);
 
-    private readonly record struct RasterizedPage(NativeBuffer Buffer, int Width, int Height);
+    private readonly record struct RasterizedPage(NativeByteBuffer Buffer, int Width, int Height);
 
     private readonly record struct FileStamp(
         long Length, DateTime LastWriteTimeUtc, long ChangeTimeTicks, (ulong Device, ulong Index)? Identity, ulong EdgeHash);
@@ -451,7 +451,7 @@ public static class PdfReader
 
             var stride = width * 4;
             var byteCount = (nuint)totalBytes;
-            var buffer = RentBuffer(byteCount);
+            var buffer = RentBuffer((int)totalBytes);
             nint bitmap = 0;
             try
             {
@@ -898,9 +898,13 @@ public static class PdfReader
         }
     }
 
-    private static NativeBuffer RentBuffer(nuint requiredBytes)
+    /// <summary>
+    /// A pooled raster buffer of at least <paramref name="requiredBytes"/>: the smallest that fits, else the
+    /// last one freed and replaced by one of exactly that size.
+    /// </summary>
+    private static NativeByteBuffer RentBuffer(int requiredBytes)
     {
-        NativeBuffer? candidate = null;
+        NativeByteBuffer? candidate = null;
         lock (PoolLock)
         {
             if (BufferPool.Count > 0)
@@ -908,8 +912,8 @@ public static class PdfReader
                 var bestIndex = -1;
                 for (var i = 0; i < BufferPool.Count; i++)
                 {
-                    if (BufferPool[i].Capacity >= requiredBytes &&
-                        (bestIndex < 0 || BufferPool[i].Capacity < BufferPool[bestIndex].Capacity))
+                    if (BufferPool[i].Length >= requiredBytes &&
+                        (bestIndex < 0 || BufferPool[i].Length < BufferPool[bestIndex].Length))
                     {
                         bestIndex = i;
                     }
@@ -925,18 +929,18 @@ public static class PdfReader
             }
         }
 
-        if (candidate is null)
+        if (candidate is { } fits && fits.Length >= requiredBytes)
         {
-            return new NativeBuffer(requiredBytes);
+            return fits;
         }
 
-        candidate.EnsureCapacity(requiredBytes);
-        return candidate;
+        candidate?.Dispose();
+        return NativeByteBuffer.Allocate(requiredBytes);
     }
 
-    private static void ReturnBuffer(NativeBuffer buffer)
+    private static void ReturnBuffer(NativeByteBuffer buffer)
     {
-        if (buffer.Capacity > MaxRetainedBufferBytes)
+        if (buffer.Length > MaxRetainedBufferBytes)
         {
             buffer.Dispose();
             return;
@@ -1066,43 +1070,6 @@ public static class PdfReader
         if (!int.TryParse(stem, out var number) || number < 1) return false;
         index = number - 1;
         return true;
-    }
-
-    private sealed unsafe class NativeBuffer : IDisposable
-    {
-        public byte* Pointer { get; private set; }
-        public nuint Capacity { get; private set; }
-
-        public NativeBuffer(nuint capacity)
-        {
-            Pointer = (byte*)NativeMemory.Alloc(capacity);
-            Capacity = capacity;
-        }
-
-        public void EnsureCapacity(nuint required)
-        {
-            if (required <= Capacity)
-            {
-                return;
-            }
-
-            // Free then Alloc rather than Realloc so we never copy stale pixels when growing.
-            NativeMemory.Free(Pointer);
-            Pointer = null;
-            Capacity = 0;
-            Pointer = (byte*)NativeMemory.Alloc(required);
-            Capacity = required;
-        }
-
-        public void Dispose()
-        {
-            if (Pointer != null)
-            {
-                NativeMemory.Free(Pointer);
-                Pointer = null;
-                Capacity = 0;
-            }
-        }
     }
 
     private sealed class FileHandleSlot(long length)

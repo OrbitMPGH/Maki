@@ -1,47 +1,13 @@
-using System.Buffers;
 using System.Runtime.CompilerServices;
 
 namespace Maki.Metadata.Embedding;
 
-/// <summary>Bounded pools for small-object-heap scan chunks (strictly under the 85 KB LOH threshold).</summary>
-internal static class SohPools
-{
-    private static ArrayPool<float> _floats = CreateFloats();
-    private static ArrayPool<double> _doubles = CreateDoubles();
-    private static ArrayPool<int> _ints = CreateInts();
-    private static ArrayPool<short> _shorts = CreateShorts();
-
-    public static ArrayPool<float> Floats => Volatile.Read(ref _floats);
-
-    public static ArrayPool<double> Doubles => Volatile.Read(ref _doubles);
-
-    public static ArrayPool<int> Ints => Volatile.Read(ref _ints);
-
-    public static ArrayPool<short> Shorts => Volatile.Read(ref _shorts);
-
-    public static void Reset()
-    {
-        Volatile.Write(ref _floats, CreateFloats());
-        Volatile.Write(ref _doubles, CreateDoubles());
-        Volatile.Write(ref _ints, CreateInts());
-        Volatile.Write(ref _shorts, CreateShorts());
-    }
-
-    private static ArrayPool<float> CreateFloats() => ArrayPool<float>.Create(maxArrayLength: 8192, maxArraysPerBucket: 16);
-
-    private static ArrayPool<double> CreateDoubles() => ArrayPool<double>.Create(maxArrayLength: 4096, maxArraysPerBucket: 16);
-
-    private static ArrayPool<int> CreateInts() => ArrayPool<int>.Create(maxArrayLength: 4096, maxArraysPerBucket: 16);
-
-    // 32,768 shorts = 64 KB (< 85 KB LOH threshold), bounded to 4 buffers per bucket.
-    private static ArrayPool<short> CreateShorts() => ArrayPool<short>.Create(maxArrayLength: 32768, maxArraysPerBucket: 4);
-}
-
 /// <summary>
-/// Lazy SOH-paged double accumulator over a dense node/item index space, renting 32 KB pages on
-/// first touch so sparse requests allocate nothing for untouched pages.
+/// SOH-paged double array over a dense index space, in 32 KB pages from <see cref="SohPools.Doubles"/>.
+/// <see cref="Rent"/> rents each page on first touch so sparse requests allocate nothing for untouched
+/// pages; <see cref="RentDense"/> rents every page up front so threads can write distinct indexes at once.
 /// </summary>
-internal sealed class PagedScoreBuffer : IDisposable
+internal sealed class PagedScoreBuffer : IReadOnlyList<double>, IDisposable
 {
     public static readonly PagedScoreBuffer Empty = new(0);
 
@@ -65,8 +31,37 @@ internal sealed class PagedScoreBuffer : IDisposable
 
     public int TouchedCount => _touchedCount;
 
+    public int Count => Capacity;
+
+    public double this[int index]
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => Get(index);
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        set => Set(index, value);
+    }
+
     public static PagedScoreBuffer Rent(int capacity) =>
         capacity <= 0 ? Empty : new PagedScoreBuffer(capacity);
+
+    public static PagedScoreBuffer RentDense(int capacity)
+    {
+        var buffer = Rent(capacity);
+        try
+        {
+            for (var page = 0; page << DoublePageShift < capacity; page++)
+            {
+                buffer.EnsurePage(page);
+            }
+
+            return buffer;
+        }
+        catch
+        {
+            buffer.Dispose();
+            throw;
+        }
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Add(int index, double delta)
@@ -131,6 +126,16 @@ internal sealed class PagedScoreBuffer : IDisposable
         _touchedPages[^1][_touchedOffset++] = index;
         _touchedCount++;
     }
+
+    public IEnumerator<double> GetEnumerator()
+    {
+        for (var i = 0; i < Capacity; i++)
+        {
+            yield return Get(i);
+        }
+    }
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 
     public void Dispose()
     {

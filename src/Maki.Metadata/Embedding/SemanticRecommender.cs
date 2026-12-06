@@ -136,7 +136,19 @@ public class SemanticRecommender(
         DropStatsIfDumpChanged();
 
         Observe(cache.GetAsync(ct));
-        if (coGraph && graphTuning.Weight > 0)
+        StartSideLoads(coGraph, graphTuning.Weight, coRead, ease, seedCount, common, feel, ct);
+    }
+
+    /// <summary>
+    /// Starts the graph, co-read, EASE and page-share loads a ranking will read, without awaiting
+    /// them, so they overlap the vector index load.
+    /// </summary>
+    /// <returns>Whether the EASE channel runs for a request with <paramref name="seedCount"/> seeds.</returns>
+    private bool StartSideLoads(
+        bool coGraph, double graphCoefficient, bool coRead, bool ease, int seedCount,
+        bool common, bool? feel, CancellationToken ct)
+    {
+        if (coGraph && graphCoefficient > 0)
         {
             Observe(graphCache.GetAsync(ct));
         }
@@ -146,9 +158,11 @@ public class SemanticRecommender(
             Observe(coReadCache.GetAsync(ct));
         }
 
-        if (ease && easeCache is not null && _easeTuning.Weight > 0 && seedCount >= _easeTuning.MinSeeds)
+        var easeLive = ease && easeCache is not null && _easeTuning.Weight > 0
+            && seedCount >= _easeTuning.MinSeeds;
+        if (easeLive)
         {
-            Observe(easeCache.GetAsync(ct));
+            Observe(easeCache!.GetAsync(ct));
         }
 
         if (common && _tuning.CommonWeight > 0 && pageFrequency is null)
@@ -163,6 +177,8 @@ public class SemanticRecommender(
                 Observe(pageShareCache.GetAsync(ct));
             }
         }
+
+        return easeLive;
     }
 
     public virtual bool SupportsCompactPool => cache is not null;
@@ -617,23 +633,7 @@ public class SemanticRecommender(
         // The graphs live in their own files, so after an idle unload they load alongside the
         // vector index instead of after it. The awaits further down join these same loads.
         var graphCoefficient = graphWeight ?? graphTuning.Weight;
-        Observe(coGraph && graphCoefficient > 0 ? graphCache.GetAsync(ct) : null);
-        Observe(coRead && coReadTuning.Weight > 0 ? coReadCache.GetAsync(ct) : null);
-        var easeLive = ease && easeCache is not null && _easeTuning.Weight > 0
-            && seedIds.Count >= _easeTuning.MinSeeds;
-        Observe(easeLive ? easeCache!.GetAsync(ct) : null);
-        if (common && _tuning.CommonWeight > 0 && pageFrequency is null)
-        {
-            if ((feel ?? _tuning.UseFeelVectors) && feelPageShare is not null
-                && File.Exists(feelPageShare.Cache.DatabasePath))
-            {
-                Observe(feelPageShare.Cache.GetAsync(ct));
-            }
-            else if (pageShareCache is not null)
-            {
-                Observe(pageShareCache.GetAsync(ct));
-            }
-        }
+        var easeLive = StartSideLoads(coGraph, graphCoefficient, coRead, ease, seedIds.Count, common, feel, ct);
 
         var indexTask = pinned is null ? cache.GetAsync(ct) : null;
         Task? setupTask = null;
@@ -943,12 +943,14 @@ public class SemanticRecommender(
         // The feel space spreads cosines wider than the text one, so its avoid floor is its own.
         var avoidTuning = useFeel ? _tuning with { AvoidFloor = _tuning.FeelAvoidFloor } : _tuning;
         var hasAvoid = avoidQueries.Count > 0 && poolRows.Count > 0;
-        using var rawAvoid = hasAvoid ? PagedDoubles.Rent(poolRows.Count) : PagedDoubles.Empty;
-        using var stdAvoid = hasAvoid && scan.AvoidScales is not null ? PagedDoubles.Rent(poolRows.Count) : PagedDoubles.Empty;
+        using var rawAvoid = hasAvoid ? PagedScoreBuffer.RentDense(poolRows.Count) : PagedScoreBuffer.Empty;
+        using var stdAvoid = hasAvoid && scan.AvoidScales is not null ? PagedScoreBuffer.RentDense(poolRows.Count) : PagedScoreBuffer.Empty;
         double[]? popResidualAvoid = null;
         if (hasAvoid)
         {
-            var avoidScales = scan.AvoidScales;
+            var avoidPass = new PoolAvoidPass(
+                index, poolRows, avoidQueries, feelLayer, bridge, avoidStrengths, avoidTuning.AvoidFloor,
+                scan.AvoidScales, _tuning, rawAvoid, stdAvoid);
             if (poolRows.Count >= PoolParallelThreshold)
             {
                 var blockCount = (poolRows.Count + 63) >> 6;
@@ -956,42 +958,17 @@ public class SemanticRecommender(
                 Parallel.For(0, blockCount, parallelOpts, b =>
                 {
                     var start = b << 6;
-                    var end = Math.Min(start + 64, poolRows.Count);
-                    Span<sbyte> avoidRowVec = stackalloc sbyte[index.Dimensions];
-                    Span<float> rowAvoid = avoidQueries.Count <= 64
-                        ? stackalloc float[avoidQueries.Count]
-                        : new float[avoidQueries.Count];
-                    for (var i = start; i < end; i++)
-                    {
-                        ComputeRowAvoidCosines(index, poolRows[i], avoidQueries, feelLayer, bridge, avoidRowVec, rowAvoid);
-                        rawAvoid[i] = AvoidScore(rowAvoid, avoidStrengths, avoidTuning.AvoidFloor);
-                        if (avoidScales is not null)
-                        {
-                            stdAvoid[i] = StandardizedAvoid(rowAvoid, avoidStrengths, avoidScales, _tuning);
-                        }
-                    }
+                    avoidPass.Run(start, Math.Min(start + 64, poolRows.Count));
                 });
             }
             else
             {
-                Span<sbyte> avoidRowVec = stackalloc sbyte[index.Dimensions];
-                Span<float> rowAvoid = avoidQueries.Count <= 64
-                    ? stackalloc float[avoidQueries.Count]
-                    : new float[avoidQueries.Count];
-                for (var i = 0; i < poolRows.Count; i++)
-                {
-                    ComputeRowAvoidCosines(index, poolRows[i], avoidQueries, feelLayer, bridge, avoidRowVec, rowAvoid);
-                    rawAvoid[i] = AvoidScore(rowAvoid, avoidStrengths, avoidTuning.AvoidFloor);
-                    if (avoidScales is not null)
-                    {
-                        stdAvoid[i] = StandardizedAvoid(rowAvoid, avoidStrengths, avoidScales, _tuning);
-                    }
-                }
+                avoidPass.Run(0, poolRows.Count);
             }
 
             if (_tuning.AvoidNeutralize == AvoidNeutralize.PopResidual)
             {
-                using var scaledRanks = PagedDoubles.Rent(poolRows.Count);
+                using var scaledRanks = PagedScoreBuffer.RentDense(poolRows.Count);
                 for (var i = 0; i < poolRows.Count; i++)
                 {
                     var stored = index.PopularityAt(poolRows[i]);
@@ -1010,20 +987,53 @@ public class SemanticRecommender(
         var pageShare = common && _tuning.CommonWeight > 0
             ? pageFrequency ?? await PageShareTableAsync(useFeel, ct)
             : null;
-        var commonLive = pageShare is not null;
         var scored = new List<Candidate>(poolRows.Count);
         var floored = 0;
         // Reported so a run can tell an empty contrastive profile from one that matched nothing.
         var tagAvoidRows = 0;
-        var standardizedAttribution = scales is not null && _tuning.QueryAttribution == QueryAttribution.Standardized;
-        var genreChannelRaw = _tuning.GenreChannelIsRawSum;
-        var creditsIncludeArtists = _tuning.CreditsIncludeArtists;
-        var cosineFloor = _tuning.CosineFloor;
-        var tagCandidateNormPower = _tuning.TagCandidateNormPower;
-        var avoidNeutralize = _tuning.AvoidNeutralize;
-        var commonWeight = _tuning.CommonWeight;
-        var commonPower = _tuning.CommonPower;
         var scoreRowDim = wideQueries?.Dim ?? 0;
+        var scorer = new PoolRowScorer
+        {
+            Index = index,
+            PoolRows = poolRows,
+            Queries = queries,
+            WideQueries = wideQueries,
+            Scales = scales,
+            StandardizedAttribution = scales is not null && _tuning.QueryAttribution == QueryAttribution.Standardized,
+            FeelLayer = feelLayer,
+            Bridge = bridge,
+            GraphScores = graphScores,
+            CoReadScores = coReadScores,
+            EaseScores = easeScores,
+            TasteByRow = scan.TasteByRow,
+            TasteMissing = tasteMissing,
+            CrowdInjected = crowdInjected,
+            CosineFloor = _tuning.CosineFloor,
+            GenreWeightById = genreWeightById,
+            GenreProfileNorm = _tuning.GenreChannelIsRawSum ? 0 : genreNorm,
+            AuthorIds = authorIds,
+            CreditsIncludeArtists = _tuning.CreditsIncludeArtists,
+            MaxPopularity = maxPopularity,
+            LogMaxPopularity = logMaxPopularity,
+            Obscurity = obscurity,
+            TagProfile = preparedTagProfile,
+            AvoidTagProfile = preparedAvoidTagProfile,
+            TagLookup = tagLookup,
+            TagTree = tagTree,
+            TagCandidateNormPower = _tuning.TagCandidateNormPower,
+            HasAvoid = hasAvoid,
+            AvoidNeutralize = _tuning.AvoidNeutralize,
+            RawAvoid = rawAvoid,
+            StdAvoid = stdAvoid,
+            PopResidualAvoid = popResidualAvoid,
+            AvoidTuning = avoidTuning,
+            Tuning = _tuning,
+            Weights = w,
+            Demote = demote,
+            PageShare = pageShare,
+            CommonWeight = _tuning.CommonWeight,
+            CommonPower = _tuning.CommonPower,
+        };
 
         if (poolRows.Count >= PoolParallelThreshold && features is null)
         {
@@ -1057,30 +1067,9 @@ public class SemanticRecommender(
 
                 for (var poolIndex = start; poolIndex < end; poolIndex++)
                 {
-                    var row = poolRows[poolIndex];
-                    var summary = SummarizePoolRow(
-                        index, row, queries, wideQueries, scales, standardizedAttribution, feelLayer, bridge, vec, rowWide, rowCos);
-                    var bestCosine = summary.BestCosine;
-                    var rawBestCosine = summary.RawBestCosine;
-                    var distinctiveness = summary.Distinctiveness;
-                    var bestSeedQuery = summary.BestSeedQuery;
-
-                    var seriesId = index.IdAt(row);
-                    var graphScore = graphScores.ScoreOf(seriesId);
-                    var coReadScore = coReadScores.ScoreOf(seriesId);
-                    var easeScore = easeScores.ScoreOf(seriesId);
-                    var tasteScore = scan.TasteByRow.Length > row && !float.IsNegativeInfinity(scan.TasteByRow[row])
-                        ? scan.TasteByRow[row]
-                        : 0;
-                    var tasteImputed = tasteMissing > 0 && !index.HasTasteAt(row);
-                    if (tasteImputed)
+                    if (!scorer.TryScore(poolIndex, vec, rowWide, rowCos, out var result))
                     {
-                        tasteScore = tasteMissing;
-                    }
-
-                    if (bestCosine < cosineFloor && !crowdInjected.Contains(row))
-                    {
-                        if (graphScore > 0 || coReadScore > 0)
+                        if (result.CrowdFloored)
                         {
                             localFloored++;
                         }
@@ -1088,87 +1077,12 @@ public class SemanticRecommender(
                         continue;
                     }
 
-                    var genreSum = GenreScore(
-                        index.GenresAt(row), genreWeightById, genreChannelRaw ? 0 : genreNorm);
-
-                    var authorMatch = false;
-                    foreach (var a in index.AuthorsAt(row))
-                    {
-                        if (authorIds.Contains(a))
-                        {
-                            authorMatch = true;
-                            break;
-                        }
-                    }
-
-                    if (!authorMatch && creditsIncludeArtists)
-                    {
-                        foreach (var a in index.ArtistsAt(row))
-                        {
-                            if (authorIds.Contains(a))
-                            {
-                                authorMatch = true;
-                                break;
-                            }
-                        }
-                    }
-
-                    var storedRank = index.PopularityAt(row);
-                    var rank = storedRank == VectorIndex.Unknown ? maxPopularity : Math.Max(1, storedRank);
-                    var scaledRank = Math.Clamp(Math.Log(rank) / logMaxPopularity, 0, 1);
-                    var percentile = obscurity == 0 ? 0.5 : scaledRank;
-
-                    var tagScore = TagMath.Score(
-                        index.TagsAt(row), preparedTagProfile, tagLookup, null, tagCandidateNormPower, tagTree);
-
-                    var semanticAvoid = !hasAvoid
-                        ? 0.0
-                        : avoidNeutralize == AvoidNeutralize.Relative
-                            ? RelativeAvoid(rawAvoid[poolIndex], rawBestCosine, avoidTuning)
-                            : popResidualAvoid is not null
-                                ? popResidualAvoid[poolIndex]
-                                : stdAvoid.Length > 0
-                                    ? stdAvoid[poolIndex]
-                                    : rawAvoid[poolIndex];
-                    var tagAvoid = preparedAvoidTagProfile.IsEmpty
-                        ? 0
-                        : TagMath.Score(
-                            index.TagsAt(row), preparedAvoidTagProfile, tagLookup, null, tagCandidateNormPower, tagTree);
-                    if (tagAvoid > 0)
+                    if (result.TagAvoid > 0)
                     {
                         localTagAvoid++;
                     }
 
-                    var avoidScore = BlendAvoid(semanticAvoid, tagAvoid, _tuning);
-
-                    var score = EmbeddingMath.HybridScore(
-                        bestCosine,
-                        genreSum,
-                        tagScore,
-                        authorMatch,
-                        index.RatingAt(row),
-                        obscurity,
-                        percentile,
-                        w,
-                        graphScore,
-                        coReadScore,
-                        Math.Max(0, distinctiveness),
-                        tasteScore,
-                        avoidScore,
-                        easeScore);
-                    if (demote is not null && demote.TryGetValue(seriesId, out var demotion))
-                    {
-                        score -= demotion;
-                    }
-
-                    if (commonLive)
-                    {
-                        score -= commonWeight * Math.Pow(pageShare!.ShareOf(seriesId), commonPower);
-                    }
-
-                    candidateChunks[poolIndex >> TextSummaryChunkShift][poolIndex & TextSummaryChunkMask] = new Candidate(
-                        row, score, bestSeedQuery, distinctiveness, authorMatch,
-                        graphScore > 0, coReadScore > 0, tasteScore > 0 && !tasteImputed, avoidScore > 0);
+                    candidateChunks[poolIndex >> TextSummaryChunkShift][poolIndex & TextSummaryChunkMask] = result.Candidate;
                     keptWord |= 1UL << (poolIndex - start);
                 }
 
@@ -1208,34 +1122,12 @@ public class SemanticRecommender(
                 : default;
             for (var poolIndex = 0; poolIndex < poolRows.Count; poolIndex++)
             {
-                var row = poolRows[poolIndex];
-                var summary = SummarizePoolRow(
-                    index, row, queries, wideQueries, scales, standardizedAttribution, feelLayer, bridge, seqRowVec, seqRowWide, seqCosines);
-                var bestCosine = summary.BestCosine;
-                var rawBestCosine = summary.RawBestCosine;
-                var distinctiveness = summary.Distinctiveness;
-                var bestSeedQuery = summary.BestSeedQuery;
-
-                var seriesId = index.IdAt(row);
-                var graphScore = graphScores.ScoreOf(seriesId);
-                var coReadScore = coReadScores.ScoreOf(seriesId);
-                var easeScore = easeScores.ScoreOf(seriesId);
-                // Floored at 0 in BestPerRow, so a row the artifact does not cover and a row it covers
-                // and finds dissimilar are both worth nothing here rather than one being a penalty.
-                var tasteScore = scan.TasteByRow.Length > row && !float.IsNegativeInfinity(scan.TasteByRow[row])
-                    ? scan.TasteByRow[row]
-                    : 0;
-                var tasteImputed = tasteMissing > 0 && !index.HasTasteAt(row);
-                if (tasteImputed)
-                {
-                    tasteScore = tasteMissing;
-                }
-                if (bestCosine < cosineFloor && !crowdInjected.Contains(row))
+                if (!scorer.TryScore(poolIndex, seqRowVec, seqRowWide, seqCosines, out var result))
                 {
                     // Counted, not just skipped: a row the crowd channels paid a MaxInjected slot for
                     // and that dies here is the channel being capped by a gate nothing measured, which
                     // is invisible without a number for it.
-                    if (graphScore > 0 || coReadScore > 0)
+                    if (result.CrowdFloored)
                     {
                         floored++;
                     }
@@ -1243,101 +1135,22 @@ public class SemanticRecommender(
                     continue;
                 }
 
-                var genreSum = GenreScore(
-                    index.GenresAt(row), genreWeightById, genreChannelRaw ? 0 : genreNorm);
-
-                var authorMatch = false;
-                foreach (var a in index.AuthorsAt(row))
-                {
-                    if (authorIds.Contains(a))
-                    {
-                        authorMatch = true;
-                        break;
-                    }
-                }
-
-                if (!authorMatch && creditsIncludeArtists)
-                {
-                    foreach (var a in index.ArtistsAt(row))
-                    {
-                        if (authorIds.Contains(a))
-                        {
-                            authorMatch = true;
-                            break;
-                        }
-                    }
-                }
-
-                // Obscurity percentile: 0 = most popular, 1 = most obscure. popularity_global_current
-                // is a rank whose "fame" is roughly log-distributed: most good candidates cluster at
-                // rank < 2000, so a linear percentile barely separates them. Log-scaling the rank
-                // spreads that popular cluster out so the dial can actually reorder it.
-                var storedRank = index.PopularityAt(row);
-                var rank = storedRank == VectorIndex.Unknown ? maxPopularity : Math.Max(1, storedRank);
-                var scaledRank = Math.Clamp(Math.Log(rank) / logMaxPopularity, 0, 1);
-                var percentile = obscurity == 0 ? 0.5 : scaledRank;
-
-                var tagScore = TagMath.Score(
-                    index.TagsAt(row), preparedTagProfile, tagLookup, null, tagCandidateNormPower, tagTree);
-
-                var semanticAvoid = !hasAvoid
-                    ? 0.0
-                    : avoidNeutralize == AvoidNeutralize.Relative
-                        ? RelativeAvoid(rawAvoid[poolIndex], rawBestCosine, avoidTuning)
-                        : popResidualAvoid is not null
-                            ? popResidualAvoid[poolIndex]
-                            : stdAvoid.Length > 0
-                                ? stdAvoid[poolIndex]
-                                : rawAvoid[poolIndex];
-                // Same norm power as the positive tag channel, so the two sit on one scale.
-                var tagAvoid = preparedAvoidTagProfile.IsEmpty
-                    ? 0
-                    : TagMath.Score(
-                        index.TagsAt(row), preparedAvoidTagProfile, tagLookup, null, tagCandidateNormPower, tagTree);
-                if (tagAvoid > 0)
+                if (result.TagAvoid > 0)
                 {
                     tagAvoidRows++;
                 }
 
-                var avoidScore = BlendAvoid(semanticAvoid, tagAvoid, _tuning);
-
-                var score = EmbeddingMath.HybridScore(
-                    bestCosine,
-                    genreSum,
-                    tagScore,
-                    authorMatch,
-                    index.RatingAt(row),
-                    obscurity,
-                    percentile,
-                    w,
-                    graphScore,
-                    coReadScore,
-                    Math.Max(0, distinctiveness),
-                    tasteScore,
-                    avoidScore,
-                    easeScore);
-                if (demote is not null && demote.TryGetValue(seriesId, out var demotion))
-                {
-                    score -= demotion;
-                }
-
-                if (commonLive)
-                {
-                    score -= commonWeight * Math.Pow(pageShare!.ShareOf(seriesId), commonPower);
-                }
-
+                var candidate = result.Candidate;
                 // Emitted for every POOLED candidate, not only the winners: fitting a ranker needs the
                 // rows that lost as much as the ones that won, and after this point the pool is
                 // collapsed and diversified.
                 features?.Add(new EmbeddingMath.CandidateFeatures(
-                    seriesId, bestCosine, genreSum, tagScore, authorMatch ? 1 : 0,
-                    index.RatingAt(row) / 100.0, graphScore, coReadScore, tasteScore,
-                    Math.Max(0, distinctiveness), scaledRank, avoidScore, tagAvoid, easeScore,
+                    result.SeriesId, result.BestCosine, result.GenreSum, result.TagScore, candidate.AuthorMatch ? 1 : 0,
+                    index.RatingAt(candidate.Row) / 100.0, result.GraphScore, result.CoReadScore, result.TasteScore,
+                    Math.Max(0, candidate.Distinctiveness), result.ScaledRank, result.AvoidScore, result.TagAvoid, result.EaseScore,
                     RouteOf(poolIndex, pooled.Count, injected.Count, coReadInjected.Count, tasteInjected.Count),
-                    storedRank == VectorIndex.Unknown ? 0 : storedRank, score));
-                scored.Add(new Candidate(
-                    row, score, bestSeedQuery, distinctiveness, authorMatch,
-                    graphScore > 0, coReadScore > 0, tasteScore > 0 && !tasteImputed, avoidScore > 0));
+                    result.StoredRank == VectorIndex.Unknown ? 0 : result.StoredRank, candidate.Score));
+                scored.Add(candidate);
             }
         }
 
@@ -1848,87 +1661,229 @@ public class SemanticRecommender(
         return new PoolTextSummary(bestCosine, rawBestCosine, distinctiveness, bestSeedQuery);
     }
 
-    /// <summary>SOH-paged double array backed by 32 KB pages from <see cref="SohPools.Doubles"/>.</summary>
-    private sealed class PagedDoubles : IReadOnlyList<double>, IDisposable
+    /// <summary>
+    /// The avoid pass over a range of pool rows: each row's raw avoid score, and its standardized
+    /// one when the scan measured avoid scales. The parallel and sequential paths both run it.
+    /// </summary>
+    private readonly struct PoolAvoidPass(
+        VectorIndex index,
+        List<int> poolRows,
+        List<SeedQuery> avoidQueries,
+        TasteLayer? feelLayer,
+        FeelBridge? bridge,
+        double[] avoidStrengths,
+        double avoidFloor,
+        QueryScale[]? avoidScales,
+        RecommenderTuning tuning,
+        PagedScoreBuffer rawAvoid,
+        PagedScoreBuffer stdAvoid)
     {
-        public static readonly PagedDoubles Empty = new([], 0);
-        private const int PageShift = 12; // 4,096 doubles = 32 KB (< 85 KB LOH)
-        private const int PageSize = 1 << PageShift;
-        private const int PageMask = PageSize - 1;
-
-        private readonly double[][] _pages;
-        private bool _returned;
-
-        private PagedDoubles(double[][] pages, int length)
+        public void Run(int start, int end)
         {
-            _pages = pages;
-            Length = length;
-        }
-
-        public int Length { get; }
-
-        public int Count => Length;
-
-        public double this[int index]
-        {
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => _pages[index >> PageShift][index & PageMask];
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            set => _pages[index >> PageShift][index & PageMask] = value;
-        }
-
-        public static PagedDoubles Rent(int count)
-        {
-            if (count <= 0)
+            Span<sbyte> avoidRowVec = stackalloc sbyte[index.Dimensions];
+            Span<float> rowAvoid = avoidQueries.Count <= 64
+                ? stackalloc float[avoidQueries.Count]
+                : new float[avoidQueries.Count];
+            for (var i = start; i < end; i++)
             {
-                return Empty;
-            }
-
-            var pageCount = (count + PageMask) >> PageShift;
-            var pages = new double[pageCount][];
-            var rented = 0;
-            try
-            {
-                for (; rented < pageCount; rented++)
+                ComputeRowAvoidCosines(index, poolRows[i], avoidQueries, feelLayer, bridge, avoidRowVec, rowAvoid);
+                rawAvoid[i] = AvoidScore(rowAvoid, avoidStrengths, avoidFloor);
+                if (avoidScales is not null)
                 {
-                    pages[rented] = SohPools.Doubles.Rent(PageSize);
+                    stdAvoid[i] = StandardizedAvoid(rowAvoid, avoidStrengths, avoidScales, tuning);
                 }
-
-                return new PagedDoubles(pages, count);
             }
-            catch
+        }
+    }
+
+    /// <summary>What <see cref="PoolRowScorer.TryScore"/> worked out for one pool row.</summary>
+    private readonly record struct PoolRowScore(
+        Candidate Candidate,
+        long SeriesId,
+        double BestCosine,
+        double GenreSum,
+        double TagScore,
+        double GraphScore,
+        double CoReadScore,
+        double EaseScore,
+        float TasteScore,
+        double ScaledRank,
+        int StoredRank,
+        double AvoidScore,
+        double TagAvoid,
+        bool CrowdFloored);
+
+    /// <summary>
+    /// Scores one pool row. The one copy of the per-row formula: the parallel production path and
+    /// the sequential path the eval harness runs (to collect features) both call it, so they
+    /// cannot drift apart. A struct, so the parallel loop allocates nothing per row.
+    /// </summary>
+    private readonly struct PoolRowScorer
+    {
+        public required VectorIndex Index { get; init; }
+        public required List<int> PoolRows { get; init; }
+        public required List<SeedQuery> Queries { get; init; }
+        public required WidenedQueryMatrix? WideQueries { get; init; }
+        public required QueryScale[]? Scales { get; init; }
+        public required bool StandardizedAttribution { get; init; }
+        public required TasteLayer? FeelLayer { get; init; }
+        public required FeelBridge? Bridge { get; init; }
+        public required GraphChannelScores GraphScores { get; init; }
+        public required GraphChannelScores CoReadScores { get; init; }
+        public required EaseChannelScores EaseScores { get; init; }
+        public required PagedFloats TasteByRow { get; init; }
+        public required float TasteMissing { get; init; }
+        public required HashSet<int> CrowdInjected { get; init; }
+        public required double CosineFloor { get; init; }
+        public required Dictionary<int, double> GenreWeightById { get; init; }
+        public required double GenreProfileNorm { get; init; }
+        public required HashSet<int> AuthorIds { get; init; }
+        public required bool CreditsIncludeArtists { get; init; }
+        public required long MaxPopularity { get; init; }
+        public required double LogMaxPopularity { get; init; }
+        public required double Obscurity { get; init; }
+        public required TagMath.PreparedProfile TagProfile { get; init; }
+        public required TagMath.PreparedProfile AvoidTagProfile { get; init; }
+        public required TagMath.TagScoreLookup TagLookup { get; init; }
+        public required TagMath.TagTree TagTree { get; init; }
+        public required double TagCandidateNormPower { get; init; }
+        public required bool HasAvoid { get; init; }
+        public required AvoidNeutralize AvoidNeutralize { get; init; }
+        public required PagedScoreBuffer RawAvoid { get; init; }
+        public required PagedScoreBuffer StdAvoid { get; init; }
+        public required double[]? PopResidualAvoid { get; init; }
+        public required RecommenderTuning AvoidTuning { get; init; }
+        public required RecommenderTuning Tuning { get; init; }
+        public required EmbeddingMath.Weights Weights { get; init; }
+        public required IReadOnlyDictionary<long, double>? Demote { get; init; }
+        public required PageFrequency? PageShare { get; init; }
+        public required double CommonWeight { get; init; }
+        public required double CommonPower { get; init; }
+
+        /// <returns>
+        /// False when the cosine floor drops the row; <see cref="PoolRowScore.CrowdFloored"/> then
+        /// says whether a crowd channel had backed it.
+        /// </returns>
+        public bool TryScore(
+            int poolIndex, Span<sbyte> rowVec, Span<short> rowWide, Span<float> rowCosines, out PoolRowScore result)
+        {
+            var index = Index;
+            var row = PoolRows[poolIndex];
+            var summary = SummarizePoolRow(
+                index, row, Queries, WideQueries, Scales, StandardizedAttribution, FeelLayer, Bridge, rowVec, rowWide, rowCosines);
+            var bestCosine = summary.BestCosine;
+            var rawBestCosine = summary.RawBestCosine;
+            var distinctiveness = summary.Distinctiveness;
+            var bestSeedQuery = summary.BestSeedQuery;
+
+            var seriesId = index.IdAt(row);
+            var graphScore = GraphScores.ScoreOf(seriesId);
+            var coReadScore = CoReadScores.ScoreOf(seriesId);
+            var easeScore = EaseScores.ScoreOf(seriesId);
+            // Floored at 0 in BestPerRow, so a row the artifact does not cover and a row it covers
+            // and finds dissimilar are both worth nothing here rather than one being a penalty.
+            var tasteScore = TasteByRow.Length > row && !float.IsNegativeInfinity(TasteByRow[row])
+                ? TasteByRow[row]
+                : 0;
+            var tasteImputed = TasteMissing > 0 && !index.HasTasteAt(row);
+            if (tasteImputed)
             {
-                for (var i = 0; i < rented; i++)
+                tasteScore = TasteMissing;
+            }
+
+            if (bestCosine < CosineFloor && !CrowdInjected.Contains(row))
+            {
+                result = new PoolRowScore(
+                    default, seriesId, bestCosine, 0, 0, graphScore, coReadScore, easeScore, tasteScore, 0, 0, 0, 0,
+                    CrowdFloored: graphScore > 0 || coReadScore > 0);
+                return false;
+            }
+
+            var genreSum = GenreScore(index.GenresAt(row), GenreWeightById, GenreProfileNorm);
+
+            var authorMatch = false;
+            foreach (var a in index.AuthorsAt(row))
+            {
+                if (AuthorIds.Contains(a))
                 {
-                    SohPools.Doubles.Return(pages[i]);
+                    authorMatch = true;
+                    break;
                 }
-
-                throw;
             }
-        }
 
-        public IEnumerator<double> GetEnumerator()
-        {
-            for (var i = 0; i < Length; i++)
+            if (!authorMatch && CreditsIncludeArtists)
             {
-                yield return this[i];
+                foreach (var a in index.ArtistsAt(row))
+                {
+                    if (AuthorIds.Contains(a))
+                    {
+                        authorMatch = true;
+                        break;
+                    }
+                }
             }
-        }
 
-        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+            // Obscurity percentile: 0 = most popular, 1 = most obscure. popularity_global_current
+            // is a rank whose "fame" is roughly log-distributed: most good candidates cluster at
+            // rank < 2000, so a linear percentile barely separates them. Log-scaling the rank
+            // spreads that popular cluster out so the dial can actually reorder it.
+            var storedRank = index.PopularityAt(row);
+            var rank = storedRank == VectorIndex.Unknown ? MaxPopularity : Math.Max(1, storedRank);
+            var scaledRank = Math.Clamp(Math.Log(rank) / LogMaxPopularity, 0, 1);
+            var percentile = Obscurity == 0 ? 0.5 : scaledRank;
 
-        public void Dispose()
-        {
-            if (_returned || _pages.Length == 0)
+            var tagScore = TagMath.Score(
+                index.TagsAt(row), TagProfile, TagLookup, null, TagCandidateNormPower, TagTree);
+
+            var semanticAvoid = !HasAvoid
+                ? 0.0
+                : AvoidNeutralize == AvoidNeutralize.Relative
+                    ? RelativeAvoid(RawAvoid[poolIndex], rawBestCosine, AvoidTuning)
+                    : PopResidualAvoid is not null
+                        ? PopResidualAvoid[poolIndex]
+                        : StdAvoid.Capacity > 0
+                            ? StdAvoid[poolIndex]
+                            : RawAvoid[poolIndex];
+            // Same norm power as the positive tag channel, so the two sit on one scale.
+            var tagAvoid = AvoidTagProfile.IsEmpty
+                ? 0
+                : TagMath.Score(
+                    index.TagsAt(row), AvoidTagProfile, TagLookup, null, TagCandidateNormPower, TagTree);
+
+            var avoidScore = BlendAvoid(semanticAvoid, tagAvoid, Tuning);
+
+            var score = EmbeddingMath.HybridScore(
+                bestCosine,
+                genreSum,
+                tagScore,
+                authorMatch,
+                index.RatingAt(row),
+                Obscurity,
+                percentile,
+                Weights,
+                graphScore,
+                coReadScore,
+                Math.Max(0, distinctiveness),
+                tasteScore,
+                avoidScore,
+                easeScore);
+            if (Demote is not null && Demote.TryGetValue(seriesId, out var demotion))
             {
-                return;
+                score -= demotion;
             }
 
-            _returned = true;
-            foreach (var page in _pages)
+            if (PageShare is not null)
             {
-                SohPools.Doubles.Return(page);
+                score -= CommonWeight * Math.Pow(PageShare.ShareOf(seriesId), CommonPower);
             }
+
+            result = new PoolRowScore(
+                new Candidate(
+                    row, score, bestSeedQuery, distinctiveness, authorMatch,
+                    graphScore > 0, coReadScore > 0, tasteScore > 0 && !tasteImputed, avoidScore > 0),
+                seriesId, bestCosine, genreSum, tagScore, graphScore, coReadScore, easeScore, tasteScore,
+                scaledRank, storedRank, avoidScore, tagAvoid, CrowdFloored: false);
+            return true;
         }
     }
 
@@ -2236,10 +2191,10 @@ public class SemanticRecommender(
             }
 
             var take = Math.Min(poolPerQuery, rowCount);
-            var heaps = new TopRowHeap[queryCount];
+            var heaps = new TopRowHeap<float>[queryCount];
             for (var q = 0; q < queryCount; q++)
             {
-                heaps[q] = new TopRowHeap(take);
+                heaps[q] = new TopRowHeap<float>(take);
             }
 
             var counts = needQueryScales ? new long[queryCount] : null;
@@ -3881,7 +3836,7 @@ public class SemanticRecommender(
         Parallel.For(0, cosines.Length, c =>
         {
             var channel = cosines[c];
-            var heap = new TopRowHeap(Math.Min(poolPerQuery, rowCount));
+            var heap = new TopRowHeap<float>(Math.Min(poolPerQuery, rowCount));
             for (var row = 0; row < rowCount; row++)
             {
                 if (!float.IsNegativeInfinity(channel0[row]))
@@ -4133,7 +4088,7 @@ public class SemanticRecommender(
 
         var table = easeScores.Table!;
         var scores = easeScores.Scores;
-        var heap = new TopDoubleRowHeap(tuning.MaxInjected);
+        var heap = new TopRowHeap<double>(tuning.MaxInjected);
         for (var i = 0; i < scores.TouchedCount; i++)
         {
             var item = scores.TouchedAt(i);

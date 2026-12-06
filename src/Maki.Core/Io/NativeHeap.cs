@@ -72,6 +72,23 @@ public static unsafe class NativeHeap
     /// <summary>How many trims have run since the process started.</summary>
     public static int Trims => Volatile.Read(ref _trims);
 
+    /// <summary>The entries of an <c>LD_PRELOAD</c> value, which ld.so separates by colons, spaces or tabs.</summary>
+    public static string[] PreloadEntries(string? ldPreload) =>
+        string.IsNullOrWhiteSpace(ldPreload)
+            ? []
+            : ldPreload.Split([':', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>Whether a preload entry is jemalloc: <c>libjemalloc.so</c> or a versioned <c>libjemalloc.so.N</c>, in any folder.</summary>
+    public static bool IsJemallocLibrary(string path)
+    {
+        var fileName = Path.GetFileName(path);
+        return fileName.Equals("libjemalloc.so", StringComparison.OrdinalIgnoreCase)
+            || fileName.StartsWith("libjemalloc.so.", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Whether <paramref name="ldPreload"/> asks for jemalloc.</summary>
+    public static bool PreloadsJemalloc(string? ldPreload) => PreloadEntries(ldPreload).Any(IsJemallocLibrary);
+
     /// <summary>
     /// The active Linux native allocator (<c>"jemalloc"</c>, <c>"glibc"</c>, or <c>"unknown"</c>),
     /// or null off Linux.
@@ -157,9 +174,7 @@ public static unsafe class NativeHeap
     /// </summary>
     public static void CollectAndTrim()
     {
-        System.Runtime.GCSettings.LargeObjectHeapCompactionMode =
-            System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
-        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        CompactingCollect();
         // Finalizers free native buffers too, so wait for them before purging allocator arenas.
         GC.WaitForPendingFinalizers();
         Trim();
@@ -173,14 +188,18 @@ public static unsafe class NativeHeap
     /// </summary>
     public static void CollectFullyAndTrim()
     {
-        System.Runtime.GCSettings.LargeObjectHeapCompactionMode =
-            System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
-        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        CompactingCollect();
         GC.WaitForPendingFinalizers();
+        CompactingCollect();
+        Trim();
+    }
+
+    /// <summary>One aggressive, blocking, compacting collect of every generation, the large object heap included.</summary>
+    private static void CompactingCollect()
+    {
         System.Runtime.GCSettings.LargeObjectHeapCompactionMode =
             System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-        Trim();
     }
 
     /// <summary>

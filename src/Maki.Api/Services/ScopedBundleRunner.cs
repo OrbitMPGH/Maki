@@ -63,6 +63,24 @@ internal static class ScopedBundleRunner
         }, ct);
     }
 
+    /// <summary>
+    /// A lane's result, or null when it failed, so one lane never fails the whole bundle; the page then
+    /// asks for that part on its own.
+    /// </summary>
+    public static async Task<object?> OrNullAsync(Task<object?> lane, HttpContext context, string name, CancellationToken ct)
+    {
+        var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(ScopedBundleRunner));
+        try
+        {
+            return await lane;
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Bundle lane {Lane} failed; the page loads it on its own", name);
+            return null;
+        }
+    }
+
     /// <summary>Observes faults on a lane left warming in the background past a soft deadline.</summary>
     public static void ObserveFaults(Task task)
     {

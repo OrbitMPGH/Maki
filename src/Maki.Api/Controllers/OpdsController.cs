@@ -320,8 +320,10 @@ public class OpdsController(
 
         if (jpegXl)
         {
-            var (bytes, type) = await JpegXlPages.TranscodeAsync(stream, ct);
-            return File(bytes, type, lastModified: null, entityTag: etag);
+            var transcoded = await JpegXlPages.TranscodeAsync(stream, ct);
+            return transcoded.Stored is { } stored
+                ? File(stored, transcoded.ContentType, lastModified: null, entityTag: etag)
+                : File(transcoded.Bytes!, transcoded.ContentType, lastModified: null, entityTag: etag);
         }
 
         return File(stream, CbzReader.ContentType(entry), lastModified: null, entityTag: etag);

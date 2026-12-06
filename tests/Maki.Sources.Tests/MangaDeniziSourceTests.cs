@@ -334,10 +334,16 @@ public class MangaDeniziDescramblerTests
     /// built straight from the plan's pseudocode rather than by calling into production code, so a
     /// bug shared between the two would not pass unnoticed.
     /// </summary>
-    private static Raster Scramble(Raster original, int grid, uint seed)
+    private static Raster Scramble(Raster original, int grid, uint seed) => Remap(original, grid, seed, scramble: true);
+
+    /// <summary>The descramble from the same pseudocode, pixel by pixel: the reference for the native path.</summary>
+    private static Raster ReferenceDescramble(Raster scrambled, int grid, uint seed) =>
+        Remap(scrambled, grid, seed, scramble: false);
+
+    private static Raster Remap(Raster source, int grid, uint seed, bool scramble)
     {
-        var width = original.Width;
-        var height = original.Height;
+        var width = source.Width;
+        var height = source.Height;
         var l = Math.Max(1, Math.Min(grid, Math.Min(width, height)));
 
         var u = Slices(width, l);
@@ -347,7 +353,7 @@ public class MangaDeniziDescramblerTests
         var p = MapSlices(u, m);
         var g = MapSlices(c, f);
 
-        var scrambled = new Raster(width, height, bands: 3);
+        var result = new Raster(width, height, bands: 3);
         for (var row = 0; row < l; row++)
         {
             for (var col = 0; col < l; col++)
@@ -358,13 +364,33 @@ public class MangaDeniziDescramblerTests
                 {
                     for (var x = 0; x < p[col].Length; x++)
                     {
-                        scrambled[p[col].Offset + x, g[row].Offset + y] = original[u[m[col]].Offset + x, c[f[row]].Offset + y];
+                        var (sx, sy) = (p[col].Offset + x, g[row].Offset + y);
+                        var (ox, oy) = (u[m[col]].Offset + x, c[f[row]].Offset + y);
+                        if (scramble)
+                        {
+                            result[sx, sy] = source[ox, oy];
+                        }
+                        else
+                        {
+                            result[ox, oy] = source[sx, sy];
+                        }
                     }
                 }
             }
         }
 
-        return scrambled;
+        return result;
+    }
+
+    /// <summary>The production path: <paramref name="source"/> as a native raster through the descrambler, read back.</summary>
+    private static Raster Descramble(Raster source, int grid, uint seed)
+    {
+        using var native = NativeRaster.Allocate(source.Width, source.Height, source.Bands);
+        source.Pixels.CopyTo(native.WritableSpan);
+        using var descrambled = MangaDeniziDescrambler.Descramble(native, grid, seed);
+        var result = new Raster(descrambled.Width, descrambled.Height, bands: descrambled.Bands);
+        descrambled.Span.CopyTo(result.Pixels);
+        return result;
     }
 
     private static void AssertPixelsEqual(Raster expected, Raster actual)
@@ -390,7 +416,7 @@ public class MangaDeniziDescramblerTests
         var original = CoordinateImage(width, height);
         var scrambled = Scramble(original, grid, seed);
 
-        var descrambled = MangaDeniziDescrambler.Descramble(scrambled, grid, seed);
+        var descrambled = Descramble(scrambled, grid, seed);
 
         AssertPixelsEqual(original, descrambled);
     }
@@ -401,7 +427,7 @@ public class MangaDeniziDescramblerTests
     {
         var image = CoordinateImage(10, 10);
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => MangaDeniziDescrambler.Descramble(image, grid, 1u));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Descramble(image, grid, 1u));
     }
 
     [Fact]
@@ -414,7 +440,7 @@ public class MangaDeniziDescramblerTests
         var expected = Raster.Decode(
             File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "mangadenizi-page1-expected.jpg")), bands: 3);
 
-        var descrambled = MangaDeniziDescrambler.Descramble(scrambled, 10, 316064641u);
+        var descrambled = Descramble(scrambled, 10, 316064641u);
 
         // The expected fixture was captured once through a lossy JPEG encode (the Python port
         // used to verify the algorithm by eye), so pixels differ by a few units even for an
@@ -431,7 +457,7 @@ public class MangaDeniziDescramblerTests
         Assert.True(scrambledDiff > 30.0, $"Scrambled input unexpectedly close to the expected output ({scrambledDiff})");
 
         // Negative control 2: an off-by-one seed must not produce the same layout.
-        var wrongSeed = MangaDeniziDescrambler.Descramble(scrambled, 10, 316064642u);
+        var wrongSeed = Descramble(scrambled, 10, 316064642u);
         var wrongSeedDiff = MeanAbsoluteDifference(expected, wrongSeed);
         Assert.True(wrongSeedDiff > 30.0, $"Wrong seed unexpectedly close to the expected output ({wrongSeedDiff})");
     }
@@ -441,7 +467,7 @@ public class MangaDeniziDescramblerTests
     {
         var raw = FakeHttpClientFactory.BinaryFixture("mangadenizi-page1.bin");
         var managedSource = Raster.Decode(raw, bands: 3);
-        var managedDescrambled = MangaDeniziDescrambler.Descramble(managedSource, 10, 316064641u);
+        var managedDescrambled = ReferenceDescramble(managedSource, 10, 316064641u);
         var expectedWebp = managedDescrambled.EncodeWebp(90);
 
         using var nativeSource = Raster.DecodeNative(raw);

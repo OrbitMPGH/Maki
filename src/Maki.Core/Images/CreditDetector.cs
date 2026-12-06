@@ -74,6 +74,12 @@ public static class CreditDetector
 {
     public const int Width = RecapDetector.Width;
 
+    /// <summary>
+    /// <see cref="ShrinkThumb"/> counts each row's colour and white pixels in bytes, so a row can hold at
+    /// most 255 pixels. This stops compiling once <see cref="Width"/> no longer fits a byte.
+    /// </summary>
+    private const byte RowCountCeiling = Width;
+
     /// <summary>Bumped whenever a change to matching or settling could change an answer; stored answers below it are found again.</summary>
     public const int Version = 2;
 
@@ -348,15 +354,13 @@ public static class CreditDetector
         var pixels = cast.WriteToMemory<byte>();
         var colour = new byte[height];
         var white = new byte[height];
-        var grey = new byte[height * Width];
         var hasChroma = false;
 
         if (bands >= 3)
         {
             for (var y = 0; y < height; y++)
             {
-                var greyRow = y * Width;
-                var at = greyRow * bands;
+                var at = y * Width * bands;
                 byte rowColour = 0;
                 byte rowWhite = 0;
                 for (var x = 0; x < Width; x++, at += bands)
@@ -364,7 +368,6 @@ public static class CreditDetector
                     int r = pixels[at], g = pixels[at + 1], b = pixels[at + 2];
                     if (r == g && g == b)
                     {
-                        grey[greyRow + x] = (byte)r;
                         if (r > WhiteFloor)
                         {
                             rowWhite++;
@@ -396,8 +399,7 @@ public static class CreditDetector
             hasChroma = true;
             for (var y = 0; y < height; y++)
             {
-                var greyRow = y * Width;
-                var at = greyRow * bands;
+                var at = y * Width * bands;
                 byte rowColour = 0;
                 byte rowWhite = 0;
                 for (var x = 0; x < Width; x++, at += bands)
@@ -425,6 +427,7 @@ public static class CreditDetector
             }
         }
 
+        byte[] grey;
         if (hasChroma)
         {
             // Keep colour-to-grey conversion bit-identical to libvips Colourspace(Bw) so stored StripVersion 1
@@ -435,6 +438,15 @@ public static class CreditDetector
             using var band = bw.Bands > 1 ? bw.ExtractBand(0) : bw.Copy();
             using var greyImg = band.Format == Enums.BandFormat.Uchar ? band.Copy() : band.Cast(Enums.BandFormat.Uchar);
             grey = greyImg.WriteToMemory<byte>();
+        }
+        else
+        {
+            // Every pixel is neutral, so its grey level is any one channel.
+            grey = new byte[height * Width];
+            for (int i = 0, at = 0; i < grey.Length; i++, at += bands)
+            {
+                grey[i] = pixels[at];
+            }
         }
 
         return new CreditPage(new GreyPage(grey, height), colour, white);
