@@ -288,12 +288,10 @@ public static class PageConversion
     /// Throws <see cref="VipsException"/> when a JPEG or PNG does not decode, so a damaged file is
     /// left for the health scan instead of being rewritten around the damage.
     /// </summary>
-    public static Page Convert(byte[] bytes, string extension, PageConversionSettings settings) =>
-        Convert(bytes, extension, settings, ImageWorkGate.DefaultJxlThreads());
-
-    internal static Page Convert(byte[] bytes, string extension, PageConversionSettings settings, int jxlThreads)
+    public static Page Convert(byte[] bytes, string extension, PageConversionSettings settings)
     {
-        var converted = ConvertSpan(bytes.AsSpan(), () => new MemoryStream(bytes, writable: false), extension, settings, jxlThreads);
+        var converted = ConvertSpan(bytes.AsSpan(), () => new MemoryStream(bytes, writable: false), extension, settings,
+            ImageWorkGate.DefaultJxlThreads());
         return converted.Converted ? converted : converted with { Bytes = bytes };
     }
 
