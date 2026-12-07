@@ -5,14 +5,19 @@
 Builds small synthetic SQLite fixtures and multimodal .npz caches in a temporary folder, runs
 build-feel-vectors.py end-to-end, and verifies:
 
-  arctic-default   legacy CLI (no multimodal flags) writes valid 256d int8 feel-vectors-v1.
-  multimodal-full  quad-modal build with partial-coverage profiles_emb (adult rows missing)
-                   renormalizes cleanly, preserves unit norm, sets cone-shift coordinate, and
-                   records multimodal metadata.
-  fold-inheritance inherits non-'all' trainingFold from coread-edges.db.
-  pack-clean       graph-artifact.cs feel accepts the multimodal output and packs only
-                   item_vectors and meta.
-  validation       rejects out-of-range --cone-shift, --content-weight, and malformed .npz.
+  arctic-default    legacy CLI (no multimodal flags) writes valid 256d int8 feel-vectors-v1.
+  multimodal-full   quad-modal build with partial-coverage profiles_emb renormalizes cleanly,
+                    preserves unit norm, sets cone-shift coordinate, and records provenance meta.
+  partial-no-qwen   multimodal build omitting --qwen-text (Arctic residual fallback) with rows
+                    absent from ALL active content caches (and zero-padded .npz rows) keeps exact
+                    cone-shift coordinate sqrt(cone_shift) and unit norm on every row.
+  content-only      --content-weight 1.0 builds cleanly when coverage is 100%, omits distiller
+                    meta keys, and fails cleanly when any row lacks an active content vector.
+  fold-inheritance  inherits non-'all' trainingFold from coread-edges.db.
+  pack-clean        graph-artifact.cs feel accepts the multimodal output and packs only
+                    item_vectors and meta.
+  validation        rejects invalid --cone-shift, --content-weight, non-finite weights, non-positive
+                    dims, narrow content width, non-integer IDs, and malformed .npz with specific errors.
 
 Uses no real data and sends nothing anywhere. Exit code 0 means every check passed.
 """
@@ -111,21 +116,24 @@ def write_synthetic_fixtures(root: Path, n_series: int = 220, training_fold: str
     con.commit()
     con.close()
 
-    def write_npz(name: str, sub_ids: np.ndarray, dim: int) -> Path:
+    def write_npz(name: str, sub_ids: np.ndarray, dim: int, zero_tail: int = 0) -> Path:
         p = root / name
         mat = rng.standard_normal((len(sub_ids), dim)).astype(np.float32)
         mat /= np.linalg.norm(mat, axis=1, keepdims=True)
         scales = np.max(np.abs(mat), axis=1) / 127.0
         q = np.clip(np.round(mat / scales[:, None]), -127, 127).astype(np.int8)
+        if zero_tail > 0:
+            q[-zero_tail:] = 0
+            scales[-zero_tail:] = 0.0
         np.savez(p, ids=sub_ids, q=q, scales=scales.astype(np.float32))
         return p
 
     # qwen_text: 100% coverage, 256d
     qwen_p = write_npz("qwen_text.npz", ids, 256)
-    # cover_siglip: 95% coverage, 192d raw -> exercises PCA reduction to 128d + missing-cover zeroing
-    siglip_p = write_npz("cover_siglip.npz", ids[:int(n_series * 0.95)], 192)
-    # cover_vl: 95% coverage, 128d
-    vl_p = write_npz("cover_vl.npz", ids[:int(n_series * 0.95)], 128)
+    # cover_siglip: 90% coverage (plus 5 zero-padded rows), 192d raw -> exercises PCA reduction + zero-row mask
+    siglip_p = write_npz("cover_siglip.npz", ids[:int(n_series * 0.90)], 192, zero_tail=5)
+    # cover_vl: 100% coverage, 128d (supports content-only 100% test alongside qwen_text)
+    vl_p = write_npz("cover_vl.npz", ids, 128)
     # profiles_emb: 60% coverage (simulating safe+suggestive subset), 128d, shuffled order
     prof_ids = rng.permutation(ids[:int(n_series * 0.60)])
     prof_p = write_npz("profiles_emb.npz", prof_ids, 128)
@@ -222,11 +230,11 @@ def main() -> int:
                 or meta.get("contentWeight") != "0.3"
                 or meta.get("coneShift") != "0.25"
                 or meta.get("modalities") != "qwen_text,cover_siglip,cover_vl,profiles_emb"
+                or len(meta.get("inputs", "").split(",")) != 4
             ):
                 failures.append(f"multimodal-full: unexpected meta {meta}")
             if len(ids) != 220 or not np.all(np.isfinite(vecs)) or np.max(np.abs(norms - 1.0)) > 0.06:
                 failures.append(f"multimodal-full: bad vector norms min={norms.min():.3f} max={norms.max():.3f}")
-            # Final coordinate must equal sqrt(0.25) = 0.50 on both profile-covered and uncovered rows
             if np.max(np.abs(cone_col - 0.5)) > 0.02:
                 failures.append(f"multimodal-full: cone-shift coord drifted min={cone_col.min():.4f} max={cone_col.max():.4f}")
 
@@ -239,7 +247,72 @@ def main() -> int:
             if pack_res.returncode != 0 or not list(pack_out.glob("feel-vectors-*.db.zst")):
                 failures.append(f"pack-clean: exit {pack_res.returncode}\n{pack_res.stdout}\n{pack_res.stderr}")
 
-        # 4. fold-inheritance
+        # 4. partial-no-qwen (omits --qwen-text -> Arctic residual fallback + completely uncovered tail rows)
+        out_partial = scratch / "feel-partial.db"
+        res = run_builder([
+            "--dump", str(fx["dump"]),
+            "--embeddings", str(fx["embeddings"]),
+            "--coread", str(fx["coread"]),
+            "--reco", str(fx["reco"]),
+            "--cover-siglip", str(fx["cover_siglip"]),
+            "--profiles-emb", str(fx["profiles_emb"]),
+            "--epochs", "2", "--batch-size", "32", "--seed", "42",
+            "--out", str(out_partial),
+        ])
+        if res.returncode != 0:
+            failures.append(f"partial-no-qwen: exit {res.returncode}\n{res.stderr}\n{res.stdout}")
+        else:
+            _, meta, ids, vecs = read_feel_db(out_partial)
+            norms = np.linalg.norm(vecs, axis=1)
+            cone_col = vecs[:, -1]
+            if meta.get("modalities") != "cover_siglip,profiles_emb":
+                failures.append(f"partial-no-qwen: unexpected modalities {meta.get('modalities')!r}")
+            if len(ids) != 220 or not np.all(np.isfinite(vecs)) or np.max(np.abs(norms - 1.0)) > 0.06:
+                failures.append(f"partial-no-qwen: bad vector norms min={norms.min():.3f} max={norms.max():.3f}")
+            # Both covered rows (first 193) and uncovered/zero-padded rows (last 27) must keep exact 0.50 cone shift
+            if np.max(np.abs(cone_col - 0.5)) > 0.02:
+                failures.append(
+                    f"partial-no-qwen: uncovered rows distorted cone coord min={cone_col.min():.4f} max={cone_col.max():.4f}"
+                )
+
+        # 5. content-only (100% coverage passes, omits distiller meta; incomplete coverage fails cleanly)
+        out_co = scratch / "feel-content-only.db"
+        res = run_builder([
+            "--dump", str(fx["dump"]),
+            "--embeddings", str(fx["embeddings"]),
+            "--coread", str(fx["coread"]),
+            "--reco", str(fx["reco"]),
+            "--qwen-text", str(fx["qwen_text"]),
+            "--qwen-text-content-dim", "256",
+            "--cover-vl", str(fx["cover_vl"]),
+            "--content-weight", "1.0", "--cone-shift", "0.25",
+            "--out", str(out_co),
+        ])
+        if res.returncode != 0:
+            failures.append(f"content-only: exit {res.returncode}\n{res.stderr}\n{res.stdout}")
+        else:
+            _, meta, ids, vecs = read_feel_db(out_co)
+            cone_col = vecs[:, -1]
+            if meta.get("mode") != "content-only" or "epochs" in meta or "pairs" in meta:
+                failures.append(f"content-only: unexpected meta {meta}")
+            if len(ids) != 220 or np.max(np.abs(cone_col - 0.5)) > 0.02:
+                failures.append(f"content-only: bad cone coord min={cone_col.min():.4f} max={cone_col.max():.4f}")
+
+        res = run_builder([
+            "--dump", str(fx["dump"]),
+            "--embeddings", str(fx["embeddings"]),
+            "--coread", str(fx["coread"]),
+            "--reco", str(fx["reco"]),
+            "--cover-siglip", str(fx["cover_siglip"]),
+            "--cover-siglip-dim", "192",
+            "--profiles-emb", str(fx["profiles_emb"]),
+            "--content-weight", "1.0", "--cone-shift", "0.25",
+            "--out", str(scratch / "feel-co-incomplete.db"),
+        ])
+        if res.returncode == 0 or "requires 100% modality coverage" not in res.stderr:
+            failures.append(f"content-only-incomplete: expected 100% coverage error, got rc={res.returncode} stderr={res.stderr!r}")
+
+        # 6. fold-inheritance
         fx_fold = write_synthetic_fixtures(scratch / "fx-fold", n_series=220, training_fold="1,2,3")
         out_fold = scratch / "feel-fold.db"
         res = run_builder([
@@ -259,13 +332,17 @@ def main() -> int:
             if meta.get("trainingFold") != "1,2,3":
                 failures.append(f"fold-inheritance: expected trainingFold='1,2,3', got {meta.get('trainingFold')!r}")
 
-        # 5. validation errors
+        # 7. validation errors (assert specific stderr diagnostics)
         bad_cases = [
-            ("bad-cone", ["--cone-shift", "1.0", "--qwen-text", str(fx["qwen_text"])]),
-            ("bad-cw", ["--content-weight", "1.5", "--qwen-text", str(fx["qwen_text"])]),
-            ("cw-no-mm", ["--content-weight", "0.3"]),
+            ("bad-cone", ["--cone-shift", "1.0", "--qwen-text", str(fx["qwen_text"])], "--cone-shift must be finite in [0, 1)"),
+            ("bad-cw", ["--content-weight", "1.5", "--qwen-text", str(fx["qwen_text"])], "--content-weight must be finite in [0, 1]"),
+            ("cw-no-mm", ["--content-weight", "0.3"], "--content-weight > 0 requires at least one multimodal cache"),
+            ("inf-wt", ["--qwen-text", str(fx["qwen_text"]), "--qwen-text-weight", "inf"], "--qwen-text-weight must be finite"),
+            ("zero-dim", ["--qwen-text", str(fx["qwen_text"]), "--qwen-text-content-dim", "0"], "--qwen-text-content-dim must be positive"),
+            ("neg-dim", ["--qwen-text", str(fx["qwen_text"]), "--qwen-text-content-dim", "-1"], "--qwen-text-content-dim must be positive"),
+            ("narrow-co", ["--cover-siglip", str(fx["cover_siglip"]), "--content-weight", "1.0"], "Active multimodal content width (128) is smaller than required"),
         ]
-        for name, extra in bad_cases:
+        for name, extra, expected_err in bad_cases:
             res = run_builder([
                 "--dump", str(fx["dump"]),
                 "--embeddings", str(fx["embeddings"]),
@@ -274,8 +351,8 @@ def main() -> int:
                 "--out", str(scratch / f"{name}.db"),
                 *extra,
             ])
-            if res.returncode == 0:
-                failures.append(f"validation ({name}): expected non-zero exit")
+            if res.returncode == 0 or expected_err not in res.stderr:
+                failures.append(f"validation ({name}): expected {expected_err!r}, got rc={res.returncode} stderr={res.stderr!r}")
 
         bad_npz = scratch / "bad.npz"
         np.savez(bad_npz, ids=np.array([1, 2]), q=np.zeros((2, 16), dtype=np.int8))
@@ -287,15 +364,33 @@ def main() -> int:
             "--qwen-text", str(bad_npz),
             "--out", str(scratch / "bad-npz.db"),
         ])
-        if res.returncode == 0:
-            failures.append("validation (bad-npz): expected non-zero exit for missing 'scales' key")
+        if res.returncode == 0 or "missing required npz keys" not in res.stderr:
+            failures.append(f"validation (bad-npz): expected missing-keys error, got rc={res.returncode} stderr={res.stderr!r}")
+
+        float_ids_npz = scratch / "float_ids.npz"
+        np.savez(
+            float_ids_npz,
+            ids=np.array([1001.5, 1002.0], dtype=np.float64),
+            q=np.ones((2, 256), dtype=np.int8),
+            scales=np.array([0.01, 0.01], dtype=np.float32),
+        )
+        res = run_builder([
+            "--dump", str(fx["dump"]),
+            "--embeddings", str(fx["embeddings"]),
+            "--coread", str(fx["coread"]),
+            "--reco", str(fx["reco"]),
+            "--qwen-text", str(float_ids_npz),
+            "--out", str(scratch / "float-ids.db"),
+        ])
+        if res.returncode == 0 or "must have integer dtype" not in res.stderr:
+            failures.append(f"validation (float-ids): expected integer dtype error, got rc={res.returncode} stderr={res.stderr!r}")
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
     for failure in failures:
         print(f"FAIL {failure}")
     if not failures:
-        print("ok: arctic-default, multimodal-full, fold-inheritance, pack-clean, validation")
+        print("ok: arctic-default, multimodal-full, partial-no-qwen, content-only, fold-inheritance, pack-clean, validation")
     return 1 if failures else 0
 
 

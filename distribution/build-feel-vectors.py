@@ -4,7 +4,7 @@ aligned against co-read and recommendation-vote pairs.
     # Shipped Arctic-only build (all readers, from .artifacts/):
     python distribution/build-feel-vectors.py --dump .artifacts/mangabaka.full.db --embeddings .artifacts/embeddings-base.db --coread .artifacts/coread-edges.db --reco .artifacts/reco-edges.db --out .artifacts/feel-vectors.db
 
-    # Multimodal build (mm-hyb30-all recipe, drop-in 256d int8 feel-vectors.db):
+    # Experimental multimodal build (mm-hyb30-all recipe; see distribution/history/v10-multimodal-feel.md):
     python distribution/build-feel-vectors.py --dump .artifacts/mangabaka.full.db --embeddings .artifacts/embeddings-base.db --coread .artifacts/coread-edges.db --reco .artifacts/reco-edges.db --qwen-text qwen3_8b_feel_pca1024.npz --cover-siglip cover_siglip2_128k_int8.npz --cover-vl cover_qwen3vl_128k_pca1024_int8.npz --profiles-emb emb_profile_qwen4_81k_pca1024_int8.npz --out .artifacts/feel-vectors.db
 
     # Eval build (fold-0-held-out config dir):
@@ -26,7 +26,9 @@ Multimodal packing:
   PCA subspace (with per-row weight renormalization for partial-coverage modalities such as
   safe+suggestive feel profiles) and the distilled subspace, plus an optional order-preserving
   cone-shift coordinate (default c^2 = 0.25) so nearest-neighbor and pair cosines align with
-  RecommenderTuning.FeelAvoidFloor (0.70) without runtime changes.
+  RecommenderTuning.FeelAvoidFloor (0.70) without runtime changes. Note: --qwen-text is normalized
+  at --qwen-text-dim (default 256) before slicing its leading --qwen-text-content-dim (default 128)
+  PCA coordinates for content fusion, preserving PCA variance decay as measured in v10.
 
 Output schema matches taste-vectors.db so VectorIndexCache loads both with the same reader:
   item_vectors(id INTEGER PRIMARY KEY, scale REAL NOT NULL, vec BLOB NOT NULL)
@@ -41,6 +43,7 @@ Fold hygiene:
 import argparse
 import datetime
 import gc
+import hashlib
 import json
 import math
 import sqlite3
@@ -63,19 +66,41 @@ def row_norm(X: np.ndarray) -> np.ndarray:
     return np.where(norms > 1e-8, X / np.maximum(norms, 1e-8), 0.0).astype(np.float32)
 
 
-def pca_k(X: np.ndarray, k: int) -> np.ndarray:
-    """Memory-light exact PCA via the (D x D) covariance matrix."""
+def file_sha256_prefix(path: Path, n_chars: int = 12) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        while chunk := fh.read(1 << 20):
+            h.update(chunk)
+    return h.hexdigest()[:n_chars]
+
+
+def pca_k(X: np.ndarray, k: int, fit_mask: np.ndarray | None = None) -> np.ndarray:
+    """Memory-light exact PCA via the (D x D) covariance matrix.
+
+    When fit_mask is provided, mean and covariance are fit strictly on X[fit_mask] and rows
+    outside fit_mask are zeroed out so missing-data padding cannot distort principal axes.
+    """
     if k <= 0:
         raise ValueError(f"PCA target dimension must be positive, got {k}")
     if X.shape[1] < k:
         raise ValueError(f"Cannot compute {k} PCA components from matrix with width {X.shape[1]}")
-    mu = X.mean(axis=0, dtype=np.float64).astype(np.float32)
-    Xc = X - mu
-    cov = (Xc.T @ Xc).astype(np.float64) / max(len(Xc) - 1, 1)
+    if fit_mask is not None:
+        X_fit = X[fit_mask]
+        if len(X_fit) < 2:
+            raise ValueError(f"Need at least 2 present rows to fit PCA, got {len(X_fit)}")
+    else:
+        X_fit = X
+    mu = X_fit.mean(axis=0, dtype=np.float64).astype(np.float32)
+    X_fit_c = X_fit - mu
+    cov = (X_fit_c.T @ X_fit_c).astype(np.float64) / max(len(X_fit_c) - 1, 1)
     evals, evecs = np.linalg.eigh(cov)
     idx = np.argsort(evals)[::-1][:k]
-    Y = (Xc @ evecs[:, idx].astype(np.float32)).astype(np.float32)
-    return row_norm(Y)
+    proj = evecs[:, idx].astype(np.float32)
+    Y = ((X - mu) @ proj).astype(np.float32)
+    Y = row_norm(Y)
+    if fit_mask is not None and not np.all(fit_mask):
+        Y[~fit_mask] = 0.0
+    return Y
 
 
 def load_aligned_npz(
@@ -86,9 +111,10 @@ def load_aligned_npz(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Loads an int8+scale .npz matrix aligned to sorted target_ids.
 
-    Expects arrays 'ids' (1D int), 'q' (2D int8), and 'scales' (1D float).
-    When reduce_pca is True and q.shape[1] > dim_cap, applies exact PCA down to dim_cap;
-    otherwise slices the leading dim_cap columns (for already PCA-ordered matrices).
+    Expects arrays 'ids' (1D integer), 'q' (2D int8), and 'scales' (1D finite numeric).
+    Zero-vector or zero-scale rows are treated as absent in the returned boolean mask.
+    When reduce_pca is True and q.shape[1] > dim_cap, applies exact PCA fit on present rows
+    down to dim_cap; otherwise slices the leading dim_cap columns.
     """
     if not path.exists():
         raise FileNotFoundError(f"Modality cache not found: {path}")
@@ -101,9 +127,18 @@ def load_aligned_npz(
         missing = [k for k in ("ids", "q", "scales") if k not in d.files]
         if missing:
             raise ValueError(f"{path} is missing required npz keys: {missing}")
-        src_ids = np.asarray(d["ids"], dtype=np.int64)
+        ids_raw = d["ids"]
         q_raw = d["q"]
-        sc = np.asarray(d["scales"], dtype=np.float32)
+        sc_raw = d["scales"]
+        if not np.issubdtype(ids_raw.dtype, np.integer):
+            raise ValueError(f"{path} 'ids' must have integer dtype, got {ids_raw.dtype}")
+        if q_raw.dtype != np.int8:
+            raise ValueError(f"{path} 'q' must have int8 dtype, got {q_raw.dtype}")
+        if not np.issubdtype(sc_raw.dtype, np.number) or np.issubdtype(sc_raw.dtype, np.bool_):
+            raise ValueError(f"{path} 'scales' must have numeric dtype, got {sc_raw.dtype}")
+
+        src_ids = ids_raw.astype(np.int64, copy=False)
+        sc = sc_raw.astype(np.float32, copy=False)
         if src_ids.ndim != 1 or sc.ndim != 1 or q_raw.ndim != 2:
             raise ValueError(
                 f"{path} has unexpected array ranks: ids={src_ids.ndim}D, q={q_raw.ndim}D, scales={sc.ndim}D"
@@ -134,13 +169,13 @@ def load_aligned_npz(
             out[pos_v] = q[valid].astype(np.float32) * sc[valid, None]
             mask[pos_v] = True
 
-    if not np.any(mask):
-        raise ValueError(f"{path} shares no series IDs with embeddings.db")
-
     out = row_norm(out)
+    mask &= np.linalg.norm(out, axis=1) > 1e-8
+    if not np.any(mask):
+        raise ValueError(f"{path} shares no non-zero series vectors with embeddings.db")
+
     if reduce_pca and out.shape[1] > dim_cap:
-        reduced = pca_k(out, dim_cap)
-        reduced[~mask] = 0.0
+        reduced = pca_k(out, dim_cap, fit_mask=mask)
         del out
         gc.collect()
         return reduced, mask
@@ -151,8 +186,8 @@ def build_weighted_content_pca(
     blocks: list[tuple[np.ndarray, np.ndarray, float]],
     k: int,
 ) -> np.ndarray:
-    """Combines weighted normalized modality blocks with per-row weight renormalization
-    for partial coverage, then projects to the top-k exact PCA coordinates.
+    """Combines weighted modality blocks with per-row weight renormalization for partial
+    coverage, then projects to the top-k exact PCA coordinates fit on covered rows.
     """
     active = [(X, m, float(w)) for X, m, w in blocks if w > 0.0]
     if not active:
@@ -162,6 +197,8 @@ def build_weighted_content_pca(
     for _, m, w in active:
         tot_w += np.where(m, w, 0.0).astype(np.float32)
     has_any = tot_w > 0.0
+    if not np.any(has_any):
+        raise ValueError("No rows have any active content modality")
     tot_w = np.maximum(tot_w, 1e-8)
 
     parts = []
@@ -170,9 +207,7 @@ def build_weighted_content_pca(
         parts.append(X * scale)
     Z = np.hstack(parts).astype(np.float32)
     del parts
-    Y = pca_k(Z, k)
-    if not np.all(has_any):
-        Y[~has_any] = 0.0
+    Y = pca_k(Z, k, fit_mask=has_any)
     del Z
     gc.collect()
     return Y
@@ -408,7 +443,7 @@ def train(
             E[s:s + 4096] = model(X_t[s:s + 4096]).numpy()
     del model, opt, X_t
     gc.collect()
-    return row_norm(E)
+    return E
 
 
 def pack_vectors(
@@ -417,33 +452,57 @@ def pack_vectors(
     content_weight: float,
     cone_shift: float,
 ) -> np.ndarray:
-    """Packs orthogonal content and distilled subspaces with optional cone-shift coordinate into 256d."""
-    if not (0.0 <= content_weight <= 1.0):
-        raise ValueError(f"--content-weight must be in [0, 1], got {content_weight}")
-    if not (0.0 <= cone_shift < 1.0):
-        raise ValueError(f"--cone-shift must be in [0, 1), got {cone_shift}")
+    """Packs orthogonal content and distilled subspaces with optional cone-shift coordinate into 256d.
+
+    For rows with zero content vector in hybrid mode (0 < content_weight < 1), shifts the full
+    non-cone norm onto the distilled subspace so every row keeps unit norm and the exact same
+    cone-shift coordinate sqrt(cone_shift). In content-only mode (content_weight == 1), requires
+    every row to have a non-zero content vector.
+    """
+    if not math.isfinite(content_weight) or not (0.0 <= content_weight <= 1.0):
+        raise ValueError(f"--content-weight must be finite in [0, 1], got {content_weight}")
+    if not math.isfinite(cone_shift) or not (0.0 <= cone_shift < 1.0):
+        raise ValueError(f"--cone-shift must be finite in [0, 1), got {cone_shift}")
 
     scale_main = math.sqrt(1.0 - cone_shift)
-    n = len(E_dist) if E_dist is not None else len(C_content)
     parts = []
 
     if content_weight == 0.0:
         if E_dist is None:
             raise ValueError("Distilled vectors required when content_weight == 0")
+        n = len(E_dist)
         d_keep = 255 if cone_shift > 0.0 else 256
-        base = pca_k(E_dist, d_keep) if E_dist.shape[1] != d_keep else E_dist
+        base = pca_k(E_dist, d_keep) if E_dist.shape[1] != d_keep else row_norm(E_dist)
         parts.append(scale_main * base)
     elif content_weight == 1.0:
         if C_content is None:
             raise ValueError("Content subspace required when content_weight == 1")
+        has_c = np.linalg.norm(C_content, axis=1) > 1e-8
+        if not np.all(has_c):
+            missing = int((~has_c).sum())
+            raise ValueError(
+                f"Content-only mode (--content-weight 1.0) requires 100% modality coverage; "
+                f"{missing:,} series have no active content vector"
+            )
+        n = len(C_content)
         parts.append(scale_main * C_content)
     else:
         if E_dist is None or C_content is None:
             raise ValueError("Both content and distilled subspaces required when 0 < content_weight < 1")
+        if len(E_dist) != len(C_content):
+            raise ValueError(f"Row count mismatch: E_dist={len(E_dist)}, C_content={len(C_content)}")
+        n = len(E_dist)
         dist_dim = 256 - C_content.shape[1] - (1 if cone_shift > 0.0 else 0)
         D_sub = pca_k(E_dist, dist_dim)
-        parts.append(math.sqrt((1.0 - cone_shift) * content_weight) * C_content)
-        parts.append(math.sqrt((1.0 - cone_shift) * (1.0 - content_weight)) * D_sub)
+        has_c = np.linalg.norm(C_content, axis=1) > 1e-8
+        c_scale = np.where(has_c, math.sqrt((1.0 - cone_shift) * content_weight), 0.0).astype(np.float32)[:, None]
+        d_scale = np.where(
+            has_c,
+            math.sqrt((1.0 - cone_shift) * (1.0 - content_weight)),
+            scale_main,
+        ).astype(np.float32)[:, None]
+        parts.append(c_scale * C_content)
+        parts.append(d_scale * D_sub)
 
     if cone_shift > 0.0:
         parts.append(np.full((n, 1), math.sqrt(cone_shift), dtype=np.float32))
@@ -455,7 +514,6 @@ def pack_vectors(
 
 
 def write_feel_db(out_path: Path, ids: np.ndarray, E: np.ndarray, meta: dict[str, str]):
-    E = row_norm(E)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     if out_path.exists():
         out_path.unlink()
@@ -545,10 +603,10 @@ def main():
     content_weight = (0.30 if is_multimodal else 0.0) if a.content_weight is None else a.content_weight
     cone_shift = (0.25 if is_multimodal else 0.0) if a.cone_shift is None else a.cone_shift
 
-    if not (0.0 <= content_weight <= 1.0):
-        p.error(f"--content-weight must be in [0, 1], got {content_weight}")
-    if not (0.0 <= cone_shift < 1.0):
-        p.error(f"--cone-shift must be in [0, 1), got {cone_shift}")
+    if not math.isfinite(content_weight) or not (0.0 <= content_weight <= 1.0):
+        p.error(f"--content-weight must be finite in [0, 1], got {content_weight}")
+    if not math.isfinite(cone_shift) or not (0.0 <= cone_shift < 1.0):
+        p.error(f"--cone-shift must be finite in [0, 1), got {cone_shift}")
     if not is_multimodal and content_weight > 0.0:
         p.error("--content-weight > 0 requires at least one multimodal cache (--qwen-text, --cover-siglip, --cover-vl, --profiles-emb)")
     for nm, wt in (
@@ -557,16 +615,45 @@ def main():
         ("--cover-vl-weight", a.cover_vl_weight),
         ("--profiles-emb-weight", a.profiles_emb_weight),
     ):
-        if wt < 0.0:
-            p.error(f"{nm} must be non-negative, got {wt}")
+        if not math.isfinite(wt) or wt < 0.0:
+            p.error(f"{nm} must be finite and non-negative, got {wt}")
+    for nm, dim in (
+        ("--qwen-text-dim", a.qwen_text_dim),
+        ("--qwen-text-content-dim", a.qwen_text_content_dim),
+        ("--cover-siglip-dim", a.cover_siglip_dim),
+        ("--cover-vl-dim", a.cover_vl_dim),
+        ("--profiles-emb-dim", a.profiles_emb_dim),
+    ):
+        if dim <= 0:
+            p.error(f"{nm} must be positive, got {dim}")
     if a.batch_size <= 0:
         p.error(f"--batch-size must be positive, got {a.batch_size}")
-    if a.temp <= 0.0:
-        p.error(f"--temp must be positive, got {a.temp}")
+    if not math.isfinite(a.temp) or a.temp <= 0.0:
+        p.error(f"--temp must be finite and positive, got {a.temp}")
     if content_weight < 1.0 and a.epochs <= 0:
         p.error(f"--epochs must be positive when training distiller, got {a.epochs}")
     if a.qwen_text and a.qwen_text_content_dim > a.qwen_text_dim:
         p.error("--qwen-text-content-dim cannot exceed --qwen-text-dim")
+
+    c_dim = 0
+    if is_multimodal and content_weight > 0.0:
+        c_dim = (255 if cone_shift > 0.0 else 256) if content_weight == 1.0 else (127 if cone_shift > 0.0 else 128)
+        active_content_width = 0
+        if a.qwen_text and a.qwen_text_weight > 0.0:
+            active_content_width += a.qwen_text_content_dim
+        if a.cover_siglip and a.cover_siglip_weight > 0.0:
+            active_content_width += a.cover_siglip_dim
+        if a.cover_vl and a.cover_vl_weight > 0.0:
+            active_content_width += a.cover_vl_dim
+        if a.profiles_emb and a.profiles_emb_weight > 0.0:
+            active_content_width += a.profiles_emb_dim
+        if active_content_width == 0:
+            p.error("--content-weight > 0 requires at least one provided modality with positive weight")
+        if active_content_width < c_dim:
+            p.error(
+                f"Active multimodal content width ({active_content_width}) is smaller than required "
+                f"content PCA dimension ({c_dim}); provide more modalities or increase modality dims"
+            )
 
     ids, id_to_row, X_arctic, F_extra = load_base_features(emb_path, dump_path, top_pubs_k=a.publishers)
     pairs, training_fold, trained_readers = load_pairs(co_path, rc_path, id_to_row, max_deg=a.max_deg)
@@ -599,14 +686,19 @@ def main():
         return
 
     modality_names = []
+    input_digests = []
     dist_blocks = []
     content_blocks = []
 
     if a.qwen_text:
-        q8, m_q8 = load_aligned_npz(Path(a.qwen_text), ids, a.qwen_text_dim, reduce_pca=False)
+        p_q8 = Path(a.qwen_text)
+        q8, m_q8 = load_aligned_npz(p_q8, ids, a.qwen_text_dim, reduce_pca=False)
         log(f"Loaded qwen_text: {int(m_q8.sum()):,}/{len(ids):,} rows ({q8.shape[1]}d)")
         modality_names.append("qwen_text")
+        input_digests.append(f"{p_q8.name}:{file_sha256_prefix(p_q8)}")
         dist_blocks.append(q8)
+        # Intentionally slice the 256d-normalized PCA vector without re-normalizing the 128d prefix,
+        # matching the evaluated mm-hyb30-all recipe (see distribution/history/v10-multimodal-feel.md).
         content_blocks.append((q8[:, :a.qwen_text_content_dim], m_q8, a.qwen_text_weight))
         residual_dim = q8.shape[1]
     else:
@@ -614,32 +706,34 @@ def main():
         residual_dim = X_arctic.shape[1]
 
     if a.cover_siglip:
-        sig, m_sig = load_aligned_npz(Path(a.cover_siglip), ids, a.cover_siglip_dim, reduce_pca=True)
+        p_sig = Path(a.cover_siglip)
+        sig, m_sig = load_aligned_npz(p_sig, ids, a.cover_siglip_dim, reduce_pca=True)
         log(f"Loaded cover_siglip: {int(m_sig.sum()):,}/{len(ids):,} rows ({sig.shape[1]}d)")
         modality_names.append("cover_siglip")
+        input_digests.append(f"{p_sig.name}:{file_sha256_prefix(p_sig)}")
         dist_blocks.append(sig)
         content_blocks.append((sig, m_sig, a.cover_siglip_weight))
 
     if a.cover_vl:
-        qvl, m_qvl = load_aligned_npz(Path(a.cover_vl), ids, a.cover_vl_dim, reduce_pca=False)
+        p_vl = Path(a.cover_vl)
+        qvl, m_qvl = load_aligned_npz(p_vl, ids, a.cover_vl_dim, reduce_pca=False)
         log(f"Loaded cover_vl: {int(m_qvl.sum()):,}/{len(ids):,} rows ({qvl.shape[1]}d)")
         modality_names.append("cover_vl")
+        input_digests.append(f"{p_vl.name}:{file_sha256_prefix(p_vl)}")
         dist_blocks.append(qvl)
         content_blocks.append((qvl, m_qvl, a.cover_vl_weight))
 
     if a.profiles_emb:
-        prof, m_prof = load_aligned_npz(Path(a.profiles_emb), ids, a.profiles_emb_dim, reduce_pca=False)
+        p_prof = Path(a.profiles_emb)
+        prof, m_prof = load_aligned_npz(p_prof, ids, a.profiles_emb_dim, reduce_pca=False)
         log(f"Loaded profiles_emb: {int(m_prof.sum()):,}/{len(ids):,} rows ({prof.shape[1]}d)")
         modality_names.append("profiles_emb")
+        input_digests.append(f"{p_prof.name}:{file_sha256_prefix(p_prof)}")
         dist_blocks.append(prof)
         content_blocks.append((prof, m_prof, a.profiles_emb_weight))
 
     C_content = None
     if content_weight > 0.0:
-        if content_weight == 1.0:
-            c_dim = 255 if cone_shift > 0.0 else 256
-        else:
-            c_dim = 127 if cone_shift > 0.0 else 128
         C_content = build_weighted_content_pca(content_blocks, k=c_dim)
         log(f"Built weighted content PCA subspace {C_content.shape}")
 
@@ -678,16 +772,22 @@ def main():
         "dimensions": "256",
         "trainingFold": training_fold,
         "trainedReaders": str(trained_readers),
-        "epochs": str(a.epochs),
-        "temp": str(a.temp),
-        "max_deg": str(a.max_deg),
-        "publishers": str(a.publishers),
-        "seed": str(a.seed),
-        "pairs": str(len(pairs)),
         "modalities": ",".join(modality_names),
+        "inputs": ",".join(input_digests),
         "contentWeight": str(content_weight),
         "coneShift": str(cone_shift),
     }
+    if content_weight < 1.0:
+        meta.update({
+            "epochs": str(a.epochs),
+            "temp": str(a.temp),
+            "max_deg": str(a.max_deg),
+            "publishers": str(a.publishers),
+            "seed": str(a.seed),
+            "pairs": str(len(pairs)),
+        })
+    else:
+        meta["mode"] = "content-only"
     write_feel_db(Path(a.output), ids, E, meta)
 
 
