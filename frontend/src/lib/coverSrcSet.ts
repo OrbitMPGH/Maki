@@ -1,6 +1,3 @@
-import type { CSSProperties } from 'react'
-import { thumbHashStyle } from './thumbhash'
-
 const COVER_URL = /^(\/api\/v1\/mediacover\/\d+\/)cover\.jpg(\?.*)?$/
 const MANGABAKA_IMGPROXY = /^(https:\/\/cdn\.mangabaka\.dev\/imgproxy\/plain\/)(x\d+@[123])(\/[A-Za-z0-9_-]+)$/
 
@@ -61,15 +58,14 @@ export interface CoverSourceItem {
 type RecommendationCoverProps = {
   src: string
   srcSet?: string
-  style?: CSSProperties
 }
 
 const coverPropsCache = new WeakMap<CoverSourceItem, RecommendationCoverProps | null>()
 
 /**
- * Responsive cover props (`src`, `srcSet`, and the ThumbHash placeholder as `style`) for
- * Discover/recommendation cards. Uses MangaBaka's 1x preset (`x250@1.webp`) on 1x screens and 2x
- * (`x250@2.webp`) on HiDPI screens.
+ * Responsive cover props (`src`, `srcSet`) for Discover/recommendation cards. Uses MangaBaka's 1x
+ * preset (`x250@1.webp`) on 1x screens and 2x (`x250@2.webp`) on HiDPI screens. The ThumbHash goes
+ * on the frame behind the image (`thumbHashStyle` or `FadeCover`) so the image can fade in over it.
  */
 export function recommendationCoverProps(item: CoverSourceItem): RecommendationCoverProps | null {
   const cached = coverPropsCache.get(item)
@@ -81,8 +77,8 @@ export function recommendationCoverProps(item: CoverSourceItem): RecommendationC
   const result = !src
     ? null
     : lo && hi && lo !== hi
-      ? { src: lo, srcSet: `${lo} 1x, ${hi} 2x`, style: thumbHashStyle(item.thumbHash) }
-      : { src, style: thumbHashStyle(item.thumbHash) }
+      ? { src: lo, srcSet: `${lo} 1x, ${hi} 2x` }
+      : { src }
   coverPropsCache.set(item, result)
   return result
 }

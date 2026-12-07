@@ -79,7 +79,9 @@ function retry(img: HTMLImageElement, failed: string): boolean {
   const waiting = img.src
   const delay = RETRY_DELAYS_MS[attempt] * (1 + Math.random() * 0.5)
   window.setTimeout(() => {
-    if (img.isConnected && img.src === waiting) load(img, failed)
+    if (!img.isConnected || img.src !== waiting) return
+    if (img.dataset.fade !== undefined) img.dataset.pending = ''
+    load(img, failed)
   }, delay)
   return true
 }

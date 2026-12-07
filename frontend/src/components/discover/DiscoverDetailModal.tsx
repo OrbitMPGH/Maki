@@ -38,6 +38,7 @@ import { AnimeResumeCallout } from '../series/AnimeResumeCallout'
 import { HeroBackdrop } from '../series/HeroBackdrop'
 import { heroCoverUrl, preferWebpCover } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
+import { useImageReveal } from '../../lib/useImageReveal'
 import { HeroChips } from '../series/HeroChips'
 import { HeroLength } from './HeroLength'
 import { engineReason } from '../ui/DiscoverRail'
@@ -160,6 +161,8 @@ export function DiscoverDetailModal({
   const navDirRef = useRef<'forward' | 'back' | 'swap' | null>(null)
   const posterRef = useRef<HTMLImageElement | null>(null)
   const barPosterRef = useRef<HTMLImageElement | null>(null)
+  // Keyed on the title, not the URL: the detail's full-size cover replaces the first one in place.
+  const posterReveal = useImageReveal(item?.providerId, false, posterRef)
   const heroRowRef = useRef<HTMLDivElement | null>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const prevShownIdRef = useRef<string | null>(null)
@@ -610,14 +613,16 @@ export function DiscoverDetailModal({
               <div className="series-hero-content">
                 <Group ref={heroRowRef} align="flex-start" gap={26} wrap="nowrap" className="series-hero-row">
                   {cover ? (
-                    <img
-                      ref={posterRef}
-                      className="series-hero-poster"
-                      data-series-cover={inLibrarySeriesId ?? undefined}
-                      src={cover}
-                      alt=""
-                      style={thumbHashStyle(item?.thumbHash)}
-                    />
+                    <span className="hero-poster-frame" style={thumbHashStyle(item?.thumbHash)}>
+                      <img
+                        {...posterReveal}
+                        data-fade=""
+                        className="series-hero-poster"
+                        data-series-cover={inLibrarySeriesId ?? undefined}
+                        src={cover}
+                        alt=""
+                      />
+                    </span>
                   ) : (
                     // Sized here rather than through `.series-hero-poster`: Skeleton drives its own
                     // height from a CSS variable at the same specificity, so which one wins would

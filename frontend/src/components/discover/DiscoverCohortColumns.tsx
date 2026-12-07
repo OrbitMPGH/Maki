@@ -13,6 +13,7 @@ import { MetaList } from '../ui/MetaList'
 import type { OpenItem } from '../ui/DiscoverRail'
 import { formatNumber } from '../../format'
 import { recommendationCoverProps, smallCoverUrl } from '../../lib/coverSrcSet'
+import { FadeCover } from './FadeCover'
 
 /** Rows per column on the page. */
 const ROWS = 3
@@ -206,7 +207,7 @@ function CohortRowView({
       aria-label={owned ? t`${item.title}, in your library` : item.title}
     >
       {coverProps ? (
-        <img {...coverProps} alt="" loading="lazy" decoding="async" />
+        <FadeCover {...coverProps} thumbHash={item.thumbHash} className="discover-cohort-cover" loading="lazy" decoding="async" />
       ) : (
         <span className="discover-cohort-blank" aria-hidden />
       )}

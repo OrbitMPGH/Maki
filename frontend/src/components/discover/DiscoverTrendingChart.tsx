@@ -11,6 +11,8 @@ import type { OpenItem } from '../ui/DiscoverRail'
 import { ShortlistButton } from './ShortlistButton'
 import { heroCoverUrl, recommendationCoverProps } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
+import { fadeInImage } from '../../lib/useImageReveal'
+import { FadeCover } from './FadeCover'
 import { StatusMark } from './StatusMark'
 
 /** The most ranks on the page, on the widest chart: number one plus five columns of three. CSS hides
@@ -46,15 +48,15 @@ export function DiscoverTrendingChart({
           <span aria-hidden>1</span>
           <VisuallyHidden>{t`Number 1`}</VisuallyHidden>
         </span>
-        <button type="button" className="discover-chart-poster" onClick={() => onOpen(first, source)} aria-label={t`View ${first.title}`}>
+        <button
+          type="button"
+          className="discover-chart-poster"
+          onClick={() => onOpen(first, source)}
+          aria-label={t`View ${first.title}`}
+          style={cover ? thumbHashStyle(first.thumbHash) : undefined}
+        >
           {cover ? (
-            <img
-              src={cover}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              style={thumbHashStyle(first.thumbHash)}
-            />
+            <img {...fadeInImage} src={cover} alt="" loading="lazy" decoding="async" />
           ) : (
             <span className="discover-chart-blank" />
           )}
@@ -92,7 +94,13 @@ export function DiscoverTrendingChart({
                   {i + 2}
                 </span>
                 {coverProps ? (
-                  <img {...coverProps} alt="" loading="lazy" decoding="async" />
+                  <FadeCover
+                    {...coverProps}
+                    thumbHash={item.thumbHash}
+                    className="discover-chart-row-cover"
+                    loading="lazy"
+                    decoding="async"
+                  />
                 ) : (
                   <span className="discover-chart-blank" />
                 )}

@@ -20,6 +20,8 @@ import { ScoreInline } from './ScoreInline'
 import { LightBadge } from '../series/lightMantine'
 import { seriesStatusGlyph, seriesStatusVisual, statusColor, statusOnColor } from './status'
 import { recommendationCoverProps, smallCoverUrl } from '../../lib/coverSrcSet'
+import { thumbHashStyle } from '../../lib/thumbhash'
+import { fadeInImage } from '../../lib/useImageReveal'
 import { useLabel } from '../../i18n-context'
 import type { ShortlistSource } from '../../api/shortlist'
 import { useShortlistToggle } from '../discover/shortlistActions'
@@ -214,12 +216,17 @@ export const RecommendationCard = memo(function RecommendationCard({
         onClick={() => openWith(onOpen, item, savedFrom)}
       />
       {!owned && usable && <CardSaveButton title={title} saved={saved} onToggle={toggle} />}
-      <div className="cover-poster" data-series-cover={inLibrarySeriesId ?? undefined}>
+      <div
+        className="cover-poster"
+        data-series-cover={inLibrarySeriesId ?? undefined}
+        style={thumbHashStyle(item.thumbHash)}
+      >
         {(() => {
           const coverProps = recommendationCoverProps(item)
           return coverProps ? (
             <img
               {...coverProps}
+              {...fadeInImage}
               alt=""
               loading="lazy"
               decoding="async"
@@ -553,12 +560,17 @@ export const EngineCard = memo(function EngineCard({
         onClick={() => openWith(onOpen, item, savedFrom)}
       />
       {!owned && usable && <CardSaveButton title={title} saved={saved} onToggle={toggle} />}
-      <div className="cover-poster" data-series-cover={inLibrarySeriesId ?? undefined}>
+      <div
+        className="cover-poster"
+        data-series-cover={inLibrarySeriesId ?? undefined}
+        style={thumbHashStyle(item.thumbHash)}
+      >
         {(() => {
           const coverProps = recommendationCoverProps(item)
           return coverProps ? (
             <img
               {...coverProps}
+              {...fadeInImage}
               alt=""
               loading="lazy"
               decoding="async"

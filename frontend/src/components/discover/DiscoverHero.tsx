@@ -10,6 +10,8 @@ import type { ShortlistSource } from '../../api/shortlist'
 import { HeroBackdrop } from '../series/HeroBackdrop'
 import { heroCoverUrl, recommendationCoverProps, smallCoverUrl } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
+import { FadeCover } from './FadeCover'
+import { useImageReveal } from '../../lib/useImageReveal'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { CINEMATIC, EASE_CSS, pacedMs } from '../../lib/motion'
 import { HeroChips } from '../series/HeroChips'
@@ -128,6 +130,7 @@ export function DiscoverHero({
   // the first frame and the detail request fills in behind it rather than rearranging it.
   const cover = heroCoverUrl(item)
   const backdropCover = smallCoverUrl(item.thumbUrl ?? cover) ?? null
+  const posterReveal = useImageReveal(cover)
   const { title } = item
   const score = detail?.rating ?? item.rating
   const year = detail?.year ?? item.year
@@ -204,14 +207,17 @@ export function DiscoverHero({
                   onClick={open}
                   aria-label={t`View ${title}`}
                 >
-                  <img
-                    className="series-hero-poster"
-                    src={cover}
-                    alt=""
-                    fetchPriority="high"
-                    decoding="async"
-                    style={thumbHashStyle(item.thumbHash)}
-                  />
+                  <span className="hero-poster-frame" style={thumbHashStyle(item.thumbHash)}>
+                    <img
+                      {...posterReveal}
+                      data-fade=""
+                      className="series-hero-poster"
+                      src={cover}
+                      alt=""
+                      fetchPriority="high"
+                      decoding="async"
+                    />
+                  </span>
                 </button>
               )}
 
@@ -356,7 +362,13 @@ function SidePick({
       aria-label={t`View ${item.title}`}
     >
       {coverProps ? (
-        <img {...coverProps} alt="" loading="lazy" decoding="async" />
+        <FadeCover
+          {...coverProps}
+          thumbHash={item.thumbHash}
+          className="discover-start-pick-cover"
+          loading="lazy"
+          decoding="async"
+        />
       ) : (
         <span className="discover-start-pick-blank" aria-hidden />
       )}

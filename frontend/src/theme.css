@@ -2129,6 +2129,30 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   overflow: hidden;
   background: linear-gradient(160deg, #1c2030, #10131b);
 }
+/* `fadeInImage` and `FadeCover`: the ThumbHash sits on the frame behind the image, and the loaded
+   image crosses over it slowly enough to read as one picture sharpening. Before `.cover-poster img`,
+   which keeps its own transition list and takes only the duration from here. */
+img[data-fade] {
+  --img-fade: var(--dur-slow);
+  transition: opacity var(--img-fade) var(--ease);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) img[data-fade][data-pending] {
+    opacity: 0;
+  }
+}
+:where(.fade-cover) {
+  position: relative;
+  display: block;
+  overflow: hidden;
+}
+.fade-cover > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 /* The hover zoom grows the box instead of using transform: scale. A transformed image gets its own
    compositor layer whose clip snaps to different pixels than the scrim, which flashed a thin
    unscrimmed strip along the poster edge for the length of the transition. */
@@ -2144,7 +2168,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
     left var(--dur-medium) var(--ease),
     width var(--dur-medium) var(--ease),
     height var(--dur-medium) var(--ease),
-    opacity var(--dur-base) var(--ease);
+    opacity var(--img-fade, var(--dur-base)) var(--ease);
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion]) .cover-poster img[data-pending],
@@ -5656,6 +5680,12 @@ button.site-chip:hover {
   }
 }
 
+/* Discover's posters: the ThumbHash sits here, behind the image, so the cover fades in over it. */
+.hero-poster-frame {
+  display: block;
+  flex-shrink: 0;
+  border-radius: var(--radius-hero);
+}
 .series-hero-poster {
   display: block;
   width: 224px;

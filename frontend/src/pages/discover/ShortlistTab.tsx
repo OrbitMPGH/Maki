@@ -2,6 +2,8 @@ import '../../styles/shortlist.css'
 import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { heroCoverUrl, recommendationCoverProps } from '../../lib/coverSrcSet'
+import { thumbHashStyle } from '../../lib/thumbhash'
+import { fadeInImage } from '../../lib/useImageReveal'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   ActionIcon,
@@ -210,8 +212,9 @@ function ShortlistRow({
   const genres = item ? item.matchedGenres.slice(0, 3) : []
 
   const coverProps = item ? recommendationCoverProps(item) : null
+  const hashStyle = item ? thumbHashStyle(item.thumbHash) : undefined
   const coverNode = coverProps ? (
-    <img {...coverProps} alt="" loading="lazy" decoding="async" />
+    <img {...coverProps} {...fadeInImage} alt="" loading="lazy" decoding="async" />
   ) : (
     <div className="cover-placeholder" aria-hidden>
       {shown}
@@ -225,6 +228,7 @@ function ShortlistRow({
           type="button"
           className="shortlist-cover"
           data-series-cover={ownedId ?? undefined}
+          style={hashStyle}
           aria-label={t`View ${title}`}
           onClick={() => onOpen(item)}
         >

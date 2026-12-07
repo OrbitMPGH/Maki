@@ -18,6 +18,7 @@ import { notifications } from '../../lib/toast'
 import { seenCount, stopSource, stripStops, type Trail, type TrailStop } from './hopTrail'
 import { LENS_GLYPH } from './hopLens'
 import { thumbHashStyle } from '../../lib/thumbhash'
+import { fadeInImage } from '../../lib/useImageReveal'
 
 const PHONE = '(max-width: 47.9375em)'
 
@@ -55,10 +56,11 @@ function PanelStop({
       <UnstyledButton
         className="trail-panel-cover"
         onClick={onOpen}
+        style={cover ? thumbHashStyle(stop.item.thumbHash) : undefined}
         aria-label={stop.origin ? t`Back to ${title} in your library` : t`Go to ${title}`}
       >
         {cover ? (
-          <img src={cover} alt="" loading="lazy" style={thumbHashStyle(stop.item.thumbHash)} />
+          <img {...fadeInImage} src={cover} alt="" loading="lazy" />
         ) : (
           <span className="trail-stop-blank" />
         )}
@@ -354,12 +356,13 @@ function GrowStop({
         <UnstyledButton
           className="trail-grow-cover"
           onClick={onOpen}
+          style={cover ? thumbHashStyle(stop.item.thumbHash) : undefined}
           tabIndex={tucked && !open ? -1 : undefined}
           aria-current={current ? 'step' : undefined}
           aria-label={t`Stop ${stopNumber}: ${title}`}
         >
           {cover ? (
-            <img src={cover} alt="" style={thumbHashStyle(stop.item.thumbHash)} />
+            <img {...fadeInImage} src={cover} alt="" />
           ) : (
             <span className="trail-stop-blank" />
           )}

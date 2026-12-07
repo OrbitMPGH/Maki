@@ -23,7 +23,7 @@ import { CATALOGUE_PAGE, useWholeRows } from '../../lib/wholeRows'
 import { FilterMatchCount, normalizeTerms } from '../CatalogueRules'
 import type { CatalogueSeed } from '../CatalogueBrowser'
 import { smallCoverUrl } from '../../lib/coverSrcSet'
-import { thumbHashStyle } from '../../lib/thumbhash'
+import { FadeCover } from './FadeCover'
 
 interface Way {
   key: string
@@ -245,14 +245,7 @@ function WayDoor({ way, load, active, onClick }: { way: Way; load: boolean; acti
         {(covers ?? []).slice(0, 3).map((item) => {
           const src = smallCoverUrl(item.thumbUrl ?? item.coverUrl)
           return src ? (
-            <img
-              key={item.providerId}
-              src={src}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              style={thumbHashStyle(item.thumbHash)}
-            />
+            <FadeCover key={item.providerId} src={src} thumbHash={item.thumbHash} loading="lazy" decoding="async" />
           ) : null
         })}
       </span>

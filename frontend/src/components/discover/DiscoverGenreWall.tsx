@@ -1,6 +1,7 @@
 import { Text } from '@mantine/core'
 import { smallCoverUrl } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
+import { fadeInImage } from '../../lib/useImageReveal'
 import type { DiscoverRail } from '../../api/hooks'
 
 /** Covers fanned behind each genre name. Three reads as a shelf; more is a smear at this size. */
@@ -38,16 +39,10 @@ export function DiscoverGenreWall({
               <span
                 key={item.providerId}
                 className="discover-genre-peek"
-                style={{ '--n': n } as React.CSSProperties}
+                style={{ ...(item.thumbUrl ? thumbHashStyle(item.thumbHash) : null), '--n': n } as React.CSSProperties}
               >
                 {item.thumbUrl && (
-                  <img
-                    src={smallCoverUrl(item.thumbUrl)}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    style={thumbHashStyle(item.thumbHash)}
-                  />
+                  <img {...fadeInImage} src={smallCoverUrl(item.thumbUrl)} alt="" loading="lazy" decoding="async" />
                 )}
               </span>
             ))}
