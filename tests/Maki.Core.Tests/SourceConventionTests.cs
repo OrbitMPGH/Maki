@@ -4,7 +4,7 @@ using Maki.Core.Entities;
 namespace Maki.Core.Tests;
 
 /// <summary>
-/// Source rules that used to be prose in .claude/rules. Each scans the checked-out source, so a
+/// Source rules that used to be prose only (the notes are in docs/agent-notes). Each scans the checked-out source, so a
 /// failure names the file and the incident the rule guards.
 /// </summary>
 public partial class SourceConventionTests
@@ -43,6 +43,20 @@ public partial class SourceConventionTests
         AssertNone(
             Sources().Where(s => AspNetRateLimiter().IsMatch(Code(s.Text))).Select(s => s.Path),
             "Use LoginRateLimit, not AddRateLimiter/UseRateLimiter.");
+    }
+
+    [Fact]
+    public void ImageSharp_stays_out()
+    {
+        // ImageSharp 4.x needs a Six Labors license key in Release builds. Images go through
+        // NetVips (Raster, ImageCodec) instead.
+        AssertNone(
+            Directory.EnumerateFiles(Root, "*.csproj", SearchOption.AllDirectories)
+                .Concat(Directory.EnumerateFiles(Root, "Directory.*.props", SearchOption.TopDirectoryOnly))
+                .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}node_modules{Path.DirectorySeparatorChar}"))
+                .Where(p => File.ReadAllText(p).Contains("SixLabors", StringComparison.OrdinalIgnoreCase))
+                .Select(p => Path.GetRelativePath(Root, p)),
+            "Do not reintroduce ImageSharp (SixLabors): it needs a license key in Release. Use NetVips.");
     }
 
     [Fact]

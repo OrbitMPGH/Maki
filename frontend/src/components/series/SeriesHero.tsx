@@ -57,7 +57,8 @@ function titleWidth(title: string) {
  * it serves is not.
  *
  * The backdrop is the series' own poster filled to the band and lightly blurred, with a corner
- * falloff and two scrims over it rather than one flat wash, which looks like a smudge.
+ * falloff and two scrims over it rather than one flat wash. The recipe, and the reason a flat wash
+ * looks like a smudge, are in docs/agent-notes/design-system.md.
  */
 export function SeriesHero({
                                series,

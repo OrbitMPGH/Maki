@@ -170,7 +170,7 @@ Today `ImportListService.RunTrackerAsync` adds or requests every entry whose sta
 - `ImportListLastRun` gets `Shortlisted` and `ShortlistFull`. The inbox row is raised when `added + requested + shortlisted > 0`, errors, or a manual run; `inbox.importList.finished` gets a `shortlisted` parameter, so the renderer and `InboxRendererTests` change with it.
 - Entries that earlier runs already added from Plan to read stay in the library. Nothing is migrated.
 
-`.claude/rules/import-lists.md` gets a bullet on the Shortlisted reason and the re-evaluation rule.
+`docs/agent-notes/import-lists.md` gets a bullet on the Shortlisted reason and the re-evaluation rule.
 
 ## Recommendations and rails
 

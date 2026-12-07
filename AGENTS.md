@@ -2,6 +2,11 @@
 
 Maki is a .NET 10 API (`src/`) and a Vite/React/Mantine SPA (`frontend/`). See [README.md](README.md). Before a release or smoke test, follow [docs/release-checklist.md](docs/release-checklist.md).
 
+## Area notes
+
+- `docs/agent-notes/<area>.md` holds each area's past decisions, rejected approaches, measured reasons and hazards: archive, auth, design-system, downloads, enhance, health, i18n, import-lists, infra, komga, native, notes, opds, pwa, reader-progress, recommendations, series-matching, stats-notifications, storybook, tests, watermarks. Nothing loads them. Grep the area's note before changing it, and before proposing an approach that may already have been tried and ruled out. Where a note disagrees with the code, the code wins; fix the note in the same change.
+- `distribution/AGENTS.md` (eval harnesses, artifact builders, recommender history) and `src/Maki.Sources/AGENTS.md` (source plugins) load when you work in those folders.
+
 ## Checks
 
 - `npm run check:all` in `frontend/` runs every CI check in CI's order (Release build with warnings as errors, tests, lint, `tsc -b`, conventions, catalogues, Storybook). Run it before opening a PR. `--skip-storybook` and `--skip-dotnet` shorten it while iterating.
@@ -19,11 +24,11 @@ Maki is a .NET 10 API (`src/`) and a Vite/React/Mantine SPA (`frontend/`). See [
 
 - Small (a fix, tweak, copy or style change, a one-session feature in a few files): commit straight to `dev`.
 - Medium or large (a new page or subsystem, a migration, backend plus frontend, multi-session work, work the owner may drop): its own `feature/<name>` branch and worktree from `dev`, PR into `dev`. Unsure which: ask.
-- Worktree: in T3 Code use `t3_worktree_status`, then `t3_worktree_handoff` (`baseRef: "dev"`, `startFromOrigin: true`) as the last call of the turn. By hand: `git worktree add .claude/worktrees/<name> -b feature/<name> dev`, then a real `npm ci` in its `frontend/`. Never the Agent tool's `isolation: "worktree"` (it can base on `main`), never copied `node_modules`.
+- Worktree: in T3 Code use `t3_worktree_status`, then `t3_worktree_handoff` (`baseRef: "dev"`, `startFromOrigin: true`) as the last call of the turn. By hand: `git worktree add .claude/worktrees/<name> -b feature/<name> dev`, then a real `npm ci` in its `frontend/`. Never the Agent tool's `isolation: "worktree"` (it can base on `main`), never copied or junctioned `node_modules`. Every edit, build and commit happens inside the worktree path, not the main checkout.
 - Build, report back, adjust, as many rounds as it takes. Every report on UI changes comes with screenshots or a running instance from the worktree (backend 8990, frontend 5173). Leave UI iteration uncommitted until the owner has looked.
 - A worktree instance copies the config dir without the dump (`robocopy .simulated <worktree>\.simulated /E /XF mangabaka.db* mangabaka.catalogue`) and runs with `MAKI_SHARED_DUMP_DIR=<main checkout>\.simulated`, except on a branch that changes what the dump install writes.
-- Open a PR only when the owner says so (or the original request said to). Then: `npm run check:all`, push, PR titled as a Conventional Commit, body from `.github/pull_request_template.md` via `gh pr create --body-file` (name exact files and types, answer each Touches line, say what was not checked).
-- Right after opening it, without reporting back first: a fresh Opus reviewer (Agent tool, effort medium) plus, if `orchestrator_capabilities` lists them, GPT 6.2 Sol and Gemini 4 Neon reviewers via `delegate_task`, same brief (PR number, base branch, rule files that apply, no opinion of yours). Fix every finding or say in the handover why not, push, watch CI (`watch_pull_request`), fix failures, and hand over when green with the link, a summary and what you did not check.
+- Open a PR only when the owner says so (or the original request said to). Then: `npm run check:all`, push, PR titled as a Conventional Commit, body from `.github/pull_request_template.md` via `gh pr create --body-file` (`--body` and `--fill` skip the template; drop its HTML comments) (name exact files and types, answer each Touches line, say what was not checked).
+- Right after opening it, without reporting back first: a fresh Opus reviewer (Agent tool, effort medium) plus, if `orchestrator_capabilities` lists them, GPT 6.2 Sol (codex, reasoningEffort medium) and Gemini 4 Neon (antigravity, `gemini-4-neon`, thought_level medium) reviewers via `delegate_task`, all launched at once with the same brief (PR number, base branch, agent notes that apply, no opinion of yours). Fix every finding or say in the handover why not, push, watch CI (`watch_pull_request`), fix failures, and hand over when green with the link, a summary and what you did not check.
 - Merge only when the owner says so ("merge" while CI runs means merge once green). Then move notes worth keeping to `research/<topic>/<date>-<name>/` in the main checkout, `gh pr merge <n> --merge`, pull `dev`, remove the worktree, delete the branch locally and on origin. Ask before removing a dropped branch.
 - Windows: `git worktree remove` needs `git config --global core.longpaths true`; clear a half-removed folder with `rd /s /q "\\?\<path>"`, then `git worktree prune`.
 

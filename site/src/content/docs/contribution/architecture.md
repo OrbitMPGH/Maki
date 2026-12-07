@@ -38,7 +38,7 @@ dotnet ef migrations add <Name> --project src/Maki.Data --startup-project src/Ma
 
 One `ISource` per site, each in its own folder such as `Asura/` or `MangaFire/`. Page URLs are resolved at download time, not when queued, because some expire. Page requests carry their own headers (Referer, cookies) to the image fetch, so hotlink-protected CDNs work.
 
-Site notes are in [`src/Maki.Sources/notes/per-source.md`](https://github.com/OrbitMPGH/Maki/blob/main/src/Maki.Sources/notes/per-source.md). To add a source, see [Add a source](/Maki/contribution/add-a-source/).
+Site notes are in [`src/Maki.Sources/AGENTS.md`](https://github.com/OrbitMPGH/Maki/blob/main/src/Maki.Sources/AGENTS.md). To add a source, see [Add a source](/Maki/contribution/add-a-source/).
 
 ## Maki.Metadata
 
@@ -56,4 +56,4 @@ Browser APIs missing on plain HTTP need the helpers from `lib/`. See [Pull reque
 
 ## Where the detail is
 
-The code, its doc comments and the tests are the reference. `docs/` holds design notes for larger features, and `distribution/history/` the recommender's experiment records. Rules a machine can check live in `scripts/ci/check-conventions.mjs` and the convention tests in `tests/`.
+`docs/agent-notes/` has the most detailed per-subsystem notes (auth, downloads, series matching, the reader, recommendations and more): past decisions, rejected approaches and hazards. They are written for AI assistants but hold the same facts a human needs. Rules a machine can check live in `scripts/ci/check-conventions.mjs` and the convention tests in `tests/`.
