@@ -155,7 +155,7 @@ msgstr "Setup has already been completed"
 
 #. One message for every login failure on purpose — unknown user, wrong password, disabled
 #. account, oidconly refusal, and lockout all answer with this same key. Distinguishing them would
-#. let an attacker enumerate valid usernames; see .claude/rules/auth.md.
+#. let an attacker enumerate valid usernames.
 #: src/Maki.Api/Controllers/AuthController.cs
 msgid "error.auth.signInFailed"
 msgstr "Invalid username or password"

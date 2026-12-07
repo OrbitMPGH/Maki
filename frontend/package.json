@@ -8,6 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "check:secure-context": "node ../scripts/frontend/check-secure-context.mjs",
+    "check:conventions": "node ../scripts/ci/check-conventions.mjs",
+    "check:all": "node ../scripts/ci/check-all.mjs",
     "check:boot-budget": "node ../scripts/frontend/check-boot-budget.mjs",
     "check:design-drift": "node ../scripts/frontend/check-design-drift.mjs",
     "settings:stamp-since": "node ../scripts/frontend/stamp-settings-since.mjs",

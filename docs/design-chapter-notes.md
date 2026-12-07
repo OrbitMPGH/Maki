@@ -229,7 +229,7 @@ A second, louder type, "someone shared a note on a series you read", is left out
 
 ## Rule file
 
-Add `.claude/rules/notes.md` with paths covering `src/Maki.Core/Entities/ChapterNote.cs`, `src/Maki.Api/Controllers/Notes*.cs`, `src/Maki.Api/Services/*Note*.cs`, `frontend/src/api/notes.ts`, `frontend/src/components/notes/**`. The hub change sits under `src/Maki.Api/Hubs/**`, which `auth.md` already covers. Its main lines:
+Add `docs/agent-notes/notes.md` with paths covering `src/Maki.Core/Entities/ChapterNote.cs`, `src/Maki.Api/Controllers/Notes*.cs`, `src/Maki.Api/Services/*Note*.cs`, `frontend/src/api/notes.ts`, `frontend/src/components/notes/**`. The hub change sits under `src/Maki.Api/Hubs/**`, which `auth.md` already covers. Its main lines:
 
 - the visibility filter, why admins do not bypass it, and "no `IgnoreQueryFilters` in `NotesController`";
 - `AuthorId` is set explicitly on every insert and is SetNull, with account deletion cleaning up first;
