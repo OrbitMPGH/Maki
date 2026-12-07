@@ -286,7 +286,10 @@ public class ArchivePageConverterTests : IDisposable
                 var entry = zip.GetEntry(p.Name)!;
                 Assert.Equal((entry.Crc32, entry.Length), (p.Crc32, p.Length));
                 Assert.True(p.Page.Converted);
-                Assert.InRange(Array.IndexOf(entries.Select(e => e.Item1).ToArray(), p.Name), 3, 5);
+                var index = Array.IndexOf(entries.Select(e => e.Item1).ToArray(), p.Name);
+                Assert.InRange(index, 3, 5);
+                // Carried pages stand in for the full pass's encode, so they must be its bytes exactly.
+                Assert.Equal(PageConversion.Convert(entries[index].Item2, ".jpg", Webp).Bytes, p.Page.Bytes);
             });
         }
 

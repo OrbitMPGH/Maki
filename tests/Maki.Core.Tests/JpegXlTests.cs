@@ -287,14 +287,11 @@ public class JpegXlTests
     }
 }
 
-/// <summary>
-/// The runner pool is process-wide, so an encode in a parallel test class can add a runner between
-/// this test's asserts. It runs alone.
-/// </summary>
-[CollectionDefinition(nameof(JpegXlRunnerPool), DisableParallelization = true)]
-public class JpegXlRunnerPool;
+/// <summary>The runner pool is process-wide, so a parallel encode or heap trim elsewhere would move its count.</summary>
+[CollectionDefinition(nameof(JpegXlRunnerPoolTests), DisableParallelization = true)]
+public sealed class JpegXlRunnerPoolCollection;
 
-[Collection(nameof(JpegXlRunnerPool))]
+[Collection(nameof(JpegXlRunnerPoolTests))]
 public class JpegXlRunnerPoolTests
 {
     [JpegXlThreadsFact]

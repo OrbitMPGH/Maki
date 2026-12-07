@@ -370,7 +370,7 @@ function TargetChip({
           <Trans>Same as black-and-white</Trans>
         </span>
       )}
-      <IconPhotoSearch size={14} aria-hidden className="pc-target-chip-icon" />
+      <IconPhotoSearch size={16} aria-hidden className="pc-target-chip-icon" />
     </UnstyledButton>
   )
 }

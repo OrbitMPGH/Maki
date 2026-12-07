@@ -18,6 +18,8 @@ export interface SeriesReadingStats {
   timeline: { bucket: string; seconds: number }[]
 }
 
+export const seriesReadingStatsKey = (seriesId: number) => ['series', seriesId, 'reading-stats']
+
 /**
  * Your reading time in one series. Resolves to undefined (a 204) when the built-in reader has
  * recorded none, which is the signal to show no panel at all. Keyed under `['series', id]` so the
@@ -25,7 +27,7 @@ export interface SeriesReadingStats {
  */
 export function useSeriesReadingStats(seriesId: number, enabled = true) {
   return useQuery({
-    queryKey: ['series', seriesId, 'reading-stats'],
+    queryKey: seriesReadingStatsKey(seriesId),
     queryFn: async () => (await api<SeriesReadingStats | undefined>(`/series/${seriesId}/reading-stats`)) ?? null,
     enabled: enabled && Number.isFinite(seriesId) && seriesId > 0,
   })

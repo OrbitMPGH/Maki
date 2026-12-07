@@ -166,6 +166,7 @@
         library: null,
         discover: null,
         series: null,
+        reader: null,
       }
       if (!isAuthRoute && !signedOut) {
         preload.bootstrap = fetch('/api/v1/bootstrap', { credentials: 'same-origin', headers: bootHeaders })
@@ -184,6 +185,13 @@
           preload.series = {
             id: Number(seriesMatch[1]),
             promise: fetch('/api/v1/series/' + seriesMatch[1] + '/page', { credentials: 'same-origin', headers: headers }),
+          }
+        } else if (readerMatch) {
+          preload.reader = {
+            id: Number(readerMatch[1]),
+            promise: fetch('/api/v1/reader/chapter/' + readerMatch[1], { credentials: 'same-origin', headers: headers }).catch(function () {
+              return null
+            }),
           }
         }
       }

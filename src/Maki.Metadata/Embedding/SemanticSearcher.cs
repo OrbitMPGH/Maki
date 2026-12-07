@@ -719,8 +719,8 @@ public class SemanticSearcher(
 
         var hasTags = tagEntries.Length > 0;
         var heapCap = Math.Min(take, index.Count);
-        var denseHeap = canDense ? new TopRowHeap(heapCap) : null;
-        var tagHeap = hasTags ? new TopDoubleRowHeap(heapCap) : null;
+        var denseHeap = canDense ? new TopRowHeap<float>(heapCap) : null;
+        var tagHeap = hasTags ? new TopRowHeap<double>(heapCap) : null;
 
         const int chunkRows = 4096;
         var denseChunk = canDense ? SohPools.Floats.Rent(chunkRows) : null;

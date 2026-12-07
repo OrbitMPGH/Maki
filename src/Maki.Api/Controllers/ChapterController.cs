@@ -115,30 +115,48 @@ public class ChapterController(
         // When a chapter's backing file is a volume/compilation CBZ, surface that
         // volume so the UI can show "Vol.x Ch.y" even for scrape-source chapters that
         // carry no volume metadata (parsing can't run inside the EF query, so it's
-        // done here in memory over the materialized rows).
-        var chapters = ChapterOrder.Sort(rows, c => c.Number, c => c.Volume, c => c.Id).Select(c => new ChapterRowDto(
-            c.Id,
-            c.SeriesId,
-            c.Number,
-            c.NumberRaw,
-            c.Volume,
-            c.Title,
-            c.IsOneShot,
-            c.Language,
-            c.ReleaseDate,
-            c.Wanted,
-            c.HasFile,
-            c.FileRemovedAt,
-            c.FileAutoRemoved,
-            c.DelistedAt,
-            c.EditedAt,
-            c.File != null && missingFiles.Contains(c.File.Id),
-            deleteDue.TryGetValue(c.Id, out var dueAt) ? dueAt : null,
-            c.FilePath,
-            c.FileSourceName,
-            c.FileReleaseName,
-            VolumeFileLabel(c.FilePath),
-            c.File is null ? null : evaluator?.Quality(c.File, c.Language) ?? ChapterFileQualityDto.From(c.File)));
+        // done here in memory over the materialized rows). Deduplicated by file+language
+        // because multiple chapters in a volume archive share one backing file.
+        Dictionary<(int FileId, string Language), (string? VolumeLabel, ChapterFileQualityDto Quality)>? fileMeta = null;
+        (string? VolumeLabel, ChapterFileQualityDto Quality) MetaFor(ChapterFile file, string language)
+        {
+            fileMeta ??= new Dictionary<(int, string), (string?, ChapterFileQualityDto)>();
+            var key = (file.Id, language);
+            if (!fileMeta.TryGetValue(key, out var meta))
+            {
+                meta = (VolumeFileLabel(file.RelativePath), evaluator?.Quality(file, language) ?? ChapterFileQualityDto.From(file));
+                fileMeta[key] = meta;
+            }
+            return meta;
+        }
+
+        var chapters = ChapterOrder.Sort(rows, c => c.Number, c => c.Volume, c => c.Id).Select(c =>
+        {
+            var meta = c.File is null ? null : ((string? VolumeLabel, ChapterFileQualityDto Quality)?)MetaFor(c.File, c.Language);
+            return new ChapterRowDto(
+                c.Id,
+                c.SeriesId,
+                c.Number,
+                c.NumberRaw,
+                c.Volume,
+                c.Title,
+                c.IsOneShot,
+                c.Language,
+                c.ReleaseDate,
+                c.Wanted,
+                c.HasFile,
+                c.FileRemovedAt,
+                c.FileAutoRemoved,
+                c.DelistedAt,
+                c.EditedAt,
+                c.File != null && missingFiles.Contains(c.File.Id),
+                deleteDue.TryGetValue(c.Id, out var dueAt) ? dueAt : null,
+                c.FilePath,
+                c.FileSourceName,
+                c.FileReleaseName,
+                meta?.VolumeLabel,
+                meta?.Quality);
+        });
 
         return Ok(chapters);
     }
@@ -339,6 +357,7 @@ public class ChapterController(
         }
 
         await db.SaveChangesAsync(ct);
+        archives.InvalidateSeriesPageSlices(seriesId);
         return Ok(new { fileId = file.Id, linked = chapters.Count });
     }
 
@@ -442,6 +461,10 @@ public class ChapterController(
             }
 
             await db.SaveChangesAsync(ct);
+            foreach (var seriesId in chapters.Select(c => c.SeriesId).Distinct())
+            {
+                archives.InvalidateSeriesPageSlices(seriesId);
+            }
         }
         finally
         {
@@ -510,6 +533,10 @@ public class ChapterController(
             chapter.ChapterFileId = file?.Id;
             db.Chapters.Add(chapter);
             await db.SaveChangesAsync(ct);
+            if (file is not null)
+            {
+                archives.InvalidateSeriesPageSlices(series.Id);
+            }
         }
 
         return Ok(new { id = chapter.Id });
@@ -684,6 +711,7 @@ public class ChapterController(
             }
         }
 
+        archives.InvalidateSeriesPageSlices(seriesId);
         return Ok(new { edited = changedCount });
     }
 
@@ -862,6 +890,7 @@ public class ChapterController(
         var finished = await progress.FinishedAmongAsync(deletingIds, ct);
         db.Chapters.RemoveRange(chapters);
         await db.SaveChangesAsync(ct);
+        archives.InvalidateSeriesPageSlices(seriesId);
         await progress.WithdrawMarksAsync(seriesId, finished, CancellationToken.None);
 
         // Rows are already committed, so a file that will not move stays where it is, an orphan for

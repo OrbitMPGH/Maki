@@ -40,7 +40,8 @@ public sealed class NativeByteBuffer : IDisposable
         }
     }
 
-    private unsafe Span<byte> WritableSpan
+    /// <summary>Caller must keep this buffer alive and undisposed for the lifetime of the returned span.</summary>
+    internal unsafe Span<byte> WritableSpan
     {
         get
         {
@@ -55,12 +56,53 @@ public sealed class NativeByteBuffer : IDisposable
         }
     }
 
+    /// <summary>The start of the block, for a native call that writes into it. Null for an empty buffer.</summary>
+    internal unsafe byte* Pointer
+    {
+        get
+        {
+            if (_length == 0)
+            {
+                return null;
+            }
+
+            var ptr = Volatile.Read(ref _ptr);
+            ObjectDisposedException.ThrowIf(ptr == IntPtr.Zero, this);
+            return (byte*)ptr;
+        }
+    }
+
+    /// <summary>A read-only stream over the buffer, valid while the buffer is alive.</summary>
+    public unsafe Stream OpenRead() =>
+        _length == 0
+            ? Stream.Null
+            : new UnmanagedMemoryStream(Pointer, _length, _length, FileAccess.Read);
+
+    /// <summary>A read-only stream that takes over the buffer: disposing the stream frees it.</summary>
+    public Stream OpenReadOwned()
+    {
+        if (_length == 0)
+        {
+            Dispose();
+            return Stream.Null;
+        }
+
+        return new OwningStream(this);
+    }
+
     public static NativeByteBuffer Allocate(int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         return length == 0
             ? new NativeByteBuffer(IntPtr.Zero, 0)
             : new NativeByteBuffer(Marshal.AllocHGlobal(length), length);
+    }
+
+    /// <summary>Takes ownership of a block allocated with <see cref="Marshal.AllocHGlobal(int)"/>.</summary>
+    internal static NativeByteBuffer Adopt(IntPtr ptr, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        return new NativeByteBuffer(ptr, ptr == IntPtr.Zero ? 0 : length);
     }
 
     public static NativeByteBuffer ReadStream(Stream stream)
@@ -91,9 +133,7 @@ public sealed class NativeByteBuffer : IDisposable
             }
         }
 
-        using var copy = PooledStreams.Get("native-buffer");
-        stream.CopyTo(copy);
-        copy.Position = 0;
+        using var copy = PooledStreams.EnsureSeekable(stream, "native-buffer", leaveOpen: true);
         return ReadStream(copy);
     }
 
@@ -126,9 +166,7 @@ public sealed class NativeByteBuffer : IDisposable
             }
         }
 
-        using var copy = PooledStreams.Get("native-buffer");
-        await stream.CopyToAsync(copy, ct);
-        copy.Position = 0;
+        using var copy = await PooledStreams.EnsureSeekableAsync(stream, "native-buffer", ct, leaveOpen: true);
         return ReadStream(copy);
     }
 
@@ -162,6 +200,19 @@ public sealed class NativeByteBuffer : IDisposable
         if (ptr != IntPtr.Zero)
         {
             Marshal.FreeHGlobal(ptr);
+        }
+    }
+
+    private sealed unsafe class OwningStream(NativeByteBuffer owner)
+        : UnmanagedMemoryStream(owner.Pointer, owner._length, owner._length, FileAccess.Read)
+    {
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing)
+            {
+                owner.Dispose();
+            }
         }
     }
 

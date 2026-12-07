@@ -7,9 +7,10 @@ import { getConnectivity } from '../lib/connectivity'
 import { avifParam, avifSupport, avifSupportNow, type AvifSupport } from '../lib/avifSupport'
 import { jpegXlSupported, jpegXlSupportedNow } from '../lib/enhance/jpegXl'
 import { randomUUID } from '../lib/uuid'
+import { OFFLINE_HEADER } from '../pwa/contract'
 import { queueOfflineWrite } from '../pwa/progressQueue'
-import { api, ApiError, apiRootNow, apiWithOrigin, authHeaders, getInitialize, trackedFetch } from './client'
-import { optimisticMerge } from './optimistic'
+import { api, ApiError, apiRootNow, apiWithOrigin, authHeaders, getInitialize, takePreload, trackedFetch } from './client'
+import { optimistic, optimisticMerge } from './optimistic'
 import { whenIdle } from '../lib/routePreload'
 
 export interface ReaderManifest {
@@ -258,6 +259,21 @@ export function useReaderManifest(chapterId: number) {
   return useQuery({
     queryKey: ['reader-manifest', chapterId],
     queryFn: async () => {
+      const preloaded = takePreload('reader')
+      if (preloaded && preloaded.id === chapterId) {
+        try {
+          const res = await preloaded.promise
+          if (res && res.ok) {
+            const servedOffline = res.headers.get(OFFLINE_HEADER) === '1'
+            const data = (await res.json()) as ReaderManifest
+            if (servedOffline) offlineManifests.add(chapterId)
+            else offlineManifests.delete(chapterId)
+            return data
+          }
+        } catch {
+          // Fall through to normal fetch on network/parse error.
+        }
+      }
       const { data, servedOffline } = await apiWithOrigin<ReaderManifest>(`/reader/chapter/${chapterId}`)
       if (servedOffline) offlineManifests.add(chapterId)
       else offlineManifests.delete(chapterId)
@@ -369,6 +385,8 @@ export async function prefetchReaderCredits(queryClient: QueryClient, chapterId:
   }
 }
 
+export const READER_USED_KEY = ['reader-used']
+
 /**
  * Whether the built-in reader has ever been used, and whether Kavita is connected. Kavita's state
  * comes from here rather than `useConnectionSettings('kavita')`, which is admin-only and 403s for
@@ -376,7 +394,7 @@ export async function prefetchReaderCredits(queryClient: QueryClient, chapterId:
  */
 export function useReaderUsed() {
   return useQuery({
-    queryKey: ['reader-used'],
+    queryKey: READER_USED_KEY,
     queryFn: () => api<{ used: boolean; kavita?: boolean }>('/reader/used'),
     staleTime: 60_000,
   })
@@ -405,9 +423,11 @@ export function useSeriesReadProgress(seriesId: number, enabled = true) {
   })
 }
 
+export const readerContinueKey = (seriesId: number) => ['reader-continue', seriesId]
+
 export function useContinueReading(seriesId: number, enabled = true) {
   return useQuery({
-    queryKey: ['reader-continue', seriesId],
+    queryKey: readerContinueKey(seriesId),
     queryFn: () =>
       api<{ chapterId: number; page: number } | null>(`/reader/series/${seriesId}/continue`).catch(
         () => null,
@@ -615,9 +635,15 @@ export function useToggleBookmark(chapterId: number) {
   return useMutation({
     mutationFn: (page: number) =>
       api<{ bookmarked: boolean }>(`/reader/chapter/${chapterId}/bookmark/${page}`, { method: 'PUT' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['reader-bookmarks', chapterId] })
-    },
+    ...optimistic<number>(queryClient, (page) => [
+      {
+        key: ['reader-bookmarks', chapterId],
+        update: (old: BookmarkDto[]) =>
+          old.some((b) => b.pageIndex === page)
+            ? old.filter((b) => b.pageIndex !== page)
+            : [...old, { id: -page - 1, chapterId, pageIndex: page, createdAt: new Date().toISOString() }],
+      },
+    ]),
   })
 }
 

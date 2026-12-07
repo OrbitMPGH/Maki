@@ -89,7 +89,7 @@ const CreatorPage = lazyRoute(
   () => Promise.all([import('./pages/CreatorPage'), ensureCatalogGroup('glossary').catch(() => {})]).then(([m]) => m),
   '/creator/',
 )
-const ActivityPage = lazyRoute(() => import('./pages/ActivityPage'), '/activity')
+const ActivityPage = lazyRoute(() => import('./pages/ActivityPage'), '/activity', { idle: 'later' })
 const RequestsPage = lazyRoute(() => import('./pages/RequestsPage'), '/requests')
 const DiscoverPage = lazyRoute(
   () =>
@@ -112,15 +112,18 @@ const ScrobblePage = lazyRoute(
 const StatsPage = lazyRoute(
   () => Promise.all([import('./pages/StatsPage'), ensureCatalogGroup('stats')]).then(([m]) => m),
   '/stats',
+  { idle: 'later' },
 )
 const NotificationsPage = lazyRoute(() => import('./pages/NotificationsPage'), '/notifications')
 const SettingsPage = lazyRoute(
   () => Promise.all([import('./pages/SettingsPage'), ensureCatalogGroup('settings')]).then(([m]) => m),
   '/settings',
+  { idle: 'later' },
 )
 const HealthPage = lazyRoute(
   () => Promise.all([import('./pages/HealthPage'), ensureCatalogGroup('health')]).then(([m]) => m),
   '/health',
+  { idle: 'later' },
 )
 const PageConversionWizardPage = lazyRoute(
   () =>

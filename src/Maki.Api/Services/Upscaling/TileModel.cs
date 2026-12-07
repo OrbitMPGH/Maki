@@ -308,9 +308,8 @@ internal static class TilePixels
 }
 
 /// <summary>
-/// Reusable backing arrays for <see cref="PinnedTileBuffers"/>: pinned POH tensor arrays plus LOH RGB/resize
-/// scratch. Capacity may exceed a single page's exact context shape so pages in a chapter with varying heights
-/// share the same pinned arrays without POH churn.
+/// Reusable arrays behind <see cref="PinnedTileBuffers"/>. Capacity may exceed a page's context shape, so pages of
+/// varying height share one set of pinned arrays.
 /// </summary>
 internal sealed class PinnedTileBacking : IDisposable
 {
@@ -368,8 +367,8 @@ internal sealed class PinnedTileBacking : IDisposable
 }
 
 /// <summary>
-/// Bounded per-model pool of <see cref="PinnedTileBacking"/> slots reused across pages to avoid per-page POH
-/// and LOH churn. Cleared on idle working-memory release and disposed with the model for zero idle retention.
+/// A model's <see cref="PinnedTileBacking"/> sets, kept across pages. Cleared when working memory is released and
+/// disposed with the model, so nothing is held while idle.
 /// </summary>
 internal sealed class TileBufferPool
 {

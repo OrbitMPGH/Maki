@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Extensions.Logging;
 
 namespace Maki.Metadata;
 
@@ -170,6 +171,101 @@ internal static class SnapshotFile
                 }
             }
         }
+    }
+
+    /// <summary>What a finished streamed build does with its file, decided under the caller's publish lock.</summary>
+    internal enum PublishDecision
+    {
+        /// <summary>Commit the file over the snapshot and read it from there.</summary>
+        Publish,
+
+        /// <summary>The build was outdated while it ran: read the temp copy, then delete it.</summary>
+        ReadTemp,
+
+        /// <summary>Throw the build away without reading it.</summary>
+        Abandon,
+    }
+
+    /// <summary>The same publish for a build that is either current or outdated, never abandoned.</summary>
+    public static T? PublishAndLoad<T>(
+        TempSnapshotWriter temp, string path, object gate, Func<bool> isCurrent, Func<string, T?> load,
+        ILogger logger, string name) where T : class =>
+        PublishAndLoad(
+            temp, path, gate, () => isCurrent() ? PublishDecision.Publish : PublishDecision.ReadTemp,
+            load, logger, name, out _);
+
+    /// <summary>
+    /// Publishes a finished streamed build and returns what <paramref name="load"/> read back, or null.
+    /// Under <paramref name="gate"/> it commits <paramref name="temp"/> over <paramref name="path"/> and
+    /// reads it from there, so a concurrent invalidation cannot delete the file first. A commit that fails
+    /// (Windows refusing a move, a locked folder) reads the temp copy instead and deletes it, as does a
+    /// build <paramref name="decide"/> calls outdated. A committed file that reads back as null or fails to read is deleted,
+    /// so later loads do not reread and reject it.
+    /// </summary>
+    public static T? PublishAndLoad<T>(
+        TempSnapshotWriter temp, string path, object gate, Func<PublishDecision> decide, Func<string, T?> load,
+        ILogger logger, string name, out bool abandoned) where T : class
+    {
+        temp.Finish();
+        abandoned = false;
+        T? loaded = null;
+        bool readFromTemp;
+        lock (gate)
+        {
+            switch (decide())
+            {
+                case PublishDecision.Abandon:
+                    abandoned = true;
+                    return null;
+                case PublishDecision.ReadTemp:
+                    readFromTemp = true;
+                    break;
+                default:
+                    try
+                    {
+                        temp.Commit(path);
+                        readFromTemp = false;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        logger.LogInformation(
+                            ex, "Could not commit the {Snapshot} snapshot; reading the completed temp copy", name);
+                        readFromTemp = true;
+                        break;
+                    }
+
+                    try
+                    {
+                        loaded = load(path);
+                    }
+                    catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+                    {
+                        logger.LogWarning(ex, "The committed {Snapshot} snapshot could not be read back", name);
+                    }
+
+                    if (loaded is null)
+                    {
+                        TryDelete(path);
+                    }
+
+                    break;
+            }
+        }
+
+        if (readFromTemp)
+        {
+            temp.Detach();
+            try
+            {
+                loaded = load(temp.TempPath);
+            }
+            finally
+            {
+                TryDelete(temp.TempPath);
+            }
+        }
+
+        return loaded;
     }
 
     /// <summary>

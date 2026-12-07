@@ -4,6 +4,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { useRatingFormat, useRatingText } from '../../api/ratings'
 import { useRatingWord } from '../../lib/ratingWords'
 import { reduceMotion } from '../../lib/a11yPrefs'
+import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
 
 const SCORES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 /** Resting on the dashes this long opens the ten buttons; the dashes start growing at once. */
@@ -12,10 +13,6 @@ const OPEN_DELAY_MS = 250
 const CLOSE_GRACE_MS = 300
 /** After a pick, the buttons show the result this long before they fold away. */
 const SETTLE_MS = 650
-/** Matches the fold-away animation in theme.css. */
-const CLOSE_MS = 180
-/** The dashes travelling into their buttons, all together, so every one lands at the same moment. */
-const MORPH_MS = 280
 /**
  * The dashes while the pointer waits on them (`--grow` in theme.css): a quick first grow, so even a
  * pointer passing over shows they react, then a slow creep, then a rush into the buttons.
@@ -190,7 +187,7 @@ function QuickRatingPill({
     growth.current?.cancel()
     growth.current = null
     if (from > 0 && !reducedMotion()) {
-      el.animate([{ '--grow': from }, { '--grow': 0 }], { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' })
+      el.animate([{ '--grow': from }, { '--grow': 0 }], { duration: pacedMs(DUR.medium), easing: EASE_CSS })
     }
   }
 
@@ -234,7 +231,7 @@ function QuickRatingPill({
           { color: 'transparent', offset: 0.5 },
           { transform: 'none', color },
         ],
-        { duration: MORPH_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' },
+        { duration: pacedMs(DUR.slide), easing: EASE_CSS, fill: 'backwards' },
       )
     })
   }, [quick])
@@ -262,18 +259,19 @@ function QuickRatingPill({
       setQuick('idle')
       return
     }
+    const closeMs = pacedMs(DUR.medium)
     // Each button shrinks back into its dash, then the dashes settle.
     const rects = dashRects()
     buttons.current.forEach((b, i) => {
       if (!b || !rects[i]) return
       b.animate([{ transform: 'none' }, { transform: onto(rects[i], b), color: 'transparent' }], {
-        duration: CLOSE_MS,
-        easing: 'cubic-bezier(0.4, 0, 1, 1)',
+        duration: closeMs,
+        easing: EASE_CSS,
         fill: 'forwards',
       })
     })
     setQuick((q) => (q === 'open' ? 'closing' : 'idle'))
-    after(CLOSE_MS, () => {
+    after(closeMs, () => {
       settle()
       setQuick('idle')
     })

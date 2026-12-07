@@ -141,7 +141,9 @@ public class ChapterSyncService(
 
         var queueRepoints = new List<(int MappingId, Dictionary<string, string> NewIdByOld)>();
         var index = new ChapterMatchIndex(existing);
-        var prefetched = PrefetchListings(liveMappings, depth, ct);
+        using var prefetchCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var stopPrefetch = new CancelOnDispose(prefetchCts);
+        var prefetched = PrefetchListings(liveMappings, depth, prefetchCts.Token);
         foreach (var mapping in liveMappings)
         {
             var source = sourceRegistry.Find(mapping.SourceName);
@@ -735,7 +737,10 @@ public class ChapterSyncService(
         foreach (var mapping in liveMappings)
         {
             var source = sourceRegistry.Find(mapping.SourceName);
+            // A browser source waits for the loop: two Chromium contexts at once cost more memory
+            // than the overlap saves.
             if (source is null or IScanlationGroupSource ||
+                source.Capabilities.HasFlag(SourceCapabilities.NeedsBrowser) ||
                 (source is INewestFirstChapterSource && depth == ChapterListingDepth.NewestFirst))
             {
                 continue;
@@ -750,6 +755,12 @@ public class ChapterSyncService(
         }
 
         return started;
+    }
+
+    /// <summary>Cancels prefetched listings the sync loop left behind when it ends early.</summary>
+    private readonly struct CancelOnDispose(CancellationTokenSource cts) : IDisposable
+    {
+        public void Dispose() => cts.Cancel();
     }
 
     // Async so a source that throws before its first await faults the task instead of the prefetch.

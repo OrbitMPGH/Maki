@@ -15,7 +15,8 @@ import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { ActionIcon, Button, Drawer, Group, Loader, Popover, Text, Tooltip, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Button, Drawer, Group, Popover, Text, Tooltip, VisuallyHidden } from '@mantine/core'
+import { DelayedLoader } from '../ui/DelayedLoader'
 import { useMediaQuery } from '@mantine/hooks'
 import { notifications } from '../../lib/toast'
 import {
@@ -1699,7 +1700,7 @@ export function LayoutEditLoading({ failed, onExit }: { failed?: boolean; onExit
   if (failed) {
     return (
       <Group justify="center" py="xl" gap="sm">
-        <Text size="sm" c="dimmed">
+        <Text size="sm" c="var(--ink-3)">
           <Trans>The layout could not be loaded.</Trans>
         </Text>
         <Button variant="default" size="xs" onClick={onExit}>
@@ -1708,9 +1709,5 @@ export function LayoutEditLoading({ failed, onExit }: { failed?: boolean; onExit
       </Group>
     )
   }
-  return (
-    <Group justify="center" py="xl">
-      <Loader size="sm" />
-    </Group>
-  )
+  return <DelayedLoader py={32} size="sm" />
 }

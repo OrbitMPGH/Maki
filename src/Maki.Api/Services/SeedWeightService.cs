@@ -198,13 +198,22 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
             {
                 try
                 {
-                    var snapshot = await BuildSnapshotAsync(db, scope, ct);
-                    cache.Set(key, snapshot, SnapshotCacheFor);
-                    lock (_inFlightLock)
+                    SeedSnapshot snapshot;
+                    try
                     {
-                        if (_inFlight.TryGetValue(key, out var current) && ReferenceEquals(current, inFlight))
+                        snapshot = await BuildSnapshotAsync(db, scope, ct);
+                        cache.Set(key, snapshot, SnapshotCacheFor);
+                    }
+                    finally
+                    {
+                        // Removed before the waiters are released, so one that retries after a
+                        // cancelled leader starts its own build instead of finding this entry again.
+                        lock (_inFlightLock)
                         {
-                            _inFlight.Remove(key);
+                            if (_inFlight.TryGetValue(key, out var current) && ReferenceEquals(current, inFlight))
+                            {
+                                _inFlight.Remove(key);
+                            }
                         }
                     }
 
@@ -213,27 +222,11 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
                 }
                 catch (OperationCanceledException ex)
                 {
-                    lock (_inFlightLock)
-                    {
-                        if (_inFlight.TryGetValue(key, out var current) && ReferenceEquals(current, inFlight))
-                        {
-                            _inFlight.Remove(key);
-                        }
-                    }
-
                     owned.TrySetCanceled(ex.CancellationToken.IsCancellationRequested ? ex.CancellationToken : ct);
                     throw;
                 }
                 catch (Exception ex)
                 {
-                    lock (_inFlightLock)
-                    {
-                        if (_inFlight.TryGetValue(key, out var current) && ReferenceEquals(current, inFlight))
-                        {
-                            _inFlight.Remove(key);
-                        }
-                    }
-
                     owned.TrySetException(ex);
                     throw;
                 }

@@ -221,12 +221,35 @@ public class EaseTests : IDisposable
             cmd.ExecuteNonQuery();
         }
 
+        var sortedPath = Path.Combine(_dir, "ease-sorted.db");
+        using (var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={sortedPath};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE weight (seed_id INTEGER NOT NULL, item_id INTEGER NOT NULL, weight REAL NOT NULL);
+                INSERT INTO weight VALUES (1, 10, 0.25), (1, 11, -0.1), (2, 10, 0.5);
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
         var unsortedCache = new EaseCache(new EaseOptions(unsortedPath), NullLogger<EaseCache>.Instance);
         var loaded = await unsortedCache.GetAsync();
         await unsortedCache.SnapshotSavedForTest;
         Assert.NotNull(loaded);
+        Assert.False(loaded.IsMapped);
         Assert.Equal(2, loaded.Count);
         Assert.Equal(3, loaded.WeightCount);
+
+        var sorted = await new EaseCache(new EaseOptions(sortedPath), NullLogger<EaseCache>.Instance).GetAsync();
+        Assert.NotNull(sorted);
+        Assert.True(sorted.IsMapped);
+        foreach (long[] seeds in new[] { new long[] { 1, 2 }, [1], [2] })
+        {
+            Assert.Equal(
+                EaseScorer.Score(sorted, seeds, null, EaseTuning.Default),
+                EaseScorer.Score(loaded, seeds, null, EaseTuning.Default));
+        }
 
         var emptyPath = Path.Combine(_dir, "ease-empty.db");
         using (var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={emptyPath};Pooling=False"))
@@ -239,6 +262,8 @@ public class EaseTests : IDisposable
 
         var emptyCache = new EaseCache(new EaseOptions(emptyPath), NullLogger<EaseCache>.Instance);
         Assert.Null(await emptyCache.GetAsync());
+        Assert.False(File.Exists(emptyCache.SnapshotPath));
+        Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
     }
 

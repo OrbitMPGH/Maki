@@ -303,7 +303,7 @@ function FailureLine({
     <li className="scrobble-result-line" data-exception>
       <span className="scrobble-result-what">
         <Text span size="sm" fw={600} c="var(--danger-fg)" className="scrobble-not-updated">
-          <IconAlertTriangle size={15} aria-hidden />
+          <IconAlertTriangle size={16} aria-hidden />
           <Trans>Not updated</Trans>
         </Text>
       </span>

@@ -130,20 +130,22 @@ public class IdleCacheHygieneTests
             new ReaderCohortCache(new ReaderCohortOptions("", staging), NullLogger<ReaderCohortCache>.Instance),
             new SourceChapterListCache(clock, NullLogger<SourceChapterListCache>.Instance),
             NullLogger<ArtifactIdleUnloadJob>.Instance,
+            new CoreIdleCleanup(
+                NullLogger<CoreIdleCleanup>.Instance,
+                activity: activity,
+                collect: () => { },
+                collectIdle: () => { },
+                trim: () => { },
+                clearSqlitePools: () => false,
+                isBackgroundBusy: () => busy,
+                readTrimmableBytes: () => 0,
+                resetUpscalePools: () => upscaleResets++),
             queryCache: queryCache,
-            collect: () => { },
-            activity: activity,
-            collectIdle: () => { },
-            trim: () => { },
-            clearSqlitePools: () => false,
             resolveIdleMinutes: () => 1,
             resolveCoreIdleMinutes: () => 2,
-            isBackgroundBusy: () => busy,
-            readTrimmableBytes: () => 0,
             memoryCache: memoryCache,
             suwayomiIds: suwayomi,
-            sourceMatchCache: searchCache,
-            resetUpscalePools: () => upscaleResets++);
+            sourceMatchCache: searchCache);
 
         // Tick 1: background busy -> expired sweeps run, UpscaleDetector.ResetPools is held back.
         await job.Execute(null!);

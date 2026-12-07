@@ -241,7 +241,8 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
               <Trans>Leaderboard</Trans>
             </PanelTitle>
             {leaderboard && leaderboard.length >= 2 ? (
-              <Table className="panel-table ops-table" highlightOnHover>
+              <Table.ScrollContainer minWidth={320}>
+                <Table className="panel-table ops-table" highlightOnHover>
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th>
@@ -278,7 +279,8 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
                     </Table.Tr>
                   ))}
                 </Table.Tbody>
-              </Table>
+                </Table>
+              </Table.ScrollContainer>
             ) : (
               <EmptyState compact mood="asleep" title={t`No one else on this instance has opted in yet.`} />
             )}

@@ -1,6 +1,7 @@
 import type { CSSProperties, HTMLAttributes } from 'react'
 import { smallCoverUrl } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
+import { useImageReveal } from '../../lib/useImageReveal'
 
 export type ThumbSize = 'sm' | 'md' | 'lg'
 
@@ -19,8 +20,13 @@ type ThumbProps = HTMLAttributes<HTMLSpanElement> & {
  * tile when there is no cover. Poster-sized covers use `CoverCard`.
  */
 export function Thumb({ src, alt = '', size = 'md', width, thumbHash, className, style, children, ...rest }: ThumbProps) {
-  const sized = width != null ? ({ '--thumb-w': `${width}px`, ...style } as CSSProperties) : style
   const resolved = smallCoverUrl(src)
+  const reveal = useImageReveal(resolved)
+  const hashStyle = resolved ? thumbHashStyle(thumbHash) : undefined
+  const sized =
+    width != null || hashStyle
+      ? ({ ...hashStyle, ...(width != null ? { '--thumb-w': `${width}px` } : null), ...style } as CSSProperties)
+      : style
   return (
     <span
       {...rest}
@@ -31,11 +37,11 @@ export function Thumb({ src, alt = '', size = 'md', width, thumbHash, className,
     >
       {resolved && (
         <img
+          {...reveal}
           src={resolved}
           alt={alt}
           loading="lazy"
           decoding="async"
-          style={thumbHashStyle(thumbHash)}
         />
       )}
       {children}

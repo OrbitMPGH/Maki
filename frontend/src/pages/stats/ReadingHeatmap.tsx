@@ -1,10 +1,11 @@
 import '../../styles/stats.css'
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { Box, Group, Text, Title, VisuallyHidden } from '@mantine/core'
+import { Box, Group, Text, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import type { HeatmapDay } from '../../api/hooks'
 import { Panel } from '../../components/ui/Panel'
+import { PanelTitle } from '../../components/ui/PanelTitle'
 import { formatDate, monthName } from '../../format'
 import { isoDate } from './StatsRange'
 
@@ -129,14 +130,14 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
 
   return (
     <Panel p="md">
-      <Title order={3} size="h4" mb="xs">
+      <PanelTitle order={3}>
         <Trans>Reading days</Trans>
-      </Title>
+      </PanelTitle>
       <VisuallyHidden>
         {t`Read on ${daysRead} of the last ${daysSoFar} days.`}{' '}
         {plural(chaptersRead, { one: '# chapter in total.', other: '# chapters in total.' })}
       </VisuallyHidden>
-      <Box ref={scrollRef} className="stats-heatmap-scroll" role="region" aria-label={t`Reading days`} tabIndex={0}>
+      <Box ref={scrollRef} mt="xs" className="stats-heatmap-scroll" role="region" aria-label={t`Reading days`} tabIndex={0}>
         <div className="stats-heatmap-inner">
           <div className="stats-heatmap-months">
             {columns.map((_, i) => {

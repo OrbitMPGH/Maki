@@ -1,9 +1,11 @@
 import { createElement, lazy, type ComponentProps, type ComponentType } from 'react'
 
+type IdlePriority = false | true | 'later'
+
 interface RouteChunk {
   prefix: string
   load: () => Promise<unknown>
-  idle: boolean
+  idle: IdlePriority
   warmed: boolean
 }
 
@@ -19,7 +21,7 @@ let warming = 0
 export function lazyRoute<C extends ComponentType<any>>(
   load: () => Promise<{ default: C }>,
   prefix: string,
-  { idle = false }: { idle?: boolean } = {},
+  { idle = false }: { idle?: IdlePriority } = {},
 ): C {
   let resolved: C | null = null
   let pending: Promise<{ default: C }> | null = null
@@ -170,24 +172,40 @@ export function preloadRoutesOnIntent(): () => void {
   }
 }
 
+const LATER_IDLE_DELAY_MS = 1600
+
 /**
- * Fetches the `idle` route chunks one at a time while the browser is idle. Returns a cancel. Skipped
- * when the browser asks to save data or is offline: those pages then open without their transition.
+ * Fetches the `idle` route chunks one at a time while the browser is idle, followed by lower-priority
+ * `'later'` routes after a brief settle pause so boot transfer stays untouched. Returns a cancel.
+ * Skipped when the browser asks to save data or is offline.
  */
 export function preloadRoutes(): () => void {
   if (skipSpeculativeFetch()) return () => {}
-  const queue = routes.filter((route) => route.idle)
+  const primary = routes.filter((route) => route.idle === true)
+  const secondary = routes.filter((route) => route.idle === 'later')
   let cancelled = false
   let cancelIdle = () => {}
-  const next = (i: number) => {
-    if (cancelled || i >= queue.length) return
+  let laterTimer: ReturnType<typeof setTimeout> | undefined
+  const runQueue = (queue: RouteChunk[], i: number, onDone?: () => void) => {
+    if (cancelled) return
+    if (i >= queue.length) {
+      onDone?.()
+      return
+    }
     cancelIdle = whenIdle(() => {
-      if (!cancelled) void warmRoute(queue[i]).finally(() => next(i + 1))
+      if (!cancelled) void warmRoute(queue[i]).finally(() => runQueue(queue, i + 1, onDone))
     })
   }
-  next(0)
+  runQueue(primary, 0, () => {
+    if (cancelled || secondary.length === 0) return
+    laterTimer = setTimeout(() => {
+      laterTimer = undefined
+      runQueue(secondary, 0)
+    }, LATER_IDLE_DELAY_MS)
+  })
   return () => {
     cancelled = true
     cancelIdle()
+    if (laterTimer !== undefined) clearTimeout(laterTimer)
   }
 }

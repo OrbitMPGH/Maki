@@ -347,7 +347,9 @@ public class OnnxPageUpscalerTests : IDisposable
 
         var expected = new byte[Lanczos3.HalfLength(source.Width * 4) * Lanczos3.HalfLength(source.Height * 4) * 3];
         var (width, height) = Lanczos3.DownscaleHalfRgb(whole, source.Width * 4, source.Height * 4, expected);
-        var (vipsExpected, _, _) = ImageCodec.ResizeRgb(whole, source.Width * 4, source.Height * 4, 0.5);
+        using var wholeImage = NetVips.Image.NewFromMemory(whole, source.Width * 4, source.Height * 4, 3, NetVips.Enums.BandFormat.Uchar);
+        using var vipsHalved = wholeImage.Resize(0.5, kernel: NetVips.Enums.Kernel.Lanczos3);
+        var vipsExpected = vipsHalved.WriteToMemory<byte>();
 
         var page = upscaler.Run(source, _catalog.Get(UpscaleModelId.RealEsrganAv3), threads: 2, luma: false, CancellationToken.None);
 

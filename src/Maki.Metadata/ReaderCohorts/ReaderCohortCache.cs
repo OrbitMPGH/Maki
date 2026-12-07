@@ -323,44 +323,10 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
                 return (true, null);
             }
 
-            temp.Finish();
-            ReaderCohortIndex? loaded = null;
-            bool readFromTemp;
-            lock (_publish)
-            {
-                if (generation != _generation)
-                {
-                    readFromTemp = true;
-                }
-                else
-                {
-                    try
-                    {
-                        temp.Commit(SnapshotPath);
-                        loaded = SnapshotFile.Load(SnapshotPath, SnapshotMagic, key, ReaderCohortIndex.ReadFrom);
-                        readFromTemp = false;
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    {
-                        logger.LogInformation(ex, "Could not commit the reader cohort snapshot; reading the completed temp copy");
-                        readFromTemp = true;
-                    }
-                }
-            }
-
-            if (readFromTemp)
-            {
-                temp.Detach();
-                try
-                {
-                    loaded = SnapshotFile.Load(temp.TempPath, SnapshotMagic, key, ReaderCohortIndex.ReadFrom);
-                }
-                finally
-                {
-                    SnapshotFile.TryDelete(temp.TempPath);
-                }
-            }
-
+            var loaded = SnapshotFile.PublishAndLoad(
+                temp, SnapshotPath, _publish, () => generation == _generation,
+                path => SnapshotFile.Load(path, SnapshotMagic, key, ReaderCohortIndex.ReadFrom),
+                logger, "reader cohort");
             if (loaded is null)
             {
                 return (false, null);

@@ -562,8 +562,10 @@ public class KomgaController(
             // Pages lists a JPEG XL page as WebP: most Komga clients cannot decode JPEG XL.
             if (JpegXlPages.IsJpegXl(entry))
             {
-                var (bytes, type) = await JpegXlPages.TranscodeAsync(stream, ct);
-                return File(bytes, type, lastModified: null, entityTag: etag);
+                var transcoded = await JpegXlPages.TranscodeAsync(stream, ct);
+                return transcoded.Stored is { } stored
+                    ? File(stored, transcoded.ContentType, lastModified: null, entityTag: etag)
+                    : File(transcoded.Bytes!, transcoded.ContentType, lastModified: null, entityTag: etag);
             }
 
             return File(stream, CbzReader.ContentType(entry), lastModified: null, entityTag: etag);
@@ -581,27 +583,7 @@ public class KomgaController(
     private async Task<IActionResult> ConvertedAsync(Stream stream, TranscodeFormat format, EntityTagHeaderValue etag,
         CancellationToken ct)
     {
-        Stream src = stream;
-        if (!stream.CanSeek)
-        {
-            var copy = PooledStreams.Get("komga-convert");
-            try
-            {
-                await using (stream)
-                {
-                    await stream.CopyToAsync(copy, ct);
-                }
-
-                copy.Position = 0;
-                src = copy;
-            }
-            catch
-            {
-                copy.Dispose();
-                throw;
-            }
-        }
-
+        var src = await PooledStreams.EnsureSeekableAsync(stream, "komga-convert", ct);
         var wanted = format == TranscodeFormat.Png ? "image/png" : "image/jpeg";
         try
         {

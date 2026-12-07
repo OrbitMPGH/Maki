@@ -1,17 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 import type { CatalogueCredit, DiscoverFeedRequest } from './hooks'
+import { optimisticMerge } from './optimistic'
 
 /** The creators and studios the signed-in user follows. Mirrors `FollowedCreatorsSpec`. */
 export interface FollowedCreators {
   creators?: CatalogueCredit[] | null
 }
 
-const KEY = ['discover-following']
+export const FOLLOWED_CREATORS_KEY = ['discover-following']
 
 export function useFollowedCreators(enabled = true) {
   return useQuery({
-    queryKey: KEY,
+    queryKey: FOLLOWED_CREATORS_KEY,
     queryFn: () => api<FollowedCreators>('/recommendations/discover/following'),
     enabled,
     staleTime: 60 * 60 * 1000,
@@ -26,7 +27,11 @@ export function useSaveFollowedCreators() {
         method: 'PUT',
         body: JSON.stringify({ creators }),
       }),
-    onSuccess: (saved) => queryClient.setQueryData(KEY, saved),
+    ...optimisticMerge<CatalogueCredit[], FollowedCreators>(
+      queryClient,
+      FOLLOWED_CREATORS_KEY,
+      (creators) => ({ creators }),
+    ),
   })
 }
 

@@ -5,7 +5,7 @@ Cross-cutting rules for `ISource` implementations in `src/Maki.Sources/`.
 ## Detailed notes (read only what you are touching)
 
 - **Individual built-in sources**: [notes/per-source.md](notes/per-source.md) (alphabetical sections by source name).
-- **Headless browsers** (`MangaFireBrowser`, `TopManhuaImageBrowser`, `BrowserSupport`, `HeadlessBrowserLauncher`, `IIdleBrowser`): [notes/headless-browsers.md](notes/headless-browsers.md).
+- **Headless browsers** (`MangaFireBrowser`, `TopManhuaImageBrowser`, `LeasedBrowserSession`, `BrowserSupport`, `HeadlessBrowserLauncher`, `IIdleBrowser`): [notes/headless-browsers.md](notes/headless-browsers.md).
 - **Custom sources** (`Custom/`): [notes/custom-sources.md](notes/custom-sources.md).
 - **Suwayomi** (`Suwayomi/`): [notes/suwayomi.md](notes/suwayomi.md).
 

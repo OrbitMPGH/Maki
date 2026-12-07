@@ -76,6 +76,7 @@ public class ApiETagMiddlewareTests
     [InlineData("GET", "/api/v1/reader/chapter/5/thumb/0")]
     [InlineData("GET", "/api/v1/opds/v1.2/catalog")]
     [InlineData("GET", "/api/v1/auth/me")]
+    [InlineData("GET", "/api/v1/bootstrap")]
     [InlineData("GET", "/api/v1/settings/downloadclients")]
     [InlineData("GET", "/api/v1/settings/kavita")]
     [InlineData("GET", "/api/v1/settings/metadata")]
@@ -91,6 +92,10 @@ public class ApiETagMiddlewareTests
 
     [Theory]
     [InlineData("/api/v1/series")]
+    [InlineData("/api/v1/library/bundle")]
+    [InlineData("/api/v1/stats/activity")]
+    [InlineData("/api/v1/shortlist")]
+    [InlineData("/api/v1/discover/filters")]
     [InlineData("/api/v1/chapter")]
     [InlineData("/api/v1/recommendations/discover")]
     [InlineData("/api/v1/reader/chapter/5")]

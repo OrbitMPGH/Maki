@@ -40,6 +40,27 @@ public static unsafe class Lanczos3
 
     private const int MaxStackWidth = 512;
 
+    /// <summary>The instruction set a pass runs on. Each SIMD level gives the same bytes as <see cref="Scalar"/>.</summary>
+    internal enum Isa
+    {
+        Scalar,
+        Sse41,
+        Avx2,
+        AdvSimd
+    }
+
+    internal static readonly Isa BestIsa =
+        Avx2.IsSupported ? Isa.Avx2 : Sse41.IsSupported ? Isa.Sse41 : AdvSimd.IsSupported ? Isa.AdvSimd : Isa.Scalar;
+
+    internal static bool IsSupported(Isa isa) => isa switch
+    {
+        Isa.Scalar => true,
+        Isa.Sse41 => Sse41.IsSupported,
+        Isa.Avx2 => Avx2.IsSupported,
+        Isa.AdvSimd => AdvSimd.IsSupported,
+        _ => false
+    };
+
     /// <summary>Output length when halving <paramref name="length"/>, matching libvips <c>resize(0.5)</c>.</summary>
     public static int HalfLength(int length)
     {
@@ -55,15 +76,11 @@ public static unsafe class Lanczos3
     /// </summary>
     public static (int Width, int Height) DownscaleHalfRgb(
         ReadOnlySpan<byte> src, int srcWidth, int srcHeight, Span<byte> dst) =>
-        DownscaleHalfRgbCore(src, srcWidth, srcHeight, dst, allowSimd: true);
+        DownscaleHalfRgb(src, srcWidth, srcHeight, dst, BestIsa);
 
-    /// <summary>Scalar reference path for SIMD parity tests.</summary>
-    internal static (int Width, int Height) DownscaleHalfRgbScalar(
-        ReadOnlySpan<byte> src, int srcWidth, int srcHeight, Span<byte> dst) =>
-        DownscaleHalfRgbCore(src, srcWidth, srcHeight, dst, allowSimd: false);
-
-    private static (int Width, int Height) DownscaleHalfRgbCore(
-        ReadOnlySpan<byte> src, int srcWidth, int srcHeight, Span<byte> dst, bool allowSimd)
+    /// <summary>As the public overload on <paramref name="isa"/>; a level the host lacks runs scalar. For parity tests.</summary>
+    internal static (int Width, int Height) DownscaleHalfRgb(
+        ReadOnlySpan<byte> src, int srcWidth, int srcHeight, Span<byte> dst, Isa isa)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(srcWidth, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(srcHeight, 1);
@@ -131,7 +148,7 @@ public static unsafe class Lanczos3
                     }
                     else if (evenY)
                     {
-                        VerticalRowEven(srcPtr, srcHeight, srcStride, dy, midRgb, allowSimd);
+                        VerticalRowEven(srcPtr, srcHeight, srcStride, dy, midRgb, isa);
                     }
                     else
                     {
@@ -148,9 +165,9 @@ public static unsafe class Lanczos3
                     else if (evenX)
                     {
                         DeinterleavePadded(midRgb, srcWidth, planeR, planeG, planeB);
-                        HorizontalPlaneEven(planeR, outWidth, outR, allowSimd);
-                        HorizontalPlaneEven(planeG, outWidth, outG, allowSimd);
-                        HorizontalPlaneEven(planeB, outWidth, outB, allowSimd);
+                        HorizontalPlaneEven(planeR, outWidth, outR, isa);
+                        HorizontalPlaneEven(planeG, outWidth, outG, isa);
+                        HorizontalPlaneEven(planeB, outWidth, outB, isa);
                         Interleave(outR, outG, outB, outWidth, dstRow);
                     }
                     else
@@ -172,7 +189,7 @@ public static unsafe class Lanczos3
     }
 
     private static void VerticalRowEven(
-        byte* srcPtr, int srcHeight, int srcStride, int dy, byte* midRgb, bool allowSimd)
+        byte* srcPtr, int srcHeight, int srcStride, int dy, byte* midRgb, Isa isa)
     {
         var maxY = srcHeight - 1;
         var baseY = (dy << 1) - 5;
@@ -190,9 +207,9 @@ public static unsafe class Lanczos3
         byte* r11 = srcPtr + (long)Math.Clamp(baseY + 11, 0, maxY) * srcStride;
 
         var i = 0;
-        if (allowSimd)
+        if (isa != Isa.Scalar)
         {
-            if (Avx2.IsSupported)
+            if (isa == Isa.Avx2 && Avx2.IsSupported)
             {
                 var w01 = Vector256.Create(W0, W1, W0, W1, W0, W1, W0, W1, W0, W1, W0, W1, W0, W1, W0, W1);
                 var w23 = Vector256.Create(W2, W3, W2, W3, W2, W3, W2, W3, W2, W3, W2, W3, W2, W3, W2, W3);
@@ -226,7 +243,7 @@ public static unsafe class Lanczos3
                     Sse2.Store(midRgb + i, ordered.GetLower());
                 }
             }
-            else if (Sse41.IsSupported)
+            else if (isa == Isa.Sse41 && Sse41.IsSupported)
             {
                 var w01 = Vector128.Create(W0, W1, W0, W1, W0, W1, W0, W1);
                 var w23 = Vector128.Create(W2, W3, W2, W3, W2, W3, W2, W3);
@@ -259,7 +276,7 @@ public static unsafe class Lanczos3
                     Unsafe.WriteUnaligned(midRgb + i, packed8.AsUInt64().GetElement(0));
                 }
             }
-            else if (AdvSimd.IsSupported)
+            else if (isa == Isa.AdvSimd && AdvSimd.IsSupported)
             {
                 var vW0 = Vector64.Create(W0);
                 var vW1 = Vector64.Create(W1);
@@ -322,12 +339,12 @@ public static unsafe class Lanczos3
         }
     }
 
-    private static void HorizontalPlaneEven(byte* plane, int outWidth, byte* dst, bool allowSimd)
+    private static void HorizontalPlaneEven(byte* plane, int outWidth, byte* dst, Isa isa)
     {
         var dx = 0;
-        if (allowSimd)
+        if (isa != Isa.Scalar)
         {
-            if (Avx2.IsSupported)
+            if (isa == Isa.Avx2 && Avx2.IsSupported)
             {
                 var w01 = Vector256.Create(W0, W1, W0, W1, W0, W1, W0, W1, W0, W1, W0, W1, W0, W1, W0, W1);
                 var w23 = Vector256.Create(W2, W3, W2, W3, W2, W3, W2, W3, W2, W3, W2, W3, W2, W3, W2, W3);
@@ -354,7 +371,7 @@ public static unsafe class Lanczos3
                     Unsafe.WriteUnaligned(dst + dx, packed8.AsUInt64().GetElement(0));
                 }
             }
-            else if (Sse41.IsSupported)
+            else if (isa == Isa.Sse41 && Sse41.IsSupported)
             {
                 var w01 = Vector128.Create(W0, W1, W0, W1, W0, W1, W0, W1);
                 var w23 = Vector128.Create(W2, W3, W2, W3, W2, W3, W2, W3);
@@ -380,7 +397,7 @@ public static unsafe class Lanczos3
                     Unsafe.WriteUnaligned(dst + dx, packed8.AsUInt32().GetElement(0));
                 }
             }
-            else if (AdvSimd.Arm64.IsSupported)
+            else if (isa == Isa.AdvSimd && AdvSimd.Arm64.IsSupported)
             {
                 var vW0 = Vector64.Create(W0);
                 var vW1 = Vector64.Create(W1);

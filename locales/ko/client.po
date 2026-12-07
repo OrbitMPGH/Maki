@@ -9190,6 +9190,7 @@ msgstr "클라이언트 시크릿"
 #: src/components/series/UpgradeNowResultModal.tsx
 #: src/components/settings/DeclinedReleasesModal.tsx
 #: src/components/SourceCompareModal.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/components/TagBrowserModal.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/LibraryPage.tsx
@@ -19919,6 +19920,7 @@ msgstr "사용할 수 없음"
 
 #: src/api/client.ts
 #: src/components/library/LibraryTable.tsx
+#: src/components/SeriesFilesSection.tsx
 #: src/components/ui/CoverCard.tsx
 #: src/components/ui/SeriesRow.tsx
 #: src/pages/reader/ReaderPage.tsx

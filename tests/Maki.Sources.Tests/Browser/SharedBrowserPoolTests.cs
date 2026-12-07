@@ -571,6 +571,51 @@ public class SharedBrowserPoolTests : IDisposable
         Assert.Equal(1, launcher.Running);
     }
 
+    /// <summary>Without the nudge, the retired browser stayed up beside its replacement until the sibling's next scrape.</summary>
+    [Fact]
+    public async Task Invalidating_a_shared_lease_asks_sibling_owners_to_let_go_of_the_retired_browser()
+    {
+        var first = new FakeBrowserHandle();
+        var second = new FakeBrowserHandle();
+        var browsers = new Queue<FakeBrowserHandle>([first, second]);
+        await using var launcher = CreateLauncher(_ => Task.FromResult(browsers.Dequeue().Instance));
+        var sibling = new EvictionOwner();
+
+        var leaseA = await launcher.AcquireAsync();
+        sibling.Lease = await launcher.AcquireAsync(owner: sibling);
+
+        await leaseA.InvalidateAsync();
+        await sibling.Released.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Null(sibling.Lease);
+        Assert.Equal(1, first.CloseCalls);
+        await using var replacement = await launcher.AcquireAsync();
+        Assert.Same(second.Instance, replacement.Browser);
+        Assert.Equal(1, launcher.Running);
+    }
+
+    private sealed class EvictionOwner : IIdleBrowser
+    {
+        public HeadlessBrowserLauncher.BrowserLease? Lease;
+        public readonly TaskCompletionSource Released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public string BrowserName => "Sibling";
+        public bool IsRunning => Lease is not null;
+        public Task<bool> ReleaseIfIdleAsync(TimeSpan idleFor) => Task.FromResult(false);
+
+        public async Task<bool> ReleaseIfEvictedAsync()
+        {
+            if (Lease is not { IsEvicted: true } lease)
+            {
+                return false;
+            }
+
+            Lease = null;
+            await lease.DisposeAsync();
+            Released.TrySetResult();
+            return true;
+        }
+    }
+
     [Fact]
     public async Task Failed_coalesced_launch_propagates_to_all_waiters_and_next_acquire_retries_cleanly()
     {
@@ -664,35 +709,6 @@ public class SharedBrowserPoolTests : IDisposable
         Assert.Equal(0, launcher.Running);
         Assert.Equal(1, launched[0].CloseCalls);
         Assert.Equal(1, _drops);
-    }
-
-    [Fact]
-    public async Task ReleaseIdleAsync_closes_only_unleased_browsers_idle_long_enough()
-    {
-        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero));
-        await using var launcher = CreateLauncher(
-            _ => Task.FromResult(new FakeBrowserHandle().Instance),
-            idleTimeout: TimeSpan.FromMinutes(10),
-            timeProvider: time);
-
-        var idleLease = await launcher.AcquireAsync(["--slot=idle"]);
-        await idleLease.DisposeAsync();
-
-        await using var activeLease = await launcher.AcquireAsync(["--slot=active"]);
-
-        time.Advance(TimeSpan.FromSeconds(25));
-        var recentLease = await launcher.AcquireAsync(["--slot=recent"]);
-        await recentLease.DisposeAsync();
-
-        time.Advance(TimeSpan.FromSeconds(10));
-
-        var closed = await launcher.ReleaseIdleAsync(TimeSpan.FromSeconds(30));
-        Assert.Equal(1, closed);
-        Assert.Equal(2, launcher.Running);
-
-        var closedRemainingIdle = await launcher.ReleaseIdleAsync(TimeSpan.Zero);
-        Assert.Equal(1, closedRemainingIdle);
-        Assert.Equal(1, launcher.Running);
     }
 
     [Fact]

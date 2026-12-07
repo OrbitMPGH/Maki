@@ -728,93 +728,23 @@ public static unsafe class JpegXl
     /// <summary>
     /// Decodes a JPEG XL image to interleaved 8-bit pixels in its own colour channels (1 or 3, alpha
     /// dropped). Throws <see cref="JpegXlException"/> for anything larger than <paramref name="maxPixels"/>.
+    /// A managed copy of <see cref="DecodeNative(ReadOnlySpan{byte}, long, int)"/>, so keep it off hot paths.
     /// </summary>
     public static (byte[] Pixels, int Width, int Height, int Bands) Decode(byte[] data, long maxPixels, int maxThreads = 0) =>
         Decode(data.AsSpan(), maxPixels, maxThreads);
 
     public static (byte[] Pixels, int Width, int Height, int Bands) Decode(ReadOnlySpan<byte> data, long maxPixels, int maxThreads = 0)
     {
-        EnsureAvailable();
-        var decoder = JxlDecoderCreate(IntPtr.Zero);
-        if (decoder == IntPtr.Zero) throw new JpegXlException("JxlDecoderCreate");
-        GCHandle output = default;
-        var runner = IntPtr.Zero;
-        var runnerThreads = 0;
-        var failed = true;
-        var desiredThreads = maxThreads > 0 ? Math.Clamp(maxThreads, 1, 4) : DecodeThreads;
-        fixed (byte* inputPtr = data)
+        var (native, length, width, height, bands) = DecodeNative(data, maxPixels, maxThreads);
+        try
         {
-            try
-            {
-                CheckDec(JxlDecoderSubscribeEvents(decoder, DecBasicInfo | DecFullImage), "JxlDecoderSubscribeEvents");
-                CheckDec(JxlDecoderSetInput(decoder, (IntPtr)inputPtr, (nuint)data.Length), "JxlDecoderSetInput");
-                JxlDecoderCloseInput(decoder);
-
-                byte[]? pixels = null;
-                int width = 0, height = 0, bands = 0;
-                var format = default(PixelFormat);
-                var parallelTried = false;
-                while (true)
-                {
-                    var status = JxlDecoderProcessInput(decoder);
-                    switch (status)
-                    {
-                        case DecBasicInfo:
-                            var info = new int[BasicInfoInts];
-                            CheckDec(JxlDecoderGetBasicInfo(decoder, info), "JxlDecoderGetBasicInfo");
-                            width = info[InfoXSize];
-                            height = info[InfoYSize];
-                            bands = info[InfoColorChannels] == 1 ? 1 : 3;
-                            if (width <= 0 || height <= 0 || (long)width * height > maxPixels)
-                            {
-                                throw new JpegXlException($"{width}x{height} is over the size limit");
-                            }
-
-                            if (!parallelTried && (long)width * height > ParallelDecodeMinPixels && desiredThreads > 1
-                                && !t_withoutThreadsLibrary && Threads.Value is not null)
-                            {
-                                parallelTried = true;
-                                JxlDecoderReset(decoder);
-                                runner = AttachDecodeRunner(decoder, desiredThreads);
-                                if (runner != IntPtr.Zero)
-                                {
-                                    runnerThreads = desiredThreads;
-                                }
-
-                                CheckDec(JxlDecoderSubscribeEvents(decoder, DecBasicInfo | DecFullImage), "JxlDecoderSubscribeEvents");
-                                CheckDec(JxlDecoderSetInput(decoder, (IntPtr)inputPtr, (nuint)data.Length), "JxlDecoderSetInput");
-                                JxlDecoderCloseInput(decoder);
-                                continue;
-                            }
-
-                            format = new PixelFormat((uint)bands, TypeUint8, 0, 0);
-                            break;
-                        case DecNeedImageOutBuffer:
-                            // A second frame would ask again; Maki only decodes the single frames it wrote.
-                            if (output.IsAllocated) throw new JpegXlException("more than one frame");
-                            CheckDec(JxlDecoderImageOutBufferSize(decoder, ref format, out var size), "JxlDecoderImageOutBufferSize");
-                            if ((long)size != (long)width * height * bands) throw new JpegXlException("unexpected output size");
-                            pixels = new byte[(int)size];
-                            output = GCHandle.Alloc(pixels, GCHandleType.Pinned);
-                            CheckDec(JxlDecoderSetImageOutBuffer(decoder, ref format, output.AddrOfPinnedObject(), size), "JxlDecoderSetImageOutBuffer");
-                            break;
-                        case DecFullImage:
-                            break;
-                        case DecSuccess:
-                            if (pixels is null) throw new JpegXlException("no image");
-                            failed = false;
-                            return (pixels, width, height, bands);
-                        default:
-                            throw new JpegXlException($"JxlDecoderProcessInput returned {status}");
-                    }
-                }
-            }
-            finally
-            {
-                if (output.IsAllocated) output.Free();
-                JxlDecoderDestroy(decoder);
-                ReleaseRunner(runner, runnerThreads, destroy: failed);
-            }
+            var pixels = GC.AllocateUninitializedArray<byte>((int)length);
+            new ReadOnlySpan<byte>((void*)native, pixels.Length).CopyTo(pixels);
+            return (pixels, width, height, bands);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(native);
         }
     }
 

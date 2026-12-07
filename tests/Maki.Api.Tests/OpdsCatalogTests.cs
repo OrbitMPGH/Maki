@@ -140,6 +140,8 @@ public sealed class OpdsCatalogTests : IDisposable
             ["001.jpg", "002-01.jpg", "002-02.jpg", "003-01.jpg", "003-02.jpg"], [1m]);
         var (_, unmeasured) = SeedSeriesWithChapters("Unmeasured", "u.cbz", ["001.jpg", "002.jpg"], [1m]);
         var (_, resized) = SeedSeriesWithChapters("Resized", "r.cbz", ["001.jpg", "002.jpg"], [1m]);
+        var (_, rewritten) = SeedSeriesWithChapters("Rewritten", "w.cbz", ["001.jpg", "002.jpg"], [1m]);
+        File.SetLastWriteTimeUtc(Path.Combine(_root, "w.cbz"), DateTime.UtcNow.AddMinutes(5));
         using (var db = _db.NewContext())
         {
             var file = db.ChapterFiles.Single(f => f.RelativePath == "m.cbz");
@@ -148,6 +150,10 @@ public sealed class OpdsCatalogTests : IDisposable
             var other = db.ChapterFiles.Single(f => f.RelativePath == "r.cbz");
             other.PageCount = 9;
             other.Size += 1;
+            var stale = db.ChapterFiles.Single(f => f.RelativePath == "w.cbz");
+            stale.PageCount = 9;
+            // A conversion check that skipped the file did not measure it.
+            stale.ConversionCheckedAtUtc = DateTime.UtcNow.AddMinutes(10);
             db.SaveChanges();
         }
 
@@ -157,10 +163,13 @@ public sealed class OpdsCatalogTests : IDisposable
         Assert.Equal(5, entry.Stream!.Count);
         Assert.Equal(0, _archives.Loads);
 
-        var slices = await Reader(_db.NewContext()).FeedSlicesAsync([chapters[0], unmeasured[0], resized[0]], CancellationToken.None);
+        // A same-size file written after its row was recorded may hold other pages.
+        var slices = await Reader(_db.NewContext()).FeedSlicesAsync(
+            [chapters[0], unmeasured[0], resized[0], rewritten[0]], CancellationToken.None);
         Assert.Equal(2, slices[unmeasured[0]].PageCount);
         Assert.Equal(2, slices[resized[0]].PageCount);
-        Assert.Equal(2, _archives.Loads);
+        Assert.Equal(2, slices[rewritten[0]].PageCount);
+        Assert.Equal(3, _archives.Loads);
     }
 
     [Fact]

@@ -48,7 +48,12 @@ public sealed record SeriesMoveResult(
 /// same way. The destination must be one of the caller's root folders (<see cref="ICurrentUser"/>).
 /// </para>
 /// </summary>
-public class SeriesMoveService(MakiDbContext db, ICurrentUser currentUser, KavitaScanService kavitaScans, ILogger logger)
+public class SeriesMoveService(
+    MakiDbContext db,
+    ICurrentUser currentUser,
+    KavitaScanService kavitaScans,
+    ILogger logger,
+    ReaderArchiveCache? archives = null)
 {
     public async Task<SeriesMoveResult> MoveAsync(int id, int rootFolderId, bool moveFiles, CancellationToken ct)
     {
@@ -304,6 +309,7 @@ public class SeriesMoveService(MakiDbContext db, ICurrentUser currentUser, Kavit
                 // in the new one. CancellationToken.None keeps this write unconditional.
                 await HealthInventory.MoveSeriesAsync(db, id, destination.Id, healthRows, CancellationToken.None);
                 await db.SaveChangesAsync(CancellationToken.None);
+                archives?.InvalidateSeriesPageSlices(id);
             }
             catch (Exception ex)
             {

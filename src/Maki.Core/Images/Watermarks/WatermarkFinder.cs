@@ -182,111 +182,7 @@ public sealed class WatermarkFinder
         try
         {
             FillGradient(rgb, width, height, cropX, cropWidth, lo, lw, lo - x0, sw, g);
-
-            var hsw = sw / 2;
-            var hgh = gh0 / 2;
-            var coarse = new List<(int Y, int X, float S)>();
-            var gh = (float*)NativeMemory.Alloc(checked((nuint)(long)hsw * (nuint)(long)hgh), sizeof(float));
-            try
-            {
-                var vQuarter = Vector256.Create(0.25f);
-                var useAvx2Halve = Avx2.IsSupported;
-                for (var y = 0; y < hgh; y++)
-                {
-                    var row0 = g + (nint)(2 * y) * sw;
-                    var row1 = row0 + sw;
-                    var dst = gh + (nint)y * hsw;
-                    var x = 0;
-                    if (useAvx2Halve)
-                    {
-                        var vecEnd = hsw - Vector256<float>.Count;
-                        for (; x <= vecEnd; x += Vector256<float>.Count)
-                        {
-                            var p = 2 * x;
-                            var s0 = Avx.Add(Avx.LoadVector256(row0 + p), Avx.LoadVector256(row1 + p));
-                            var s1 = Avx.Add(Avx.LoadVector256(row0 + p + 8), Avx.LoadVector256(row1 + p + 8));
-                            var hadd = Avx.HorizontalAdd(s0, s1);
-                            var ordered = Avx2.Permute4x64(hadd.AsInt64(), 0xD8).AsSingle();
-                            Avx.Store(dst + x, Avx.Multiply(ordered, vQuarter));
-                        }
-                    }
-
-                    for (; x < hsw; x++)
-                    {
-                        var p = 2 * x;
-                        dst[x] = 0.25f * (row0[p] + row0[p + 1] + row1[p] + row1[p + 1]);
-                    }
-                }
-
-                // 1D sliding column sums for s1 and s2 (<2 KB) avoid recomputing patch variance in ScoreDot.
-                double[]? col1Heap = hsw > 512 ? new double[hsw] : null;
-                double[]? col2Heap = hsw > 512 ? new double[hsw] : null;
-                Span<double> col1 = col1Heap is not null ? col1Heap : stackalloc double[hsw];
-                Span<double> col2 = col2Heap is not null ? col2Heap : stackalloc double[hsw];
-
-                for (var y = 0; y + _hh <= hgh; y++)
-                {
-                    if ((y & 1023) == 0)
-                    {
-                        col1.Clear();
-                        col2.Clear();
-                        for (var r = 0; r < _hh; r++)
-                        {
-                            var row = gh + (nint)(y + r) * hsw;
-                            for (var c = 0; c < hsw; c++)
-                            {
-                                var gv = row[c];
-                                col1[c] += gv;
-                                col2[c] += gv * gv;
-                            }
-                        }
-                    }
-                    else
-                    {
-                        var outRow = gh + (nint)(y - 1) * hsw;
-                        var inRow = gh + (nint)(y + _hh - 1) * hsw;
-                        for (var c = 0; c < hsw; c++)
-                        {
-                            var vo = outRow[c];
-                            var vi = inRow[c];
-                            col1[c] += (double)vi - vo;
-                            col2[c] += (double)(vi * vi) - (vo * vo);
-                        }
-                    }
-
-                    double s1 = 0, s2 = 0;
-                    for (var c = 0; c < _hw; c++)
-                    {
-                        s1 += col1[c];
-                        s2 += col2[c];
-                    }
-
-                    var best = (X: 0, S: float.MinValue);
-                    for (var x = 0; x + _hw <= hsw; x++)
-                    {
-                        if (x > 0)
-                        {
-                            s1 += col1[x + _hw - 1] - col1[x - 1];
-                            s2 += col2[x + _hw - 1] - col2[x - 1];
-                        }
-
-                        var s = ScoreDot(gh, hsw, _half, _halfNorm, _hw, _hh, x, y, s1, s2);
-                        if (s > best.S)
-                        {
-                            best = (x, s);
-                        }
-                    }
-
-                    if (best.S >= MinScore * 0.6f)
-                    {
-                        coarse.Add((y, best.X, best.S));
-                    }
-                }
-            }
-            finally
-            {
-                NativeMemory.Free(gh);
-            }
+            var coarse = CoarseSearch(g, sw, gh0);
 
             var tried = new List<int>();
             foreach (var c in coarse.OrderByDescending(c => c.S))
@@ -299,19 +195,7 @@ public sealed class WatermarkFinder
 
                 tried.Add(c.Y);
 
-                var best = (X: 0, Y: 0, S: float.MinValue);
-                for (var y = Math.Max(0, 2 * c.Y - 3); y <= Math.Min(gh0 - _th, 2 * c.Y + 3); y++)
-                {
-                    for (var x = 0; x + _tw <= sw; x++)
-                    {
-                        var s = Score(g, sw, _full, _fullNorm, _tw, _th, x, y);
-                        if (s > best.S)
-                        {
-                            best = (x, y, s);
-                        }
-                    }
-                }
-
+                var best = RefineSearch(g, sw, gh0, c.Y);
                 if (best.S < MinScore)
                 {
                     continue;
@@ -339,6 +223,145 @@ public sealed class WatermarkFinder
         }
 
         return hits;
+    }
+
+    /// <summary>
+    /// The half-resolution pass: for each row of the halved gradient, the column where the half template
+    /// matches best, kept when it scores at least 0.6 of <see cref="MinScore"/>. Rows are in half pixels.
+    /// </summary>
+    private unsafe List<(int Y, int X, float S)> CoarseSearch(float* g, int sw, int gh0)
+    {
+        var hsw = sw / 2;
+        var hgh = gh0 / 2;
+        var coarse = new List<(int Y, int X, float S)>();
+        var gh = (float*)NativeMemory.Alloc(checked((nuint)(long)hsw * (nuint)(long)hgh), sizeof(float));
+        try
+        {
+            HalveGradient(g, sw, gh, hsw, hgh);
+
+            // 1D sliding column sums for s1 and s2 (<2 KB) avoid recomputing patch variance in ScoreDot.
+            double[]? col1Heap = hsw > 512 ? new double[hsw] : null;
+            double[]? col2Heap = hsw > 512 ? new double[hsw] : null;
+            Span<double> col1 = col1Heap is not null ? col1Heap : stackalloc double[hsw];
+            Span<double> col2 = col2Heap is not null ? col2Heap : stackalloc double[hsw];
+
+            for (var y = 0; y + _hh <= hgh; y++)
+            {
+                if ((y & 1023) == 0)
+                {
+                    col1.Clear();
+                    col2.Clear();
+                    for (var r = 0; r < _hh; r++)
+                    {
+                        var row = gh + (nint)(y + r) * hsw;
+                        for (var c = 0; c < hsw; c++)
+                        {
+                            var gv = row[c];
+                            col1[c] += gv;
+                            col2[c] += gv * gv;
+                        }
+                    }
+                }
+                else
+                {
+                    var outRow = gh + (nint)(y - 1) * hsw;
+                    var inRow = gh + (nint)(y + _hh - 1) * hsw;
+                    for (var c = 0; c < hsw; c++)
+                    {
+                        var vo = outRow[c];
+                        var vi = inRow[c];
+                        col1[c] += (double)vi - vo;
+                        col2[c] += (double)(vi * vi) - (vo * vo);
+                    }
+                }
+
+                double s1 = 0, s2 = 0;
+                for (var c = 0; c < _hw; c++)
+                {
+                    s1 += col1[c];
+                    s2 += col2[c];
+                }
+
+                var best = (X: 0, S: float.MinValue);
+                for (var x = 0; x + _hw <= hsw; x++)
+                {
+                    if (x > 0)
+                    {
+                        s1 += col1[x + _hw - 1] - col1[x - 1];
+                        s2 += col2[x + _hw - 1] - col2[x - 1];
+                    }
+
+                    var s = ScoreDot(gh, hsw, _half, _halfNorm, _hw, _hh, x, y, s1, s2);
+                    if (s > best.S)
+                    {
+                        best = (x, s);
+                    }
+                }
+
+                if (best.S >= MinScore * 0.6f)
+                {
+                    coarse.Add((y, best.X, best.S));
+                }
+            }
+        }
+        finally
+        {
+            NativeMemory.Free(gh);
+        }
+
+        return coarse;
+    }
+
+    /// <summary>Averages each 2x2 block of the gradient strip <paramref name="g"/> into <paramref name="gh"/>.</summary>
+    private static unsafe void HalveGradient(float* g, int sw, float* gh, int hsw, int hgh)
+    {
+        var vQuarter = Vector256.Create(0.25f);
+        var useAvx2Halve = Avx2.IsSupported;
+        for (var y = 0; y < hgh; y++)
+        {
+            var row0 = g + (nint)(2 * y) * sw;
+            var row1 = row0 + sw;
+            var dst = gh + (nint)y * hsw;
+            var x = 0;
+            if (useAvx2Halve)
+            {
+                var vecEnd = hsw - Vector256<float>.Count;
+                for (; x <= vecEnd; x += Vector256<float>.Count)
+                {
+                    var p = 2 * x;
+                    var s0 = Avx.Add(Avx.LoadVector256(row0 + p), Avx.LoadVector256(row1 + p));
+                    var s1 = Avx.Add(Avx.LoadVector256(row0 + p + 8), Avx.LoadVector256(row1 + p + 8));
+                    var hadd = Avx.HorizontalAdd(s0, s1);
+                    var ordered = Avx2.Permute4x64(hadd.AsInt64(), 0xD8).AsSingle();
+                    Avx.Store(dst + x, Avx.Multiply(ordered, vQuarter));
+                }
+            }
+
+            for (; x < hsw; x++)
+            {
+                var p = 2 * x;
+                dst[x] = 0.25f * (row0[p] + row0[p + 1] + row1[p] + row1[p + 1]);
+            }
+        }
+    }
+
+    /// <summary>The best full-resolution match within 3 rows of twice <paramref name="coarseY"/>; the first found wins a tie.</summary>
+    private unsafe (int X, int Y, float S) RefineSearch(float* g, int sw, int gh0, int coarseY)
+    {
+        var best = (X: 0, Y: 0, S: float.MinValue);
+        for (var y = Math.Max(0, 2 * coarseY - 3); y <= Math.Min(gh0 - _th, 2 * coarseY + 3); y++)
+        {
+            for (var x = 0; x + _tw <= sw; x++)
+            {
+                var s = Score(g, sw, _full, _fullNorm, _tw, _th, x, y);
+                if (s > best.S)
+                {
+                    best = (x, y, s);
+                }
+            }
+        }
+
+        return best;
     }
 
     /// <summary>

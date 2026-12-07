@@ -255,3 +255,21 @@ export const EnhanceAutoAtSourceSize: Story = {
     await expect(canvas.getByRole('img', { name: 'Chapter 132 - page 6' })).toHaveClass('reader-region-image')
   },
 }
+
+/** A page already decoded in the browser cache mounts ready without lingering a loading skeleton. */
+export const CachedPageSkipsSkeletonLinger: Story = {
+  args: { urls: [softPage], spread: [0], label: 'Chapter 132' },
+  loaders: [
+    async () => {
+      const warm = new Image()
+      warm.src = softPage
+      await warm.decode().catch(() => {})
+      return {}
+    },
+  ],
+  play: async ({ canvas, canvasElement }) => {
+    const img = await canvas.findByRole('img', { name: 'Chapter 132 - page 1' })
+    await expect(img).toBeVisible()
+    await expect(canvasElement.querySelector('.reader-page-skeleton')).toBeNull()
+  },
+}

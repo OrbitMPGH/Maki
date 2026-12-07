@@ -53,6 +53,8 @@ export interface HomeAnimeResumeItem {
   catalogue: RecommendationItem | null
 }
 
+export const seriesAnimeResumeKey = (seriesId: number) => ['anime-resume', 'series', seriesId]
+
 /**
  * The series page's anime-resume callout data, or null when there is nothing to say: no matched
  * anime, opted out of anime signals, already read past the anime, or dismissed at this coverage.
@@ -60,7 +62,7 @@ export interface HomeAnimeResumeItem {
  */
 export function useSeriesAnimeResume(seriesId: number, enabled = true) {
   return useQuery({
-    queryKey: ['anime-resume', 'series', seriesId],
+    queryKey: seriesAnimeResumeKey(seriesId),
     queryFn: () =>
       api<SeriesAnimeResume | undefined>(`/series/${seriesId}/anime-resume`).then((r) => r ?? null),
     enabled: enabled && Number.isFinite(seriesId) && seriesId > 0,
@@ -146,9 +148,11 @@ export interface HomeAnimeResumePage {
   total: number
 }
 
+export const HOME_FROM_ANIME_KEY = ['home', 'from-anime']
+
 export function useHomeFromAnime(enabled = true) {
   return useQuery({
-    queryKey: ['home', 'from-anime'],
+    queryKey: HOME_FROM_ANIME_KEY,
     queryFn: () => api<HomeAnimeResumePage>('/home/from-anime'),
     enabled,
     staleTime: 60_000,

@@ -8,6 +8,7 @@ import { plural } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from '../ui/EmptyState'
 import { api } from '../../api/client'
+import { SERIES_LIST_KEY } from '../../api/hooks'
 import type { ChapterDto, SeriesDto } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
 import { formatBytes } from '../../format'
@@ -69,7 +70,7 @@ function OfflineControls() {
   }, [userId])
 
   const { data: series } = useQuery({
-    queryKey: ['series'],
+    queryKey: SERIES_LIST_KEY,
     queryFn: () => api<SeriesDto[]>('/series'),
     enabled: records.size > 0,
     meta: { silent: true },

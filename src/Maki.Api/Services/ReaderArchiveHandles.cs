@@ -49,8 +49,6 @@ public sealed class ReaderArchiveHandles(TimeProvider? time = null)
     /// <summary>How many pages were read without the archive's lock. For tests.</summary>
     internal int StoredReads => Volatile.Read(ref _storedReads);
 
-    /// <summary>The same ceiling <see cref="CbzReader.ReadEntry"/> puts on one page.</summary>
-    private const long MaxEntryBytes = 64 * 1024 * 1024;
 
     /// <summary>One page copied into memory, or null when the entry is missing or unreadable.</summary>
     public async Task<MemoryStream?> ReadPageAsync(string path, string entryName, CancellationToken ct)
@@ -93,7 +91,7 @@ public sealed class ReaderArchiveHandles(TimeProvider? time = null)
     private static async Task<MemoryStream?> ReadStoredAsync(string path, StoredIndex index, StoredEntry entry,
         CancellationToken ct)
     {
-        if (entry.Length > MaxEntryBytes)
+        if (entry.Length > CbzReader.MaxEntryBytes)
         {
             return null;
         }

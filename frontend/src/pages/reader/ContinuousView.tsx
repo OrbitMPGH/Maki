@@ -11,6 +11,7 @@ import { scrollBehavior } from '../../lib/scrollBehavior'
 import { useCompareKey } from './compareHold'
 import { EnhanceScope, presetFor, useEnhanceEngine, type PageEnhance, type StretchedReport } from './enhanceRuntime'
 import { FULL_REGION } from './pageShape'
+import { heldPageUrl } from './pageBlobs'
 import type { ServerEnhance } from './useServerEnhance'
 import { anchorStripAt, measureStrip, resolveStripAnchor, seekStrip } from './stripMeasure'
 import type { StripTracker } from './stripPosition'
@@ -161,6 +162,8 @@ interface StripPageProps {
   priority: number
   register: (index: number, element: HTMLImageElement | null) => void
   onSettled: (index: number, element: HTMLImageElement) => void
+  /** Reuse blobs preloaded by `useWarmChapter` when opening at the start of a chapter. */
+  useHeld: boolean
   /** The share of this page, from its bottom, left out: set on the strip's last page only, else 0. */
   cut: number
 }
@@ -185,6 +188,7 @@ const StripPage = memo(function StripPage({
   priority,
   register,
   onSettled,
+  useHeld,
   cut,
 }: StripPageProps) {
   const { t } = useLingui()
@@ -194,13 +198,21 @@ const StripPage = memo(function StripPage({
   const [measured, setMeasured] = useState<{ w: number; h: number } | null>(null)
   const [covered, setCovered] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  // Pick up pages preloaded by `useWarmChapter` when opening at the start of a chapter so
+  // Continuous mode reuses held blobs instead of fetching them a second time. Mid-chapter switches
+  // from Paged mode skip held blobs so pages below don't resolve out of order before earlier pages.
+  const [held, setHeld] = useState(() => (useHeld ? heldPageUrl(src) : undefined))
   const pageNumber = chapterPage + 1
-  const url = attempt === 0 ? src : `${src}${src.includes('?') ? '&' : '?'}retry=${attempt}`
+  const url = attempt === 0 ? (held ?? src) : `${src}${src.includes('?') ? '&' : '?'}retry=${attempt}`
   const parked = parkable && shaped && measured !== null && !failed && !enhance && cut <= 0
   // Clear `loaded` while parked so unparking keeps the measured `aspectRatio` until the real
   // page image finishes reloading, preventing any frame where the empty SVG placeholder collapses.
+  // Also drop any held blob URL when parking so a later unpark never points at a revoked blob.
   useEffect(() => {
-    if (parked) setLoaded(null)
+    if (parked) {
+      setLoaded(null)
+      setHeld(undefined)
+    }
   }, [parked])
 
   const setRef = useCallback(
@@ -281,6 +293,11 @@ const StripPage = memo(function StripPage({
         }}
         onError={(event) => {
           if (parked) return
+          // If an LRU-evicted held blob URL failed, fall back to the real page URL before failing.
+          if (attempt === 0 && held) {
+            setHeld(undefined)
+            return
+          }
           setFailed(true)
           onSettled(index, event.currentTarget)
         }}
@@ -971,6 +988,12 @@ export default function ContinuousView({
     }
   }, [urls, setMeter])
 
+  const startState = useRef<{ urls: string[]; atStart: boolean } | null>(null)
+  if (startState.current?.urls !== urls) {
+    startState.current = { urls, atStart: page === first }
+  }
+  const openedAtStart = startState.current.atStart
+
   return (
     <>
       <div
@@ -1008,6 +1031,7 @@ export default function ContinuousView({
             priority={pageEnhance && inRange.has(index) ? (index >= page ? (index - page) * 2 : (page - index) * 2 + 1) : 0}
             register={registerPage}
             onSettled={onPageSettled}
+            useHeld={openedAtStart}
             cut={index === urls.length - 1 ? lastCut : 0}
           />
         ))}

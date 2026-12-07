@@ -200,7 +200,7 @@ public static class CbzReader
     private const int MaxPresizeBytes = 64 * 1024 * 1024;
 
     /// <summary>A single page has no business exceeding this; a corrupt or hostile entry that claims more is refused.</summary>
-    private const long MaxEntryBytes = 64 * 1024 * 1024;
+    public const long MaxEntryBytes = 64 * 1024 * 1024;
 
     /// <summary>Copies at most <paramref name="maxBytes"/> from <paramref name="source"/>, returning false if more remained.</summary>
     private static bool CopyBounded(Stream source, Stream destination, long maxBytes)

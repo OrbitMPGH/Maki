@@ -85,15 +85,12 @@ public sealed class OnnxPageUpscaler(
     private readonly SemaphoreSlim _encoderSlot = new(1);
 
     /// <summary>
-    /// Serialises heavy CPU encodes (libjxl ~170-200 MB and large WebP >= 24 MiB / 10 MP) against heavy-model
-    /// CPU tile inference so neither stacks on top of ORT activations. Lock order: <see cref="_encoderSlot"/> first,
-    /// then non-blocking pair acquisition of <see cref="ImageWorkGate"/> and this gate (neither is ever held
-    /// while waiting on the other, and this gate is never held while waiting on <see cref="_encoderSlot"/>).
-    /// Never taken by GPU pages, normal WebP encodes, or streamed JPEG encodes.
+    /// Serialises heavy CPU encodes (libjxl and large WebP) against heavy-model CPU tile inference so neither stacks
+    /// on top of ORT activations. Lock order as in <see cref="HeavyEncodeCoordinator"/>. Never taken by GPU pages,
+    /// normal WebP encodes, or streamed JPEG encodes.
     /// </summary>
     private readonly SemaphoreSlim _heavyEncodeGate = new(1, 1);
 
-    /// <summary>Tracks active heavy encodes so Maki 2x caps overlap workers instead of stalling cores idle.</summary>
     private readonly HeavyEncodeTracker _heavyTracker = new();
 
     /// <summary>Reusable background worker threads for tile inference and streamed encoders.</summary>
@@ -745,7 +742,7 @@ public sealed class OnnxPageUpscaler(
         while (true)
         {
             await _heavyEncodeGate.WaitAsync(ct);
-            using var heavy = new HeavyGateLease(_heavyEncodeGate);
+            using var heavy = new SemaphoreLease(_heavyEncodeGate);
             var gateTask = HoldGate(weight, ct);
             if (gateTask.IsCompleted)
             {
@@ -758,7 +755,7 @@ public sealed class OnnxPageUpscaler(
             using var waitedGate = await gateTask;
             if (_heavyEncodeGate.Wait(0))
             {
-                using var acquiredHeavy = new HeavyGateLease(_heavyEncodeGate);
+                using var acquiredHeavy = new SemaphoreLease(_heavyEncodeGate);
                 using var tracked = _heavyTracker.Enter();
                 return work();
             }
@@ -1064,7 +1061,7 @@ public sealed class OnnxPageUpscaler(
                     throw new EngineFailedException(ex.InnerException!, choice);
                 }
 
-                HeavyGateLease? heavyLease = null;
+                SemaphoreLease? heavyLease = null;
                 try
                 {
                     // Heavy CPU models take the heavy-encode gate for the full tile stage; Maki 2x caps its
@@ -1433,23 +1430,10 @@ public sealed class OnnxPageUpscaler(
         return choice with { IntraOpThreads = intraOp };
     }
 
-    private HeavyGateLease AcquireHeavyGate(CancellationToken ct)
+    private SemaphoreLease AcquireHeavyGate(CancellationToken ct)
     {
         _heavyEncodeGate.Wait(ct);
-        return new HeavyGateLease(_heavyEncodeGate);
-    }
-
-    private sealed class HeavyGateLease(SemaphoreSlim gate) : IDisposable
-    {
-        private int _released;
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _released, 1) == 0)
-            {
-                gate.Release();
-            }
-        }
+        return new SemaphoreLease(_heavyEncodeGate);
     }
 
     /// <summary>
@@ -1477,20 +1461,14 @@ public sealed class OnnxPageUpscaler(
         var rgb = buffers.ReadSpan(out var tileWidth, out var tileHeight);
         if (info.ModelScale != scale)
         {
-            var halved = buffers.Resized;
-            if (info.ModelScale == scale * 2)
+            if (info.ModelScale != scale * 2)
             {
-                (tileWidth, tileHeight) = Lanczos3.DownscaleHalfRgb(
-                    rgb[..(tileWidth * tileHeight * 3)], tileWidth, tileHeight, halved);
-            }
-            else
-            {
-                var copy = rgb[..(tileWidth * tileHeight * 3)].ToArray();
-                (tileWidth, tileHeight) = ImageWorkGate.RunAsync(
-                    () => Task.FromResult(ImageCodec.ResizeRgb(copy, tileWidth, tileHeight, (double)scale / info.ModelScale, halved)),
-                    ct).GetAwaiter().GetResult();
+                throw new NotSupportedException($"A {info.ModelScale}x model with {scale}x output is not supported.");
             }
 
+            var halved = buffers.Resized;
+            (tileWidth, tileHeight) = Lanczos3.DownscaleHalfRgb(
+                rgb[..(tileWidth * tileHeight * 3)], tileWidth, tileHeight, halved);
             if ((tileWidth, tileHeight) != ((tile.ContextWidth - 2 * crop) * scale, (tile.ContextHeight - 2 * crop) * scale))
             {
                 throw new InvalidDataException($"Resizing a tile gave {tileWidth}x{tileHeight}.");
@@ -2020,108 +1998,5 @@ public sealed class OnnxPageUpscaler(
         public int InUse { get; set; }
         public DateTime LastUsedUtc { get; set; } = DateTime.UtcNow;
         public bool Retired { get; set; }
-    }
-}
-
-/// <summary>
-/// Tracks active heavy CPU encodes (libjxl and large WebP) so light models such as Maki 2x cap overlapping
-/// tile workers while an encode is running and widen immediately when it finishes.
-/// </summary>
-internal sealed class HeavyEncodeTracker
-{
-    private readonly Lock _lock = new();
-    private readonly List<Action> _waiters = [];
-    private int _active;
-
-    public bool IsActive => Volatile.Read(ref _active) > 0;
-
-    public IDisposable Enter()
-    {
-        lock (_lock)
-        {
-            _active++;
-        }
-
-        return new Lease(this);
-    }
-
-    public IDisposable RegisterIdle(Action onIdle)
-    {
-        lock (_lock)
-        {
-            if (_active == 0)
-            {
-                onIdle();
-                return Noop.Instance;
-            }
-
-            _waiters.Add(onIdle);
-        }
-
-        return new Registration(this, onIdle);
-    }
-
-    private void Exit()
-    {
-        Action[]? callbacks = null;
-        lock (_lock)
-        {
-            if (--_active == 0 && _waiters.Count > 0)
-            {
-                callbacks = [.. _waiters];
-                _waiters.Clear();
-            }
-        }
-
-        if (callbacks is not null)
-        {
-            foreach (var callback in callbacks)
-            {
-                callback();
-            }
-        }
-    }
-
-    private void Unregister(Action onIdle)
-    {
-        lock (_lock)
-        {
-            _waiters.Remove(onIdle);
-        }
-    }
-
-    private sealed class Lease(HeavyEncodeTracker owner) : IDisposable
-    {
-        private int _disposed;
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0)
-            {
-                owner.Exit();
-            }
-        }
-    }
-
-    private sealed class Registration(HeavyEncodeTracker owner, Action callback) : IDisposable
-    {
-        private int _disposed;
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0)
-            {
-                owner.Unregister(callback);
-            }
-        }
-    }
-
-    private sealed class Noop : IDisposable
-    {
-        public static readonly Noop Instance = new();
-
-        public void Dispose()
-        {
-        }
     }
 }

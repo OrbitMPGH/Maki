@@ -65,7 +65,7 @@ export function RatingCategoriesEditor() {
                   {text}
                 </Text>
                 {c.name != null && (
-                  <Badge size="xs" variant="light" color="gray">
+                  <Badge size="xs" variant="light" color="var(--neutral)">
                     <Trans>Custom</Trans>
                   </Badge>
                 )}

@@ -848,7 +848,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
             className="series-tab"
             onClick={() => setSection('similar')}
           >
-            <IconCompass size={15} aria-hidden />
+            <IconCompass size={16} aria-hidden />
             <span>{appliedSeeded ? <Trans>Feels like your seeds</Trans> : <Trans>Because of what you collect</Trans>}</span>
             <span className="recommended-tab-count tnum">{formatNumber(totalSimilar)}</span>
           </button>
@@ -863,7 +863,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
             className="series-tab"
             onClick={() => setSection('related')}
           >
-            <IconAffiliate size={15} aria-hidden />
+            <IconAffiliate size={16} aria-hidden />
             <span>{appliedSeeded ? <Trans>Related to your seeds</Trans> : <Trans>Related to your library</Trans>}</span>
             <span className="recommended-tab-count tnum">{formatNumber(related.length)}</span>
           </button>
@@ -1023,7 +1023,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
                 <Button
                   variant="subtle"
                   size="xs"
-                  leftSection={<IconRefresh size={14} />}
+                  leftSection={<IconRefresh size={16} />}
                   loading={isFetching}
                   onClick={() => apply(true)}
                 >

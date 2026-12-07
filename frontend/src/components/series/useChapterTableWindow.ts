@@ -5,7 +5,10 @@ import { onPageScroll, pageScrollTop, pageViewportHeight } from '../../lib/pageS
 export const CHAPTER_WINDOW_THRESHOLD = 80
 
 /** Pixels of rows rendered above and below the viewport to absorb fast scrolling. */
-const OVERSCAN_PX = 600
+const OVERSCAN_PX = 800
+
+/** Minimum remaining overscan before a scroll recomputes the mounted slice. */
+const HYSTERESIS_PX = 350
 
 export interface WindowableChapterRow {
   readonly kind: 'chapter' | 'span' | 'volume'
@@ -75,52 +78,69 @@ export function useChapterTableWindow(
   offsetsRef.current = offsets
   const rowsLengthRef = useRef(rows.length)
   rowsLengthRef.current = rows.length
+  const rangeRef = useRef(range)
+  rangeRef.current = range
 
-  const recompute = useCallback(() => {
-    const count = rowsLengthRef.current
-    if (!active || !tbody || count === 0) return
-    const off = offsetsRef.current
-    const scrollTop = pageScrollTop()
-    const viewportH = pageViewportHeight()
-    const tbodyTop = tbody.getBoundingClientRect().top + scrollTop
-    const viewStart = scrollTop - tbodyTop - OVERSCAN_PX
-    const viewEnd = scrollTop - tbodyTop + viewportH + OVERSCAN_PX
+  const recompute = useCallback(
+    (force = false) => {
+      const count = rowsLengthRef.current
+      if (!active || !tbody || count === 0) return
+      const off = offsetsRef.current
+      const scrollTop = pageScrollTop()
+      const viewportH = pageViewportHeight()
+      const tbodyTop = tbody.getBoundingClientRect().top + scrollTop
+      const visTop = scrollTop - tbodyTop
+      const visBottom = visTop + viewportH
 
-    // Binary search for first row whose bottom > viewStart.
-    let lo = 0
-    let hi = count
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1
-      if (off[mid + 1] <= viewStart) lo = mid + 1
-      else hi = mid
-    }
-    const start = Math.min(lo, count)
+      if (!force) {
+        const [prevStart, prevEnd] = rangeRef.current
+        const clampedStart = Math.min(prevStart, count)
+        const clampedEnd = Math.min(Math.max(clampedStart, prevEnd), count)
+        const topCovered = clampedStart === 0 || off[clampedStart] <= visTop - HYSTERESIS_PX
+        const bottomCovered = clampedEnd >= count || off[clampedEnd] >= visBottom + HYSTERESIS_PX
+        if (topCovered && bottomCovered) return
+      }
 
-    // Binary search for first row whose top >= viewEnd.
-    lo = start
-    hi = count
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1
-      if (off[mid] < viewEnd) lo = mid + 1
-      else hi = mid
-    }
-    const end = Math.max(start, Math.min(lo, count))
+      const viewStart = visTop - OVERSCAN_PX
+      const viewEnd = visBottom + OVERSCAN_PX
 
-    setRange((prev) => (prev[0] === start && prev[1] === end ? prev : [start, end]))
-  }, [active, tbody])
+      // Binary search for first row whose bottom > viewStart.
+      let lo = 0
+      let hi = count
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1
+        if (off[mid + 1] <= viewStart) lo = mid + 1
+        else hi = mid
+      }
+      const start = Math.min(lo, count)
+
+      // Binary search for first row whose top >= viewEnd.
+      lo = start
+      hi = count
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1
+        if (off[mid] < viewEnd) lo = mid + 1
+        else hi = mid
+      }
+      const end = Math.max(start, Math.min(lo, count))
+
+      setRange((prev) => (prev[0] === start && prev[1] === end ? prev : [start, end]))
+    },
+    [active, tbody],
+  )
 
   // Subscribe to scroll, resize, and keyboard focus.
   useLayoutEffect(() => {
     if (!active || !tbody) return
 
-    recompute()
+    recompute(true)
 
     let frame = 0
     const onScroll = () => {
       if (frame !== 0) return
       frame = requestAnimationFrame(() => {
         frame = 0
-        recompute()
+        recompute(false)
       })
     }
 
@@ -132,7 +152,7 @@ export function useChapterTableWindow(
         heightsRef.current.clear()
         setMeasureVersion((v) => v + 1)
       }
-      recompute()
+      recompute(true)
     })
     observer.observe(tbody)
 
@@ -172,7 +192,7 @@ export function useChapterTableWindow(
   // Re-evaluate visible slice when row count, order, or measured offsets change.
   useLayoutEffect(() => {
     if (!active) return
-    recompute()
+    recompute(true)
   }, [active, offsets, recompute])
 
   // Measure rendered rows once after commit to refine prefix-sum heights without feedback loops.
@@ -193,13 +213,17 @@ export function useChapterTableWindow(
         h += prev.offsetHeight
       }
       const stored = heights.get(row.key)
-      if (stored === undefined || Math.abs(stored - h) > 1) {
+      const expected = stored ?? defaultRowHeight(row, idx, asList)
+      if (stored === undefined) {
+        heights.set(row.key, h)
+        if (h !== expected) changed = true
+      } else if (Math.abs(stored - h) > 1) {
         heights.set(row.key, h)
         changed = true
       }
     }
     if (changed) setMeasureVersion((v) => v + 1)
-  }, [active, tbody, rows, range, layoutResetKey])
+  }, [active, tbody, rows, range, asList, layoutResetKey])
 
   if (!active) {
     return {

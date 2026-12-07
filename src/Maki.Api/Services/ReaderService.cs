@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using Maki.Core.Entities;
 using Maki.Core.Paths;
+using Maki.Core.Quality;
 using Maki.Core.Reading;
+using Maki.Core.Security;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,7 +22,8 @@ public class ReaderService(
     ReadingSessionService sessions,
     ILogger<ReaderService> logger,
     ReadingAwareQueueBump? queueBump = null,
-    Upscaling.UpscalePrepareService? prepareAhead = null)
+    Upscaling.UpscalePrepareService? prepareAhead = null,
+    ICurrentUser? currentUser = null)
 {
     /// <summary>Where a chapter lives inside its backing archive.</summary>
     public record ChapterSlice(
@@ -34,7 +37,8 @@ public class ReaderService(
         int PageCount,
         long ArchiveStamp = 0,
         string? EdgeKey = null,
-        IReadOnlyList<Maki.Core.Reading.PageEntry>? Entries = null)
+        IReadOnlyList<Maki.Core.Reading.PageEntry>? Entries = null,
+        QualityTier FileTier = QualityTier.Unknown)
     {
         public string ArchiveVersion => ArchiveVersionOf(ArchiveSize, ArchiveStamp);
     }
@@ -83,6 +87,7 @@ public class ReaderService(
     /// </summary>
     public async Task<ChapterSlice?> SliceAsync(int chapterId, CancellationToken ct)
     {
+        var generation = archives.InvalidationGeneration;
         var row = await db.Chapters
             .AsNoTracking()
             .Where(c => c.Id == chapterId && c.ChapterFileId != null)
@@ -119,9 +124,12 @@ public class ReaderService(
 
         var (start, count) = SliceBounds(info, row.Chapter.Number, row.SharesFile);
 
+        var pageSlice = new PageSlice(chapterId, file.Id, absolute, file.Size, info.Pages, start, count, stamp);
+        archives.SetPageSlice(chapterId, pageSlice, row.Series.Id, row.Series.RootFolderId, generation);
+
         return new ChapterSlice(
             row.Chapter, row.Series, file.Id, absolute, file.Size, info.Pages, start, count, stamp, EdgeKeyOf(info, start, count),
-            info.Entries);
+            info.Entries, file.Tier);
     }
 
     /// <summary>Just what serving one page or thumbnail needs: no Chapter or Series entity.</summary>
@@ -146,15 +154,39 @@ public class ReaderService(
     /// </summary>
     public async Task<PageSlice?> PageSliceAsync(int chapterId, CancellationToken ct)
     {
+        var scope = db.Scope;
+        var allFolders = scope.Unrestricted || scope.AllRootFolders;
+        var canCheckCache = allFolders || (currentUser is { IsAuthenticated: true } && currentUser.UserId == scope.UserId);
+
+        if (canCheckCache && archives.TryGetPageSlice(chapterId, out var cached))
+        {
+            if (!allFolders && !(currentUser!.AllRootFolders || currentUser.RootFolderIds.Contains(cached.RootFolderId)))
+            {
+                return null;
+            }
+
+            if (StampAndSizeOf(cached.Slice.ArchivePath) is { } current &&
+                current.Stamp == cached.Slice.ArchiveStamp &&
+                current.Size == cached.Slice.ArchiveSize)
+            {
+                return cached.Slice;
+            }
+
+            archives.InvalidatePageSlice(chapterId);
+        }
+
+        var generation = archives.InvalidationGeneration;
         var row = await db.Chapters
             .AsNoTracking()
             .Where(c => c.Id == chapterId && c.ChapterFileId != null)
             .Select(c => new
             {
+                c.SeriesId,
                 c.Number,
                 File = c.ChapterFile == null
                     ? null
                     : new { c.ChapterFile.Id, c.ChapterFile.RelativePath, c.ChapterFile.Size },
+                RootFolderId = c.Series!.RootFolderId,
                 RootPath = c.Series!.RootFolder!.Path,
                 SharesFile = db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
             })
@@ -179,7 +211,15 @@ public class ReaderService(
         }
 
         var (start, count) = SliceBounds(info, row.Number, row.SharesFile);
-        return new PageSlice(chapterId, file.Id, absolute, file.Size, info.Pages, start, count, stamp);
+        var slice = new PageSlice(chapterId, file.Id, absolute, file.Size, info.Pages, start, count, stamp);
+        archives.SetPageSlice(chapterId, slice, row.SeriesId, row.RootFolderId, generation);
+        return slice;
+    }
+
+    private static (long Stamp, long Size)? StampAndSizeOf(string absolutePath)
+    {
+        var info = new FileInfo(absolutePath);
+        return info.Exists ? (info.LastWriteTimeUtc.Ticks, info.Length) : null;
     }
 
     /// <summary>
@@ -255,11 +295,28 @@ public class ReaderService(
     /// <summary>How many archives <see cref="FeedSlicesAsync"/> opens at once.</summary>
     internal const int FeedReadParallelism = 4;
 
+    /// <summary>Coarse filesystems (FAT, SMB) round write times to two seconds.</summary>
+    private static readonly TimeSpan FileTimeSlack = TimeSpan.FromSeconds(2);
+
+    private static DateTime Latest(DateTime added, DateTime? measured, DateTime? converted, DateTime? replaced)
+    {
+        var latest = DateTime.SpecifyKind(added, DateTimeKind.Utc);
+        foreach (var at in (ReadOnlySpan<DateTime?>)[measured, converted, replaced])
+        {
+            if (at is { } value && value > latest)
+            {
+                latest = DateTime.SpecifyKind(value, DateTimeKind.Utc);
+            }
+        }
+
+        return latest;
+    }
+
     /// <summary>
     /// <see cref="SlicesAsync"/> for an OPDS feed, which needs only each chapter's file, version and page
     /// range. A file backing one chapter is read whole, so its stored page count
     /// (<see cref="ChapterFile.SplitPageCount"/> or <see cref="ChapterFile.PageCount"/>) answers without
-    /// opening it, as Komga's book list does, while the file on disk still has the size its row records; a
+    /// opening it, as Komga's book list does, while the file on disk still has the size its row records and was not written after Maki last recorded it; a
     /// cold feed of a long series otherwise opened every archive on it one after another. The rest (a volume's chapters, a file never measured) are read through
     /// <see cref="ReaderArchiveCache"/>, a few at a time. Same drops as <see cref="SlicesAsync"/>, except
     /// that a file with a stored count is not opened to see whether it reads.
@@ -282,6 +339,11 @@ public class ReaderService(
                 c.ChapterFile.RelativePath,
                 c.ChapterFile.Size,
                 Pages = c.ChapterFile.SplitPageCount ?? c.ChapterFile.PageCount,
+                c.ChapterFile.DateAdded,
+                c.ChapterFile.MeasuredAtUtc,
+                // A check that skipped the file wrote nothing, so only a conversion vouches for the count.
+                ConvertedAtUtc = c.ChapterFile.OriginalImageFormat != null ? c.ChapterFile.ConversionCheckedAtUtc : null,
+                c.ChapterFile.ReplacedAtUtc,
                 RootPath = c.Series!.RootFolder!.Path,
                 SharesFile = db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
             })
@@ -298,9 +360,12 @@ public class ReaderService(
                 continue;
             }
 
-            // The stored count describes the file its row was measured from; one of another size is read.
+            // The stored count describes the file Maki last wrote or measured; one of another size, or
+            // written since, is read.
             var stamp = info.LastWriteTimeUtc.Ticks;
-            if (!row.SharesFile && row.Pages is > 0 and var pages && info.Length == row.Size)
+            var recorded = Latest(row.DateAdded, row.MeasuredAtUtc, row.ConvertedAtUtc, row.ReplacedAtUtc);
+            if (!row.SharesFile && row.Pages is > 0 and var pages && info.Length == row.Size &&
+                info.LastWriteTimeUtc <= recorded + FileTimeSlack)
             {
                 slices[row.Id] = new FeedSlice(row.FileId, absolute, row.Size, 0, pages, stamp);
             }

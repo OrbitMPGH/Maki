@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from 'react'
+import { useCallback, useId, useLayoutEffect, useRef } from 'react'
 import type { MouseEvent } from 'react'
 
 /** How long a move keeps its claim on focus while a server-backed reorder settles. */
@@ -35,17 +35,20 @@ export function useReorderFocus() {
     button?.focus()
   })
 
-  return (key: string, atEdge: boolean, onMove: () => void) => ({
-    'data-reorder-key': `${scope}:${key}`,
-    'aria-disabled': atEdge || undefined,
-    'data-disabled': atEdge || undefined,
-    onClick: (event: MouseEvent) => {
-      if (atEdge) {
-        event.preventDefault()
-        return
-      }
-      pending.current = { key, at: Date.now() }
-      onMove()
-    },
-  })
+  return useCallback(
+    (key: string, atEdge: boolean, onMove: () => void) => ({
+      'data-reorder-key': `${scope}:${key}`,
+      'aria-disabled': atEdge || undefined,
+      'data-disabled': atEdge || undefined,
+      onClick: (event: MouseEvent) => {
+        if (atEdge) {
+          event.preventDefault()
+          return
+        }
+        pending.current = { key, at: Date.now() }
+        onMove()
+      },
+    }),
+    [scope],
+  )
 }

@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Unicode;
+using Maki.Metadata.Catalogue;
 using Maki.Metadata.Feel;
 using Maki.Metadata.MangaBaka;
 using Maki.Metadata.Taste;
@@ -855,19 +856,14 @@ public sealed class VectorIndexCache(
                 """;
             // CROSS JOIN keeps vectors outermost: visit only embedded dump rows by primary key,
             // rather than letting SQLite scan the whole catalogue through an unrelated index.
-            raw.sqlite3_busy_timeout(conn.Handle, 600_000);
-            var rc = raw.sqlite3_prepare_v2(conn.Handle, sql, out var stmt);
-            if (rc != raw.SQLITE_OK)
+            raw.sqlite3_busy_timeout(conn.Handle, RawSql.DumpScanBusyTimeoutMs);
+            using (var query = RawSql.Prepare(conn.Handle, sql))
             {
-                SqliteException.ThrowExceptionForRC(rc, conn.Handle);
-            }
-
-            using (stmt)
-            {
+                var stmt = query.Handle;
                 var idSpan = streamed ? nativeIds!.AsSpan<long>(total) : managedIds.AsSpan();
                 var dataSpan = streamed ? Span<byte>.Empty : managedData.AsSpan();
                 var tick = 0;
-                while ((rc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
+                while (query.Step())
                 {
                     if ((++tick & 1023) == 0)
                     {
@@ -933,11 +929,6 @@ public sealed class VectorIndexCache(
                     contentRatingIdx.Add(InternUtf8(contentRatingIds, contentRatingLookup, ColumnUtf8(stmt, 12), ref charScratch));
                     startDays.Add(ParseStartDayUtf8(ColumnUtf8(stmt, 14)) ?? VectorIndex.Unknown);
                     rows++;
-                }
-
-                if (rc != raw.SQLITE_DONE)
-                {
-                    SqliteException.ThrowExceptionForRC(rc, conn.Handle);
                 }
 
                 if (streamed && writePos > 0)
@@ -1085,47 +1076,9 @@ public sealed class VectorIndexCache(
             VectorIndexSnapshot.WriteTagVocab(writer, tagVocabulary.Tags, tagVocabulary.Subtrees);
         }
 
-        temp.Finish();
-
-        VectorIndexParts? loaded = null;
-        bool readFromTemp;
-        lock (_publish)
-        {
-            var outdated = generation != _generation;
-            if (outdated)
-            {
-                readFromTemp = true;
-            }
-            else
-            {
-                try
-                {
-                    temp.Commit(SnapshotPath);
-                    // Open under _publish so a concurrent Invalidate() cannot delete the file first.
-                    loaded = TryReadSnapshot(SnapshotPath, key);
-                    readFromTemp = false;
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    logger.LogInformation(ex, "Could not commit the search vector snapshot; reading the completed temp copy");
-                    readFromTemp = true;
-                }
-            }
-        }
-
-        if (readFromTemp)
-        {
-            temp.Detach();
-            try
-            {
-                loaded = TryReadSnapshot(temp.TempPath, key);
-            }
-            finally
-            {
-                SnapshotFile.TryDelete(temp.TempPath);
-            }
-        }
-
+        var loaded = SnapshotFile.PublishAndLoad(
+            temp, SnapshotPath, _publish, () => generation == _generation, path => TryReadSnapshot(path, key),
+            logger, "search vector");
         if (loaded is null)
         {
             return (false, null);
@@ -1409,20 +1362,15 @@ public sealed class VectorIndexCache(
             }
         }
 
-        raw.sqlite3_busy_timeout(conn.Handle, 300_000);
-        var rc = raw.sqlite3_prepare_v2(conn.Handle, $"SELECT id, component FROM {schema}.{FranchiseGraph.TableName}", out var stmt);
-        if (rc != raw.SQLITE_OK)
+        raw.sqlite3_busy_timeout(conn.Handle, RawSql.LayerScanBusyTimeoutMs);
+        using (var query = RawSql.Prepare(conn.Handle, $"SELECT id, component FROM {schema}.{FranchiseGraph.TableName}"))
         {
-            SqliteException.ThrowExceptionForRC(rc, conn.Handle);
-        }
-
-        using (stmt)
-        {
+            var stmt = query.Handle;
             var covered = 0;
             var idCursor = 0;
             var lastId = long.MinValue;
             var ordered = true;
-            while ((rc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
+            while (query.Step())
             {
                 var id = raw.sqlite3_column_int64(stmt, 0);
                 int row;
@@ -1456,11 +1404,6 @@ public sealed class VectorIndexCache(
 
                 franchise[row] = raw.sqlite3_column_int(stmt, 1);
                 covered++;
-            }
-
-            if (rc != raw.SQLITE_DONE)
-            {
-                SqliteException.ThrowExceptionForRC(rc, conn.Handle);
             }
 
             return covered;
@@ -1603,21 +1546,16 @@ public sealed class VectorIndexCache(
             var dataHeaderPos = stream.Position;
             SnapshotFile.WriteArrayHeader(writer, 0);
 
-            raw.sqlite3_busy_timeout(conn.Handle, 300_000);
-            var rc = raw.sqlite3_prepare_v2(conn.Handle, "SELECT id, scale, vec FROM item_vectors", out var stmt);
-            if (rc != raw.SQLITE_OK)
+            raw.sqlite3_busy_timeout(conn.Handle, RawSql.LayerScanBusyTimeoutMs);
+            using (var query = RawSql.Prepare(conn.Handle, "SELECT id, scale, vec FROM item_vectors"))
             {
-                SqliteException.ThrowExceptionForRC(rc, conn.Handle);
-            }
-
-            using (stmt)
-            {
+                var stmt = query.Handle;
                 var writeBuf = new byte[Math.Max(65_536, dimensions)];
                 var writePos = 0;
                 var idCursor = 0;
                 var lastId = long.MinValue;
                 var ordered = true;
-                while ((rc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
+                while (query.Step())
                 {
                     var id = raw.sqlite3_column_int64(stmt, 0);
                     int row;
@@ -1681,11 +1619,6 @@ public sealed class VectorIndexCache(
                     writePos += dimensions;
                     scales.Add(scale);
                     slots[row] = covered++;
-                }
-
-                if (rc != raw.SQLITE_DONE)
-                {
-                    SqliteException.ThrowExceptionForRC(rc, conn.Handle);
                 }
 
                 if (writePos > 0)
@@ -2464,114 +2397,6 @@ public sealed class VectorIndexCache(
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// Append-only buffer of unmanaged values stored in 64 KB small-object-heap chunks, avoiding
-    /// LOH allocations and doubling copies during a cold index build.
-    /// </summary>
-    private sealed class PagedBuffer<T> where T : unmanaged
-    {
-        private static readonly int ChunkLength = Math.Max(1, (64 * 1024) / Unsafe.SizeOf<T>());
-        private readonly List<T[]> _chunks = [];
-        private T[]? _current;
-        private int _offset;
-
-        public int Count { get; private set; }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Add(T value)
-        {
-            if (_current is null || _offset == _current.Length)
-            {
-                _current = new T[ChunkLength];
-                _chunks.Add(_current);
-                _offset = 0;
-            }
-
-            _current[_offset++] = value;
-            Count++;
-        }
-
-        public void AddRange(ReadOnlySpan<T> values)
-        {
-            while (values.Length > 0)
-            {
-                if (_current is null || _offset == _current.Length)
-                {
-                    _current = new T[ChunkLength];
-                    _chunks.Add(_current);
-                    _offset = 0;
-                }
-
-                var take = Math.Min(values.Length, _current.Length - _offset);
-                values[..take].CopyTo(_current.AsSpan(_offset, take));
-                _offset += take;
-                Count += take;
-                values = values[take..];
-            }
-        }
-
-        public void WriteTo(BinaryWriter writer)
-        {
-            SnapshotFile.WriteArrayHeader(writer, Count);
-            var stream = writer.BaseStream;
-            for (var i = 0; i < _chunks.Count; i++)
-            {
-                var len = i == _chunks.Count - 1 ? _offset : _chunks[i].Length;
-                if (len > 0)
-                {
-                    stream.Write(MemoryMarshal.AsBytes(_chunks[i].AsSpan(0, len)));
-                }
-            }
-        }
-
-        public T[] ToArray()
-        {
-            var result = new T[Count];
-            var dst = 0;
-            for (var i = 0; i < _chunks.Count; i++)
-            {
-                var len = i == _chunks.Count - 1 ? _offset : _chunks[i].Length;
-                if (len > 0)
-                {
-                    _chunks[i].AsSpan(0, len).CopyTo(result.AsSpan(dst, len));
-                    dst += len;
-                }
-            }
-
-            return result;
-        }
-
-        public void Clear()
-        {
-            _chunks.Clear();
-            _current = null;
-            _offset = 0;
-            Count = 0;
-        }
-    }
-
-    private sealed unsafe class NativeBuffer : IDisposable
-    {
-        private void* _ptr;
-
-        private NativeBuffer(void* ptr) => _ptr = ptr;
-
-        public static NativeBuffer Alloc(long byteCount) =>
-            byteCount <= 0 ? new(null) : new(NativeMemory.Alloc((nuint)byteCount));
-
-        public Span<T> AsSpan<T>(long count) where T : unmanaged =>
-            _ptr is null || count <= 0 ? [] : new Span<T>(_ptr, checked((int)count));
-
-        public void Dispose()
-        {
-            if (_ptr is not null)
-            {
-                NativeMemory.Free(_ptr);
-                _ptr = null;
-            }
-        }
     }
 
     private static string? GetString(SqliteDataReader reader, int ordinal) =>

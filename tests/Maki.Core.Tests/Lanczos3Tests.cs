@@ -80,28 +80,46 @@ public class Lanczos3Tests
         Assert.True(psnr > 50.0, $"{width}x{height} PSNR={psnr:F2} dB (maxDiff={maxDiff})");
     }
 
-    [Theory]
-    [InlineData(2, 2)]
-    [InlineData(6, 6)]
-    [InlineData(10, 10)]
-    [InlineData(14, 14)]
-    [InlineData(18, 18)]
-    [InlineData(30, 30)]
-    [InlineData(34, 34)]
-    [InlineData(100, 100)]
-    [InlineData(480, 480)]
-    [InlineData(514, 12)]
-    [InlineData(1120, 24)]
-    [InlineData(17, 19)]
-    public void Simd_and_scalar_paths_are_bit_identical(int width, int height)
+    public static TheoryData<int, int> ParitySizes => new()
+    {
+        { 2, 2 },
+        { 6, 6 },
+        { 10, 10 },
+        { 14, 14 },
+        { 18, 18 },
+        { 30, 30 },
+        { 34, 34 },
+        { 100, 100 },
+        { 480, 480 },
+        { 514, 12 },
+        { 1120, 24 },
+        { 17, 19 },
+    };
+
+    [Lanczos3IsaTheory(Lanczos3.Isa.Avx2)]
+    [MemberData(nameof(ParitySizes))]
+    public void Avx2_and_scalar_paths_are_bit_identical(int width, int height) =>
+        AssertMatchesScalar(Lanczos3.Isa.Avx2, width, height);
+
+    [Lanczos3IsaTheory(Lanczos3.Isa.Sse41)]
+    [MemberData(nameof(ParitySizes))]
+    public void Sse41_and_scalar_paths_are_bit_identical(int width, int height) =>
+        AssertMatchesScalar(Lanczos3.Isa.Sse41, width, height);
+
+    [Lanczos3IsaTheory(Lanczos3.Isa.AdvSimd)]
+    [MemberData(nameof(ParitySizes))]
+    public void AdvSimd_and_scalar_paths_are_bit_identical(int width, int height) =>
+        AssertMatchesScalar(Lanczos3.Isa.AdvSimd, width, height);
+
+    private static void AssertMatchesScalar(Lanczos3.Isa isa, int width, int height)
     {
         var src = NoiseRgb(width, height, seed: width * 97 + height);
         var outLen = Lanczos3.HalfLength(width) * Lanczos3.HalfLength(height) * 3;
         var simd = new byte[outLen];
         var scalar = new byte[outLen];
 
-        var s1 = Lanczos3.DownscaleHalfRgb(src, width, height, simd);
-        var s2 = Lanczos3.DownscaleHalfRgbScalar(src, width, height, scalar);
+        var s1 = Lanczos3.DownscaleHalfRgb(src, width, height, simd, isa);
+        var s2 = Lanczos3.DownscaleHalfRgb(src, width, height, scalar, Lanczos3.Isa.Scalar);
 
         Assert.Equal(s2, s1);
         Assert.Equal(scalar, simd);
@@ -205,5 +223,17 @@ public class Lanczos3Tests
         var dstSlice = combined.AsSpan(16 * 16 * 3, 8 * 8 * 3);
         var (w, h) = Lanczos3.DownscaleHalfRgb(srcSlice, 16, 16, dstSlice);
         Assert.Equal((8, 8), (w, h));
+    }
+}
+
+/// <summary>Skips a Lanczos3 parity theory on a host without that instruction set.</summary>
+internal sealed class Lanczos3IsaTheoryAttribute : TheoryAttribute
+{
+    public Lanczos3IsaTheoryAttribute(Lanczos3.Isa isa)
+    {
+        if (!Lanczos3.IsSupported(isa))
+        {
+            Skip = $"This CPU has no {isa}.";
+        }
     }
 }

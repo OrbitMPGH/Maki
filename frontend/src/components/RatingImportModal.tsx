@@ -168,7 +168,7 @@ export function RatingImportModal({
                 {i.title}
               </Text>
               <span className="modal-score-old tnum">{i.localRating ? formatDecimal(i.localRating) : '-'}</span>
-              <IconArrowRight size={14} aria-hidden style={{ color: 'var(--ink-4)' }} />
+              <IconArrowRight size={16} aria-hidden style={{ color: 'var(--ink-4)' }} />
               <span className="modal-score-new tnum">{formatDecimal(i.remoteScore)}</span>
             </label>
           ))}

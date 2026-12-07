@@ -44,7 +44,8 @@ public sealed class ReaderServiceTests : IDisposable
     }
 
     private ReaderService Reader(ReadingSessionService? sessions = null, InertKavitaPusher? pusher = null,
-        Func<MakiDbContext, ReadingProgressService>? progress = null, MakiDbContext? scoped = null)
+        Func<MakiDbContext, ReadingProgressService>? progress = null, MakiDbContext? scoped = null,
+        ICurrentUser? currentUser = null)
     {
         // Narrowed the way a request is: ReaderService reads its owner off the scope.
         var context = scoped ?? _db.NewContext(TestUser);
@@ -54,7 +55,8 @@ public sealed class ReaderServiceTests : IDisposable
         return new ReaderService(context, _archives,
             progress?.Invoke(context) ??
             new ReadingProgressService(context, _gate, NullLogger<ReadingProgressService>.Instance),
-            pusher, sessions ?? new ReadingSessionService(context), NullLogger<ReaderService>.Instance);
+            pusher, sessions ?? new ReadingSessionService(context), NullLogger<ReaderService>.Instance,
+            currentUser: currentUser);
     }
 
     private sealed class FailingTrackProgress(MakiDbContext context)
@@ -179,6 +181,95 @@ public sealed class ReaderServiceTests : IDisposable
 
         Assert.Equal(before.ArchiveSize, after!.ArchiveSize);
         Assert.NotEqual(before.ArchiveVersion, after.ArchiveVersion);
+    }
+
+    [Fact]
+    public async Task PageSliceCacheRespectsRootFolderScopeOnWarmHit()
+    {
+        // Admin warming a chapter's page slice must never expose it to a restricted user
+        // who was not granted that series' root folder.
+        var (seriesId, chapters) = SeedFromCbz("scoped.cbz", ["001.jpg", "002.jpg"], [(1m, null)]);
+        var chapterId = chapters[1m];
+        int folderId;
+        using (var db = _db.NewContext())
+        {
+            folderId = db.Series.Single(s => s.Id == seriesId).RootFolderId;
+        }
+
+        var warm = await Reader().PageSliceAsync(chapterId, CancellationToken.None);
+        Assert.NotNull(warm);
+
+        var otherUserId = _db.SeedUser("restricted");
+        using var deniedCtx = _db.NewContext(otherUserId, allRootFolders: false);
+        var deniedUser = new TestCurrentUser(
+            otherUserId, "restricted", MakiPermission.None, allRootFolders: false, rootFolderIds: new HashSet<int> { folderId + 999 });
+        var denied = await Reader(scoped: deniedCtx, currentUser: deniedUser).PageSliceAsync(chapterId, CancellationToken.None);
+        Assert.Null(denied);
+
+        using var grantedCtx = _db.NewContext(otherUserId, allRootFolders: false);
+        var grantedUser = new TestCurrentUser(
+            otherUserId, "restricted", MakiPermission.None, allRootFolders: false, rootFolderIds: new HashSet<int> { folderId });
+        var granted = await Reader(scoped: grantedCtx, currentUser: grantedUser).PageSliceAsync(chapterId, CancellationToken.None);
+        Assert.NotNull(granted);
+        Assert.Equal(warm.ChapterFileId, granted.ChapterFileId);
+    }
+
+    [Fact]
+    public async Task PageSliceCacheServesWarmHitAndEvictsOnSeriesInvalidation()
+    {
+        // Proves PageSliceAsync actually uses the warm cache (DB unlink without invalidation still
+        // returns the warm slice) and that InvalidateSeriesPageSlices evicts it immediately so DB-only
+        // chapter unlinks, renumbers, or root-folder moves never serve stale or unauthorized slices.
+        var (seriesId, chapters) = SeedFromCbz("evict.cbz", ["001.jpg", "002.jpg"], [(1m, null)]);
+        var chapterId = chapters[1m];
+
+        var first = await Reader().PageSliceAsync(chapterId, CancellationToken.None);
+        Assert.NotNull(first);
+
+        using (var db = _db.NewContext())
+        {
+            var ch = db.Chapters.Single(c => c.Id == chapterId);
+            ch.ChapterFileId = null;
+            db.SaveChanges();
+        }
+
+        // Still warm before invalidation (proving the second call hit the cache, not SQLite).
+        var cached = await Reader().PageSliceAsync(chapterId, CancellationToken.None);
+        Assert.NotNull(cached);
+        Assert.Equal(first.ChapterFileId, cached.ChapterFileId);
+
+        _archives.InvalidateSeriesPageSlices(seriesId);
+
+        var after = await Reader().PageSliceAsync(chapterId, CancellationToken.None);
+        Assert.Null(after);
+    }
+
+    [Fact]
+    public async Task PageSliceCacheDetectsSameTimestampFileSizeChange()
+    {
+        // A timestamp-preserving in-place replacement changes file length; warm hits must verify
+        // both timestamp and length so stale sizes/entries are never served.
+        var (_, chapters) = SeedFromCbz("resize.cbz", ["001.jpg"], [(1m, null)]);
+        var chapterId = chapters[1m];
+
+        var before = await Reader().PageSliceAsync(chapterId, CancellationToken.None);
+        Assert.NotNull(before);
+
+        var originalStamp = File.GetLastWriteTimeUtc(before.ArchivePath);
+        var replacement = WriteCbz("resize-new.cbz", "001.jpg", "002.jpg");
+        File.Copy(replacement, before.ArchivePath, overwrite: true);
+        File.SetLastWriteTimeUtc(before.ArchivePath, originalStamp);
+        using (var db = _db.NewContext())
+        {
+            var file = db.ChapterFiles.Single(f => f.Id == before.ChapterFileId);
+            file.Size = new FileInfo(before.ArchivePath).Length;
+            db.SaveChanges();
+        }
+
+        var after = await Reader().PageSliceAsync(chapterId, CancellationToken.None);
+        Assert.NotNull(after);
+        Assert.Equal(2, after.PageCount);
+        Assert.NotEqual(before.ArchiveSize, after.ArchiveSize);
     }
 
     [Fact]

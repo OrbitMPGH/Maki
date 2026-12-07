@@ -101,37 +101,37 @@ public static class StripHash
 
             var file = files[index];
             ImageHeader? header = null;
+            var bmp = false;
             try
             {
                 var identified = ImageCodec.IdentifyFile(file);
-                if (identified.Format == ImageFormat.Bmp)
+                bmp = identified.Format == ImageFormat.Bmp;
+                if (!bmp)
                 {
-                    throw new VipsException("Unsupported image format: bmp");
+                    header = identified;
                 }
-
-                header = identified;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // If header identification fails (for example, a valid JXL whose container box pushes
                 // the codestream past the header probe), still try PerceptualHash.OfFile so page hash
                 // evidence is preserved even when the strip cannot be built.
-                if (ex is VipsException && ex.Message.Contains("Unsupported image format: bmp", StringComparison.Ordinal))
-                {
-                    if (Interlocked.Exchange(ref pageFailed, 1) == 0)
-                    {
-                        onPageError?.Invoke(file, ex);
-                        linked.Cancel();
-                    }
-
-                    return;
-                }
-
                 Volatile.Write(ref stripFailed, 1);
                 if (Interlocked.Exchange(ref stripErrorReported, 1) == 0)
                 {
                     onStripError?.Invoke(ex);
                 }
+            }
+
+            if (bmp)
+            {
+                if (Interlocked.Exchange(ref pageFailed, 1) == 0)
+                {
+                    onPageError?.Invoke(file, new VipsException("Unsupported image format: bmp"));
+                    linked.Cancel();
+                }
+
+                return;
             }
 
             var weight = header is { } h

@@ -274,7 +274,7 @@ interface ShortcutSettings {
   bindings: ShortcutOverrides
 }
 
-const SHORTCUTS_KEY = ['settings', 'shortcuts']
+export const SHORTCUTS_KEY = ['settings', 'shortcuts']
 
 export function useShortcutSettings() {
   return useQuery({

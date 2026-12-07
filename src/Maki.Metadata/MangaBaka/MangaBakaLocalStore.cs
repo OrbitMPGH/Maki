@@ -1988,7 +1988,7 @@ public class MangaBakaLocalStore(
         var read = missing.ToDictionary(id => id, _ => (double?)null);
         using (var conn = Open())
         {
-            var source = MangaBakaDumpService.BrowseSource(conn);
+            var source = BrowseSource(conn);
             foreach (var chunk in missing.Chunk(MaxInlineIds))
             {
                 using var cmd = conn.CreateCommand();
@@ -2136,7 +2136,7 @@ public class MangaBakaLocalStore(
         }
 
         using var conn = Open();
-        var source = MangaBakaDumpService.BrowseSource(conn);
+        var source = BrowseSource(conn);
         foreach (var chunk in ids.Distinct().Chunk(MaxInlineIds))
         {
             using var cmd = conn.CreateCommand();
@@ -2172,7 +2172,7 @@ public class MangaBakaLocalStore(
         using var cmd = conn.CreateCommand();
         cmd.CommandText = $"""
             SELECT s.id, b.popularity_global_current
-            FROM {MangaBakaDumpService.BrowseSource(conn)} b JOIN series s ON s.id = b.id
+            FROM {BrowseSource(conn)} b JOIN series s ON s.id = b.id
             WHERE b.state = 'active' AND b.type != 'novel' AND b.rating IS NOT NULL
               AND b.cover_raw_url IS NOT NULL AND b.popularity_global_current IS NOT NULL
               AND b.popularity_global_current BETWEEN 1 AND $max
@@ -2301,7 +2301,7 @@ public class MangaBakaLocalStore(
         // The ids come from the browse table (or series, before the job has backfilled it) in rail
         // order; the card columns are then read from series by id. Over-fetch so title-dedupe still
         // leaves `limit` rows even when filters thin the set.
-        var source = MangaBakaDumpService.BrowseSource(conn);
+        var source = BrowseSource(conn);
         var initialTake = Math.Min(limit * 5, limit + 24);
         var ids = await ReadBrowseIdsAsync(conn, source, where, orderBy, feed, genre, filters, releasedSince, initialTake, ct);
 
@@ -2400,7 +2400,7 @@ public class MangaBakaLocalStore(
         cmd.CommandText = $"""
             SELECT id FROM {source}
             WHERE {where}{filterClause}
-            ORDER BY {orderBy}
+            ORDER BY {orderBy}, id
             LIMIT $take
             """;
         cmd.Parameters.AddWithValue("$take", take);
@@ -2468,14 +2468,14 @@ public class MangaBakaLocalStore(
         var distinctSet = new HashSet<long>();
 
         using var conn = Open();
-        var source = MangaBakaDumpService.BrowseSource(conn);
+        var source = BrowseSource(conn);
         using (var cmd = conn.CreateCommand())
         {
             var filterClause = filters.BuildClause(cmd, source);
             cmd.CommandText = $"""
                 SELECT id, genres FROM {source}
                 WHERE {baseWhere}{filterClause}
-                ORDER BY popularity_global_current ASC
+                ORDER BY popularity_global_current ASC, id
                 """;
             using var reader = await cmd.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct))
@@ -3029,7 +3029,7 @@ public class MangaBakaLocalStore(
         var pending = new List<(long External, long SeriesId)>();
 
         using var conn = Open();
-        var table = MangaBakaDumpService.BrowseSource(conn);
+        var table = BrowseSource(conn);
         const int chunkSize = 500;
         for (var offset = 0; offset < wanted.Count; offset += chunkSize)
         {
@@ -3103,7 +3103,7 @@ public class MangaBakaLocalStore(
         var pending = new List<(string External, long SeriesId)>();
 
         using var conn = Open();
-        var source = MangaBakaDumpService.BrowseSource(conn);
+        var source = BrowseSource(conn);
         const int chunkSize = 500;
         for (var offset = 0; offset < wanted.Count; offset += chunkSize)
         {
@@ -3571,6 +3571,37 @@ public class MangaBakaLocalStore(
 
     private static readonly ConcurrentDictionary<string, (long Ticks, long Length, bool HasColumn)>
         ThumbHashColumnCache = new(StringComparer.Ordinal);
+
+    private static readonly ConcurrentDictionary<string, (long Ticks, long Length, string Table)>
+        BrowseSourceCache = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Cached mirror of <see cref="MangaBakaDumpService.BrowseSource"/> keyed by the dump file's
+    /// path, length and write time so hot browse and lookup queries do not probe <c>sqlite_master</c>
+    /// on every connection open.
+    /// </summary>
+    internal static string BrowseSource(SqliteConnection conn)
+    {
+        if (ConnectionStamps.TryGetValue(conn, out var stamp))
+        {
+            if (BrowseSourceCache.TryGetValue(stamp.Path, out var cached)
+                && cached.Ticks == stamp.Ticks && cached.Length == stamp.Length)
+            {
+                return cached.Table;
+            }
+
+            var table = MangaBakaDumpService.BrowseSource(conn);
+            if (BrowseSourceCache.Count > 32)
+            {
+                BrowseSourceCache.Clear();
+            }
+
+            BrowseSourceCache[stamp.Path] = (stamp.Ticks, stamp.Length, table);
+            return table;
+        }
+
+        return MangaBakaDumpService.BrowseSource(conn);
+    }
 
     private static DumpFileStamp? TryStampFile(string? path)
     {

@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Maki.Core.Io;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
 using SQLitePCL;
 
 namespace Maki.Metadata.MangaBaka;
@@ -40,7 +41,8 @@ public sealed record ScoreShares(int GroupSize, IReadOnlyList<double> AtOrAbove)
 /// <c>ScoreStandingsWarmJob</c> after startup and after a dump install so a detail card never waits on it.
 /// </para>
 /// </summary>
-public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = ScoreStandings.MinGroupSize)
+public class ScoreStandings(
+    MangaBakaDumpOptions options, int minGroupSize = ScoreStandings.MinGroupSize, ILogger<ScoreStandings>? logger = null)
 {
     public const double PopularShare = 0.2;
     public const int MinGroupSize = 1000;
@@ -62,7 +64,7 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
     internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
 
     /// <summary>SQLite busy timeout for the browse scan (matches Microsoft.Data.Sqlite's 30 s default).</summary>
-    internal int BusyTimeoutMs { get; init; } = 30_000;
+    internal int BusyTimeoutMs { get; init; } = RawSql.StandingsBusyTimeoutMs;
 
     /// <summary>Test hook: the latest in-flight or completed prefetch task.</summary>
     internal Task PrefetchTaskForTest { get; private set; } = Task.CompletedTask;
@@ -128,9 +130,10 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
             {
                 await LoadAsync(ct, dropAfterBuild: false);
             }
-            catch
+            catch (Exception ex)
             {
                 // Best-effort prefetch; the real caller will observe any failure on its own call.
+                logger?.LogDebug(ex, "Score standings prefetch failed");
             }
             finally
             {
@@ -228,17 +231,11 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
                 raw.sqlite3_progress_handler(handle, 1000, static state => ((CancellationToken)state!).IsCancellationRequested ? 1 : 0, ct);
             }
 
-            var prepRc = raw.sqlite3_prepare_v2(handle, sql, out var stmt);
-            if (prepRc != raw.SQLITE_OK)
-            {
-                ct.ThrowIfCancellationRequested();
-                throw new SqliteException(raw.sqlite3_errmsg(handle).utf8_to_string(), prepRc);
-            }
-
             try
             {
-                int stepRc;
-                while ((stepRc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
+                using var query = RawSql.Prepare(handle, sql, ct);
+                var stmt = query.Handle;
+                while (query.Step())
                 {
                     ct.ThrowIfCancellationRequested();
                     var text = raw.sqlite3_column_text(stmt, 0);
@@ -251,16 +248,9 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
 
                     rows.Add((raw.sqlite3_column_int64(stmt, 2), rows.Count, raw.sqlite3_column_double(stmt, 1)));
                 }
-
-                if (stepRc != raw.SQLITE_DONE)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    throw new SqliteException(raw.sqlite3_errmsg(handle).utf8_to_string(), stepRc);
-                }
             }
             finally
             {
-                stmt.Dispose();
                 if (ct.CanBeCanceled)
                 {
                     raw.sqlite3_progress_handler(handle, 0, null, null);

@@ -1,5 +1,5 @@
 import { SearchInput } from '../components/ui/SearchInput'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ActionIcon,
   Anchor,
@@ -332,6 +332,254 @@ function QueueSeriesCell({ item, small }: { item: QueueItemDto; small?: boolean 
 function diskHoldLine(path: string, free: string): string {
   return now`${path} has ${free} free, less than it keeps for downloads`
 }
+
+interface QueueRowActions {
+  clearExitRow: (id: number) => void
+  moveToTop: (index: number) => void
+  moveItem: (index: number, direction: -1 | 1) => void
+  toggleSeriesPause: (seriesId: number, paused: boolean) => void
+  review: (id: number) => void
+  retry: (id: number) => void
+  remove: (item: QueueItemDto, button: HTMLButtonElement) => void
+}
+
+const QueueRow = memo(function QueueRow({
+  item: q,
+  index,
+  isLast,
+  exiting,
+  hold,
+  diskHoldText,
+  seriesPaused,
+  etaSeconds,
+  canManageQueue,
+  reorderPending,
+  pausePending,
+  moveButton,
+  actions,
+}: {
+  item: QueueItemDto
+  index: number
+  isLast: boolean
+  exiting: boolean
+  hold: ReturnType<typeof queueHold>
+  diskHoldText: string | null
+  seriesPaused: boolean
+  etaSeconds: number | null
+  canManageQueue: boolean
+  reorderPending: boolean
+  pausePending: boolean
+  moveButton: ReturnType<typeof useReorderFocus>
+  actions: QueueRowActions
+}) {
+  const { t } = useLingui()
+  const renderLabel = useLabel()
+  const sourceLabel = useSourceLabel()
+  const visual = queueStatusVisual(q.status)
+  const held = hold !== null
+  const reorderable = q.status === 'Queued' || q.status === 'RateLimited'
+  const itemName = `${q.seriesTitle} ${queueItemLabel(q)}`
+  const seriesTitle = q.seriesTitle
+  const scraperRow = q.releaseTitle === null && q.sourceName !== 'torrent'
+  const { retryCount, nextAttempt } = q
+  const nextAttemptTime = nextAttempt ? formatTime(nextAttempt) : null
+  const retryInfo =
+    q.status === 'Failed' && retryCount > 0
+      ? nextAttemptTime
+        ? plural(retryCount, {
+            one: `Retried # time. Next attempt at ${nextAttemptTime}.`,
+            other: `Retried # times. Next attempt at ${nextAttemptTime}.`,
+          })
+        : t`Retried ${retryCount}x`
+      : q.status === 'Waiting' && nextAttemptTime
+        ? t`Next check at ${nextAttemptTime}`
+        : null
+  const failure = queueErrorMessage(q, renderLabel)
+  const tooltipLabel =
+    diskHoldText ?? ([failure, retryInfo].filter(Boolean).join(' - ') || renderLabel(visual.label))
+  const isUpgradeOrigin = queueOriginOrUnknown(q.origin) === 'upgrade'
+  const rejectionText = q.upgrade ? upgradeRejectionText(renderLabel, q.upgrade) : null
+  const statusTip = (failure || retryInfo || diskHoldText) && !rejectionText ? tooltipLabel : undefined
+  const transitionText = q.upgrade ? upgradeTransitionLabel(renderLabel, sourceLabel, q.upgrade) : null
+
+  return (
+    <Table.Tr
+      data-queue-id={q.id}
+      data-exiting={exiting || undefined}
+      aria-hidden={exiting || undefined}
+      inert={exiting || undefined}
+      className={exiting ? 'queue-row-leaving' : undefined}
+      onAnimationEnd={
+        exiting
+          ? (e) => {
+              if (
+                e.target instanceof HTMLElement &&
+                e.target.parentElement === e.currentTarget &&
+                (e.animationName === 'queue-row-leaving' || e.animationName === 'source-row-leaving-reduced')
+              ) {
+                actions.clearExitRow(q.id)
+              }
+            }
+          : undefined
+      }
+    >
+      <Table.Td>
+        <QueueSeriesCell item={q} />
+        {etaSeconds != null && etaSeconds > 0 && (
+          <Text size="xs" c="var(--ink-3)" className="series-cell-indent">
+            {queueEtaText(etaSeconds)}
+          </Text>
+        )}
+      </Table.Td>
+      <Table.Td data-priority="low">
+        {q.status === 'Resolving' ? (
+          <Group gap={6} wrap="nowrap">
+            <Loader size="xs" />
+            <Text size="sm" c="var(--ink-3)">
+              <Trans>Finding source</Trans>
+            </Text>
+          </Group>
+        ) : (
+          <Stack gap={2}>
+            <Group gap={4} wrap="nowrap">
+              <Text size="sm" c="var(--ink-3)">
+                {sourceLabel(q.sourceName)}
+              </Text>
+              {q.upgrade && (isUpgradeOrigin || q.upgrade.force) && (
+                <Badge size="sm" variant="light" color="var(--info)">
+                  {isUpgradeOrigin ? <Trans>Upgrade</Trans> : <Trans>Replace</Trans>}
+                </Badge>
+              )}
+            </Group>
+            {transitionText && (
+              <Text size="xs" c="var(--ink-3)">
+                {transitionText}
+              </Text>
+            )}
+          </Stack>
+        )}
+      </Table.Td>
+      <Table.Td>
+        {q.pagesTotal > 0 ? (
+          <Group gap="xs" wrap="nowrap">
+            <Progress
+              value={(q.pagesDone / q.pagesTotal) * 100}
+              style={{ flex: 1 }}
+              animated={q.status === 'Downloading'}
+              color={q.status === 'Failed' ? 'var(--danger)' : undefined}
+              aria-label={t`Download progress`}
+            />
+            <Text size="xs" c="var(--ink-3)" w={52} className="tnum" ta="right">
+              {q.pagesDone}/{q.pagesTotal}
+            </Text>
+          </Group>
+        ) : (
+          <Text size="xs" c="var(--ink-3)">
+            -
+          </Text>
+        )}
+      </Table.Td>
+      <Table.Td>
+        <StatusDot
+          tone={rejectionText || held ? 'warn' : statusToken(visual.color)}
+          live={isQueueActive(q.status)}
+          data-tip={statusTip}
+        >
+          {rejectionText ??
+            (hold === 'paused'
+              ? t`Paused`
+              : hold === 'disk'
+                ? t`Waiting for disk space`
+                : renderLabel(visual.label))}
+        </StatusDot>
+        {(q.status === 'Failed' || q.status === 'Waiting') && failure && !rejectionText && (
+          <Text size="xs" c="var(--ink-3)" lineClamp={2} maw={320}>
+            {failure}
+          </Text>
+        )}
+      </Table.Td>
+      <Table.Td>
+        <Group gap={4} wrap="nowrap" justify="flex-end">
+          {reorderable && !exiting && (
+            <>
+              <ActionIcon
+                variant="subtle"
+                color="var(--neutral)"
+                data-tip={t`Move to top`}
+                {...moveButton(`${q.id}:top`, index === 0 || reorderPending, () => actions.moveToTop(index))}
+                aria-label={t`Move ${itemName} to the top of the queue`}
+              >
+                <IconArrowBarToUp size={16} />
+              </ActionIcon>
+              <ActionIcon
+                variant="subtle"
+                color="var(--neutral)"
+                data-tip={t`Move up`}
+                {...moveButton(`${q.id}:up`, index === 0 || reorderPending, () => actions.moveItem(index, -1))}
+                aria-label={t`Move ${itemName} up in the queue`}
+              >
+                <IconArrowUp size={16} />
+              </ActionIcon>
+              <ActionIcon
+                variant="subtle"
+                color="var(--neutral)"
+                data-tip={t`Move down`}
+                {...moveButton(`${q.id}:down`, isLast || reorderPending, () => actions.moveItem(index, 1))}
+                aria-label={t`Move ${itemName} down in the queue`}
+              >
+                <IconArrowDown size={16} />
+              </ActionIcon>
+            </>
+          )}
+          {canManageQueue && scraperRow && (reorderable || q.status === 'Resolving') && (
+            <ActionIcon
+              variant="subtle"
+              color="var(--neutral)"
+              data-tip={seriesPaused ? t`Resume this series` : t`Pause this series`}
+              disabled={pausePending}
+              onClick={() => actions.toggleSeriesPause(q.seriesId, seriesPaused)}
+              aria-label={
+                seriesPaused
+                  ? t`Resume downloads for ${seriesTitle}`
+                  : t`Pause downloads for ${seriesTitle}`
+              }
+            >
+              {seriesPaused ? <IconPlayerPlay size={16} /> : <IconPlayerPause size={16} />}
+            </ActionIcon>
+          )}
+          {needsImportReview(q.status) && canManageQueue && (
+            <Button size="compact-sm" variant="light" color="var(--warn)" onClick={() => actions.review(q.id)}>
+              <Trans>Review</Trans>
+            </Button>
+          )}
+          {q.status === 'Failed' && (
+            <ActionIcon
+              variant="subtle"
+              color="var(--neutral)"
+              data-tip={t`Retry`}
+              onClick={() => actions.retry(q.id)}
+              aria-label={t`Retry ${itemName}`}
+            >
+              <IconRefresh size={16} />
+            </ActionIcon>
+          )}
+          {!exiting && (
+            <ActionIcon
+              variant="subtle"
+              color="var(--danger)"
+              data-tip={t`Remove`}
+              data-queue-remove=""
+              onClick={(e) => actions.remove(q, e.currentTarget)}
+              aria-label={t`Remove ${itemName} from the queue`}
+            >
+              <IconX size={16} />
+            </ActionIcon>
+          )}
+        </Group>
+      </Table.Td>
+    </Table.Tr>
+  )
+})
 
 function LoadFailed({ query }: { query: { error: unknown; isRefetching: boolean; refetch: () => unknown } }) {
   const { t } = useLingui()
@@ -847,6 +1095,45 @@ export default function ActivityPage() {
     else pauseSeries.mutate({ seriesId }, { onError })
   }
 
+  const queueActionsRef = useRef<QueueRowActions>({
+    clearExitRow,
+    moveToTop,
+    moveItem,
+    toggleSeriesPause,
+    review: setReviewing,
+    retry: (id) => retry.mutate(id),
+    remove: () => {},
+  })
+  queueActionsRef.current = {
+    clearExitRow,
+    moveToTop,
+    moveItem,
+    toggleSeriesPause,
+    review: setReviewing,
+    retry: (id) => retry.mutate(id),
+    remove: (q, button) => {
+      if (q.releaseTitle === null) {
+        if (document.activeElement === button) focusAdjacentQueueRow(q.id)
+        remove.mutate({ id: q.id })
+        return
+      }
+      setBlockRelease(true)
+      setRemovingRelease(q.id)
+    },
+  }
+  const queueRowActions = useMemo<QueueRowActions>(
+    () => ({
+      clearExitRow: (id) => queueActionsRef.current.clearExitRow(id),
+      moveToTop: (index) => queueActionsRef.current.moveToTop(index),
+      moveItem: (index, direction) => queueActionsRef.current.moveItem(index, direction),
+      toggleSeriesPause: (seriesId, paused) => queueActionsRef.current.toggleSeriesPause(seriesId, paused),
+      review: (id) => queueActionsRef.current.review(id),
+      retry: (id) => queueActionsRef.current.retry(id),
+      remove: (item, button) => queueActionsRef.current.remove(item, button),
+    }),
+    [],
+  )
+
   // The list is one page; the summary counts the whole queue, the same numbers the sidebar badge shows.
   const { data: summary } = useQueueSummary()
   const stats = useMemo(
@@ -961,234 +1248,29 @@ export default function ActivityPage() {
               </Table.Thead>
               <Table.Tbody ref={queueTbodyRef}>
                 {displayQueueRows.map(({ item: q, liveIndex: index, exiting }) => {
-                  const visual = queueStatusVisual(q.status)
                   const hold =
                     q.status === 'Queued' || q.status === 'RateLimited' ? queueHold(queuePause, q) : null
-                  const held = hold !== null
                   const diskHold =
                     hold === 'disk' ? queuePause?.diskHolds?.find((h) => h.rootFolderId === q.rootFolderId) : undefined
                   const diskHoldText = diskHold ? diskHoldLine(diskHold.path, formatBytes(diskHold.freeBytes)) : null
-                  const reorderable = q.status === 'Queued' || q.status === 'RateLimited'
-                  const itemName = `${q.seriesTitle} ${queueItemLabel(q)}`
-                  const seriesTitle = q.seriesTitle
-                  const scraperRow = q.releaseTitle === null && q.sourceName !== 'torrent'
-                  const seriesPaused = isSeriesPaused(queuePause, q.seriesId)
-                  const etaForSeries = firstRowOfSeries.has(q.id) ? seriesEta.get(q.seriesId) : undefined
-                  const { retryCount, nextAttempt } = q
-                  const nextAttemptTime = nextAttempt ? formatTime(nextAttempt) : null
-                  const retryInfo =
-                    q.status === 'Failed' && retryCount > 0
-                      ? nextAttemptTime
-                        ? plural(retryCount, {
-                            one: `Retried # time. Next attempt at ${nextAttemptTime}.`,
-                            other: `Retried # times. Next attempt at ${nextAttemptTime}.`,
-                          })
-                        : t`Retried ${retryCount}x`
-                      : q.status === 'Waiting' && nextAttemptTime
-                        ? t`Next check at ${nextAttemptTime}`
-                        : null
-                  const failure = queueErrorMessage(q, renderLabel)
-                  const tooltipLabel =
-                    diskHoldText ?? ([failure, retryInfo].filter(Boolean).join(' - ') || renderLabel(visual.label))
-                  const isUpgradeOrigin = queueOriginOrUnknown(q.origin) === 'upgrade'
-                  const rejectionText = q.upgrade ? upgradeRejectionText(renderLabel, q.upgrade) : null
-                  const transitionText = q.upgrade ? upgradeTransitionLabel(renderLabel, sourceLabel, q.upgrade) : null
+                  const etaSeconds = firstRowOfSeries.has(q.id) ? (seriesEta.get(q.seriesId)?.seconds ?? null) : null
                   return (
-                    <Table.Tr
+                    <QueueRow
                       key={q.id}
-                      data-queue-id={q.id}
-                      data-exiting={exiting || undefined}
-                      aria-hidden={exiting || undefined}
-                      inert={exiting || undefined}
-                      className={exiting ? 'queue-row-leaving' : undefined}
-                      onAnimationEnd={
-                        exiting
-                          ? (e) => {
-                              if (
-                                e.target instanceof HTMLElement &&
-                                e.target.parentElement === e.currentTarget &&
-                                (e.animationName === 'queue-row-leaving' || e.animationName === 'source-row-leaving-reduced')
-                              ) {
-                                clearExitRow(q.id)
-                              }
-                            }
-                          : undefined
-                      }
-                    >
-                      <Table.Td>
-                        <QueueSeriesCell item={q} />
-                        {etaForSeries?.seconds != null && etaForSeries.seconds > 0 && (
-                          <Text size="xs" c="var(--ink-3)" className="series-cell-indent">
-                            {queueEtaText(etaForSeries.seconds)}
-                          </Text>
-                        )}
-                      </Table.Td>
-                      <Table.Td data-priority="low">
-                        {q.status === 'Resolving' ? (
-                          <Group gap={6} wrap="nowrap">
-                            <Loader size="xs" />
-                            <Text size="sm" c="var(--ink-3)">
-                              <Trans>Finding source</Trans>
-                            </Text>
-                          </Group>
-                        ) : (
-                          <Stack gap={2}>
-                            <Group gap={4} wrap="nowrap">
-                              <Text size="sm" c="var(--ink-3)">
-                                {sourceLabel(q.sourceName)}
-                              </Text>
-                              {q.upgrade && (isUpgradeOrigin || q.upgrade.force) && (
-                                <Badge size="sm" variant="light" color="var(--info)">
-                                  {isUpgradeOrigin ? <Trans>Upgrade</Trans> : <Trans>Replace</Trans>}
-                                </Badge>
-                              )}
-                            </Group>
-                            {transitionText && (
-                              <Text size="xs" c="var(--ink-3)">
-                                {transitionText}
-                              </Text>
-                            )}
-                          </Stack>
-                        )}
-                      </Table.Td>
-                      <Table.Td>
-                        {q.pagesTotal > 0 ? (
-                          <Group gap="xs" wrap="nowrap">
-                            <Progress
-                              value={(q.pagesDone / q.pagesTotal) * 100}
-                              style={{ flex: 1 }}
-                              animated={q.status === 'Downloading'}
-                              color={q.status === 'Failed' ? 'var(--danger)' : undefined}
-                              aria-label={t`Download progress`}
-                            />
-                            <Text size="xs" c="var(--ink-3)" w={52} className="tnum" ta="right">
-                              {q.pagesDone}/{q.pagesTotal}
-                            </Text>
-                          </Group>
-                        ) : (
-                          <Text size="xs" c="var(--ink-3)">
-                            -
-                          </Text>
-                        )}
-                      </Table.Td>
-                      <Table.Td>
-                        <Tooltip
-                          label={tooltipLabel}
-                          withArrow
-                          disabled={(!failure && !retryInfo && !diskHoldText) || !!rejectionText}
-                        >
-                          <StatusDot
-                            tone={rejectionText || held ? 'warn' : statusToken(visual.color)}
-                            live={isQueueActive(q.status)}
-                          >
-                            {rejectionText ??
-                              (hold === 'paused'
-                                ? t`Paused`
-                                : hold === 'disk'
-                                  ? t`Waiting for disk space`
-                                  : renderLabel(visual.label))}
-                          </StatusDot>
-                        </Tooltip>
-                        {(q.status === 'Failed' || q.status === 'Waiting') && failure && !rejectionText && (
-                          <Text size="xs" c="var(--ink-3)" lineClamp={2} maw={320}>
-                            {failure}
-                          </Text>
-                        )}
-                      </Table.Td>
-                      <Table.Td>
-                        <Group gap={4} wrap="nowrap" justify="flex-end">
-                          {reorderable && !exiting && (
-                            <>
-                              <Tooltip label={t`Move to top`} withArrow>
-                                <ActionIcon
-                                  variant="subtle"
-                                  color="var(--neutral)"
-                                  {...moveButton(`${q.id}:top`, index === 0 || reorder.isPending, () => moveToTop(index))}
-                                  aria-label={t`Move ${itemName} to the top of the queue`}
-                                >
-                                  <IconArrowBarToUp size={16} />
-                                </ActionIcon>
-                              </Tooltip>
-                              <Tooltip label={t`Move up`} withArrow>
-                                <ActionIcon
-                                  variant="subtle"
-                                  color="var(--neutral)"
-                                  {...moveButton(`${q.id}:up`, index === 0 || reorder.isPending, () => moveItem(index, -1))}
-                                  aria-label={t`Move ${itemName} up in the queue`}
-                                >
-                                  <IconArrowUp size={16} />
-                                </ActionIcon>
-                              </Tooltip>
-                              <Tooltip label={t`Move down`} withArrow>
-                                <ActionIcon
-                                  variant="subtle"
-                                  color="var(--neutral)"
-                                  {...moveButton(`${q.id}:down`, index === queueItems.length - 1 || reorder.isPending, () => moveItem(index, 1))}
-                                  aria-label={t`Move ${itemName} down in the queue`}
-                                >
-                                  <IconArrowDown size={16} />
-                                </ActionIcon>
-                              </Tooltip>
-                            </>
-                          )}
-                          {canManageQueue && scraperRow && (reorderable || q.status === 'Resolving') && (
-                            <Tooltip label={seriesPaused ? t`Resume this series` : t`Pause this series`} withArrow>
-                              <ActionIcon
-                                variant="subtle"
-                                color="var(--neutral)"
-                                disabled={pauseSeries.isPending || resumeSeries.isPending}
-                                onClick={() => toggleSeriesPause(q.seriesId, seriesPaused)}
-                                aria-label={
-                                  seriesPaused
-                                    ? t`Resume downloads for ${seriesTitle}`
-                                    : t`Pause downloads for ${seriesTitle}`
-                                }
-                              >
-                                {seriesPaused ? <IconPlayerPlay size={16} /> : <IconPlayerPause size={16} />}
-                              </ActionIcon>
-                            </Tooltip>
-                          )}
-                          {needsImportReview(q.status) && canManageQueue && (
-                            <Button size="compact-sm" variant="light" color="var(--warn)" onClick={() => setReviewing(q.id)}>
-                              <Trans>Review</Trans>
-                            </Button>
-                          )}
-                          {q.status === 'Failed' && (
-                            <Tooltip label={t`Retry`} withArrow>
-                              <ActionIcon
-                                variant="subtle"
-                                color="var(--neutral)"
-                                onClick={() => retry.mutate(q.id)}
-                                aria-label={t`Retry ${itemName}`}
-                              >
-                                <IconRefresh size={16} />
-                              </ActionIcon>
-                            </Tooltip>
-                          )}
-                          {!exiting && (
-                            <Tooltip label={t`Remove`} withArrow>
-                              <ActionIcon
-                                variant="subtle"
-                                color="var(--danger)"
-                                data-queue-remove=""
-                                onClick={(e) => {
-                                  if (q.releaseTitle === null) {
-                                    if (document.activeElement === e.currentTarget) focusAdjacentQueueRow(q.id)
-                                    remove.mutate({ id: q.id })
-                                    return
-                                  }
-                                  setBlockRelease(true)
-                                  setRemovingRelease(q.id)
-                                }}
-                                aria-label={t`Remove ${itemName} from the queue`}
-                              >
-                                <IconX size={16} />
-                              </ActionIcon>
-                            </Tooltip>
-                          )}
-                        </Group>
-                      </Table.Td>
-                    </Table.Tr>
+                      item={q}
+                      index={index}
+                      isLast={index === queueItems.length - 1}
+                      exiting={exiting}
+                      hold={hold}
+                      diskHoldText={diskHoldText}
+                      seriesPaused={isSeriesPaused(queuePause, q.seriesId)}
+                      etaSeconds={etaSeconds}
+                      canManageQueue={canManageQueue}
+                      reorderPending={reorder.isPending}
+                      pausePending={pauseSeries.isPending || resumeSeries.isPending}
+                      moveButton={moveButton}
+                      actions={queueRowActions}
+                    />
                   )
                 })}
               </Table.Tbody>

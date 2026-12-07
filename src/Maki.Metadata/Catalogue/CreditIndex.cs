@@ -371,17 +371,11 @@ public sealed class CreditIndex
                 ORDER BY title COLLATE NOCASE
                 """;
             var handle = conn.Handle ?? throw new InvalidOperationException("SQLite connection is not open.");
-            raw.sqlite3_busy_timeout(handle, 600_000);
-            var prepRc = raw.sqlite3_prepare_v2(handle, sql, out var stmt);
-            if (prepRc != raw.SQLITE_OK)
+            raw.sqlite3_busy_timeout(handle, RawSql.DumpScanBusyTimeoutMs);
+            using (var query = RawSql.Prepare(handle, sql))
             {
-                throw new SqliteException(raw.sqlite3_errmsg(handle).utf8_to_string(), prepRc);
-            }
-
-            try
-            {
-                int stepRc;
-                while ((stepRc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
+                var stmt = query.Handle;
+                while (query.Step())
                 {
                     ct.ThrowIfCancellationRequested();
                     rows++;
@@ -487,15 +481,6 @@ public sealed class CreditIndex
                         entries.Add(new Entry(nameId, checked((int)seriesId), popularity, role));
                     }
                 }
-
-                if (stepRc != raw.SQLITE_DONE)
-                {
-                    throw new SqliteException(raw.sqlite3_errmsg(handle).utf8_to_string(), stepRc);
-                }
-            }
-            finally
-            {
-                stmt.Dispose();
             }
 
             return new DumpScanResult(names, keys, roles, entries, rows);
