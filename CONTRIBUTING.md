@@ -41,6 +41,7 @@ Every pull request targets `dev`, including fixes for bugs in a released version
    cd frontend
    npx tsc -b
    npm run check:secure-context
+   npm run check:design-drift
    ```
 
 4. Open a pull request with **base branch `dev`**. The GitHub default base for pull requests is

@@ -18,7 +18,7 @@ export function ScoreInlineMark({
 }: { text: string; size?: Size; tone?: Tone } & SpanProps) {
   return (
     <span className={className ? `score-inline ${className}` : 'score-inline'} data-tone={tone} {...rest}>
-      <IconStarFilled size={size === 'md' ? 14 : 12} aria-hidden />
+      <IconStarFilled size={size === 'md' ? 16 : 12} aria-hidden />
       {text}
     </span>
   )

@@ -2,7 +2,7 @@
 
 Area notes: past decisions, rejected approaches, measured reasons and hazards. Nothing loads this file automatically; grep it before changing the area. Where it disagrees with the code, the code wins: fix the note in the same change.
 
-Covers: `frontend/src/theme.css`, `frontend/src/theme.ts`, `frontend/src/theme-context.tsx`, `frontend/src/lib/coverTint.ts`, `frontend/public/theme-init.js`, `frontend/src/components/ui/**`, `design-system/**`, `scripts/design-system/**`
+Covers: `frontend/src/theme.css`, `frontend/src/theme.ts`, `frontend/src/theme-context.tsx`, `frontend/src/lib/coverTint.ts`, `frontend/public/theme-init.js`, `frontend/src/components/ui/**`, `design-system/**`, `scripts/design-system/**`, `scripts/frontend/check-design-drift.mjs`
 
 The Maki design system (a claude.ai Design System artifact, https://claude.ai/artifact/2qxby6RtK7vtNbgb5y86z9) is built from the code by `scripts/design-system/build.mjs` (`npm run ds:build` in `frontend/`). Output goes to `design-system/out/project/`, which is gitignored.
 
