@@ -62,6 +62,7 @@ paths:
   - "distribution/build-taste-vectors.cs"
   - "distribution/build-ease-table.py"
   - "distribution/build-feel-vectors.py"
+  - "distribution/test-build-feel-vectors.py"
   - "distribution/build-reader-cohorts.cs"
   - "distribution/fetch-*-graph.cs"
   - "distribution/fit-weights.cs"
