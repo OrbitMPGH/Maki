@@ -980,7 +980,7 @@ public sealed record RecommenderTuning
     /// text space, the 100th at 0.81 against 0.64, and 0.45 is passed by 10% of all pairs. Measured
     /// on fold 0 with `--negatives` (400 readers): 0.70 beats 0.45 on nDCG@40 by +0.0011 [+0.0002,
     /// +0.0020] on dev and +0.0011 [+0.0003, +0.0019] on confirm, with `pop` unchanged and the
-    /// dial's N = 1 no-op intact (`distribution/history`, "Feel vectors and the avoid channel").
+    /// dial's N = 1 no-op intact (`distribution/AGENTS.md`, "Feel vectors and the avoid channel").
     /// Eval knob: <c>feelavoidfloor</c>.
     /// </summary>
     public double FeelAvoidFloor { get; init; } = 0.70;

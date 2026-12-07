@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// Every check CI runs, in CI's order, from any directory. Stops at the first failure.
-// Usage: node scripts/ci/check-all.mjs [--skip-storybook] [--skip-dotnet] [--base <ref>]
+// The checks CI runs, in CI's order, from any directory. Stops at the first failure.
+// Usage: node scripts/ci/check-all.mjs [--skip-storybook] [--skip-dotnet] [--release] [--base <ref>]
+// --release adds the release PR's settings stamp check. Tests that need libjxl or 7-Zip skip here
+// when those are missing; CI provides both and fails such tests instead.
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,6 +20,7 @@ const steps = [
   ['Lint', frontend, 'npm', ['run', 'lint']],
   ['Type-check and build', frontend, 'npm', ['run', 'build']],
   ['Secure-context APIs', frontend, 'npm', ['run', 'check:secure-context']],
+  args.includes('--release') && ['Settings since values stamped', frontend, 'npm', ['run', 'settings:stamp-since', '--', '--check']],
   ['Repo conventions', root, 'node', ['scripts/ci/check-conventions.mjs', ...baseArgs]],
   ['Extract catalogues', frontend, 'npx', ['lingui', 'extract', '--clean']],
   ['Server catalogue keys', frontend, 'npm', ['run', 'i18n:check']],
@@ -36,3 +39,4 @@ for (const [name, cwd, cmd, cmdArgs] of steps) {
   }
 }
 console.log('\nAll CI checks passed.')
+if (!skip('dotnet')) console.log('Tests that need libjxl or 7-Zip skip without them; CI requires both (MAKI_REQUIRE_LIBJXL, MAKI_REQUIRE_7ZIP).')

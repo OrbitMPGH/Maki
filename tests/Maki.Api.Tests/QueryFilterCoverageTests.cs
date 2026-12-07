@@ -6,11 +6,12 @@ namespace Maki.Api.Tests;
 public class QueryFilterCoverageTests
 {
     // UserId on these records who acted (admin-only audit and health rows, import history) or is
-    // ASP.NET Identity's own; none is someone's reading data. A new table joins only on purpose.
+    // ASP.NET Identity's own; the SeriesId on HealthFile and HealthScan belongs to the admin-only
+    // library health scan. None is someone's reading data. A new table joins only on purpose.
     private static readonly string[] Unfiltered =
     [
-        "AuthEvent", "HealthHistory", "HealthOperation", "IdentityUserClaim`1", "IdentityUserLogin`1",
-        "IdentityUserToken`1", "ImportBatchFolder", "UserApiKey", "UserRootFolder"
+        "AuthEvent", "HealthFile", "HealthHistory", "HealthOperation", "HealthScan", "IdentityUserClaim`1",
+        "IdentityUserLogin`1", "IdentityUserToken`1", "ImportBatchFolder", "UserApiKey", "UserRootFolder"
     ];
 
     [Fact]
@@ -23,7 +24,10 @@ public class QueryFilterCoverageTests
 
         var unfiltered = context.Model.GetEntityTypes()
             .Where(t => t.BaseType is null && !t.IsOwned())
-            .Where(t => seriesChildren.Contains(t.ClrType.Name) || t.FindProperty("UserId") is not null)
+            .Where(t => seriesChildren.Contains(t.ClrType.Name) ||
+                        t.FindProperty("UserId") is not null ||
+                        t.FindProperty("SeriesId") is not null ||
+                        t.FindProperty("ChapterId") is not null)
             .Where(t => !t.GetDeclaredQueryFilters().Any())
             .Select(t => t.ClrType.Name)
             .Order(StringComparer.Ordinal)

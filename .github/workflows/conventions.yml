@@ -1,0 +1,37 @@
+name: Conventions
+
+# Rules that used to be prose in AGENTS.md: the CLAUDE.md stub, settings registry marks, changes/
+# front matter, constants that must move together, and no em dash or filler in added lines plus
+# since: 'next' on new settings. Runs on every PR (against its base) and on every push to dev
+# (against the previous dev tip), because small work is committed straight to dev without a PR.
+# A PR into main skips the since: 'next' rule; the release commit stamps the real version.
+on:
+  pull_request:
+  push:
+    branches: [dev]
+
+concurrency:
+  group: conventions-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  conventions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Repo conventions
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # A new branch's first push has no previous tip (all zeros); check without a diff then.
+          if [ -n "$BASE" ] && [ "$BASE" != "0000000000000000000000000000000000000000" ]; then
+            node scripts/ci/check-conventions.mjs --base "$BASE"
+          else
+            node scripts/ci/check-conventions.mjs
+          fi

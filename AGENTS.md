@@ -9,8 +9,8 @@ Maki is a .NET 10 API (`src/`) and a Vite/React/Mantine SPA (`frontend/`). See [
 
 ## Checks
 
-- `npm run check:all` in `frontend/` runs every CI check in CI's order (Release build with warnings as errors, tests, lint, `tsc -b`, conventions, catalogues, Storybook). Run it before opening a PR. `--skip-storybook` and `--skip-dotnet` shorten it while iterating.
-- `npm run check:conventions` is the fast one: settings registry marks, `since: 'next'` on new settings, no em dashes or filler in what you add, `changes/` front matter, constants that must move together.
+- `npm run check:all` in `frontend/` runs the CI checks in CI's order (Release build with warnings as errors, tests, lint, `tsc -b`, conventions, catalogues, Storybook). Run it before opening a PR, with `--release` for a release PR. `--skip-storybook` and `--skip-dotnet` shorten it while iterating. Tests that need libjxl or 7-Zip skip locally without them; CI fails them.
+- `npm run check:conventions` is the fast one, and CI also runs it on every push to `dev`: settings registry marks, `since: 'next'` on new settings, no em dashes or filler in what you add, `changes/` front matter, constants that must move together.
 - Type-check with `npx tsc -b`. `npx tsc --noEmit` checks nothing here (project references).
 
 ## Writing

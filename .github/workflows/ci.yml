@@ -210,19 +210,6 @@ jobs:
         timeout-minutes: 8
         run: npm run test-storybook -- --shard=${{ matrix.shard }}/3
 
-  # Rules that used to be prose in AGENTS.md: the CLAUDE.md stub, settings registry marks,
-  # changes/ front matter, constants that must move together, and (on PRs) no em dash or filler
-  # in added lines and since: 'next' on new settings.
-  conventions:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - name: Repo conventions
-        run: node scripts/ci/check-conventions.mjs ${{ github.event_name == 'pull_request' && format('--base {0}', github.event.pull_request.base.sha) || '' }}
-
   # Release notes are collected in changes/ as work lands (changes/README.md). A PR that touches the
   # app without an entry is usually fine (refactor, fix to unreleased work), so this warns, never fails.
   release-notes-entry:

@@ -62,9 +62,11 @@ public partial class SourceConventionTests
     [Fact]
     public void Permissions_are_never_tested_with_HasFlag()
     {
-        // Admin holds only its own bit, so HasFlag(AddSeries) is false for an admin.
+        // Admin holds only its own bit, so HasFlag(AddSeries) is false for an admin. A variable
+        // argument counts too wherever the file deals in permissions.
         AssertNone(
-            Sources().Where(s => Code(s.Text).Contains(".HasFlag(MakiPermission")).Select(s => s.Path),
+            Sources().Where(s => Code(s.Text) is var code && code.Contains("MakiPermission") && PermissionHasFlag().IsMatch(code))
+                .Select(s => s.Path),
             "Test permissions with MakiPermissions.Grants, never HasFlag.");
     }
 
@@ -101,13 +103,13 @@ public partial class SourceConventionTests
         var offenders = new List<string>();
         foreach (var (path, text) in Sources())
         {
-            var lines = text.Split('\n');
+            var lines = Code(text).Split('\n');
             for (var i = 0; i < lines.Length; i++)
             {
                 if (lines[i].Contains("ResetAuthenticatorKeyAsync(") &&
-                    !lines.Skip(i + 1).Take(3).Any(l => l.Contains("TotpReplayGuard.ClearAsync")))
+                    !lines.Skip(i + 1).Take(8).Any(l => l.Contains("TotpReplayGuard.ClearAsync")))
                 {
-                    offenders.Add($"{path}:{i + 1}");
+                    offenders.Add($"{path}: {lines[i].Trim()}");
                 }
             }
         }
@@ -121,11 +123,15 @@ public partial class SourceConventionTests
         var offenders = new List<string>();
         foreach (var (path, text) in Sources())
         {
-            foreach (Match m in QueueItemInitializer().Matches(Code(text)))
+            // Explicit (new DownloadQueueItem { }) and target-typed (DownloadQueueItem x = new() { },
+            // DownloadQueueItem M(...) => new() { }) construction alike need an initializer that sets Origin.
+            var code = Code(text);
+            foreach (Match m in QueueItemConstruction().Matches(code))
             {
-                if (!m.Value.Contains("Origin ="))
+                var body = InitializerAfter(code, m.Index + m.Length);
+                if (body is null || !body.Contains("Origin ="))
                 {
-                    offenders.Add($"{path}: {m.Value.Split('\n')[0].Trim()}");
+                    offenders.Add($"{path}: {m.Value.Trim()}");
                 }
             }
         }
@@ -173,7 +179,7 @@ public partial class SourceConventionTests
         var creators = Sources().Where(s => SeriesAdd().IsMatch(Code(s.Text))).Select(s => s.Path).ToList();
 
         AssertNone(creators.Except(allowed), "A new place that adds a Series must run ApplyOnAddAsync, then join this list.");
-        Assert.All(allowed, p => Assert.Contains("ApplyOnAddAsync", File.ReadAllText(Path.Combine(Root, p))));
+        Assert.All(allowed, p => Assert.Contains("ApplyOnAddAsync", Code(File.ReadAllText(Path.Combine(Root, p)))));
     }
 
     [Fact]
@@ -198,18 +204,53 @@ public partial class SourceConventionTests
     [GeneratedRegex(@"\bUseRequestLocalization\b|\bCurrent(UI)?Culture\s*=[^=]|\bDefaultThreadCurrent(UI)?Culture\s*=[^=]")]
     private static partial Regex AmbientCulture();
 
-    [GeneratedRegex(@"^\s*//.*$|/\*[\s\S]*?\*/", RegexOptions.Multiline)]
+    // Whole-line and trailing // comments (a trailing one only when no string opens before it on
+    // the line, so "http://..." stays code) and /* */ blocks.
+    [GeneratedRegex(@"^\s*//.*$|(?<=^[^""\r\n]*)//[^\r\n]*|/\*[\s\S]*?\*/", RegexOptions.Multiline)]
     private static partial Regex CommentLines();
 
     [GeneratedRegex(@"\b(AddRateLimiter|UseRateLimiter)\b")]
     private static partial Regex AspNetRateLimiter();
 
-    [GeneratedRegex(@"new DownloadQueueItem\s*\{[^}]*\}")]
-    private static partial Regex QueueItemInitializer();
+    // The text inside the braces that open at or after start, or null when the next token is not "{".
+    private static string? InitializerAfter(string code, int start)
+    {
+        var i = start;
+        while (i < code.Length && char.IsWhiteSpace(code[i]))
+        {
+            i++;
+        }
+
+        if (i >= code.Length || code[i] != '{')
+        {
+            return null;
+        }
+
+        var depth = 0;
+        for (var j = i; j < code.Length; j++)
+        {
+            if (code[j] == '{')
+            {
+                depth++;
+            }
+            else if (code[j] == '}' && --depth == 0)
+            {
+                return code[(i + 1)..j];
+            }
+        }
+
+        return null;
+    }
+
+    [GeneratedRegex(@"new DownloadQueueItem\b(\s*\(\s*\))?(?!\s*\[)|\bDownloadQueueItem\s+\w+\s*(=|\([^)]*\)\s*=>)\s*new\s*\(\s*\)")]
+    private static partial Regex QueueItemConstruction();
+
+    [GeneratedRegex(@"\.HasFlag\(\s*(MakiPermission\.|[a-z_]\w*\s*\))")]
+    private static partial Regex PermissionHasFlag();
 
     [GeneratedRegex(@"SelectMany\(\s*\w+\s*=>\s*\w+\.UserTags")]
     private static partial Regex UserTagsSelectMany();
 
-    [GeneratedRegex(@"\.Series\.Add(Range)?\(")]
+    [GeneratedRegex(@"\.Series\.Add(Range)?(Async)?\(")]
     private static partial Regex SeriesAdd();
 }
