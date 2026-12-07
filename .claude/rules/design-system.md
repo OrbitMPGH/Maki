@@ -8,6 +8,7 @@ paths:
   - "frontend/src/components/ui/**"
   - "design-system/**"
   - "scripts/design-system/**"
+  - "scripts/frontend/check-design-drift.mjs"
 ---
 
 # Design system

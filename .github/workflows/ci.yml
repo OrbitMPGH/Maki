@@ -136,12 +136,21 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - run: npm run build
-
       # Self-hosters open the app over plain HTTP on a LAN address, where crypto.randomUUID and
       # navigator.clipboard are undefined. It works on localhost, so it only surfaces after release.
       - name: No secure-context-only APIs outside their helpers
         run: npm run check:secure-context
+
+      # Keeps token, mobile modal, and main-thread animation guardrails from drifting back.
+      - name: No UI token or perf drift
+        run: npm run check:design-drift
+
+      - run: npm run build
+
+      # Keeps cold boot lean and prevents lazy routes/libraries from leaking into eager preloads.
+      # Reads the built dist/index.html, so it needs the build step above.
+      - name: Boot bundle stays within budget
+        run: npm run check:boot-budget
 
       # A release must not ship a settings entry whose New tab version was never stamped.
       - name: Settings registry has no unstamped since values

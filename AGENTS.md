@@ -61,7 +61,7 @@ If you can't tell which one a request is, ask the owner before you start.
 
 3. **Run every check CI runs, then open the PR.** Running the tests alone is not enough: the Release build treats analyzer warnings as errors. Only once the owner has said to. All of them must pass:
    - `dotnet build -c Release -warnaserror -warnnotaserror:NU1901,NU1902,NU1903,NU1904` and `dotnet test -c Release`
-   - in `frontend/`: `npm run lint`, `npm run build` (includes `tsc -b`), `npm run check:secure-context`, `npm run i18n:validate`, `npm run i18n:bundle`, `npm run test-storybook`
+   - in `frontend/`: `npm run lint`, `npm run build` (includes `tsc -b`), `npm run check:secure-context`, `npm run check:design-drift`, `npm run check:boot-budget`, `npm run i18n:validate`, `npm run i18n:bundle`, `npm run test-storybook`
    - if strings changed: `npx lingui extract --clean` and `npm run i18n:check` in `frontend/`, with the updated `locales/` committed
    - a `changes/` entry if a user would notice the change
 
