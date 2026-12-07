@@ -4,7 +4,7 @@ Maki is a .NET 10 API (`src/`) and a Vite/React/Mantine SPA (`frontend/`). See [
 
 ## Area notes
 
-- `docs/agent-notes/<area>.md` holds each area's past decisions, rejected approaches, measured reasons and hazards: archive, auth, design-system, downloads, enhance, health, i18n, import-lists, infra, komga, native, notes, opds, pwa, reader-progress, recommendations, series-matching, stats-notifications, storybook, tests, watermarks. Nothing loads them. Grep the area's note before changing it, and before proposing an approach that may already have been tried and ruled out. Where a note disagrees with the code, the code wins; fix the note in the same change.
+- `docs/agent-notes/<area>.md` holds each area's past decisions, rejected approaches, measured reasons and hazards: archive, auth, design-system, downloads, enhance, health, i18n, import-lists, infra, komga, native, notes, opds, pwa, reader-progress, recommendations, series-matching, stats-notifications, storybook, tests, watermarks. Nothing loads them, and nobody reads one whole: before changing an area, or proposing an approach that may already have been tried and ruled out, grep its note for the identifiers or the idea in question. Where a note disagrees with the code, the code wins; fix the note in the same change.
 - `distribution/AGENTS.md` (eval harnesses, artifact builders, recommender history) and `src/Maki.Sources/AGENTS.md` (source plugins) load when you work in those folders.
 
 ## Checks
