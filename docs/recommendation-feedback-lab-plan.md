@@ -50,7 +50,7 @@ Paths in this document are relative to `C:/Users/Orbit/Documents/GitHub/Maki`. E
 | `frontend/src/components/discover/DiscoverLibraryRail.tsx` | Existing permission-aware Add/request action, root selection, incognito/monitoring controls, warnings, and errors; reuse intact |
 | `frontend/src/api/hooks.ts` and `frontend/src/main.tsx` | `RecommendationItem`, `useAddSeries`, query hooks, and global error handling; add typed Lab contracts and central invalidation |
 
-Read and preserve the relevant rules in `.claude/rules/recommendations.md`, `auth.md`, `reader-progress.md`, `series-matching.md`, `stats-notifications.md`, and `infra.md`, together with `AGENTS.md`. In particular, watched chapters differ from actual reading, source-title explanations must respect visibility, tag spoiler flags are per candidate, and shared-library events do not establish personal authorship.
+Read and preserve the relevant rules in `docs/agent-notes/recommendations.md`, `auth.md`, `reader-progress.md`, `series-matching.md`, `stats-notifications.md`, and `infra.md`, together with `AGENTS.md`. In particular, watched chapters differ from actual reading, source-title explanations must respect visibility, tag spoiler flags are per candidate, and shared-library events do not establish personal authorship.
 
 Confirmed architectural constraints:
 
@@ -247,7 +247,7 @@ User deletion cascades private feedback, events, overrides, profile state, and m
 
 Create additive EF migrations for the proposed feedback/state/event/override/receipt tables and nullable library provenance columns. Include composite unique constraints, cursor indexes `(UserId, OccurredAtUtc, Id)`, lookup indexes, user FKs, concurrency columns, and nullable local-series references as appropriate. Update the model snapshot and DI wiring. Existing users start with no feedback and no invented provenance. Preserve previous recommendation behavior except for the explicitly documented full-incognito privacy alignment.
 
-Use the existing pre-migration backup and forward migration conventions. Exercise actual SQLite `Migrate()` from a populated pre-feature database; `EnsureCreated()` alone cannot validate this upgrade. Keep schema and DTO changes additive. Extend relevant `.claude/rules` path globs for newly named subsystem files.
+Use the existing pre-migration backup and forward migration conventions. Exercise actual SQLite `Migrate()` from a populated pre-feature database; `EnsureCreated()` alone cannot validate this upgrade. Keep schema and DTO changes additive. Extend relevant `docs/agent-notes` path globs for newly named subsystem files.
 
 Suggested delivery order:
 

@@ -32,8 +32,7 @@ design-system/out/
 .devimport/
 **/.claude/launch.json
 TODO.md
-/.agents/*
-!/.agents/rules/
+/.agents/
 /.claude/skills
 /.github/skills
 .github/hooks/impeccable.json

@@ -1,6 +1,6 @@
 # Recommendation Feedback Lab: status and next steps
 
-Status snapshot: 2026-09-17, with later additions noted below. This tracks the implementation of the [original plan](recommendation-feedback-lab-plan.md). The original document remains the product and architecture reference. The feature shipped in #73 and has since gained like and dislike, the avoid channel, "hide this and its franchise", and anime signals; the rule file `.claude/rules/recommendations.md` is the current reference for those. The tables below are the 2026-09-17 snapshot and are kept for the "what remains" list.
+Status snapshot: 2026-09-17, with later additions noted below. This tracks the implementation of the [original plan](recommendation-feedback-lab-plan.md). The original document remains the product and architecture reference. The feature shipped in #73 and has since gained like and dislike, the avoid channel, "hide this and its franchise", and anime signals; the rule file `docs/agent-notes/recommendations.md` is the current reference for those. The tables below are the 2026-09-17 snapshot and are kept for the "what remains" list.
 
 ## What is done
 

@@ -254,7 +254,7 @@ Tests in `Maki.Api.Tests`:
 - Absent fields behave exactly as before.
 - `chapters/versions` omits chapters outside the caller's scope and chapters without a file record, and returns a null `pageVersion` for an unreadable file.
 
-`.claude/rules/reader-progress.md` gets a short section on `clientTime`, `opId` and the stitching rule.
+`docs/agent-notes/reader-progress.md` gets a short section on `clientTime`, `opId` and the stitching rule.
 
 ## Web push
 
@@ -269,7 +269,7 @@ Tests in `Maki.Api.Tests`:
 - Send with TTL 24 h. 404 or 410: delete the subscription. Other failures: increment `FailureCount`, delete at 5, log at Debug.
 - `POST test` sends a localized test message (new key in `locales/en/server.po`, then the sync and validate scripts).
 - Tests: subscription upsert and reassignment, scoping (a user cannot delete another's endpoint), filter defaults, the sender drops a subscription on 410 (HTTP handler stub), the payload carries the recipient's locale.
-- `.claude/rules/stats-notifications.md` paths gain the new push files.
+- `docs/agent-notes/stats-notifications.md` paths gain the new push files.
 
 ### SW (`src/sw/push.ts`)
 
@@ -290,7 +290,7 @@ Tests in `Maki.Api.Tests`:
 ## Docs and rules
 
 - `README.md`: a short "Install as an app and read offline" section: needs HTTPS (reverse proxy); on plain HTTP the manifest still allows "Add to Home Screen" but nothing works offline; on iPhone and iPad, save for offline only in the installed app.
-- New `.claude/rules/pwa.md` with `paths` covering `frontend/src/sw/**`, `frontend/src/pwa/**`, `frontend/src/lib/pwa/**`, `frontend/src/lib/connectivity.ts`, `frontend/vite/sw-plugin.ts`, `Services/*Push*.cs`, `Controllers/PushController.cs`. It records the routing table's pass-through list, the user-keying rule, the queue and replay rules, the 502/504 rule and the secure-context rule. `AGENTS.md`'s rule-file list gains `pwa.md`.
+- New `docs/agent-notes/pwa.md` with `paths` covering `frontend/src/sw/**`, `frontend/src/pwa/**`, `frontend/src/lib/pwa/**`, `frontend/src/lib/connectivity.ts`, `frontend/vite/sw-plugin.ts`, `Services/*Push*.cs`, `Controllers/PushController.cs`. It records the routing table's pass-through list, the user-keying rule, the queue and replay rules, the 502/504 rule and the secure-context rule. `AGENTS.md`'s rule-file list gains `pwa.md`.
 
 ## Implementation lanes
 
