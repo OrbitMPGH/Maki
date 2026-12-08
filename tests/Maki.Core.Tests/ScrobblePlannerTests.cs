@@ -342,4 +342,21 @@ public class ScrobblePlannerTests
         Assert.True(plan.Write);
         Assert.Equal(ScrobbleStatus.Reading, plan.PushStatus);
     }
+
+    [Fact]
+    public void NeverLowersRemoteProgressWhenTrackerExceedsTotalChapters()
+    {
+        var reading = new RemoteEntry(ProgressChapter: 28, Status: ScrobbleStatus.Reading, TotalChapters: 12);
+        var plan = ScrobblePlanner.Decide(reading, chapter: 5, volume: 0);
+
+        Assert.True(plan.Write);
+        Assert.Equal(28, plan.Chapter);
+        Assert.Equal(ScrobbleStatus.Completed, plan.PushStatus);
+
+        var completed = new RemoteEntry(ProgressChapter: 28, Status: ScrobbleStatus.Completed, TotalChapters: 12);
+        var noOp = ScrobblePlanner.Decide(completed, chapter: 5, volume: 0);
+
+        Assert.False(noOp.Write);
+        Assert.Equal(28, noOp.Chapter);
+    }
 }

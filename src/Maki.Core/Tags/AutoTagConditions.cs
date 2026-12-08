@@ -96,12 +96,12 @@ public static class AutoTagRules
     /// Trims and validates a submitted list. Null when it is empty (a rule with no condition would tag
     /// every series) or names a field or value outside the closed sets.
     /// </summary>
-    public static IReadOnlyList<AutoTagCondition>? Normalize(IEnumerable<AutoTagCondition>? conditions) =>
+    public static IReadOnlyList<AutoTagCondition>? Normalize(IEnumerable<AutoTagCondition?>? conditions) =>
         Normalize(conditions, AutoTagFields.All);
 
     /// <summary>The same, accepting only <paramref name="fields"/>.</summary>
     public static IReadOnlyList<AutoTagCondition>? Normalize(
-        IEnumerable<AutoTagCondition>? conditions, IReadOnlyCollection<string> fields)
+        IEnumerable<AutoTagCondition?>? conditions, IReadOnlyCollection<string> fields)
     {
         var result = new List<AutoTagCondition>();
         foreach (var c in conditions ?? [])
@@ -120,8 +120,13 @@ public static class AutoTagRules
     /// <summary>The most conditions one rule may hold, across all its groups.</summary>
     public const int MaxConditions = 20;
 
-    internal static AutoTagCondition? NormalizeOne(AutoTagCondition c, IReadOnlyCollection<string> fields)
+    internal static AutoTagCondition? NormalizeOne(AutoTagCondition? c, IReadOnlyCollection<string> fields)
     {
+        if (c is null)
+        {
+            return null;
+        }
+
         var field = c.Field?.Trim() ?? "";
         var value = c.Value?.Trim() ?? "";
         if (!fields.Contains(field) || value.Length == 0)

@@ -59,6 +59,10 @@ public class LocalizedTitleTests
     // romanizations "ja-Latn", and someone who asked for Japanese did not ask for those.
     [InlineData("ja-latn", "ja", false)]
     [InlineData("ja-latn", "ja-latn", true)]
+    [InlineData("zh-hant-tw", "zh", false)]
+    [InlineData("ja-latn-x-jp", "ja", false)]
+    [InlineData("sr-latn-rs", "sr", false)]
+    [InlineData("zh-tw-x-foo", "zh", true)]
     public void Matches_is_case_insensitive_and_accepts_a_region_for_a_bare_code(
         string language, string wanted, bool expected) =>
         Assert.Equal(expected, LocalizedTitle.Matches(language, wanted));

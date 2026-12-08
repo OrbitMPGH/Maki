@@ -93,4 +93,13 @@ public class RecommendationDefaultsTests
         Assert.Equal(80, spec.MinRating);
         Assert.Equal(0.25, spec.Obscurity);
     }
+
+    [Fact]
+    public void Parse_ignores_null_seeds()
+    {
+        var spec = RecommendationDefaultsSpec.Parse("""{"seeds":[null,{"id":123,"title":"Berserk"}]}""");
+
+        Assert.Equal([123], spec.Seeds!.Select(s => s.Id));
+        Assert.True(RecommendationDefaultsSpec.Parse("""{"seeds":[null]}""").IsEmpty);
+    }
 }

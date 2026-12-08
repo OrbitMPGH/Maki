@@ -591,4 +591,12 @@ public class HomeLayoutTests
             reordered.Select(s => s.Key).Where(k => k is not HomeSections.Downloading and not HomeSections.JumpBackIn),
             merged.Sections!.Select(s => s.Key));
     }
+
+    [Fact]
+    public void Parse_ignores_null_sections_and_null_panels()
+    {
+        var spec = HomeLayoutSpec.Parse("""{"sections":[null,{"key":"glance","panels":[null]},{"key":"continue-reading"}]}""");
+
+        Assert.Equal(HomeSections.All, spec.Sections!.Select(s => s.Key));
+    }
 }

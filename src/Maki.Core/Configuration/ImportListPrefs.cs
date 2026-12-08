@@ -73,10 +73,12 @@ public static class ImportListPrefs
 
         try
         {
-            var parsed = JsonSerializer.Deserialize<Dictionary<string, ImportListTrackerPrefs>>(json, Json);
+            var parsed = JsonSerializer.Deserialize<Dictionary<string, ImportListTrackerPrefs?>>(json, Json);
             return parsed is null
                 ? new(StringComparer.Ordinal)
-                : parsed.ToDictionary(p => p.Key, p => p.Value.Sanitized(), StringComparer.Ordinal);
+                : parsed
+                    .Where(p => p.Value is not null)
+                    .ToDictionary(p => p.Key, p => p.Value!.Sanitized(), StringComparer.Ordinal);
         }
         catch (JsonException)
         {
