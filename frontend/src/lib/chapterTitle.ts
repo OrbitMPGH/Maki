@@ -1,25 +1,41 @@
 import type { ChapterDto } from '../api/types'
 
-const WHOLE_TAG = /^[[(]([^\])]+)[\])]$/
-const TAGS = /[[(]([^\])]+)[\])]/g
+const BARE_BRACKET_TAGS = /^(?:[[(][^()[\]]+[\])]\s*)+$/
+const TAGS = /[[(]([^()[\]]+)[\])]/g
 
 /**
- * The chapter's title as a row shows it. A volume pack parsed without chapter names leaves the
- * release group as the title ("(1r0n)"), which reads like a title on every row. Only a title that is
- * a single bracketed tag, and that same tag in the chapter's own release or file name, counts as the
- * group; anything else, including a real title in brackets, passes through.
+ * The chapter's title as a row shows it. Mirrors `ChapterTitles.Meaningful` on the server:
+ * - Manually edited chapters (`editedAt` set) pass through verbatim.
+ * - Bare bracketed release-group tags ("(1r0n)", "(Digital) (1r0n)") are hidden on unedited
+ *   numbered chapters, and whenever every tag is corroborated by the release or file name.
  */
-export function displayChapterTitle(chapter: Pick<ChapterDto, 'title' | 'fileReleaseName' | 'filePath'>): string | null {
+export function displayChapterTitle(
+  chapter: Pick<ChapterDto, 'title' | 'fileReleaseName' | 'filePath'> &
+    Partial<Pick<ChapterDto, 'number' | 'isOneShot' | 'editedAt'>>,
+): string | null {
   const title = chapter.title?.trim()
   if (!title) return null
-  const tag = WHOLE_TAG.exec(title)?.[1].trim().toLocaleLowerCase()
-  if (!tag) return title
+  if (chapter.editedAt) return title
+  if (!BARE_BRACKET_TAGS.test(title)) return title
+
+  const titleTags = [...title.matchAll(TAGS)].map((m) => m[1].trim().toLocaleLowerCase()).filter(Boolean)
+  if (titleTags.length === 0) return title
+
+  if (!chapter.isOneShot && chapter.number !== undefined && chapter.number !== null) {
+    return null
+  }
+
   const fileName = chapter.filePath?.split(/[\\/]/).pop()
+  const known = new Set<string>()
   for (const name of [chapter.fileReleaseName, fileName]) {
     if (!name) continue
     for (const m of name.matchAll(TAGS)) {
-      if (m[1].trim().toLocaleLowerCase() === tag) return null
+      const tag = m[1].trim().toLocaleLowerCase()
+      if (tag) known.add(tag)
     }
+  }
+  if (known.size > 0 && titleTags.every((tag) => known.has(tag))) {
+    return null
   }
   return title
 }

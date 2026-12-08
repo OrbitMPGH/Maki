@@ -1,7 +1,9 @@
 ﻿using System.Globalization;
 using System.IO.Compression;
 using Maki.Core.Entities;
+using Maki.Core.Naming;
 using Maki.Core.Parsing;
+using Maki.Core.Reading;
 using Maki.Core.Sources;
 
 namespace Maki.Core.ComicInfo;
@@ -31,9 +33,17 @@ public static class ComicInfoUpdater
     /// source they are only written into a file that has none, since an imported file's own notes
     /// are its uploader's.
     /// </param>
+    /// <param name="chapterTitleFormat">Optional display title format; blank/null uses Automatic.</param>
+    /// <param name="replaceChapterTitle">
+    /// When true, overwrites an existing embedded <c>&lt;Title&gt;</c> on single-chapter files with
+    /// the resolved title; when false, only fills blank titles or replaces confirmed release-group
+    /// junk tags.
+    /// </param>
+    /// <param name="releaseName">Original release name for corroborating junk tags.</param>
     public static bool UpdateFile(
         string cbzPath, Series series, ParsedReleaseFile parsed, Chapter? chapter, string? group = null,
-        IEnumerable<string>? userTags = null, ComicInfoProvenance? provenance = null)
+        IEnumerable<string>? userTags = null, ComicInfoProvenance? provenance = null,
+        string? chapterTitleFormat = null, bool replaceChapterTitle = false, string? releaseName = null)
     {
         // A PDF read in place is left exactly as it was found; there is no ComicInfo.xml to write.
         if (Reading.ComicFile.IsPdf(cbzPath)) return false;
@@ -54,7 +64,8 @@ public static class ComicInfoUpdater
             info ??= new ComicInfo();
             var pageNames = Reading.CbzReader.PageNames(source);
             var pageCount = pageNames.Count;
-            Standardize(info, series, parsed, chapter, pageCount, group, userTags, provenance);
+            Standardize(info, series, parsed, chapter, pageCount, group, userTags, provenance,
+                chapterTitleFormat, replaceChapterTitle, releaseName, cbzPath);
             if (info.Pages is not { Count: > 0 })
             {
                 info.Pages = ComicInfoPages.Build(pageCount, ComicInfoPages.WideFromArchive(source, pageNames));
@@ -73,7 +84,8 @@ public static class ComicInfoUpdater
 
     private static void Standardize(
         ComicInfo info, Series series, ParsedReleaseFile parsed, Chapter? chapter, int pageCount, string? group,
-        IEnumerable<string>? userTags, ComicInfoProvenance? provenance)
+        IEnumerable<string>? userTags, ComicInfoProvenance? provenance,
+        string? chapterTitleFormat, bool replaceChapterTitle, string? releaseName, string cbzPath)
     {
         // Series-level fields: always Maki's view, so imports and downloads agree.
         info.Series = series.Title;
@@ -115,15 +127,27 @@ public static class ComicInfoUpdater
             ? (volumeOnly ? series.TotalVolumes : series.TotalChapters)?.ToString(CultureInfo.InvariantCulture)
             : null;
 
-        if (string.IsNullOrWhiteSpace(info.Title))
+        if (chapter is not null)
         {
-            info.Title = !string.IsNullOrWhiteSpace(chapter?.Title)
-                ? chapter.Title
-                : number is decimal num
+            var existingIsJunk = ChapterTitles.IsJunk(
+                chapter.Number, chapter.IsOneShot, info.Title, editedAt: null, group, releaseName, cbzPath);
+            if (replaceChapterTitle || string.IsNullOrWhiteSpace(info.Title) || existingIsJunk)
+            {
+                info.Title = ChapterDisplayTitle.ForComicInfo(
+                    chapterTitleFormat, series, chapter, group, releaseName, cbzPath);
+            }
+        }
+        else
+        {
+            var existingIsJunk = ChapterTitles.IsCorroboratedBracketTag(info.Title, group, releaseName, cbzPath);
+            if (string.IsNullOrWhiteSpace(info.Title) || existingIsJunk)
+            {
+                info.Title = number is decimal num
                     ? $"Chapter {num.ToString("0.###", CultureInfo.InvariantCulture)}"
                     : parsed.Volume is int vol
                         ? $"Volume {vol}"
                         : null;
+            }
         }
 
         if (chapter?.ReleaseDate is DateTime released)

@@ -417,4 +417,35 @@ public class ComicInfoUpdaterTests : IDisposable
         Assert.Equal("Scanned by someone", info.Notes);
         Assert.Equal("Old", info.Translator);
     }
+
+    [Fact]
+    public void Replaces_junk_embedded_title_automatically_and_preserves_real_title_unless_opted_in()
+    {
+        var junkPath = CreateCbz("Berserk Ch.1.cbz", """
+            <?xml version="1.0"?>
+            <ComicInfo><Title>(1r0n)</Title><Number>1</Number></ComicInfo>
+            """);
+        var ch1 = new Chapter { Number = 1m, Title = "(1r0n)" };
+
+        Assert.True(ComicInfoUpdater.UpdateFile(
+            junkPath, TestSeries(), ReleaseNameParser.ParseFileName(junkPath), ch1,
+            chapterTitleFormat: "{Series Title} Ch.{Chapter Number}"));
+        Assert.Equal("Berserk Ch.1", ReadComicInfo(junkPath).Title);
+
+        var realPath = CreateCbz("Berserk Ch.2.cbz", """
+            <?xml version="1.0"?>
+            <ComicInfo><Title>The Brand</Title><Number>2</Number></ComicInfo>
+            """);
+        var ch2 = new Chapter { Number = 2m, Title = "The Brand" };
+
+        ComicInfoUpdater.UpdateFile(
+            realPath, TestSeries(), ReleaseNameParser.ParseFileName(realPath), ch2,
+            chapterTitleFormat: "Chapter {Chapter Number}", replaceChapterTitle: false);
+        Assert.Equal("The Brand", ReadComicInfo(realPath).Title);
+
+        Assert.True(ComicInfoUpdater.UpdateFile(
+            realPath, TestSeries(), ReleaseNameParser.ParseFileName(realPath), ch2,
+            chapterTitleFormat: "Chapter {Chapter Number}", replaceChapterTitle: true));
+        Assert.Equal("Chapter 2", ReadComicInfo(realPath).Title);
+    }
 }

@@ -75,6 +75,9 @@ public class CbzLinkService(
         var volumeFiles = new List<(int FileId, string AbsolutePath, ParsedReleaseFile Parsed)>();
         var processed = new List<ChapterFromFilesService.FileOnDisk>();
         var userTags = updateComicInfo ? await TagService.LabelsForSeriesAsync(db, series.Id, ct) : [];
+        var chapterTitleFormat = updateComicInfo
+            ? NamingService.ValidChapterTitleFormat(await settings.GetAsync(SettingKeys.LibraryChapterTitleFormat, ct))
+            : null;
 
         foreach (var file in ordered)
         {
@@ -143,7 +146,8 @@ public class CbzLinkService(
             // seeding torrent, an import's zip) into a second full copy.
             if (updateComicInfo && !HardLinks.IsShared(file))
             {
-                StandardizeComicInfo(file, series, parsed, matched.Count == 1 ? matched[0] : null, chapterFile, userTags);
+                StandardizeComicInfo(file, series, parsed, matched.Count == 1 ? matched[0] : null, chapterFile,
+                    userTags, chapterTitleFormat: chapterTitleFormat);
             }
         }
 
@@ -510,11 +514,13 @@ public class CbzLinkService(
     }
 
     /// <summary>
-    /// Re-standardizes the ComicInfo.xml inside every CBZ the series owns —
+    /// Re-standardizes the ComicInfo.xml inside every CBZ the series owns:
     /// files Maki downloaded itself are already standard and come back as
-    /// no-ops. Used by the bulk "update ComicInfo" action.
+    /// no-ops. Skips hardlinked archives so seeding torrents and shared imports
+    /// are never broken. Used by the bulk "update ComicInfo" action.
     /// </summary>
-    public async Task<(int Updated, int Total)> UpdateComicInfoAsync(Series series, CancellationToken ct = default)
+    public async Task<(int Updated, int Total, int SkippedHardlinks)> UpdateComicInfoAsync(
+        Series series, bool replaceTitles = false, CancellationToken ct = default)
     {
         var rootFolder = series.RootFolder
             ?? throw new InvalidOperationException("Series has no root folder loaded");
@@ -524,6 +530,8 @@ public class CbzLinkService(
             .Where(c => c.SeriesId == series.Id && c.ChapterFileId != null)
             .ToListAsync(ct);
         var userTags = await TagService.LabelsForSeriesAsync(db, series.Id, ct);
+        var chapterTitleFormat = NamingService.ValidChapterTitleFormat(
+            await settings.GetAsync(SettingKeys.LibraryChapterTitleFormat, ct));
         var urls = (await db.ChapterSourceLinks
                 .Where(l => l.Chapter!.SeriesId == series.Id)
                 .Select(l => new { l.ChapterId, l.SourceMapping!.SourceName, Url = l.Url ?? l.SourceMapping.Url })
@@ -532,6 +540,7 @@ public class CbzLinkService(
             .ToDictionary(g => g.Key, g => (string?)g.First().Url);
 
         var updated = 0;
+        var skippedHardlinks = 0;
         foreach (var chapterFile in files)
         {
             ct.ThrowIfCancellationRequested();
@@ -544,9 +553,16 @@ public class CbzLinkService(
                 continue;
             }
 
+            if (HardLinks.IsShared(path))
+            {
+                skippedHardlinks++;
+                continue;
+            }
+
             var parsed = ReleaseNameParser.ParseFileName(chapterFile.RelativePath);
             var linked = chapters.Where(c => c.ChapterFileId == chapterFile.Id).ToList();
-            if (StandardizeComicInfo(path, series, parsed, linked.Count == 1 ? linked[0] : null, chapterFile, userTags, urls))
+            if (StandardizeComicInfo(path, series, parsed, linked.Count == 1 ? linked[0] : null, chapterFile,
+                userTags, urls, chapterTitleFormat, replaceTitles))
             {
                 updated++;
             }
@@ -558,7 +574,7 @@ public class CbzLinkService(
             kavitaScans.QueueScan(Path.Combine(rootFolder.Path, series.FolderName), series.Id);
         }
 
-        return (updated, files.Count);
+        return (updated, files.Count, skippedHardlinks);
     }
 
     /// <summary>
@@ -818,7 +834,8 @@ public class CbzLinkService(
     /// <param name="urls">Each linked chapter's page per source name, for Notes; null leaves the URL out.</param>
     private bool StandardizeComicInfo(
         string file, Series series, ParsedReleaseFile parsed, Chapter? chapter, ChapterFile chapterFile,
-        IReadOnlyList<string> userTags, IReadOnlyDictionary<(int, string), string?>? urls = null)
+        IReadOnlyList<string> userTags, IReadOnlyDictionary<(int, string), string?>? urls = null,
+        string? chapterTitleFormat = null, bool replaceChapterTitle = false)
     {
         try
         {
@@ -828,7 +845,8 @@ public class CbzLinkService(
                 : null;
             var provenance = new ComicInfoProvenance(source?.DisplayName, string.IsNullOrWhiteSpace(url) ? null : url,
                 chapterFile.Tier);
-            if (ComicInfoUpdater.UpdateFile(file, series, parsed, chapter, chapterFile.Group, userTags, provenance))
+            if (ComicInfoUpdater.UpdateFile(file, series, parsed, chapter, chapterFile.Group, userTags, provenance,
+                chapterTitleFormat, replaceChapterTitle, chapterFile.ReleaseName))
             {
                 chapterFile.Size = new FileInfo(file).Length; // rewrite changed the archive size
                 // Belt and braces: the new size already invalidates the cache entry, but a

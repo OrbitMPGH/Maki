@@ -839,6 +839,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const [moveTarget, setMoveTarget] = useState<string | null>(null)
   const [moveFiles, setMoveFiles] = useState(true)
   const [renameModalOpen, setRenameModalOpen] = useState(false)
+  const [comicInfoModalOpen, setComicInfoModalOpen] = useState(false)
+  const [replaceComicInfoTitles, setReplaceComicInfoTitles] = useState(false)
   const [readStateModalOpen, setReadStateModalOpen] = useState(false)
   const [settingModal, setSettingModal] = useState<BulkSetting | null>(null)
   const [settingValue, setSettingValue] = useState('')
@@ -1468,6 +1470,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     tagModalOpen ||
     autoMatchModalOpen ||
     renameModalOpen ||
+    comicInfoModalOpen ||
     readStateModalOpen ||
     settingModal != null ||
     deleteModalOpen ||
@@ -2003,7 +2006,10 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       key: 'ComicInfo',
       label: 'ComicInfo',
       icon: <IconFileText size={16} />,
-      run: () => runBulk('ComicInfo', (id) => api(`/series/${id}/updatecomicinfo`, { method: 'POST' })),
+      run: () => {
+        setReplaceComicInfoTitles(false)
+        setComicInfoModalOpen(true)
+      },
     },
     can('EditMetadata') && {
       key: 'Move',
@@ -3182,6 +3188,49 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             }}
           >
             <Trans>Rename</Trans>
+          </Button>
+        </ModalFooter>
+      </Modal>
+      )}
+
+      {comicInfoModalOpen && (
+      <Modal
+        opened
+        onClose={() => setComicInfoModalOpen(false)}
+        title={
+          <ModalHeading
+            title={plural(selectedCount, { one: 'Update ComicInfo for # series', other: 'Update ComicInfo for # series' })}
+            description={
+              <Trans>Rewrites ComicInfo.xml inside each CBZ. Hardlinked archives are skipped.</Trans>
+            }
+          />
+        }
+      >
+        <Checkbox
+          mb="lg"
+          label={t`Replace existing chapter titles`}
+          description={t`Overwrites existing embedded titles with the current chapter title format.`}
+          checked={replaceComicInfoTitles}
+          onChange={(e) => setReplaceComicInfoTitles(e.currentTarget.checked)}
+        />
+        <ModalFooter>
+          <Button variant="default" onClick={() => setComicInfoModalOpen(false)}>
+            <Trans>Cancel</Trans>
+          </Button>
+          <Button
+            leftSection={<IconFileText size={16} />}
+            onClick={() => {
+              const replaceTitles = replaceComicInfoTitles
+              setComicInfoModalOpen(false)
+              void runBulk('ComicInfo', (id) =>
+                api(`/series/${id}/updatecomicinfo`, {
+                  method: 'POST',
+                  body: JSON.stringify({ replaceTitles }),
+                }),
+              )
+            }}
+          >
+            <Trans>Update</Trans>
           </Button>
         </ModalFooter>
       </Modal>

@@ -5,6 +5,7 @@ using System.Xml;
 using System.Xml.Linq;
 using System.Xml.Serialization;
 using Maki.Core.Entities;
+using Maki.Core.Naming;
 using Maki.Core.Sources;
 using Maki.Core.Xml;
 
@@ -15,19 +16,17 @@ public static class ComicInfoBuilder
     /// <param name="userTags">The series' user tag labels, written to SeriesGroup, where Kavita and Komga build collections from.</param>
     /// <param name="provenance">Source, URL and quality tier for Notes.</param>
     /// <param name="widePages">Per page, whether it is a spread, for the Pages block.</param>
+    /// <param name="chapterTitleFormat">Optional display title format; blank/null uses Automatic.</param>
     public static ComicInfo Build(
         Series series, Chapter chapter, int pageCount, string? group = null, IEnumerable<string>? userTags = null,
-        ComicInfoProvenance? provenance = null, IReadOnlyList<bool>? widePages = null)
+        ComicInfoProvenance? provenance = null, IReadOnlyList<bool>? widePages = null,
+        string? chapterTitleFormat = null)
     {
         return new ComicInfo
         {
             Series = series.Title,
             LocalizedSeries = LocalizedSeriesFor(series, chapter.Language),
-            Title = !string.IsNullOrWhiteSpace(chapter.Title)
-                ? chapter.Title
-                : chapter.Number is decimal n
-                    ? $"Chapter {n.ToString("0.###", CultureInfo.InvariantCulture)}"
-                    : series.Title,
+            Title = ChapterDisplayTitle.ForComicInfo(chapterTitleFormat, series, chapter, group),
             Number = chapter.Number?.ToString("0.###", CultureInfo.InvariantCulture),
             VolumeSerialized = chapter.Volume?.ToString(CultureInfo.InvariantCulture),
             // Kavita uses Count to compute completion; only meaningful once the series is done.

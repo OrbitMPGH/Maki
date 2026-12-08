@@ -15,6 +15,7 @@ import {
   Anchor,
   Box,
   Button,
+  Checkbox,
   Divider,
   Group,
   List,
@@ -85,6 +86,7 @@ import {
   useRefreshMetadata,
   useRefreshSeries,
   useRescanSeries,
+  useUpdateComicInfo,
   useRootFolders,
   useSearchChapter,
   useDownloadChapters,
@@ -733,6 +735,9 @@ function SeriesDetailBody() {
   const { data: rootFolders } = useRootFolders()
   const [moveModalOpen, setMoveModalOpen] = useState(false)
   const [renameModalOpen, setRenameModalOpen] = useState(false)
+  const [comicInfoModalOpen, setComicInfoModalOpen] = useState(false)
+  const [replaceComicInfoTitles, setReplaceComicInfoTitles] = useState(false)
+  const updateComicInfo = useUpdateComicInfo()
   const [editMetadataOpen, setEditMetadataOpen] = useState(false)
   const [linkMetadataOpen, setLinkMetadataOpen] = useState(false)
   const linkMetadata = useLinkSeriesMetadata()
@@ -3005,6 +3010,10 @@ function SeriesDetailBody() {
                       setMoveModalOpen(true)
                     }}
                     onRename={() => setRenameModalOpen(true)}
+                    onUpdateComicInfo={() => {
+                      setReplaceComicInfoTitles(false)
+                      setComicInfoModalOpen(true)
+                    }}
                     onEditMetadata={() => setEditMetadataOpen(true)}
                     onLinkMetadata={series.mangaBakaId === null ? () => setLinkMetadataOpen(true) : undefined}
                     onSetMonitor={(mode) =>
@@ -3664,6 +3673,58 @@ function SeriesDetailBody() {
               onClose={() => setRenameModalOpen(false)}
             />
           </Suspense>
+        )}
+
+        {comicInfoModalOpen && (
+          <Modal
+            opened
+            onClose={() => setComicInfoModalOpen(false)}
+            title={
+              <ModalHeading
+                title={t`Update ComicInfo`}
+                description={t`Rewrites ComicInfo.xml inside each CBZ of this series. Hardlinked archives are skipped.`}
+              />
+            }
+          >
+            <Checkbox
+              mb="lg"
+              label={t`Replace existing chapter titles`}
+              description={t`Overwrites existing embedded titles with the current chapter title format.`}
+              checked={replaceComicInfoTitles}
+              onChange={(e) => setReplaceComicInfoTitles(e.currentTarget.checked)}
+            />
+            <ModalFooter>
+              <Button variant="default" onClick={() => setComicInfoModalOpen(false)}>
+                <Trans>Cancel</Trans>
+              </Button>
+              <Button
+                leftSection={<IconFileText size={16} />}
+                loading={updateComicInfo.isPending}
+                onClick={() =>
+                  updateComicInfo.mutate(
+                    { seriesId, replaceTitles: replaceComicInfoTitles },
+                    {
+                      onSuccess: (r) => {
+                        setComicInfoModalOpen(false)
+                        const updatedText = plural(r.updated, { one: '# file updated', other: '# files updated' })
+                        if (r.skippedHardlinks > 0) {
+                          const skippedText = plural(r.skippedHardlinks, {
+                            one: '# hardlinked file skipped',
+                            other: '# hardlinked files skipped',
+                          })
+                          notify.ok(t`${updatedText}, ${skippedText}`)
+                        } else {
+                          notify.ok(updatedText)
+                        }
+                      },
+                    },
+                  )
+                }
+              >
+                <Trans>Update</Trans>
+              </Button>
+            </ModalFooter>
+          </Modal>
         )}
 
         {metadataHistoryOpen && (

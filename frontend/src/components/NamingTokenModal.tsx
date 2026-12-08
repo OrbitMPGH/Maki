@@ -58,6 +58,7 @@ export function NamingTokenModal({
   onClose,
   format,
   onChange,
+  mode = 'file',
 }: {
   opened: boolean
   onClose: () => void
@@ -65,6 +66,7 @@ export function NamingTokenModal({
    * outside is unusable while this is open, since it can't be seen or focused underneath it. */
   format: string
   onChange: (value: string) => void
+  mode?: 'file' | 'display'
 }) {
   const { t } = useLingui()
   const { data: tokens } = useNamingTokens()
@@ -77,9 +79,11 @@ export function NamingTokenModal({
   // text itself is never mistaken for a placeholder or handed to a translator to rewrite.
   const yearExampleToken = '{Series TitleYear}'
   const paddingExampleToken = '{Chapter Number:000}'
-  const optionalExample = '<({Chapter Group})>'
+  const optionalExample = mode === 'display' ? '< - {Chapter Title}>' : '<({Chapter Group})>'
+  const fallbackExample = '<{Chapter Title}|Chapter {Chapter Number}>'
   const openMarker = '<'
   const closeMarker = '>'
+  const pipeMarker = '|'
 
   const insert = (token: string) => {
     const element = input.current
@@ -97,10 +101,11 @@ export function NamingTokenModal({
   const categories = useMemo(() => {
     const groups = new Map<string, NamingToken[]>()
     for (const token of tokens ?? []) {
+      if (mode === 'display' && token.allowInDisplay === false) continue
       groups.set(token.category, [...(groups.get(token.category) ?? []), token])
     }
     return [...groups.entries()]
-  }, [tokens])
+  }, [tokens, mode])
 
   const tokenCount = categories.reduce((n, [, list]) => n + list.length, 0)
 
@@ -158,8 +163,22 @@ export function NamingTokenModal({
         </Trans>{' '}
         <Trans>
           Text between {openMarker} and {closeMarker} is kept only when every token inside has a value:{' '}
-          <Code>{optionalExample}</Code> leaves out the brackets too when a chapter has no group.
+          <Code>{optionalExample}</Code>{' '}
+          {mode === 'display' ? (
+            <Trans>is omitted when a chapter has no title.</Trans>
+          ) : (
+            <Trans>leaves out the brackets too when a chapter has no group.</Trans>
+          )}
         </Trans>
+        {mode === 'display' && (
+          <>
+            {' '}
+            <Trans>
+              Separate alternatives with {pipeMarker} inside {openMarker}...{closeMarker} to fall back:{' '}
+              <Code>{fallbackExample}</Code> uses the chapter title when present, otherwise Chapter 24.
+            </Trans>
+          </>
+        )}
       </ModalNote>
 
       {categories.map(([category, list]) => (
@@ -186,6 +205,7 @@ export function NamingTokenModal({
           <tbody>
             {list.map((token) => {
               const spelling = respell(token.token, separator, textCase)
+              const exampleText = mode === 'display' ? (token.displayExample ?? token.example) : token.example
               return (
                 <tr key={token.token} onClick={() => insert(spelling)} style={{ cursor: 'pointer' }}>
                   <td>
@@ -200,8 +220,8 @@ export function NamingTokenModal({
                     </Text>
                   </td>
                   <td>
-                    <span className="token-example" data-blank={token.example ? undefined : 'true'}>
-                      {token.example || <Trans>(blank when unset)</Trans>}
+                    <span className="token-example" data-blank={exampleText ? undefined : 'true'}>
+                      {exampleText || <Trans>(blank when unset)</Trans>}
                     </span>
                   </td>
                 </tr>

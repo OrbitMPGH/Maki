@@ -208,6 +208,14 @@ public static class SettingKeys
     public const string LibraryChapterFormat = "library.chapterformat";
 
     /// <summary>
+    /// Display title format for chapters in Komga, OPDS, and ComicInfo.xml, see
+    /// <see cref="Naming.NamingFormatter.TryFormatDisplay"/>. Blank or unset means Automatic: each
+    /// surface keeps its default behavior (with release-group junk filtered out). Never renames
+    /// files or mutates <c>Chapter.Title</c>.
+    /// </summary>
+    public const string LibraryChapterTitleFormat = "library.chaptertitleformat";
+
+    /// <summary>
     /// "false" → files Maki adopts from disk (a finished torrent, a manual queue import) keep the
     /// name they arrived with instead of being renamed to
     /// <see cref="LibraryChapterFormat"/>. Default on.

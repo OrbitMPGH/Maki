@@ -6,6 +6,7 @@ using Maki.Core.Http;
 using Maki.Core.Inbox;
 using Maki.Core.Notifications;
 using Maki.Core.Parsing;
+using Maki.Core.Reading;
 using Maki.Core.Releases;
 using Maki.Core.Sources;
 using Maki.Data;
@@ -267,7 +268,7 @@ public class ChapterSyncService(
                         unnumbered.Number = sc.Number;
                         unnumbered.NumberRaw = sc.NumberRaw;
                         unnumbered.IsOneShot = false;
-                        unnumbered.Title = sc.Title;
+                        unnumbered.Title = ChapterTitles.CleanSourceTitle(sc.Number, sc.Title);
                         index.Numbered(unnumbered);
                         promotedBesideExisting |= match is not null;
                         match ??= unnumbered;
@@ -280,7 +281,15 @@ public class ChapterSyncService(
                         if (match.EditedAt is null)
                         {
                             match.Volume ??= sc.Volume;
-                            match.Title ??= sc.Title;
+                            var incomingTitle = ChapterTitles.CleanSourceTitle(sc.Number, sc.Title);
+                            if (ChapterTitles.IsJunk(match.Number, match.IsOneShot, match.Title))
+                            {
+                                match.Title = incomingTitle;
+                            }
+                            else
+                            {
+                                match.Title ??= incomingTitle;
+                            }
                         }
 
                         if (!string.Equals(match.Language, sc.Language, StringComparison.Ordinal))
@@ -300,7 +309,7 @@ public class ChapterSyncService(
                             Number = sc.Number,
                             NumberRaw = sc.NumberRaw,
                             Volume = sc.Volume,
-                            Title = sc.Title,
+                            Title = ChapterTitles.CleanSourceTitle(sc.Number, sc.Title),
                             IsOneShot = sc.Number is null,
                             Language = sc.Language,
                             ReleaseDate = sc.ReleaseDate,
@@ -1118,7 +1127,15 @@ public class ChapterSyncService(
                 else if (keeper.EditedAt is null)
                 {
                     keeper.Volume ??= dup.Volume;
-                    keeper.Title ??= dup.Title;
+                    var dupTitle = ChapterTitles.Meaningful(dup);
+                    if (ChapterTitles.IsJunk(keeper.Number, keeper.IsOneShot, keeper.Title))
+                    {
+                        keeper.Title = dupTitle;
+                    }
+                    else
+                    {
+                        keeper.Title ??= dupTitle;
+                    }
                 }
 
                 keeper.ReleaseDate ??= dup.ReleaseDate;

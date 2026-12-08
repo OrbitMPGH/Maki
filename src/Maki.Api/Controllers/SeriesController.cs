@@ -131,10 +131,14 @@ public class SeriesController(
         });
     }
 
+    public record UpdateComicInfoRequest(bool ReplaceTitles = false);
+
     /// <summary>Re-standardizes the ComicInfo.xml inside every CBZ the series owns.</summary>
     [Authorize(Policy = Policies.EditMetadata)]
     [HttpPost("{id:int}/updatecomicinfo")]
-    public async Task<IActionResult> UpdateComicInfo(int id, CancellationToken ct)
+    public async Task<IActionResult> UpdateComicInfo(
+        int id, [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] UpdateComicInfoRequest? request,
+        CancellationToken ct)
     {
         var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null)
@@ -147,8 +151,9 @@ public class SeriesController(
             return this.Fail(localizer, "error.series.noRootFolder");
         }
 
-        var (updated, total) = await cbzLinkService.UpdateComicInfoAsync(series, ct);
-        return Ok(new { updated, total });
+        var (updated, total, skippedHardlinks) = await cbzLinkService.UpdateComicInfoAsync(
+            series, request?.ReplaceTitles ?? false, ct);
+        return Ok(new { updated, total, skippedHardlinks });
     }
 
     private async Task<VolumeHoldDto?> VolumeHoldAsync(int id, CancellationToken ct)
