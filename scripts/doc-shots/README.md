@@ -100,7 +100,12 @@ ones each shot uses. Shots that rely on one say so in their note on the contact 
   here so no shot calls a manga site.
 
 Every other write to `/api/` gets an empty 204, so opening the reader never records progress.
-Recommendation queries and page-conversion previews are POSTs that only read, and go through.
+Recommendation queries, page-conversion previews and the naming preview are POSTs that only read, and go through.
+
+The app loads its first state in bundles (`/bootstrap`, a series page's `/page`, the Home and
+Discover bundles). `BUNDLES` in `lib/browser.mjs` maps each part of a bundle to the endpoint it
+stands in for, so a rewrite written for that endpoint edits the bundle too. When the app moves
+another endpoint into a bundle, add it there or its rewrites stop showing.
 
 ## Adding a shot
 
