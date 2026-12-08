@@ -599,7 +599,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'chapter-title-format',
     tab: 'library',
     within: 'naming',
-    since: 'next',
+    since: '0.40.0',
     admin: true,
     title: msg`Chapter title format`,
     keywords: msg({
