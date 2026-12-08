@@ -487,4 +487,37 @@ public class NamingFormatterTests
         var tooLong = new string('a', NamingFormatter.MaxDisplayFormatLength) + " {Chapter Number}";
         Assert.Contains(NamingFormatter.ValidateDisplay(tooLong), e => e.Key == "error.naming.formatTooLong");
     }
+
+    [Fact]
+    public void Display_format_tracks_whether_language_and_series_tokens_actually_rendered()
+    {
+        var titled = NamingDefaults.SampleContext();
+        Assert.True(NamingFormatter.TryFormatDisplay(
+            "<{Chapter Title}|Chapter {Chapter Number} [{Chapter Language}]>",
+            titled, out var renderedTitled, out var hasLangTitled, out _));
+        Assert.Equal("The Chapter Title", renderedTitled);
+        Assert.False(hasLangTitled);
+
+        var untitled = NamingDefaults.SampleUntitledContext();
+        Assert.True(NamingFormatter.TryFormatDisplay(
+            "<{Chapter Title}|Chapter {Chapter Number} [{Chapter Language}]>",
+            untitled, out var renderedUntitled, out var hasLangUntitled, out _));
+        Assert.Equal("Chapter 24 [en]", renderedUntitled);
+        Assert.True(hasLangUntitled);
+
+        var noOriginal = Context(new Series { Title = "Berserk", OriginalTitle = null },
+            new Chapter { Number = 1m, Language = "en" });
+        Assert.True(NamingFormatter.TryFormatDisplay(
+            "<{Series OriginalTitle} - >Chapter {Chapter Number}",
+            noOriginal, out var renderedNoOrig, out _, out var hasSeries));
+        Assert.Equal("Chapter 1", renderedNoOrig);
+        Assert.False(hasSeries);
+    }
+
+    [Fact]
+    public void Filename_chapter_title_token_keeps_existing_behavior_outside_display_mode()
+    {
+        var context = Context(chapter: new Chapter { Number = 1m, Title = "(1r0n)" });
+        Assert.Equal("Berserk (1r0n)", NamingFormatter.Format("{Series Title} {Chapter Title}", context));
+    }
 }

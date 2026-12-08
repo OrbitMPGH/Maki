@@ -54,6 +54,8 @@ public static class NamingFormatter
     /// <summary>Maximum length of a chapter display title format string.</summary>
     public const int MaxDisplayFormatLength = 200;
 
+    private static readonly string LanguageTokenKey = NamingTokens.NormalizeKey("Chapter Language");
+
     private static readonly HashSet<string> SeriesTitleTokenKeys = new(StringComparer.Ordinal)
     {
         NamingTokens.NormalizeKey("Series Title"),
@@ -79,8 +81,20 @@ public static class NamingFormatter
     /// chapter-identifying token resolved (or for one-shots/unnumbered rows), signalling the caller
     /// to use its Automatic fallback.
     /// </summary>
-    public static bool TryFormatDisplay(string template, NamingContext context, out string result)
+    public static bool TryFormatDisplay(string template, NamingContext context, out string result) =>
+        TryFormatDisplay(template, context, out result, out _, out _);
+
+    /// <summary>
+    /// Same as <see cref="TryFormatDisplay(string, NamingContext, out string)"/>, also reporting
+    /// whether <c>{Chapter Language}</c> or a series-title token actually resolved into the output
+    /// (rather than sitting in an unrendered optional block or unchosen alternative).
+    /// </summary>
+    public static bool TryFormatDisplay(
+        string template, NamingContext context,
+        out string result, out bool renderedLanguage, out bool renderedSeriesTitle)
     {
+        renderedLanguage = false;
+        renderedSeriesTitle = false;
         if (string.IsNullOrWhiteSpace(template) ||
             context.Chapter is null ||
             context.Chapter.IsOneShot ||
@@ -92,20 +106,25 @@ public static class NamingFormatter
 
         var displayContext = context.ForDisplay ? context : context with { ForDisplay = true };
         var resolvedIdentifier = false;
+        var hasLanguage = false;
+        var hasSeriesTitle = false;
         var rendered = PartPattern.Replace(template, match =>
         {
             if (match.Groups[2].Success)
             {
-                var value = RenderToken(match.Groups[2].Value, displayContext, displayOnly: true, out var isIdentifier);
-                if (value is not null && isIdentifier)
+                var value = RenderToken(match.Groups[2].Value, displayContext, displayOnly: true, out var token);
+                if (value is not null && token is not null)
                 {
-                    resolvedIdentifier = true;
+                    if (token.IsChapterIdentifier) resolvedIdentifier = true;
+                    if (token.Key == LanguageTokenKey) hasLanguage = true;
+                    if (SeriesTitleTokenKeys.Contains(token.Key)) hasSeriesTitle = true;
                 }
 
                 return value ?? string.Empty;
             }
 
-            return RenderDisplayBlock(match.Groups[1].Value, displayContext, ref resolvedIdentifier);
+            return RenderDisplayBlock(match.Groups[1].Value, displayContext,
+                ref resolvedIdentifier, ref hasLanguage, ref hasSeriesTitle);
         });
 
         var cleaned = CleanupDisplay(rendered);
@@ -116,6 +135,8 @@ public static class NamingFormatter
         }
 
         result = cleaned;
+        renderedLanguage = hasLanguage;
+        renderedSeriesTitle = hasSeriesTitle;
         return true;
     }
 
@@ -137,25 +158,31 @@ public static class NamingFormatter
         return TokenPattern.Replace(body, _ => values[next++]);
     }
 
-    private static string RenderDisplayBlock(string body, NamingContext context, ref bool resolvedIdentifier)
+    private static string RenderDisplayBlock(
+        string body, NamingContext context,
+        ref bool resolvedIdentifier, ref bool renderedLanguage, ref bool renderedSeriesTitle)
     {
         foreach (var branch in SplitBranches(body))
         {
             var tokens = TokenPattern.Matches(branch);
             var values = new string[tokens.Count];
             var branchHasIdentifier = false;
+            var branchHasLanguage = false;
+            var branchHasSeriesTitle = false;
             var allResolved = true;
             for (var i = 0; i < tokens.Count; i++)
             {
-                if (RenderToken(tokens[i].Groups[1].Value, context, displayOnly: true, out var isIdentifier) is not { } value)
+                if (RenderToken(tokens[i].Groups[1].Value, context, displayOnly: true, out var token) is not { } value)
                 {
                     allResolved = false;
                     break;
                 }
 
-                if (isIdentifier)
+                if (token is not null)
                 {
-                    branchHasIdentifier = true;
+                    if (token.IsChapterIdentifier) branchHasIdentifier = true;
+                    if (token.Key == LanguageTokenKey) branchHasLanguage = true;
+                    if (SeriesTitleTokenKeys.Contains(token.Key)) branchHasSeriesTitle = true;
                 }
 
                 values[i] = value;
@@ -166,10 +193,9 @@ public static class NamingFormatter
                 continue;
             }
 
-            if (branchHasIdentifier)
-            {
-                resolvedIdentifier = true;
-            }
+            if (branchHasIdentifier) resolvedIdentifier = true;
+            if (branchHasLanguage) renderedLanguage = true;
+            if (branchHasSeriesTitle) renderedSeriesTitle = true;
 
             var next = 0;
             return TokenPattern.Replace(branch, _ => values[next++]);
@@ -179,9 +205,9 @@ public static class NamingFormatter
     }
 
     /// <summary>The token's value in the spelling it was written with, or null when it has none.</summary>
-    private static string? RenderToken(string body, NamingContext context, bool displayOnly, out bool isIdentifier)
+    private static string? RenderToken(string body, NamingContext context, bool displayOnly, out NamingToken? resolvedToken)
     {
-        isIdentifier = false;
+        resolvedToken = null;
         var (name, padding) = SplitPadding(body);
 
         // Validation refuses unknown tokens at save time, so reaching here means a format that
@@ -199,7 +225,7 @@ public static class NamingFormatter
             return null;
         }
 
-        isIdentifier = token.IsChapterIdentifier;
+        resolvedToken = token;
         return ApplySpelling(value, name);
     }
 

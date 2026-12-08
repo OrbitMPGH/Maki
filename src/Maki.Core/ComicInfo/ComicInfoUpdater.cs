@@ -129,12 +129,16 @@ public static class ComicInfoUpdater
 
         if (chapter is not null)
         {
+            var editedMatch = string.Equals(info.Title?.Trim(), chapter.Title?.Trim(), StringComparison.Ordinal)
+                ? chapter.EditedAt
+                : null;
             var existingIsJunk = ChapterTitles.IsJunk(
-                chapter.Number, chapter.IsOneShot, info.Title, editedAt: null, group, releaseName, cbzPath);
+                chapter.Number, chapter.IsOneShot, info.Title, editedAt: editedMatch, group, releaseName, cbzPath);
             if (replaceChapterTitle || string.IsNullOrWhiteSpace(info.Title) || existingIsJunk)
             {
                 info.Title = ChapterDisplayTitle.ForComicInfo(
-                    chapterTitleFormat, series, chapter, group, releaseName, cbzPath);
+                    chapterTitleFormat, series, chapter, group, releaseName, cbzPath,
+                    fallbackNumber: parsed.Number, fallbackVolume: parsed.Volume);
             }
         }
         else

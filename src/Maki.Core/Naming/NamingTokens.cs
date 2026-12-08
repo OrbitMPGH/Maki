@@ -185,13 +185,14 @@ public static class NamingTokens
             return null;
         }
 
-        var title = Reading.ChapterTitles.Meaningful(c.Chapter, c.Group);
-        if (title is null)
+        if (c.ForDisplay)
         {
-            return null;
+            return Reading.ChapterTitles.Meaningful(c.Chapter, c.Group);
         }
 
-        return c.ForDisplay || title != c.Series.Title ? title : null;
+        return !string.IsNullOrWhiteSpace(c.Chapter.Title) && c.Chapter.Title != c.Series.Title
+            ? c.Chapter.Title
+            : null;
     }
 
     private static string? Number(decimal? number, string? pad)

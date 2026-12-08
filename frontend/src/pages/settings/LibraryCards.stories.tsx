@@ -253,8 +253,10 @@ export const Naming: Story = {
   render: () => <NamingSection />,
   play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(await canvas.findByText('Example: Lanterns Over Kasumi (2021)')).toBeVisible()
-    await expect(await canvas.findByText('Titled: The Valley Forgets')).toBeVisible()
-    await expect(await canvas.findByText('Untitled: Ch.24')).toBeVisible()
+    const titleInput = await canvas.findByRole('textbox', { name: /Chapter title format/ })
+    await userEvent.type(titleInput, 'Chapter {{Chapter Number}')
+    await expect(await canvas.findByText('Titled: Chapter 24', {}, { timeout: 4000 })).toBeVisible()
+    await expect(await canvas.findByText('Untitled: Chapter 24')).toBeVisible()
     await expect(await canvas.findByText('One-shot: The One-Shot')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: 'Chapter title format tokens' }))
     const dialog = await dialogOf(canvasElement.ownerDocument.body)

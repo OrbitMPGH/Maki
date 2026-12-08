@@ -522,8 +522,22 @@ public class CbzLinkService(
     public async Task<(int Updated, int Total, int SkippedHardlinks)> UpdateComicInfoAsync(
         Series series, bool replaceTitles = false, CancellationToken ct = default)
     {
-        var rootFolder = series.RootFolder
-            ?? throw new InvalidOperationException("Series has no root folder loaded");
+        _ = series.RootFolder ?? throw new InvalidOperationException("Series has no root folder loaded");
+        using var seriesLock = await SeriesLocks.SeriesAsync(series.Id, ct);
+
+        // Re-read placement under the lock: a move or delete that held the lock first may have
+        // changed the series' root folder or folder name since the caller loaded it.
+        var placed = await db.Series.AsNoTracking()
+            .Where(s => s.Id == series.Id && s.RootFolder != null)
+            .Select(s => new { s.RootFolderId, s.FolderName, s.RootFolder!.Path })
+            .FirstOrDefaultAsync(ct);
+        if (placed is null)
+        {
+            return (0, 0, 0);
+        }
+
+        var rootPath = placed.Path;
+        var folderName = placed.FolderName;
 
         var files = await db.ChapterFiles.Where(f => f.SeriesId == series.Id).ToListAsync(ct);
         var chapters = await db.Chapters
@@ -547,7 +561,7 @@ public class CbzLinkService(
             // Resolve, not Combine: this opens and rewrites the archive in place, so a stored path
             // escaping the root, lexically or through a link, would turn an EditMetadata grant into
             // arbitrary file modification.
-            var path = LibraryPaths.ResolveNoLinks(rootFolder.Path, chapterFile.RelativePath);
+            var path = LibraryPaths.ResolveNoLinks(rootPath, chapterFile.RelativePath);
             if (path is null || !File.Exists(path))
             {
                 continue;
@@ -571,7 +585,7 @@ public class CbzLinkService(
         await db.SaveChangesAsync(ct);
         if (updated > 0)
         {
-            kavitaScans.QueueScan(Path.Combine(rootFolder.Path, series.FolderName), series.Id);
+            kavitaScans.QueueScan(Path.Combine(rootPath, folderName), series.Id);
         }
 
         return (updated, files.Count, skippedHardlinks);

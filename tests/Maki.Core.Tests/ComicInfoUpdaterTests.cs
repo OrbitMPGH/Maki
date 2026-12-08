@@ -448,4 +448,39 @@ public class ComicInfoUpdaterTests : IDisposable
             chapterTitleFormat: "Chapter {Chapter Number}", replaceChapterTitle: true));
         Assert.Equal("Chapter 2", ReadComicInfo(realPath).Title);
     }
+
+    [Fact]
+    public void Preserves_editorial_and_manually_edited_bracketed_titles_when_replace_is_off()
+    {
+        var interludePath = CreateCbz("Berserk Ch.3.cbz", """
+            <?xml version="1.0"?>
+            <ComicInfo><Title>(Interlude)</Title><Number>3</Number></ComicInfo>
+            """);
+        var ch3 = new Chapter { Number = 3m, Title = "(Interlude)" };
+        ComicInfoUpdater.UpdateFile(
+            interludePath, TestSeries(), ReleaseNameParser.ParseFileName(interludePath), ch3,
+            chapterTitleFormat: "Chapter {Chapter Number}", replaceChapterTitle: false);
+        Assert.Equal("(Interlude)", ReadComicInfo(interludePath).Title);
+
+        var editedPath = CreateCbz("Berserk Ch.4.cbz", """
+            <?xml version="1.0"?>
+            <ComicInfo><Title>(1r0n)</Title><Number>4</Number></ComicInfo>
+            """);
+        var ch4 = new Chapter { Number = 4m, Title = "(1r0n)", EditedAt = DateTime.UtcNow };
+        ComicInfoUpdater.UpdateFile(
+            editedPath, TestSeries(), ReleaseNameParser.ParseFileName(editedPath), ch4,
+            chapterTitleFormat: "Chapter {Chapter Number}", replaceChapterTitle: false);
+        Assert.Equal("(1r0n)", ReadComicInfo(editedPath).Title);
+    }
+
+    [Fact]
+    public void Linked_unnumbered_chapter_keeps_parsed_volume_title_fallback()
+    {
+        var path = CreateCbz("Berserk v03.cbz", comicInfoXml: null);
+        var linked = new Chapter { Number = null, Volume = null, Title = null, IsOneShot = false };
+
+        ComicInfoUpdater.UpdateFile(path, TestSeries(), ReleaseNameParser.ParseFileName(path), linked);
+
+        Assert.Equal("Volume 3", ReadComicInfo(path).Title);
+    }
 }

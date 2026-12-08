@@ -65,4 +65,29 @@ public class ChapterTitlesTests
         Assert.Equal("One Punch", ChapterTitles.CleanSourceTitle(1m, "  One Punch  "));
         Assert.Equal("(Special)", ChapterTitles.CleanSourceTitle(null, "(Special)"));
     }
+
+    [Theory]
+    [InlineData("(Interlude)")]
+    [InlineData("(Side Story)")]
+    [InlineData("[Extra]")]
+    [InlineData("(Part 2)")]
+    [InlineData("[END]")]
+    [InlineData("(Final)")]
+    [InlineData("(Prologue)")]
+    [InlineData("(Omake)")]
+    public void Editorial_bracketed_titles_are_preserved_when_uncorroborated(string title)
+    {
+        var chapter = new Chapter { Number = 5m, Title = title };
+
+        Assert.False(ChapterTitles.IsJunk(chapter.Number, chapter.IsOneShot, chapter.Title));
+        Assert.Equal(title, ChapterTitles.Meaningful(chapter));
+        Assert.Equal(title, ChapterTitles.CleanSourceTitle(5m, title));
+    }
+
+    [Fact]
+    public void Corroborated_bracketed_title_is_still_filtered_even_if_it_matches_an_editorial_word()
+    {
+        var chapter = new Chapter { Number = 5m, Title = "(Extra)" };
+        Assert.Null(ChapterTitles.Meaningful(chapter, group: "Extra"));
+    }
 }

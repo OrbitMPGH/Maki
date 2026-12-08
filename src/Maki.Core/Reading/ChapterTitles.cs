@@ -23,6 +23,26 @@ public static partial class ChapterTitles
     private static partial Regex BracketTagPattern();
 
     /// <summary>
+    /// Common editorial or structural chapter labels that legitimately appear alone in brackets
+    /// (e.g. <c>"(Interlude)"</c>, <c>"(Side Story)"</c>, <c>"[Extra]"</c>, <c>"(Part 2)"</c>,
+    /// <c>"[END]"</c>) and must not be mistaken for uncorroborated release-group tags.
+    /// </summary>
+    [GeneratedRegex(
+        @"^(?:interlude|prologue|epilogue|extras?|omake|bonus(?:\s+chapter)?|special(?:\s+chapter)?|side[- ]?story|gaiden|afterword|preview|pilot|intermission|one[- ]?shot|short|notes?|announcement|notice|hiatus|break|(?:the\s+)?end|final(?:e)?|(?:part|pt\.?|act|chapter|ch\.?|volume|vol\.?)\s*\d+(?:\.\d+)?)\z",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex EditorialBracketTitlePattern();
+
+    /// <summary>
+    /// True when <paramref name="title"/> is a single bracketed editorial descriptor like
+    /// <c>"(Interlude)"</c> or <c>"[Extra]"</c>.
+    /// </summary>
+    private static bool IsEditorialBracketTitle(string title)
+    {
+        var matches = BracketTagPattern().Matches(title);
+        return matches.Count == 1 && EditorialBracketTitlePattern().IsMatch(matches[0].Groups[1].Value.Trim());
+    }
+
+    /// <summary>
     /// True when <paramref name="title"/> consists solely of one or more non-empty ASCII
     /// <c>(...)</c> / <c>[...]</c> tags, such as <c>"(1r0n)"</c> or <c>"(Digital) (1r0n)"</c>.
     /// </summary>
@@ -101,7 +121,7 @@ public static partial class ChapterTitles
             return true;
         }
 
-        return !isOneShot && number is not null && IsBareBracketTag(title);
+        return !isOneShot && number is not null && IsBareBracketTag(title) && !IsEditorialBracketTitle(title);
     }
 
     /// <summary>
@@ -138,7 +158,9 @@ public static partial class ChapterTitles
         }
 
         var trimmed = title.Trim();
-        return number is not null && IsBareBracketTag(trimmed) ? null : trimmed;
+        return number is not null && IsBareBracketTag(trimmed) && !IsEditorialBracketTitle(trimmed)
+            ? null
+            : trimmed;
     }
 
     private static void AddTags(HashSet<string> target, string? text)

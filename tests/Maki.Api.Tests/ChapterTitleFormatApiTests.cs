@@ -350,4 +350,83 @@ public sealed class ChapterTitleFormatApiTests : IDisposable
             }
         }
     }
+
+    [Fact]
+    public async Task Optional_language_and_series_tokens_that_do_not_render_still_disambiguate()
+    {
+        var (seriesId, _) = SeedDownloadedChapters(
+            "Dandadan",
+            (1m, null, "First", "en", false, null),
+            (1m, null, "Primero", "es", false, null));
+
+        // Titled chapters choose the first branch, so {Chapter Language} never renders -> [lang] must remain.
+        await _settings.SetAsync(SettingKeys.LibraryChapterTitleFormat,
+            "<{Chapter Title}|Chapter {Chapter Number} ({Chapter Language})>");
+        using (var db = _db.NewContext())
+        {
+            var komgaPage = await Komga(db).SeriesBooksAsync(seriesId, null, null, 0, 50, CancellationToken.None);
+            Assert.Equal(["First [en]", "Primero [es]"], komgaPage!.Content.Select(b => b.Metadata.Title).ToList());
+
+            var opdsFeed = await Opds(db).ChaptersFeedAsync(new OpdsContext(string.Empty, "tok"), seriesId, 0, CancellationToken.None);
+            Assert.Equal(["First [en]", "Primero [es]"], opdsFeed!.Entries.Select(e => e.Title).ToList());
+        }
+
+        // OriginalTitle is null so the optional series token drops out -> Recent must still prepend series title.
+        await _settings.SetAsync(SettingKeys.LibraryChapterTitleFormat,
+            "<{Series OriginalTitle} - >Chapter {Chapter Number}");
+        using (var db = _db.NewContext())
+        {
+            var recent = await Opds(db).RecentFeedAsync(new OpdsContext(string.Empty, "tok"), CancellationToken.None);
+            Assert.All(recent.Entries, e => Assert.StartsWith("Dandadan - Chapter 1", e.Title));
+        }
+    }
+
+    [Fact]
+    public async Task Removing_a_source_mapping_does_not_copy_junk_titles_from_remaining_links()
+    {
+        var snapshot = DateTime.UtcNow;
+        var seriesId = _db.SeedSeries(
+            mappings:
+            [
+                new SourceMapping { SourceName = "mangafire", SourceSeriesId = "opm", Url = "https://mf.test/opm", Priority = 1, Enabled = true, ChapterSnapshotAt = snapshot },
+                new SourceMapping { SourceName = "mangadex", SourceSeriesId = "opm", Url = "https://md.test/opm", Priority = 2, Enabled = true, ChapterSnapshotAt = snapshot },
+                new SourceMapping { SourceName = "weebcentral", SourceSeriesId = "opm", Url = "https://wc.test/opm", Priority = 3, Enabled = true, ChapterSnapshotAt = snapshot },
+            ]);
+
+        int mappingToRemoveId;
+        using (var db = _db.NewContext())
+        {
+            var mappings = await db.SourceMappings.Where(m => m.SeriesId == seriesId).OrderBy(m => m.Priority).ToListAsync();
+            mappingToRemoveId = mappings[2].Id;
+            var chapter = new Chapter { SeriesId = seriesId, Number = 1m, Title = "One Punch", Language = "en" };
+            db.Chapters.Add(chapter);
+            await db.SaveChangesAsync();
+
+            db.ChapterSourceLinks.AddRange(
+                new ChapterSourceLink { ChapterId = chapter.Id, SourceMappingId = mappings[0].Id, SourceChapterId = "mf-1", NumberRaw = "1", Title = "(1r0n)" },
+                new ChapterSourceLink { ChapterId = chapter.Id, SourceMappingId = mappings[1].Id, SourceChapterId = "md-1", NumberRaw = "1", Title = "One Punch" },
+                new ChapterSourceLink { ChapterId = chapter.Id, SourceMappingId = mappings[2].Id, SourceChapterId = "wc-1", NumberRaw = "1", Title = "One Punch" });
+            await db.SaveChangesAsync();
+        }
+
+        using (var db = _db.NewContext())
+        {
+            var remover = new SourceMappingRemovalService(
+                db,
+                Sources.AllEnabled,
+                new DownloadQueueService(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance),
+                batches: null!,
+                _archives,
+                new ChapterFileDeletion(db, _archives, TimeProvider.System, TestRecycleBin.For(db), NullLogger<ChapterFileDeletion>.Instance),
+                NullLogger<SourceMappingRemovalService>.Instance);
+            var outcome = await remover.RemoveAsync(mappingToRemoveId, deleteFiles: false);
+            Assert.NotNull(outcome);
+        }
+
+        using (var verify = _db.NewContext())
+        {
+            var chapter = await verify.Chapters.SingleAsync(c => c.SeriesId == seriesId);
+            Assert.Equal("One Punch", chapter.Title);
+        }
+    }
 }

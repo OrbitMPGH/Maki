@@ -461,8 +461,6 @@ public class OpdsCatalogService(
         var ids = rows.Select(r => r.Id).ToList();
         var slices = await reader.FeedSlicesAsync(ids, ct);
         var titleFormat = naming is null ? null : await naming.ChapterTitleFormatAsync(ct);
-        var titleUsesLanguage = titleFormat is not null && NamingFormatter.UsesToken(titleFormat, "{Chapter Language}");
-        var titleUsesSeries = titleFormat is not null && NamingFormatter.UsesSeriesTitleToken(titleFormat);
 
         var progress = await db.ChapterProgress
             .AsNoTracking()
@@ -497,13 +495,13 @@ public class OpdsCatalogService(
                 ? ChapterDisplayTitle.Resolve(titleFormat, series, chapter, row.Group, row.ReleaseName, row.RelativePath)
                 : null;
             var meaningful = ChapterTitles.Meaningful(chapter, row.Group, row.ReleaseName, row.RelativePath);
-            var label = formatted ?? ChapterLabel.For(row.Number, row.Volume, meaningful, row.IsOneShot);
-            if (ambiguous.Contains(Identity(row)) && !(formatted is not null && titleUsesLanguage))
+            var label = formatted?.Text ?? ChapterLabel.For(row.Number, row.Volume, meaningful, row.IsOneShot);
+            if (ambiguous.Contains(Identity(row)) && formatted is not { IncludesLanguage: true })
             {
                 label = $"{label} [{row.Language}]";
             }
 
-            var name = includeSeriesTitle && series is not null && !(formatted is not null && titleUsesSeries)
+            var name = includeSeriesTitle && series is not null && formatted is not { IncludesSeriesTitle: true }
                 ? $"{series.Title} - {label}"
                 : label;
 

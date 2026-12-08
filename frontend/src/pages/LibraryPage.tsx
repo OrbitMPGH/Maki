@@ -3221,13 +3221,32 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             leftSection={<IconFileText size={16} />}
             onClick={() => {
               const replaceTitles = replaceComicInfoTitles
+              let updatedFiles = 0
+              let skippedHardlinks = 0
               setComicInfoModalOpen(false)
-              void runBulk('ComicInfo', (id) =>
-                api(`/series/${id}/updatecomicinfo`, {
-                  method: 'POST',
-                  body: JSON.stringify({ replaceTitles }),
-                }),
-              )
+              void runBulk('ComicInfo', async (id) => {
+                const res = await api<{ updated: number; total: number; skippedHardlinks: number }>(
+                  `/series/${id}/updatecomicinfo`,
+                  {
+                    method: 'POST',
+                    body: JSON.stringify({ replaceTitles }),
+                  },
+                )
+                updatedFiles += res.updated
+                skippedHardlinks += res.skippedHardlinks
+              }).then(() => {
+                if (skippedHardlinks > 0) {
+                  const updatedText = plural(updatedFiles, { one: '# file updated', other: '# files updated' })
+                  const skippedText = plural(skippedHardlinks, {
+                    one: '# hardlinked file skipped',
+                    other: '# hardlinked files skipped',
+                  })
+                  notifications.show({
+                    message: now`ComicInfo: ${updatedText}, ${skippedText}`,
+                    color: 'var(--info)',
+                  })
+                }
+              })
             }}
           >
             <Trans>Update</Trans>

@@ -161,23 +161,22 @@ export function NamingTokenModal({
           Chapter number and volume also take zero-padding: <Code>{paddingExampleToken}</Code>{' '}
           renders 24 as 024.
         </Trans>{' '}
-        <Trans>
-          Text between {openMarker} and {closeMarker} is kept only when every token inside has a value:{' '}
-          <Code>{optionalExample}</Code>{' '}
-          {mode === 'display' ? (
-            <Trans>is omitted when a chapter has no title.</Trans>
-          ) : (
-            <Trans>leaves out the brackets too when a chapter has no group.</Trans>
-          )}
-        </Trans>
-        {mode === 'display' && (
+        {mode === 'display' ? (
           <>
-            {' '}
+            <Trans>
+              Text between {openMarker} and {closeMarker} is kept only when every token inside has a value:{' '}
+              <Code>{optionalExample}</Code> is omitted when a chapter has no title.
+            </Trans>{' '}
             <Trans>
               Separate alternatives with {pipeMarker} inside {openMarker}...{closeMarker} to fall back:{' '}
               <Code>{fallbackExample}</Code> uses the chapter title when present, otherwise Chapter 24.
             </Trans>
           </>
+        ) : (
+          <Trans>
+            Text between {openMarker} and {closeMarker} is kept only when every token inside has a value:{' '}
+            <Code>{optionalExample}</Code> leaves out the brackets too when a chapter has no group.
+          </Trans>
         )}
       </ModalNote>
 

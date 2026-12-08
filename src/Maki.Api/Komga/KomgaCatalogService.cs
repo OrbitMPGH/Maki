@@ -843,7 +843,6 @@ public class KomgaCatalogService(
             .ToList();
         var slices = await reader.SlicesAsync(needSlices, ct);
         var titleFormat = naming is null ? null : await naming.ChapterTitleFormatAsync(ct);
-        var titleUsesLanguage = titleFormat is not null && NamingFormatter.UsesToken(titleFormat, "{Chapter Language}");
         var seriesEntities = series.ToDictionary(
             kv => kv.Key,
             kv => new Series
@@ -876,7 +875,7 @@ public class KomgaCatalogService(
                 continue;
             }
 
-            books.Add(ToBook(p, s, seriesEntities[s.Id], titleFormat, titleUsesLanguage,
+            books.Add(ToBook(p, s, seriesEntities[s.Id], titleFormat,
                 pages.Value, progress.GetValueOrDefault(p.Row.Id)));
         }
 
@@ -884,7 +883,7 @@ public class KomgaCatalogService(
     }
 
     private static KomgaBook ToBook(
-        Placed p, SeriesRow s, Series seriesEntity, string? titleFormat, bool titleUsesLanguage,
+        Placed p, SeriesRow s, Series seriesEntity, string? titleFormat,
         int pages, ProgressRow? progress)
     {
         var c = p.Row;
@@ -905,11 +904,11 @@ public class KomgaCatalogService(
             titleFormat, seriesEntity, chapterEntity, c.Group, c.ReleaseName, c.RelativePath);
         var meaningful = ChapterTitles.Meaningful(chapterEntity, c.Group, c.ReleaseName, c.RelativePath);
         var label = ChapterLabel.For(c.Number, c.Volume, meaningful, c.IsOneShot);
-        var title = formatted ?? (!c.IsOneShot && c.Number is not null && meaningful is not null ? meaningful : label);
+        var title = formatted?.Text ?? (!c.IsOneShot && c.Number is not null && meaningful is not null ? meaningful : label);
         if (p.Ambiguous)
         {
             label = $"{label} [{c.Language}]";
-            if (!(formatted is not null && titleUsesLanguage))
+            if (formatted is not { IncludesLanguage: true })
             {
                 title = $"{title} [{c.Language}]";
             }

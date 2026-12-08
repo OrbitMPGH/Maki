@@ -664,7 +664,7 @@ export function NamingSection() {
   }
 
   const chapterTitleExamples =
-    preview.data?.chapterTitleTitled
+    chapterTitleFormat.trim().length > 0 && preview.data?.chapterTitleTitled
       ? [
           { label: t`Titled`, value: preview.data.chapterTitleTitled },
           { label: t`Untitled`, value: preview.data.chapterTitleUntitled ?? '' },

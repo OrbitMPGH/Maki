@@ -3678,7 +3678,12 @@ function SeriesDetailBody() {
         {comicInfoModalOpen && (
           <Modal
             opened
-            onClose={() => setComicInfoModalOpen(false)}
+            onClose={() => {
+              if (!updateComicInfo.isPending) setComicInfoModalOpen(false)
+            }}
+            closeOnClickOutside={!updateComicInfo.isPending}
+            closeOnEscape={!updateComicInfo.isPending}
+            withCloseButton={!updateComicInfo.isPending}
             title={
               <ModalHeading
                 title={t`Update ComicInfo`}
@@ -3691,10 +3696,15 @@ function SeriesDetailBody() {
               label={t`Replace existing chapter titles`}
               description={t`Overwrites existing embedded titles with the current chapter title format.`}
               checked={replaceComicInfoTitles}
+              disabled={updateComicInfo.isPending}
               onChange={(e) => setReplaceComicInfoTitles(e.currentTarget.checked)}
             />
             <ModalFooter>
-              <Button variant="default" onClick={() => setComicInfoModalOpen(false)}>
+              <Button
+                variant="default"
+                disabled={updateComicInfo.isPending}
+                onClick={() => setComicInfoModalOpen(false)}
+              >
                 <Trans>Cancel</Trans>
               </Button>
               <Button
@@ -3706,9 +3716,10 @@ function SeriesDetailBody() {
                     {
                       onSuccess: (r) => {
                         setComicInfoModalOpen(false)
-                        const updatedText = plural(r.updated, { one: '# file updated', other: '# files updated' })
-                        if (r.skippedHardlinks > 0) {
-                          const skippedText = plural(r.skippedHardlinks, {
+                        const { updated, skippedHardlinks } = r
+                        const updatedText = plural(updated, { one: '# file updated', other: '# files updated' })
+                        if (skippedHardlinks > 0) {
+                          const skippedText = plural(skippedHardlinks, {
                             one: '# hardlinked file skipped',
                             other: '# hardlinked files skipped',
                           })
@@ -3716,6 +3727,9 @@ function SeriesDetailBody() {
                         } else {
                           notify.ok(updatedText)
                         }
+                      },
+                      onError: (err) => {
+                        notify.err(errorText(err))
                       },
                     },
                   )

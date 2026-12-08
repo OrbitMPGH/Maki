@@ -5,6 +5,13 @@ using Maki.Core.Reading;
 namespace Maki.Core.Naming;
 
 /// <summary>
+/// A rendered custom display title plus which disambiguating tokens actually contributed to the
+/// chosen output (so optional blocks or <c>&lt;A|B&gt;</c> branches that did not render do not
+/// suppress a language suffix or series prefix).
+/// </summary>
+public readonly record struct ResolvedDisplayTitle(string Text, bool IncludesLanguage, bool IncludesSeriesTitle);
+
+/// <summary>
 /// Resolves a chapter's human-facing display title for external catalogues (Komga, OPDS) and
 /// embedded <c>ComicInfo.xml</c>.
 /// <para>
@@ -19,7 +26,7 @@ public static class ChapterDisplayTitle
     /// Formats a chapter under a custom display template, or returns null when in Automatic mode,
     /// for one-shots/unnumbered rows, or when no chapter-identifying token resolved.
     /// </summary>
-    public static string? Resolve(
+    public static ResolvedDisplayTitle? Resolve(
         string? format, Series series, Chapter chapter,
         string? group = null, string? releaseName = null, string? filePath = null)
     {
@@ -44,7 +51,9 @@ public static class ChapterDisplayTitle
             };
 
         var context = new NamingContext(series, effectiveChapter, Group: group, ForDisplay: true);
-        return NamingFormatter.TryFormatDisplay(format, context, out var rendered) ? rendered : null;
+        return NamingFormatter.TryFormatDisplay(format, context, out var rendered, out var hasLanguage, out var hasSeriesTitle)
+            ? new ResolvedDisplayTitle(rendered, hasLanguage, hasSeriesTitle)
+            : null;
     }
 
     /// <summary>
@@ -58,7 +67,7 @@ public static class ChapterDisplayTitle
     {
         if (Resolve(format, series, chapter, group, releaseName, filePath) is { } formatted)
         {
-            return formatted;
+            return formatted.Text;
         }
 
         var meaningful = ChapterTitles.Meaningful(chapter, group, releaseName, filePath);
@@ -80,7 +89,7 @@ public static class ChapterDisplayTitle
     {
         if (Resolve(format, series, chapter, group, releaseName, filePath) is { } formatted)
         {
-            return formatted;
+            return formatted.Text;
         }
 
         var meaningful = ChapterTitles.Meaningful(chapter, group, releaseName, filePath);
@@ -89,15 +98,17 @@ public static class ChapterDisplayTitle
 
     /// <summary>
     /// <c>ComicInfo.xml</c>'s <c>&lt;Title&gt;</c> for a single chapter. Automatic preserves a
-    /// meaningful title and falls back to <c>Chapter N</c>, <c>Volume V</c>, or the series title.
+    /// meaningful title and falls back to <c>Chapter N</c>, <c>Volume V</c>, or the series title
+    /// (also honouring parsed filename numbering when the linked chapter row has none).
     /// </summary>
     public static string ForComicInfo(
         string? format, Series series, Chapter chapter,
-        string? group = null, string? releaseName = null, string? filePath = null)
+        string? group = null, string? releaseName = null, string? filePath = null,
+        decimal? fallbackNumber = null, int? fallbackVolume = null)
     {
         if (Resolve(format, series, chapter, group, releaseName, filePath) is { } formatted)
         {
-            return formatted;
+            return formatted.Text;
         }
 
         var meaningful = ChapterTitles.Meaningful(chapter, group, releaseName, filePath);
@@ -106,11 +117,16 @@ public static class ChapterDisplayTitle
             return meaningful;
         }
 
-        if (chapter.Number is decimal n)
+        if ((chapter.Number ?? fallbackNumber) is decimal n)
         {
             return $"Chapter {n.ToString("0.###", CultureInfo.InvariantCulture)}";
         }
 
-        return !chapter.IsOneShot && chapter.Volume is int v ? $"Volume {v}" : series.Title;
+        if ((chapter.Volume ?? fallbackVolume) is int v)
+        {
+            return $"Volume {v}";
+        }
+
+        return series.Title;
     }
 }
