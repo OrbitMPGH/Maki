@@ -383,4 +383,17 @@ public class QueueControllerTests : IDisposable
         Assert.Equal(409, Assert.IsAssignableFrom<ObjectResult>(result).StatusCode);
         Assert.Equal(QueueStatus.AwaitingImport, StatusOf(id));
     }
+
+    [Fact]
+    public async Task List_clamps_extreme_page_without_overflowing_skip()
+    {
+        SeedItem(QueueStatus.Queued);
+
+        var result = await Controller().List(page: int.MaxValue, pageSize: 100, ct: CancellationToken.None);
+
+        var dto = Assert.IsType<QueueHistoryDto>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.Empty(dto.Items);
+        Assert.Equal(1, dto.Total);
+        Assert.Equal(int.MaxValue / 100, dto.Page);
+    }
 }

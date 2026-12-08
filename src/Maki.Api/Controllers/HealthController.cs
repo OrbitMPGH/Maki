@@ -280,7 +280,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
         if (kind == "duplicate") return await DuplicateGroups(query, scope, page, ct);
         if (kind == "unlinked") return await UnlinkedCases(query, page, fileCase, ct);
         var total = await query.CountAsync(ct);
-        var ids = await query.OrderBy(f => f.RelativePath).Skip((Math.Max(page, 1) - 1) * 30).Take(30).Select(f => f.Id).ToListAsync(ct);
+        var ids = await query.OrderBy(f => f.RelativePath).Skip(SkipFor(page, 30)).Take(30).Select(f => f.Id).ToListAsync(ct);
         var items = await Rows(ids, ct);
         if (kind != "missing") return Ok(new { total, items });
         return Ok(new { total, items, moves = await MissingSummary(query, ids, ct) });
@@ -366,7 +366,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
         var listed = (fileCase == null ? classified : classified.Where(c => c.Case == fileCase).ToList())
             .OrderBy(c => c.RelativePath, StringComparer.OrdinalIgnoreCase).ToList();
         var byId = classified.ToDictionary(c => c.Id);
-        var ids = listed.Skip((Math.Max(page, 1) - 1) * 30).Take(30).Select(c => c.Id).ToList();
+        var ids = listed.Skip(SkipFor(page, 30)).Take(30).Select(c => c.Id).ToList();
         return Ok(new
         {
             total = listed.Count,
@@ -396,7 +396,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
             .Select(g => inScope == null ? g : g.Where(c => inScope.Contains(c.Id)).ToList())
             .Where(g => g.Count > 0)
             .OrderBy(g => g[0].RelativePath, StringComparer.OrdinalIgnoreCase).ToList();
-        var shown = groups.Skip((Math.Max(page, 1) - 1) * 30).Take(30).ToList();
+        var shown = groups.Skip(SkipFor(page, 30)).Take(30).ToList();
         var leadIds = shown.Select(g => g[0].Id).ToArray();
         var leads = await db.HealthFiles.AsNoTracking().Where(f => leadIds.Contains(f.Id))
             .Select(f => new { f.Id, f.RelativePath, f.Version, f.RootFolderId, f.SeriesId, f.ChapterFileId, f.Size, f.ContentHash, f.Status, f.AnalyzedAt })
@@ -858,7 +858,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
             .GroupBy(o => new { o.Kind, o.Status, o.ErrorKey, o.ErrorParamsJson, o.Error })
             .Select(g => new { g.Key.Kind, g.Key.Status, g.Key.ErrorKey, g.Key.ErrorParamsJson, g.Key.Error, Count = g.Count(), Newest = g.Max(o => o.Id) })
             .OrderByDescending(g => g.Newest)
-            .Skip((Math.Max(1, page) - 1) * OperationGroupPage).Take(OperationGroupPage)
+            .Skip(SkipFor(page, OperationGroupPage)).Take(OperationGroupPage)
             .ToListAsync(ct);
 
         // Each group's newest rows, picked from one newest-first read of the keys rather than one query per
@@ -1173,7 +1173,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
     [HttpGet("history")]
     public async Task<IActionResult> History([FromQuery] int page = 1, CancellationToken ct = default)
     {
-        var rows = await db.HealthHistory.AsNoTracking().OrderByDescending(h => h.Id).Skip((Math.Max(1, page) - 1) * 30).Take(30).ToListAsync(ct);
+        var rows = await db.HealthHistory.AsNoTracking().OrderByDescending(h => h.Id).Skip(SkipFor(page, 30)).Take(30).ToListAsync(ct);
         var checkOf = (string? json) => HealthMonitor.HealthParams(json).GetValueOrDefault("check") as string;
         var checkIds = rows.Where(r => r.Kind == "transition").Select(r => checkOf(r.ParamsJson)).OfType<string>().Distinct().ToList();
         var checks = await db.HealthChecks.AsNoTracking().Where(c => checkIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
@@ -1267,6 +1267,9 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
     public async Task<IActionResult> Findings([FromQuery] int? fileId = null, [FromQuery] string? state = null, [FromQuery] int page = 1, CancellationToken ct = default)
     {
         var query = db.HealthFindings.Where(f => (fileId == null || f.FileId == fileId) && (state == null || f.State == state));
-        return Ok(new { total = await query.CountAsync(ct), items = await query.OrderByDescending(f => f.Id).Skip((Math.Max(1, page)-1)*30).Take(30).ToListAsync(ct) });
+        return Ok(new { total = await query.CountAsync(ct), items = await query.OrderByDescending(f => f.Id).Skip(SkipFor(page, 30)).Take(30).ToListAsync(ct) });
     }
+
+    private static int SkipFor(int page, int pageSize) =>
+        (Math.Clamp(page, 1, int.MaxValue / pageSize) - 1) * pageSize;
 }

@@ -25,7 +25,7 @@ public class RootFolderController(
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct)
     {
-        var folders = currentUser.AllRootFolders || currentUser.Has(MakiPermission.Admin)
+        var folders = currentUser.AllRootFolders
             ? await db.RootFolders.ToListAsync(ct)
             : await db.RootFolders.Where(f => currentUser.RootFolderIds.Contains(f.Id)).ToListAsync(ct);
         return Ok(folders.Select(ToDto));

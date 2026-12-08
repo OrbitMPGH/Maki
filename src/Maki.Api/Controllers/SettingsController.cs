@@ -485,6 +485,7 @@ public class SettingsController(
     /// </summary>
     [Authorize(Policy = Policies.UseOpds)]
     [CookieSessionOnly]
+    [LoginRateLimit]
     [HttpPut("opds")]
     public async Task<IActionResult> SetOpds(
         [FromBody] OpdsSettings request,

@@ -235,6 +235,28 @@ public sealed class KomgaControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Books_unpaged_returns_unpaged_result_ignoring_size()
+    {
+        SeedSeries("Unpaged", 1m, 2m, 3m);
+        var (userId, _) = SeedReader();
+        var controller = Controller(userId);
+
+        var books = Assert.IsType<KomgaPage<KomgaBook>>(Ok(await controller.Books(
+            null, null, null, null, page: 0, size: 1, unpaged: true)));
+        var list = Assert.IsType<KomgaPage<KomgaBook>>(Ok(await controller.BooksList(
+            null, null, page: 0, size: 1, unpaged: true)));
+        var latest = Assert.IsType<KomgaPage<KomgaBook>>(Ok(await controller.LatestBooks(
+            null, page: 0, size: 1, unpaged: true)));
+
+        Assert.Equal(3, books.Content.Count);
+        Assert.True(books.Pageable.Unpaged);
+        Assert.Equal(3, list.Content.Count);
+        Assert.True(list.Pageable.Unpaged);
+        Assert.Equal(3, latest.Content.Count);
+        Assert.True(latest.Pageable.Unpaged);
+    }
+
+    [Fact]
     public async Task The_list_api_filters_by_library_and_searches_with_escaped_terms()
     {
         var plain = SeedSeries("Gamma", 1m);

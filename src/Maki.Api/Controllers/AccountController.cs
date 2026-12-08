@@ -84,7 +84,8 @@ public class AccountController(
     /// </summary>
     private async Task<IReadOnlyList<PushDevice>> DropLiveConnectionsAsync(int userId)
     {
-        var devices = await WebPushSender.DropSubscriptionsAsync(db, userId, HttpContext.RequestAborted);
+        var devices = await WebPushSender.DropSubscriptionsAsync(
+            db, userId, HttpContext?.RequestAborted ?? CancellationToken.None);
         if (hub is not null)
         {
             await EventsHub.DisconnectUserAsync(hub, userId);
@@ -210,6 +211,7 @@ public class AccountController(
         // Every stamp-rotating call here re-issues this device's cookie, as ChangePassword does.
         // Otherwise the next stamp validation, a minute away, signs the user out mid-enrolment.
         await signInManager.RefreshSignInAsync(user);
+        await DropLiveConnectionsAsync(user.Id);
         var key = await userManager.GetAuthenticatorKeyAsync(user);
         if (string.IsNullOrEmpty(key))
         {
@@ -264,8 +266,9 @@ public class AccountController(
         await userManager.SetTwoFactorEnabledAsync(user, true);
         var codes = await userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, RecoveryCodeCount);
         await signInManager.RefreshSignInAsync(user);
+        var devices = await DropLiveConnectionsAsync(user.Id);
         await auditLog.LogAsync(AuthEventType.TwoFactorEnabled, user.UserName ?? string.Empty, user.Id, HttpContext, ct: ct);
-        await AlertAsync(user.Id, AccountSecurityAlerts.TwoFactorEnabled, ct);
+        await AlertAsync(user.Id, AccountSecurityAlerts.TwoFactorEnabled, ct, devices: devices);
 
         // Shown once. Identity stores them hashed, so there is no second chance to read them.
         return Ok(new { recoveryCodes = codes ?? [] });
@@ -487,6 +490,7 @@ public class AccountController(
 
         // RemoveLoginAsync rotates the security stamp.
         await signInManager.RefreshSignInAsync(user);
+        await DropLiveConnectionsAsync(user.Id);
         await auditLog.LogAsync(AuthEventType.UserUpdated, user.UserName ?? string.Empty, user.Id,
             HttpContext, detail: "single sign-on login removed", ct: ct);
         return NoContent();

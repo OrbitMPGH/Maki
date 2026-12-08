@@ -53,13 +53,25 @@ public class RootFolderControllerTests : IDisposable
             .ToArray();
 
     [Fact]
-    public async Task List_shows_every_folder_to_an_admin_without_a_blanket_grant()
+    public async Task List_does_not_bypass_grants_for_an_admin_without_all_root_folders()
     {
-        var first = SeedFolder();
-        var second = SeedFolder();
+        SeedFolder();
+        SeedFolder();
         var admin = new TestCurrentUser(1, permissions: MakiPermission.Admin, allRootFolders: false);
 
         var result = await Controller(admin).List(CancellationToken.None);
+
+        Assert.Empty(ListedIds(result));
+    }
+
+    [Fact]
+    public async Task List_shows_every_folder_to_a_user_with_all_root_folders()
+    {
+        var first = SeedFolder();
+        var second = SeedFolder();
+        var user = new TestCurrentUser(1, permissions: MakiPermission.AddSeries, allRootFolders: true);
+
+        var result = await Controller(user).List(CancellationToken.None);
 
         Assert.Equal(new[] { first, second }.Order().ToArray(), ListedIds(result));
     }

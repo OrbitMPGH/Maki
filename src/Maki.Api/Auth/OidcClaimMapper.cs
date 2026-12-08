@@ -97,16 +97,18 @@ public static class OidcClaimMapper
 
     /// <summary>
     /// The value stored in <c>AspNetUserLogins.ProviderKey</c> for an OIDC login: the subject scoped
-    /// by the normalized authority, so a subject reused by a different provider, or a cosmetic edit
-    /// to <c>auth.oidcauthority</c> (casing, http vs https), cannot resolve to the wrong account.
+    /// by the normalized authority, so a subject reused by a different provider, or a casing or
+    /// trailing-slash edit to <c>auth.oidcauthority</c>, cannot resolve to the wrong account.
     /// </summary>
     public static string ScopedProviderKey(OidcRuntimeOptions options, string subject) =>
         $"{NormalizeAuthority(options.Authority)}|{subject}";
 
     /// <summary>
     /// Lowercases the scheme and host of an authority URL and drops a trailing slash, so that
-    /// changing only the casing of <c>auth.oidcauthority</c>, or switching it between http and
-    /// https, does not change the key every existing login is stored under and unlink every user.
+    /// changing only the casing or trailing slash of <c>auth.oidcauthority</c> does not change the
+    /// key every existing login is stored under and unlink every user. Scheme changes (such as
+    /// <c>http</c> to <c>https</c>) still produce a distinct key, matching the persisted
+    /// <c>AspNetUserLogins.ProviderKey</c> format.
     /// </summary>
     public static string NormalizeAuthority(string authority)
     {

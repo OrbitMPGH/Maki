@@ -987,10 +987,29 @@ public class ImportListServiceTests : IDisposable
 
         private readonly Dictionary<long, string> _catalogue = [];
 
+        public string GetRating(long id) => _catalogue.GetValueOrDefault(id, "safe");
+
         /// <summary>Ids the shortlist insert can find, each with the content rating the dump gives it.</summary>
         public void Catalogue(params long[] ids) => Catalogue(ids, "safe");
 
         public void Catalogue(long id, string rating) => Catalogue([id], rating);
+
+        public override Task<SeriesMetadata?> GetAsync(string providerId, CancellationToken ct = default)
+        {
+            if (!Available || !long.TryParse(providerId, out var id) || NotInDump.Contains(id))
+            {
+                return Task.FromResult<SeriesMetadata?>(null);
+            }
+
+            return Task.FromResult<SeriesMetadata?>(new SeriesMetadata
+            {
+                ProviderId = providerId,
+                Title = $"Series {providerId}",
+                MangaBakaId = (int)id,
+                Year = 2020,
+                ContentRating = _catalogue.GetValueOrDefault(id, "safe"),
+            });
+        }
 
         private void Catalogue(IEnumerable<long> ids, string rating)
         {
@@ -1052,7 +1071,34 @@ public class ImportListServiceTests : IDisposable
                     Title = $"Series {providerId}",
                     MangaBakaId = int.Parse(providerId),
                     Year = 2020,
+                    ContentRating = store.GetRating(long.Parse(providerId)),
                 });
+    }
+
+    [Fact]
+    public async Task SyncUser_skips_series_above_user_max_content_rating_for_add_and_request()
+    {
+        var adderId = SeedUser("adder", MakiPermission.AddSeries | MakiPermission.UseTrackers, ceiling: "safe");
+        var requesterId = SeedUser("requester", MakiPermission.UseTrackers, ceiling: "safe");
+        _store.Catalogue(1001, "erotica");
+        _store.Catalogue(1002, "safe");
+        _tracker.Entries = [Entry("r1", mangaBaka: 1001), Entry("r2", mangaBaka: 1002)];
+
+        var addResult = await Service().RunUserAsync(adderId, null, full: false, CancellationToken.None);
+        Assert.Equal(1, addResult!.Added);
+        Assert.Equal(1, addResult.Skipped);
+
+        using (var db = _db.NewContext())
+        {
+            Assert.False(db.Series.Any(s => s.MangaBakaId == 1001));
+            Assert.True(db.Series.Any(s => s.MangaBakaId == 1002));
+            db.Series.RemoveRange(db.Series);
+            db.SaveChanges();
+        }
+
+        var reqResult = await Service().RunUserAsync(requesterId, null, full: false, CancellationToken.None);
+        Assert.Equal(1, reqResult!.Requested);
+        Assert.Equal(1, reqResult.Skipped);
     }
 
     private sealed class SilentBroadcaster() : EventBroadcaster(null!, null!)

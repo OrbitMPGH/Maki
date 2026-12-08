@@ -44,8 +44,8 @@ public class QueueController(
         [FromQuery] int page = 1, [FromQuery] int pageSize = 200, [FromQuery] int? seriesId = null,
         CancellationToken ct = default)
     {
-        page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 200);
+        page = Math.Clamp(page, 1, int.MaxValue / pageSize);
 
         var query = db.DownloadQueue
             .Where(q => q.Status != QueueStatus.Completed && q.Status != QueueStatus.Cancelled);
@@ -81,8 +81,8 @@ public class QueueController(
         [FromQuery] int page = 1, [FromQuery] int pageSize = 25, [FromQuery] string? status = null,
         [FromQuery] string? search = null, CancellationToken ct = default)
     {
-        page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
+        page = Math.Clamp(page, 1, int.MaxValue / pageSize);
 
         var query = HistoryQuery(status, search);
 
@@ -108,8 +108,8 @@ public class QueueController(
         [FromQuery] int page = 1, [FromQuery] int pageSize = 25, [FromQuery] string? status = null,
         [FromQuery] string? search = null, CancellationToken ct = default)
     {
-        page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
+        page = Math.Clamp(page, 1, int.MaxValue / pageSize);
 
         // Every settled row, slim: housekeeping keeps 30 days of them, so this stays small.
         var slim = await HistoryQuery(status, search)

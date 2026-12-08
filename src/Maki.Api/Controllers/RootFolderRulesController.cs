@@ -157,7 +157,7 @@ public class RootFolderRulesController(
         var series = SeriesMetadataMapper.NewFromMetadata(metadata);
         var subject = RootFolderRoutingService.SubjectFor(
             series, addedFrom, admin && addedBy is > 0 ? addedBy : currentUser.UserId);
-        IReadOnlyCollection<int>? usable = currentUser.AllRootFolders || admin ? null : currentUser.RootFolderIds;
+        IReadOnlyCollection<int>? usable = currentUser.AllRootFolders ? null : currentUser.RootFolderIds;
         var route = await routing.MatchAsync(subject, usable, ct);
         return Ok(new RootFolderRouteDto(route?.RootFolderId, route?.RuleId));
     }

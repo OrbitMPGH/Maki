@@ -315,7 +315,7 @@ public class SeriesRequestsController(
                     request.MetadataProviderId!, body.RootFolderId, monitored: true, body.MonitorNewItems, ct,
                     attributedUserId: request.UserId, addedFrom: "request", originatingRequest: request,
                     clientMutationId: SeriesCreationResult.MutationIdFor(request),
-                    usableRootFolderIds: currentUser.AllRootFolders || currentUser.Has(MakiPermission.Admin)
+                    usableRootFolderIds: currentUser.AllRootFolders
                         ? null
                         : currentUser.RootFolderIds);
 

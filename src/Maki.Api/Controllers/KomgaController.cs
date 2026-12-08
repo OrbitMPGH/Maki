@@ -270,7 +270,7 @@ public class KomgaController(
         CancellationToken ct = default) =>
         Ok(await catalog.BooksAsync(
             new KomgaBookQuery(search, Ids(libraryId), Values(readStatus), sort?.FirstOrDefault()),
-            PageNumber(page), PageSize(size, unpaged) ?? MaxPageSize, ct));
+            PageNumber(page), PageSize(size, unpaged), ct));
 
     [HttpPost("v1/books/list")]
     [KomgaReadOnlyPost]
@@ -282,14 +282,14 @@ public class KomgaController(
         [FromQuery] bool unpaged = false,
         CancellationToken ct = default) =>
         Ok(await catalog.BooksAsync(KomgaSearchQuery.Books(search, sort?.FirstOrDefault()),
-            PageNumber(page), PageSize(size, unpaged) ?? MaxPageSize, ct));
+            PageNumber(page), PageSize(size, unpaged), ct));
 
     [HttpGet("v1/books/latest")]
     public async Task<IActionResult> LatestBooks(
         [FromQuery(Name = "library_id")] string[]? libraryId, [FromQuery] int page = 0, [FromQuery] int? size = null,
         [FromQuery] bool unpaged = false, CancellationToken ct = default) =>
         Ok(await catalog.BooksAsync(new KomgaBookQuery(LibraryIds: Ids(libraryId), Sort: "createdDate,desc"),
-            PageNumber(page), PageSize(size, unpaged) ?? MaxPageSize, ct));
+            PageNumber(page), PageSize(size, unpaged), ct));
 
     [HttpGet("v1/books/ondeck")]
     public async Task<IActionResult> OnDeck(

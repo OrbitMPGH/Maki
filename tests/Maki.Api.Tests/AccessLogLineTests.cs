@@ -86,6 +86,18 @@ public class AccessLogLineTests
         Assert.Equal(written, Parse(Context(path: path, status: 404)).Groups["request"].Value);
     }
 
+    [Theory]
+    [InlineData("https://maki.example/api/v1/opds/secret-token/books?page=2", "https://maki.example/api/v1/opds/redacted/books?page=2")]
+    [InlineData("https://maki.example/api/v1/opds/secret-token", "https://maki.example/api/v1/opds/redacted")]
+    [InlineData("/api/v1/opds/secret-token/books", "/api/v1/opds/redacted/books")]
+    public void The_opds_token_in_referer_is_also_redacted(string referer, string written)
+    {
+        var context = Context();
+        context.Request.Headers.Referer = referer;
+
+        Assert.Equal(written, Parse(context).Groups["referer"].Value);
+    }
+
     [Fact]
     public void The_sso_callback_code_and_state_are_masked()
     {
