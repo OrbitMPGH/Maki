@@ -1,5 +1,6 @@
 using System.Data;
 using Maki.Core.Entities;
+using Maki.Core.Reading;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -288,7 +289,9 @@ public class SourceMappingRemovalService(
 
             chapter.NumberRaw = preferred.Select(l => l.NumberRaw).FirstOrDefault(v => v is not null);
             chapter.Volume = preferred.Select(l => l.Volume).FirstOrDefault(v => v is not null);
-            chapter.Title = preferred.Select(l => l.Title).FirstOrDefault(v => v is not null);
+            chapter.Title = preferred
+                .Select(l => ChapterTitles.CleanSourceTitle(chapter.Number, l.Title))
+                .FirstOrDefault(v => v is not null);
             chapter.ReleaseDate = preferred.Select(l => l.ReleaseDate).FirstOrDefault(v => v is not null);
         }
     }

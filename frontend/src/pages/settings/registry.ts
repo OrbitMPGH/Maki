@@ -588,10 +588,22 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'naming',
     tab: 'library',
-    title: msg`Folder & file naming`,
+    title: msg`Naming`,
     admin: true,
     keywords: msg({
-      message: `folder naming, rename folder, rename files, imported files, chapter format, series folder format, naming tokens, file name, rename all`,
+      message: `folder naming, rename folder, rename files, imported files, chapter format, chapter title format, series folder format, naming tokens, file name, rename all`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
+    id: 'chapter-title-format',
+    tab: 'library',
+    within: 'naming',
+    since: 'next',
+    admin: true,
+    title: msg`Chapter title format`,
+    keywords: msg({
+      message: `chapter title, display title, chapter title format, komga, opds, comicinfo, template, release group`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },

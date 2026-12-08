@@ -3525,6 +3525,10 @@ msgstr "{selectedCount, plural, one {Definir status de leitura de # série} many
 msgid "{selectedCount, plural, one {Tag # series} other {Tag # series}}"
 msgstr "{selectedCount, plural, one {Adicionar tag a # série} many {Adicionar tag a # séries} other {Adicionar tag a # séries}}"
 
+#: src/pages/LibraryPage.tsx
+msgid "{selectedCount, plural, one {Update ComicInfo for # series} other {Update ComicInfo for # series}}"
+msgstr ""
+
 #. placeholder {0}: plan.files.length
 #: src/components/ImportReviewModal.tsx
 #, fuzzy
@@ -3663,6 +3667,11 @@ msgstr "{skipped, plural, one {# fica de fora} many {# ficam de fora} other {# f
 #, fuzzy
 msgid "{skipped, plural, one {# skipped} other {# skipped}}"
 msgstr "{skipped, plural, one {# ignorado} many {# ignorados} other {# ignorados}}"
+
+#: src/pages/LibraryPage.tsx
+#: src/pages/SeriesDetailPage.tsx
+msgid "{skippedHardlinks, plural, one {# hardlinked file skipped} other {# hardlinked files skipped}}"
+msgstr ""
 
 #: src/components/import/MihonReview.tsx
 #, fuzzy
@@ -4158,6 +4167,10 @@ msgstr "{unsent, plural, one {# posição de leitura ainda não chegou ao servid
 msgid "{unusedName} is not used."
 msgstr "{unusedName} não está em uso."
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "{updated, plural, one {# file updated} other {# files updated}}"
+msgstr ""
+
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "{updated, plural, one {Notifications updated for # series} other {Notifications updated for # series}}"
@@ -4182,6 +4195,14 @@ msgstr "{updated, plural, one {Marcada com tags # série} many {Marcadas com tag
 #, fuzzy
 msgid "{updated, plural, one {Updated # record} other {Updated # records}}"
 msgstr "{updated, plural, one {# registro atualizado} many {# registros atualizados} other {# registros atualizados}}"
+
+#: src/pages/LibraryPage.tsx
+msgid "{updatedFiles, plural, one {# file updated} other {# files updated}}"
+msgstr ""
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "{updatedText}, {skippedText}"
+msgstr ""
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -7317,6 +7338,7 @@ msgid "Auto-tag rules"
 msgstr "Regras de auto-tag"
 
 #: src/components/settings/OfflineReadingSection.tsx
+#: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #: src/pages/settings/SystemCards.tsx
 #: src/pages/settings/UpscalingSection.tsx
@@ -8690,6 +8712,16 @@ msgstr "Os registros de capítulos, as marcas de Desejado e o histórico de leit
 msgid "Chapter snapshots refreshed"
 msgstr "Snapshots de capítulos atualizados"
 
+#: src/pages/settings/LibraryCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Chapter title format"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "chapter title, display title, chapter title format, komga, opds, comicinfo, template, release group"
+msgstr ""
+
 #: src/api/inbox.ts
 #, fuzzy
 msgid "Chapter upgraded"
@@ -9503,6 +9535,10 @@ msgstr "ComicInfo e capas"
 #, fuzzy
 msgid "comicinfo, comicinfo.xml, cover.jpg, folder poster, library files, komga"
 msgstr "comicinfo, comicinfo.xml, cover.jpg, pôster da pasta, arquivos da biblioteca, komga"
+
+#: src/pages/LibraryPage.tsx
+msgid "ComicInfo: {updatedText}, {skippedText}"
+msgstr ""
 
 #. Glossary: what the manga term "Manhua" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -13553,17 +13589,10 @@ msgstr "Sem seios."
 msgid "Folder"
 msgstr "Pasta"
 
-#: src/pages/settings/LibraryCards.tsx
-#: src/pages/settings/registry.ts
-#, fuzzy
-msgid "Folder & file naming"
-msgstr "Nomes de pastas e arquivos"
-
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
-#, fuzzy
-msgid "folder naming, rename folder, rename files, imported files, chapter format, series folder format, naming tokens, file name, rename all"
-msgstr "nome de pasta, renomear pasta, renomear arquivos, arquivos importados, formato de capítulo, formato da pasta da série, tokens de nomeação, nome de arquivo, renomear tudo"
+msgid "folder naming, rename folder, rename files, imported files, chapter format, chapter title format, series folder format, naming tokens, file name, rename all"
+msgstr ""
 
 #: src/components/settings/FolderBrowserModal.tsx
 #: src/components/SetupWizard.tsx
@@ -18681,6 +18710,11 @@ msgstr "nomeia mais de uma série"
 msgid "Names such as import or mangafire. End with * to match a prefix, like torrent:*."
 msgstr "Nomes como import ou mangafire. Termine com * para corresponder a um prefixo, como torrent:*."
 
+#: src/pages/settings/LibraryCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Naming"
+msgstr ""
+
 #: src/components/NamingTokenModal.tsx
 #, fuzzy
 msgid "Naming format"
@@ -21283,6 +21317,7 @@ msgstr "Um quadro por gênero, cada um abre os títulos mais populares."
 #: src/components/series/chapterTable.ts
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/ActivityPage.tsx
+#: src/pages/settings/LibraryCards.tsx
 #, fuzzy
 msgid "One-shot"
 msgstr "One-shot"
@@ -21837,6 +21872,11 @@ msgstr "Substitui o canal padrão do webhook."
 #, fuzzy
 msgid "Overview"
 msgstr "Visão geral"
+
+#: src/pages/LibraryPage.tsx
+#: src/pages/SeriesDetailPage.tsx
+msgid "Overwrites existing embedded titles with the current chapter title format."
+msgstr ""
 
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
@@ -24910,6 +24950,11 @@ msgstr "Repete"
 msgid "Replace"
 msgstr "Substituição"
 
+#: src/pages/LibraryPage.tsx
+#: src/pages/SeriesDetailPage.tsx
+msgid "Replace existing chapter titles"
+msgstr ""
+
 #: src/components/import/ManualImport.tsx
 #, fuzzy
 msgid "Replace existing files"
@@ -25659,6 +25704,14 @@ msgstr "Revogar {revokingName}?"
 #, fuzzy
 msgid "Revoked"
 msgstr "Revogado"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "Rewrites ComicInfo.xml inside each CBZ of this series. Hardlinked archives are skipped."
+msgstr ""
+
+#: src/pages/LibraryPage.tsx
+msgid "Rewrites ComicInfo.xml inside each CBZ. Hardlinked archives are skipped."
+msgstr ""
 
 #: src/pages/stats/sectionList.ts
 #, fuzzy
@@ -27191,6 +27244,10 @@ msgstr "Enviada no cabeçalho <0>X-Api-Key</0>. Uma chave age como você."
 #, fuzzy
 msgid "Sent to the download client: {title}"
 msgstr "Enviado ao cliente de download: {title}"
+
+#: src/components/NamingTokenModal.tsx
+msgid "Separate alternatives with {pipeMarker} inside {openMarker}...{closeMarker} to fall back: <0>{fallbackExample}</0> uses the chapter title when present, otherwise Chapter 24."
+msgstr ""
 
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
@@ -29603,9 +29660,12 @@ msgid "Text"
 msgstr "Texto"
 
 #: src/components/NamingTokenModal.tsx
-#, fuzzy
+msgid "Text between {openMarker} and {closeMarker} is kept only when every token inside has a value: <0>{optionalExample}</0> is omitted when a chapter has no title."
+msgstr ""
+
+#: src/components/NamingTokenModal.tsx
 msgid "Text between {openMarker} and {closeMarker} is kept only when every token inside has a value: <0>{optionalExample}</0> leaves out the brackets too when a chapter has no group."
-msgstr "O texto entre {openMarker} e {closeMarker} só é mantido quando cada token dentro dele tem valor: <0>{optionalExample}</0> também tira os colchetes quando um capítulo não tem grupo."
+msgstr ""
 
 #: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/registry.ts
@@ -31393,6 +31453,10 @@ msgstr "Pesquisa por título"
 msgid "Title uncertain"
 msgstr "Título incerto"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Titled"
+msgstr ""
+
 #: src/pages/CreatorPage.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #, fuzzy
@@ -32297,6 +32361,10 @@ msgstr "Até amanhã de manhã"
 msgid "Until: {end}"
 msgstr "Até: {end}"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Untitled"
+msgstr ""
+
 #: src/components/import/ManualImport.tsx
 #: src/components/layout/SectionSettings.tsx
 #, fuzzy
@@ -32353,6 +32421,11 @@ msgstr "Atualizado, verificado pela última vez {checkedAtLabel}"
 msgid "Upcoming"
 msgstr "Próximos"
 
+#: src/pages/LibraryPage.tsx
+#: src/pages/SeriesDetailPage.tsx
+msgid "Update"
+msgstr ""
+
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #, fuzzy
 msgid "Update {id}"
@@ -32374,6 +32447,11 @@ msgstr "Atualização disponível"
 #, fuzzy
 msgid "Update available: {latestVersion}"
 msgstr "Atualização disponível: {latestVersion}"
+
+#: src/components/series/SeriesActionsMenu.tsx
+#: src/pages/SeriesDetailPage.tsx
+msgid "Update ComicInfo"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -32723,6 +32801,10 @@ msgstr "Usar trackers"
 #, fuzzy
 msgid "Use your authenticator app"
 msgstr "Usar seu aplicativo autenticador"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Used by Komga and OPDS clients and written to ComicInfo.xml. Leave blank for Automatic."
+msgstr ""
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy

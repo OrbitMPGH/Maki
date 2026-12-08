@@ -137,18 +137,26 @@ public class SettingsController(
         string? SeriesFolderFormat = null,
         string? ChapterFormat = null,
         bool? RenameImportedFiles = null,
-        string? NewSeriesMonitorMode = null);
+        string? NewSeriesMonitorMode = null,
+        string? ChapterTitleFormat = null);
 
-    /// <param name="Example">The token rendered against the sample series and chapter.</param>
-    public record NamingTokenDto(string Token, string Category, string Description, string Example);
+    /// <param name="Example">The token rendered against the sample series and chapter for filenames.</param>
+    /// <param name="AllowInDisplay">Whether this token can be used in the chapter display title format.</param>
+    /// <param name="DisplayExample">The token rendered without filename sanitization for the display title picker.</param>
+    public record NamingTokenDto(
+        string Token, string Category, string Description, string Example,
+        bool AllowInDisplay = false, string? DisplayExample = null);
 
-    public record NamingPreviewRequest(string? SeriesFolderFormat, string? ChapterFormat);
+    public record NamingPreviewRequest(
+        string? SeriesFolderFormat, string? ChapterFormat, string? ChapterTitleFormat = null);
 
     /// <param name="SeriesFolderErrors">Localized reasons the series folder format would be refused.</param>
     /// <param name="ChapterErrors">Same, for the chapter file format. Both empty when the formats are saveable.</param>
     public record NamingPreviewResponse(
         string SeriesFolder, string ChapterFile,
-        IReadOnlyList<string> SeriesFolderErrors, IReadOnlyList<string> ChapterErrors);
+        IReadOnlyList<string> SeriesFolderErrors, IReadOnlyList<string> ChapterErrors,
+        string ChapterTitleTitled = "", string ChapterTitleUntitled = "", string ChapterTitleOneShot = "",
+        IReadOnlyList<string>? ChapterTitleErrors = null);
     /// <param name="Languages">The marker languages to read besides English. Codes without marker words are refused.</param>
     public record NameParsingSettings(IReadOnlyList<string> Languages);
 
@@ -986,7 +994,8 @@ public class SettingsController(
             await naming.SeriesFolderFormatAsync(ct),
             await naming.ChapterFormatAsync(ct),
             await settings.GetAsync(SettingKeys.LibraryRenameImportedFiles, ct) != "false",
-            (await MonitorDefaults.ForNewSeriesAsync(settings, ct)).ToString()));
+            (await MonitorDefaults.ForNewSeriesAsync(settings, ct)).ToString(),
+            await naming.ChapterTitleFormatAsync(ct) ?? string.Empty));
     }
 
     [Authorize(Policy = Policies.Admin)]
@@ -1041,6 +1050,14 @@ public class SettingsController(
             }
         }
 
+        if (request.ChapterTitleFormat is { } requestedTitleFormat &&
+            Maki.Core.Naming.NamingFormatter.ValidateDisplay(requestedTitleFormat) is { Count: > 0 } titleErrors)
+        {
+            var reason = string.Join("; ", titleErrors.Select(e => localizer.Get(e.Key, e.Args)));
+            return this.Fail(localizer, "error.naming.formatInvalid",
+                new { field = localizer.Get("error.naming.fieldChapterTitleFormat"), reason });
+        }
+
         var coverToFolderWasOff = await settings.GetAsync(SettingKeys.LibraryWriteCoverToFolder, ct) != "true";
 
         await settings.SetAsync(SettingKeys.LibraryWriteComicInfo, request.WriteComicInfo ? "true" : "false", ct);
@@ -1064,6 +1081,11 @@ public class SettingsController(
         if (request.ChapterFormat is { } chapterFormat)
         {
             await settings.SetAsync(SettingKeys.LibraryChapterFormat, chapterFormat, ct);
+        }
+
+        if (request.ChapterTitleFormat is { } chapterTitleFormat)
+        {
+            await settings.SetAsync(SettingKeys.LibraryChapterTitleFormat, chapterTitleFormat.Trim(), ct);
         }
 
         // Backfill immediately on the off→on transition so series already in the library don't
@@ -1138,12 +1160,15 @@ public class SettingsController(
             t.Display,
             localizer.Get(t.Category),
             localizer.Get(t.DescriptionKey),
-            Maki.Core.Naming.NamingFormatter.ExampleFor(t, sample))));
+            Maki.Core.Naming.NamingFormatter.ExampleFor(t, sample),
+            t.AllowInDisplay,
+            t.AllowInDisplay ? Maki.Core.Naming.NamingFormatter.ExampleForDisplay(t, sample) : null)));
     }
 
     /// <summary>
-    /// Renders both formats against the sample series and chapter. Server-side so the preview an
-    /// admin approves and the name that lands on disk come out of one implementation.
+    /// Renders all naming formats against the sample series and chapters. Server-side so the
+    /// preview an admin approves and the names that land on disk or in catalogues come out of one
+    /// implementation.
     /// </summary>
     [Authorize(Policy = Policies.Admin)]
     [HttpPost("naming/preview")]
@@ -1151,19 +1176,30 @@ public class SettingsController(
         [FromBody] NamingPreviewRequest request, CancellationToken ct)
     {
         var sample = Maki.Core.Naming.NamingDefaults.SampleContext();
+        var untitledSample = Maki.Core.Naming.NamingDefaults.SampleUntitledContext();
+        var oneShotSample = Maki.Core.Naming.NamingDefaults.SampleOneShotContext();
         var folderFormat = request.SeriesFolderFormat ?? await naming.SeriesFolderFormatAsync(ct);
         var chapterFormat = request.ChapterFormat ?? await naming.ChapterFormatAsync(ct);
+        var titleFormat = request.ChapterTitleFormat ?? (await naming.ChapterTitleFormatAsync(ct) ?? string.Empty);
 
         string Render(Maki.Core.Naming.NamingValidationError e) => localizer.Get(e.Key, e.Args);
         var folderErrors = Maki.Core.Naming.NamingFormatter.Validate(folderFormat).Select(Render).ToList();
         var chapterErrors = Maki.Core.Naming.NamingFormatter.Validate(chapterFormat).Select(Render).ToList();
+        var titleErrors = Maki.Core.Naming.NamingFormatter.ValidateDisplay(titleFormat).Select(Render).ToList();
+        var effectiveTitleFormat = titleErrors.Count == 0 && !string.IsNullOrWhiteSpace(titleFormat)
+            ? titleFormat.Trim()
+            : null;
 
         return Ok(new NamingPreviewResponse(
             Maki.Core.Naming.NamingFormatter.Format(folderFormat, sample),
             Maki.Core.Naming.NamingFormatter.Format(chapterFormat, sample)
                 + Maki.Core.Naming.NamingDefaults.ChapterExtension,
             folderErrors,
-            chapterErrors));
+            chapterErrors,
+            Maki.Core.Naming.ChapterDisplayTitle.ForKomga(effectiveTitleFormat, sample.Series, sample.Chapter!),
+            Maki.Core.Naming.ChapterDisplayTitle.ForKomga(effectiveTitleFormat, untitledSample.Series, untitledSample.Chapter!),
+            Maki.Core.Naming.ChapterDisplayTitle.ForKomga(effectiveTitleFormat, oneShotSample.Series, oneShotSample.Chapter!),
+            titleErrors));
     }
 
     /// <summary>

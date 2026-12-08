@@ -621,38 +621,61 @@ export function NamingSection() {
   // stay editable while a save is in flight without the response yanking the caret back.
   const [folderDraft, setFolderDraft] = useState<string | null>(null)
   const [chapterDraft, setChapterDraft] = useState<string | null>(null)
+  const [chapterTitleDraft, setChapterTitleDraft] = useState<string | null>(null)
   const folderFormat = folderDraft ?? settings?.seriesFolderFormat ?? ''
   const chapterFormat = chapterDraft ?? settings?.chapterFormat ?? ''
+  const chapterTitleFormat = chapterTitleDraft ?? settings?.chapterTitleFormat ?? ''
+  const chapterTitleMark = useNewControlMark('chapter-title-format')
 
   const [debouncedFolder] = useDebouncedValue(folderFormat, 350)
   const [debouncedChapter] = useDebouncedValue(chapterFormat, 350)
-  const preview = useNamingPreview(debouncedFolder, debouncedChapter)
+  const [debouncedChapterTitle] = useDebouncedValue(chapterTitleFormat, 350)
+  const preview = useNamingPreview(debouncedFolder, debouncedChapter, debouncedChapterTitle)
   const folderError = preview.data?.seriesFolderErrors.join('; ') || undefined
   const chapterError = preview.data?.chapterErrors.join('; ') || undefined
-  const stale = debouncedFolder !== folderFormat || debouncedChapter !== chapterFormat
+  const chapterTitleError = preview.data?.chapterTitleErrors?.join('; ') || undefined
+  const stale =
+    debouncedFolder !== folderFormat ||
+    debouncedChapter !== chapterFormat ||
+    debouncedChapterTitle !== chapterTitleFormat
 
   const saveFormats = () => {
     // A stale preview doesn't block the save: the server validates too, and a commit that lands
     // inside the debounce window (closing the token picker right after inserting one) would
     // otherwise be dropped silently.
-    if (!settings || (!stale && (folderError || chapterError))) {
+    if (!settings || (!stale && (folderError || chapterError || chapterTitleError))) {
       return
     }
 
+    const storedTitleFormat = settings.chapterTitleFormat ?? ''
     if (
       folderFormat === settings.seriesFolderFormat &&
-      chapterFormat === settings.chapterFormat
+      chapterFormat === settings.chapterFormat &&
+      chapterTitleFormat.trim() === storedTitleFormat
     ) {
       return
     }
 
-    patch({ seriesFolderFormat: folderFormat, chapterFormat: chapterFormat })
+    patch({
+      seriesFolderFormat: folderFormat,
+      chapterFormat: chapterFormat,
+      chapterTitleFormat: chapterTitleFormat.trim(),
+    })
   }
+
+  const chapterTitleExamples =
+    chapterTitleFormat.trim().length > 0 && preview.data?.chapterTitleTitled
+      ? [
+          { label: t`Titled`, value: preview.data.chapterTitleTitled },
+          { label: t`Untitled`, value: preview.data.chapterTitleUntitled ?? '' },
+          { label: t`One-shot`, value: preview.data.chapterTitleOneShot ?? '' },
+        ].filter((e) => e.value.length > 0)
+      : undefined
 
   return (
     <SettingsSection
       id="naming"
-      title={<Trans>Folder &amp; file naming</Trans>}
+      title={<Trans>Naming</Trans>}
       description={<Trans>Files already on disk keep their names until you rename them.</Trans>}
     >
       <Stack gap="md" mb="md">
@@ -672,6 +695,20 @@ export function NamingSection() {
           onChange={setChapterDraft}
           onCommit={saveFormats}
         />
+        <div id="setting-chapter-title-format" {...chapterTitleMark}>
+          <NamingFormatInput
+            label={t`Chapter title format`}
+            labelExtra={<NewSettingPill id="chapter-title-format" />}
+            description={t`Used by Komga and OPDS clients and written to ComicInfo.xml. Leave blank for Automatic.`}
+            placeholder={t`Automatic`}
+            mode="display"
+            value={chapterTitleFormat}
+            examples={chapterTitleExamples}
+            error={chapterTitleError}
+            onChange={setChapterTitleDraft}
+            onCommit={saveFormats}
+          />
+        </div>
       </Stack>
 
       <Button

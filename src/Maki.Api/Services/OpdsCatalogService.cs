@@ -1,5 +1,6 @@
 using Maki.Api.Localization;
 using Maki.Core.Entities;
+using Maki.Core.Naming;
 using Maki.Core.Opds;
 using Maki.Core.Reading;
 using Maki.Data;
@@ -48,7 +49,8 @@ public class OpdsCatalogService(
     MakiDbContext db,
     ReaderService reader,
     ContinueReadingService continueReading,
-    ILocalizer localizer)
+    ILocalizer localizer,
+    NamingService? naming = null)
 {
     /// <summary>
     /// Series per page of the browse feed. OPDS readers render a feed as one scrolling list and
@@ -260,7 +262,20 @@ public class OpdsCatalogService(
             .AsNoTracking()
             .Active()
             .Where(s => s.Id == seriesId)
-            .Select(s => new { s.Id, s.Title, s.CoverPath })
+            .Select(s => new Series
+            {
+                Id = s.Id,
+                Title = s.Title,
+                SortTitle = s.SortTitle,
+                OriginalTitle = s.OriginalTitle,
+                Year = s.Year,
+                Type = s.Type,
+                Status = s.Status,
+                AuthorStory = s.AuthorStory,
+                AuthorArt = s.AuthorArt,
+                Publisher = s.Publisher,
+                CoverPath = s.CoverPath,
+            })
             .FirstOrDefaultAsync(ct);
 
         if (series is null)
@@ -273,7 +288,8 @@ public class OpdsCatalogService(
             .Where(c => c.SeriesId == seriesId && c.ChapterFileId != null)
             .Select(c => new ChapterRow(
                 c.Id, c.SeriesId, c.Number, c.Volume, c.Title, c.IsOneShot, c.Language,
-                c.ChapterFile!.DateAdded))
+                c.ChapterFile!.DateAdded, c.ReleaseDate, c.EditedAt,
+                c.ChapterFile.Group, c.ChapterFile.ReleaseName, c.ChapterFile.RelativePath))
             .ToListAsync(ct);
 
         // Ordered in memory, not in SQL: Chapter.Number is a decimal stored as REAL, and one-shots
@@ -282,7 +298,7 @@ public class OpdsCatalogService(
 
         var slice = ordered.Skip(page * ChapterPageSize).Take(ChapterPageSize).ToList();
         var entries = await ChapterEntriesAsync(
-            ctx, slice, new Dictionary<int, string>(), includeSeriesTitle: false, ct);
+            ctx, slice, new Dictionary<int, Series> { [series.Id] = series }, includeSeriesTitle: false, ct);
 
         var links = PagingLinks(
             ctx, $"{ctx.Base}/series/{seriesId}", OpdsXml.AcquisitionType, page, ChapterPageSize, ordered.Count);
@@ -323,7 +339,8 @@ public class OpdsCatalogService(
             .Where(c => c.ChapterFileId != null && fileIds.Contains(c.ChapterFileId!.Value))
             .Select(c => new ChapterRow(
                 c.Id, c.SeriesId, c.Number, c.Volume, c.Title, c.IsOneShot, c.Language,
-                c.ChapterFile!.DateAdded))
+                c.ChapterFile!.DateAdded, c.ReleaseDate, c.EditedAt,
+                c.ChapterFile.Group, c.ChapterFile.ReleaseName, c.ChapterFile.RelativePath))
             .ToListAsync(ct);
 
         var ordered = rows
@@ -371,7 +388,8 @@ public class OpdsCatalogService(
                 .Where(c => chapterIds.Contains(c.Id))
                 .Select(c => new ChapterRow(
                     c.Id, c.SeriesId, c.Number, c.Volume, c.Title, c.IsOneShot, c.Language,
-                    c.ChapterFile!.DateAdded))
+                    c.ChapterFile!.DateAdded, c.ReleaseDate, c.EditedAt,
+                    c.ChapterFile.Group, c.ChapterFile.ReleaseName, c.ChapterFile.RelativePath))
                 .ToListAsync(ct))
             .ToDictionary(c => c.Id);
 
@@ -386,14 +404,26 @@ public class OpdsCatalogService(
         OpdsContext ctx, string slug, string title, IReadOnlyList<ChapterRow> rows, CancellationToken ct)
     {
         var seriesIds = rows.Select(r => r.SeriesId).Distinct().ToList();
-        var titles = await db.Series
+        var seriesById = await db.Series
             .AsNoTracking()
             .Where(s => seriesIds.Contains(s.Id))
-            .Select(s => new { s.Id, s.Title })
-            .ToDictionaryAsync(s => s.Id, s => s.Title, ct);
-        rows = [.. rows.Where(r => titles.ContainsKey(r.SeriesId))];
+            .Select(s => new Series
+            {
+                Id = s.Id,
+                Title = s.Title,
+                SortTitle = s.SortTitle,
+                OriginalTitle = s.OriginalTitle,
+                Year = s.Year,
+                Type = s.Type,
+                Status = s.Status,
+                AuthorStory = s.AuthorStory,
+                AuthorArt = s.AuthorArt,
+                Publisher = s.Publisher,
+            })
+            .ToDictionaryAsync(s => s.Id, ct);
+        rows = [.. rows.Where(r => seriesById.ContainsKey(r.SeriesId))];
 
-        var entries = await ChapterEntriesAsync(ctx, rows, titles, includeSeriesTitle: true, ct);
+        var entries = await ChapterEntriesAsync(ctx, rows, seriesById, includeSeriesTitle: true, ct);
 
         return new OpdsFeed(
             $"urn:maki:opds:{slug}",
@@ -419,7 +449,7 @@ public class OpdsCatalogService(
     private async Task<List<OpdsEntry>> ChapterEntriesAsync(
         OpdsContext ctx,
         IReadOnlyList<ChapterRow> rows,
-        IReadOnlyDictionary<int, string> seriesTitles,
+        IReadOnlyDictionary<int, Series> seriesById,
         bool includeSeriesTitle,
         CancellationToken ct)
     {
@@ -430,6 +460,7 @@ public class OpdsCatalogService(
 
         var ids = rows.Select(r => r.Id).ToList();
         var slices = await reader.FeedSlicesAsync(ids, ct);
+        var titleFormat = naming is null ? null : await naming.ChapterTitleFormatAsync(ct);
 
         var progress = await db.ChapterProgress
             .AsNoTracking()
@@ -447,14 +478,31 @@ public class OpdsCatalogService(
                 continue;
             }
 
-            var label = ChapterLabel.For(row.Number, row.Volume, row.Title, row.IsOneShot);
-            if (ambiguous.Contains(Identity(row)))
+            seriesById.TryGetValue(row.SeriesId, out var series);
+            var chapter = new Chapter
+            {
+                Id = row.Id,
+                SeriesId = row.SeriesId,
+                Number = row.Number,
+                Volume = row.Volume,
+                Title = row.Title,
+                IsOneShot = row.IsOneShot,
+                Language = row.Language,
+                ReleaseDate = row.ReleaseDate,
+                EditedAt = row.EditedAt,
+            };
+            var formatted = series is not null
+                ? ChapterDisplayTitle.Resolve(titleFormat, series, chapter, row.Group, row.ReleaseName, row.RelativePath)
+                : null;
+            var meaningful = ChapterTitles.Meaningful(chapter, row.Group, row.ReleaseName, row.RelativePath);
+            var label = formatted?.Text ?? ChapterLabel.For(row.Number, row.Volume, meaningful, row.IsOneShot);
+            if (ambiguous.Contains(Identity(row)) && formatted is not { IncludesLanguage: true })
             {
                 label = $"{label} [{row.Language}]";
             }
 
-            var name = includeSeriesTitle && seriesTitles.TryGetValue(row.SeriesId, out var seriesTitle)
-                ? $"{seriesTitle} - {label}"
+            var name = includeSeriesTitle && series is not null && formatted is not { IncludesSeriesTitle: true }
+                ? $"{series.Title} - {label}"
                 : label;
 
             int? lastRead = null;
@@ -550,5 +598,6 @@ public class OpdsCatalogService(
 
     private record ChapterRow(
         int Id, int SeriesId, decimal? Number, int? Volume, string? Title, bool IsOneShot,
-        string Language, DateTime Updated);
+        string Language, DateTime Updated, DateTime? ReleaseDate, DateTime? EditedAt,
+        string? Group, string? ReleaseName, string? RelativePath);
 }

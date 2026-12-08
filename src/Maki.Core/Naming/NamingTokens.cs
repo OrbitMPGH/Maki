@@ -26,9 +26,14 @@ namespace Maki.Core.Naming;
 /// </param>
 /// <param name="Source">The display name of the source the file came from, or null for an import.</param>
 /// <param name="Tier">The file's quality tier; <see cref="QualityTier.Unknown"/> renders empty.</param>
+/// <param name="ForDisplay">
+/// True when rendering a human-facing display title (Komga, OPDS, ComicInfo) rather than a file
+/// name: <c>{Chapter Title}</c> keeps a meaningful title even when it matches the series title.
+/// </param>
 public sealed record NamingContext(
     Series Series, Chapter? Chapter = null, Chapter? Through = null, bool WholeVolumes = false,
-    string? Group = null, string? Source = null, QualityTier Tier = QualityTier.Unknown);
+    string? Group = null, string? Source = null, QualityTier Tier = QualityTier.Unknown,
+    bool ForDisplay = false);
 
 /// <summary>
 /// Catalogue keys for the group headings the token picker shows. Core has no <c>ILocalizer</c>, so
@@ -61,7 +66,9 @@ public sealed record NamingToken(
     string Category,
     string DescriptionKey,
     bool SupportsPadding,
-    Func<NamingContext, string?, string?> Resolve);
+    Func<NamingContext, string?, string?> Resolve,
+    bool AllowInDisplay = false,
+    bool IsChapterIdentifier = false);
 
 /// <summary>
 /// The single catalogue behind the formatter, the save-time validator and the token-picker
@@ -81,37 +88,39 @@ public static class NamingTokens
     public static readonly IReadOnlyList<NamingToken> All =
     [
         // ---- Series -------------------------------------------------------------------------
-        Token("{Series Title}", NamingTokenCategory.Series, (c, _) => c.Series.Title),
+        Token("{Series Title}", NamingTokenCategory.Series, (c, _) => c.Series.Title, display: true),
         Token("{Series TitleYear}", NamingTokenCategory.Series,
-            (c, _) => c.Series.Year is int y ? $"{c.Series.Title} ({y})" : c.Series.Title),
-        Token("{Series CleanTitle}", NamingTokenCategory.Series, (c, _) => CleanTitle(c.Series.Title)),
-        Token("{Series SortTitle}", NamingTokenCategory.Series, (c, _) => c.Series.SortTitle),
-        Token("{Series OriginalTitle}", NamingTokenCategory.Series, (c, _) => c.Series.OriginalTitle),
+            (c, _) => c.Series.Year is int y ? $"{c.Series.Title} ({y})" : c.Series.Title, display: true),
+        Token("{Series CleanTitle}", NamingTokenCategory.Series, (c, _) => CleanTitle(c.Series.Title), display: true),
+        Token("{Series SortTitle}", NamingTokenCategory.Series, (c, _) => c.Series.SortTitle, display: true),
+        Token("{Series OriginalTitle}", NamingTokenCategory.Series, (c, _) => c.Series.OriginalTitle, display: true),
         Token("{Series Year}", NamingTokenCategory.Series,
-            (c, _) => c.Series.Year?.ToString(CultureInfo.InvariantCulture)),
-        Token("{Series Type}", NamingTokenCategory.Series, (c, _) => c.Series.Type),
+            (c, _) => c.Series.Year?.ToString(CultureInfo.InvariantCulture), display: true),
+        Token("{Series Type}", NamingTokenCategory.Series, (c, _) => c.Series.Type, display: true),
         Token("{Series Status}", NamingTokenCategory.Series,
-            (c, _) => c.Series.Status == SeriesStatus.Unknown ? null : c.Series.Status.ToString()),
+            (c, _) => c.Series.Status == SeriesStatus.Unknown ? null : c.Series.Status.ToString(), display: true),
         Token("{Series Author}", NamingTokenCategory.Series,
-            (c, _) => Names(c.Series.AuthorStory) ?? Names(c.Series.AuthorArt)),
-        Token("{Series Publisher}", NamingTokenCategory.Series, (c, _) => FirstName(c.Series.Publisher)),
+            (c, _) => Names(c.Series.AuthorStory) ?? Names(c.Series.AuthorArt), display: true),
+        Token("{Series Publisher}", NamingTokenCategory.Series, (c, _) => FirstName(c.Series.Publisher), display: true),
 
         // ---- Chapter ------------------------------------------------------------------------
-        Token("{Chapter VolChap}", NamingTokenCategory.Chapter, (c, _) => VolChap(c)),
+        Token("{Chapter VolChap}", NamingTokenCategory.Chapter, (c, _) => VolChap(c),
+            display: true, chapterIdentifier: true),
         Token("{Chapter Number}", NamingTokenCategory.Chapter,
-            (c, pad) => NumberSpan(c, pad), padding: true),
+            (c, pad) => NumberSpan(c, pad), padding: true, display: true, chapterIdentifier: true),
         Token("{Chapter Volume}", NamingTokenCategory.Chapter,
-            (c, pad) => VolumeSpan(c, pad), padding: true),
-        Token("{Chapter Title}", NamingTokenCategory.Chapter, (c, _) => ChapterTitle(c)),
+            (c, pad) => VolumeSpan(c, pad), padding: true, display: true, chapterIdentifier: true),
+        Token("{Chapter Title}", NamingTokenCategory.Chapter, (c, _) => ChapterTitle(c),
+            display: true, chapterIdentifier: true),
         Token("{Chapter OneShotSuffix}", NamingTokenCategory.Chapter,
             (c, _) => IsOneShot(c.Chapter) && ChapterTitle(c) is { Length: > 0 } t ? $" - {t}" : null),
-        Token("{Chapter Language}", NamingTokenCategory.Chapter, (c, _) => c.Chapter?.Language),
+        Token("{Chapter Language}", NamingTokenCategory.Chapter, (c, _) => c.Chapter?.Language, display: true),
         Token("{Chapter Group}", NamingTokenCategory.Chapter,
             (c, _) => string.IsNullOrWhiteSpace(c.Group) ? null : c.Group.Trim()),
         Token("{Chapter Source}", NamingTokenCategory.Chapter,
             (c, _) => c.Chapter is null || string.IsNullOrWhiteSpace(c.Source) ? null : c.Source.Trim()),
         Token("{Chapter ReleaseDate}", NamingTokenCategory.Chapter,
-            (c, _) => c.Chapter?.ReleaseDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+            (c, _) => c.Chapter?.ReleaseDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), display: true),
         Token("{Quality Tier}", NamingTokenCategory.Chapter,
             (c, _) => c.Chapter is null || c.Tier == QualityTier.Unknown ? null : c.Tier.ToString()),
 
@@ -135,11 +144,13 @@ public static class NamingTokens
     public static NamingToken? Find(string name) => ByKey.GetValueOrDefault(NormalizeKey(name));
 
     private static NamingToken Token(
-        string display, string category,
-        Func<NamingContext, string?, string?> resolve, bool padding = false)
+        string displayText, string category,
+        Func<NamingContext, string?, string?> resolve, bool padding = false,
+        bool display = false, bool chapterIdentifier = false)
     {
-        var key = NormalizeKey(display.Trim('{', '}'));
-        return new(display, key, category, $"naming.token.{key}.description", padding, resolve);
+        var key = NormalizeKey(displayText.Trim('{', '}'));
+        return new(displayText, key, category, $"naming.token.{key}.description", padding, resolve,
+            display, chapterIdentifier);
     }
 
     /// <summary>A stored comma-separated credit list, each name trimmed, joined with ", ".</summary>
@@ -167,10 +178,22 @@ public static class NamingTokens
     private static bool IsOneShot(Chapter? chapter) =>
         chapter is not null && (chapter.IsOneShot || chapter.Number is null);
 
-    private static string? ChapterTitle(NamingContext c) =>
-        !string.IsNullOrWhiteSpace(c.Chapter?.Title) && c.Chapter.Title != c.Series.Title
+    private static string? ChapterTitle(NamingContext c)
+    {
+        if (c.Chapter is null)
+        {
+            return null;
+        }
+
+        if (c.ForDisplay)
+        {
+            return Reading.ChapterTitles.Meaningful(c.Chapter, c.Group);
+        }
+
+        return !string.IsNullOrWhiteSpace(c.Chapter.Title) && c.Chapter.Title != c.Series.Title
             ? c.Chapter.Title
             : null;
+    }
 
     private static string? Number(decimal? number, string? pad)
     {

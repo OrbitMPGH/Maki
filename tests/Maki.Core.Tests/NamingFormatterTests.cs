@@ -395,4 +395,129 @@ public class NamingFormatterTests
             System.Globalization.CultureInfo.CurrentCulture = previous;
         }
     }
+
+    [Theory]
+    [InlineData("Chapter {Chapter Number}", "Chapter 24", "Chapter 24")]
+    [InlineData("{SERIES TITLE} Ch.{Chapter Number}", "THE SERIES TITLE'S! Ch.24", "THE SERIES TITLE'S! Ch.24")]
+    [InlineData("<Volume {Chapter Volume}, >Chapter {Chapter Number}", "Volume 3, Chapter 24", "Chapter 24")]
+    [InlineData("Chapter {Chapter Number}< - {Chapter Title}>", "Chapter 24 - The Chapter Title", "Chapter 24")]
+    [InlineData("<{Chapter Title}|Chapter {Chapter Number}>", "The Chapter Title", "Chapter 24")]
+    [InlineData("<{Chapter Title}|Vol.{Chapter Volume} Ch.{Chapter Number}|Chapter {Chapter Number}>", "The Chapter Title", "Chapter 24")]
+    [InlineData("Ch.{Chapter Number}: {Chapter Title}", "Ch.24: The Chapter Title", "Ch.24")]
+    [InlineData("Ch.{Chapter Number} | {Chapter Title}", "Ch.24 | The Chapter Title", "Ch.24")]
+    public void Display_format_renders_titled_and_untitled_chapters(string format, string expectedTitled, string expectedUntitled)
+    {
+        var titled = NamingDefaults.SampleContext();
+        var untitled = NamingDefaults.SampleUntitledContext();
+
+        Assert.True(NamingFormatter.TryFormatDisplay(format, titled, out var renderedTitled));
+        Assert.Equal(expectedTitled, renderedTitled);
+
+        Assert.True(NamingFormatter.TryFormatDisplay(format, untitled, out var renderedUntitled));
+        Assert.Equal(expectedUntitled, renderedUntitled);
+    }
+
+    [Fact]
+    public void Display_format_preserves_punctuation_and_series_matching_chapter_title()
+    {
+        var series = new Series { Title = "Re:Zero?" };
+        var chapter = new Chapter { Number = 1m, Title = "Re:Zero?" };
+        var context = new NamingContext(series, chapter, ForDisplay: true);
+
+        Assert.True(NamingFormatter.TryFormatDisplay("{Series Title}: {Chapter Title}", context, out var result));
+        Assert.Equal("Re:Zero?: Re:Zero?", result);
+    }
+
+    [Fact]
+    public void Display_format_ignores_junk_chapter_title_unless_manually_edited()
+    {
+        var series = new Series { Title = "ONE-PUNCH MAN" };
+        var junk = new Chapter { Number = 1m, Title = "(1r0n)" };
+        Assert.Equal("Chapter 1",
+            ChapterDisplayTitle.ForKomga("<{Chapter Title}|Chapter {Chapter Number}>", series, junk));
+        Assert.Equal("Ch.1", ChapterDisplayTitle.ForKomga(null, series, junk));
+
+        var edited = new Chapter { Number = 1m, Title = "(1r0n)", EditedAt = DateTime.UtcNow };
+        Assert.Equal("(1r0n)",
+            ChapterDisplayTitle.ForKomga("<{Chapter Title}|Chapter {Chapter Number}>", series, edited));
+    }
+
+    [Fact]
+    public void Display_format_falls_back_for_oneshots_and_unresolved_identifiers()
+    {
+        var oneShot = NamingDefaults.SampleOneShotContext();
+        Assert.False(NamingFormatter.TryFormatDisplay("Chapter {Chapter Number}", oneShot, out _));
+        Assert.Equal("The One-Shot", ChapterDisplayTitle.ForKomga("Chapter {Chapter Number}", oneShot.Series, oneShot.Chapter!));
+        Assert.Equal("The One-Shot", ChapterDisplayTitle.ForOpds("Chapter {Chapter Number}", oneShot.Series, oneShot.Chapter!));
+
+        // Volume token is the only chapter identifier and Volume is null -> must not render bare series name.
+        var noVol = NamingDefaults.SampleUntitledContext();
+        Assert.False(NamingFormatter.TryFormatDisplay("{Series Title} <Vol.{Chapter Volume}>", noVol, out _));
+        Assert.Equal("Ch.24", ChapterDisplayTitle.ForKomga("{Series Title} <Vol.{Chapter Volume}>", noVol.Series, noVol.Chapter!));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("Chapter {Chapter Number}")]
+    [InlineData("<{Chapter Title}|Chapter {Chapter Number}>")]
+    [InlineData("<Volume {Chapter Volume}, >Chapter {Chapter Number}<: {Chapter Title}>")]
+    [InlineData("{Series Title} / Ch.{Chapter Number:000}")]
+    public void Valid_display_formats_pass_validation(string format)
+    {
+        Assert.Empty(NamingFormatter.ValidateDisplay(format));
+    }
+
+    [Theory]
+    [InlineData("{Series Title}", "error.naming.needsChapterToken")]
+    [InlineData("Chapter {Chapter Number} [{Chapter Group}]", "error.naming.tokenNotAllowedInDisplay")]
+    [InlineData("Chapter {Chapter Number} [{MalId}]", "error.naming.tokenNotAllowedInDisplay")]
+    [InlineData("<{Chapter Title}|>", "error.naming.emptyAlternative")]
+    [InlineData("<|{Chapter Number}>", "error.naming.emptyAlternative")]
+    [InlineData("Chapter {Chapter Number}\nLine 2", "error.naming.controlCharacters")]
+    [InlineData("Just text", "error.naming.noTokens")]
+    public void Invalid_display_formats_are_rejected(string format, string expectedError)
+    {
+        Assert.Contains(NamingFormatter.ValidateDisplay(format), e => e.Key == expectedError);
+    }
+
+    [Fact]
+    public void Display_format_over_max_length_is_rejected()
+    {
+        var tooLong = new string('a', NamingFormatter.MaxDisplayFormatLength) + " {Chapter Number}";
+        Assert.Contains(NamingFormatter.ValidateDisplay(tooLong), e => e.Key == "error.naming.formatTooLong");
+    }
+
+    [Fact]
+    public void Display_format_tracks_whether_language_and_series_tokens_actually_rendered()
+    {
+        var titled = NamingDefaults.SampleContext();
+        Assert.True(NamingFormatter.TryFormatDisplay(
+            "<{Chapter Title}|Chapter {Chapter Number} [{Chapter Language}]>",
+            titled, out var renderedTitled, out var hasLangTitled, out _));
+        Assert.Equal("The Chapter Title", renderedTitled);
+        Assert.False(hasLangTitled);
+
+        var untitled = NamingDefaults.SampleUntitledContext();
+        Assert.True(NamingFormatter.TryFormatDisplay(
+            "<{Chapter Title}|Chapter {Chapter Number} [{Chapter Language}]>",
+            untitled, out var renderedUntitled, out var hasLangUntitled, out _));
+        Assert.Equal("Chapter 24 [en]", renderedUntitled);
+        Assert.True(hasLangUntitled);
+
+        var noOriginal = Context(new Series { Title = "Berserk", OriginalTitle = null },
+            new Chapter { Number = 1m, Language = "en" });
+        Assert.True(NamingFormatter.TryFormatDisplay(
+            "<{Series OriginalTitle} - >Chapter {Chapter Number}",
+            noOriginal, out var renderedNoOrig, out _, out var hasSeries));
+        Assert.Equal("Chapter 1", renderedNoOrig);
+        Assert.False(hasSeries);
+    }
+
+    [Fact]
+    public void Filename_chapter_title_token_keeps_existing_behavior_outside_display_mode()
+    {
+        var context = Context(chapter: new Chapter { Number = 1m, Title = "(1r0n)" });
+        Assert.Equal("Berserk (1r0n)", NamingFormatter.Format("{Series Title} {Chapter Title}", context));
+    }
 }

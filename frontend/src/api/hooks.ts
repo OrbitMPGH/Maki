@@ -4910,6 +4910,8 @@ export interface LibrarySettings {
   seriesFolderFormat?: string
   /** Naming format for a downloaded chapter's file, extension excluded. */
   chapterFormat?: string
+  /** Display title format for Komga, OPDS, and ComicInfo.xml. Blank means Automatic. */
+  chapterTitleFormat?: string
   /**
    * Whether files adopted from disk (torrent grabs, manual queue imports) are renamed to the
    * chapter format, or keep the name they arrived with. Always filled in on read; leave it out of
@@ -5089,6 +5091,8 @@ export interface NamingToken {
   category: string
   description: string
   example: string
+  allowInDisplay?: boolean
+  displayExample?: string | null
 }
 
 export interface NamingPreview {
@@ -5096,6 +5100,10 @@ export interface NamingPreview {
   chapterFile: string
   seriesFolderErrors: string[]
   chapterErrors: string[]
+  chapterTitleTitled?: string
+  chapterTitleUntitled?: string
+  chapterTitleOneShot?: string
+  chapterTitleErrors?: string[]
 }
 
 /** The token catalogue for the picker. Static per release, so it's cached for the session. */
@@ -5108,19 +5116,43 @@ export function useNamingTokens() {
 }
 
 /**
- * Renders both formats against the server's sample. Server-side on purpose: the example an admin
- * approves and the name that lands on disk come out of one implementation.
+ * Renders naming formats against the server's sample. Server-side on purpose: the example an admin
+ * approves and the names that land on disk or in catalogues come out of one implementation.
  */
-export function useNamingPreview(seriesFolderFormat: string, chapterFormat: string) {
+export function useNamingPreview(
+  seriesFolderFormat: string,
+  chapterFormat: string,
+  chapterTitleFormat?: string,
+) {
   return useQuery({
-    queryKey: ['settings', 'naming', 'preview', seriesFolderFormat, chapterFormat],
+    queryKey: ['settings', 'naming', 'preview', seriesFolderFormat, chapterFormat, chapterTitleFormat ?? ''],
     queryFn: () =>
       api<NamingPreview>('/settings/naming/preview', {
         method: 'POST',
-        body: JSON.stringify({ seriesFolderFormat, chapterFormat }),
+        body: JSON.stringify({
+          seriesFolderFormat,
+          chapterFormat,
+          ...(chapterTitleFormat !== undefined ? { chapterTitleFormat } : {}),
+        }),
       }),
     enabled: seriesFolderFormat.length > 0 && chapterFormat.length > 0,
     placeholderData: (previous) => previous,
+  })
+}
+
+export interface UpdateComicInfoResult {
+  updated: number
+  total: number
+  skippedHardlinks: number
+}
+
+export function useUpdateComicInfo() {
+  return useMutation({
+    mutationFn: ({ seriesId, replaceTitles = false }: { seriesId: number; replaceTitles?: boolean }) =>
+      api<UpdateComicInfoResult>(`/series/${seriesId}/updatecomicinfo`, {
+        method: 'POST',
+        body: JSON.stringify({ replaceTitles }),
+      }),
   })
 }
 
