@@ -214,6 +214,12 @@ jobs:
         timeout-minutes: 4
         run: npx playwright install chromium
 
+      # Plain unit tests run once, not per shard.
+      - name: Frontend unit tests
+        if: matrix.shard == 1
+        timeout-minutes: 4
+        run: npm run test-unit
+
       - name: Storybook stories render and pass their play functions
         # A story that wedges its page never times out inside the browser; fail here, not at the job cap.
         timeout-minutes: 8

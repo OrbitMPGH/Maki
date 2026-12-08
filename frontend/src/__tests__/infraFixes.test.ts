@@ -42,6 +42,29 @@ describe('optimistic (#25)', () => {
     expect(qc.getQueryData(key)).toEqual({ title: 'first' })
     hooks.onSettled(undefined, new Error('boom'), { title: 'second' })
   })
+
+  it('refetches when a newer mutation failed while an older one was still in flight', async () => {
+    const qc = new QueryClient()
+    const key = ['series', 2]
+    qc.setQueryData(key, { title: 'initial' })
+    const invalidate = vi.spyOn(qc, 'invalidateQueries')
+
+    const hooks = optimistic<{ title: string }>(qc, (vars) => [
+      { key, update: (old: { title: string }) => ({ ...old, title: vars.title }), refetchOnSuccess: false },
+    ])
+
+    await hooks.onMutate({ title: 'older' })
+    const newer = await hooks.onMutate({ title: 'newer' })
+
+    // The newer one fails first: its rollback is skipped, so the cache still shows 'newer'.
+    hooks.onError(new Error('boom'), { title: 'newer' }, newer)
+    hooks.onSettled(undefined, new Error('boom'), { title: 'newer' })
+    expect(invalidate).not.toHaveBeenCalled()
+
+    // The older one succeeds: without a refetch the cache would keep the failed 'newer'.
+    hooks.onSettled(undefined, null, { title: 'older' })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: key, exact: true })
+  })
 })
 
 describe('dropAccountData (#21)', () => {
