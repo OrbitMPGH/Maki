@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { stopConnection } from './signalr'
-import { api, ApiError, beginSession, invalidateInitialize } from './client'
+import { api, ApiError, beginSession, currentSession, invalidateInitialize } from './client'
 import { noteSignedInUser, noteSignedOut } from '../lib/pageState'
 import { useSaveSettingsRecord } from './settingsRecord'
 import { postToWorker } from '../lib/pwa/serviceWorker'
@@ -121,6 +121,7 @@ export function dropAccountData(qc: QueryClient): void {
   // The sign-in page reads SSO state from the bootstrap payload, which an admin may have changed
   // since this tab loaded it.
   invalidateInitialize()
+  void qc.cancelQueries({ queryKey: ME_QUERY_KEY })
   qc.removeQueries({
     predicate: (query) =>
       query.queryKey.length !== ME_QUERY_KEY.length ||
@@ -145,8 +146,9 @@ export function useMe(enabled = true) {
     // Noted before the data reaches any page, so a different user's first render never reads the
     // previous one's remembered filters.
     queryFn: async () => {
+      const session = currentSession()
       const me = await api<Me>('/auth/me', { headers: browserTimeZoneHeader() })
-      noteSignedInUser(me.id)
+      if (session === currentSession()) noteSignedInUser(me.id)
       return me
     },
     enabled,
@@ -168,10 +170,13 @@ export function useLogin(beforeEnter?: () => Promise<void>) {
       api<Me & LoginResult>('/auth/login', { method: 'POST', body: JSON.stringify(body) }),
     // The form shows the failure inline.
     meta: { silent: true },
-    onSuccess: async (result) => {
+    onMutate: () => ({ session: currentSession() }),
+    onSuccess: async (result, _vars, context) => {
       // Two-factor is still pending, so there is no session yet and nothing to cache.
       if (result.requiresTwoFactor) return
+      if (context?.session !== currentSession()) return
       await beforeEnter?.()
+      if (context?.session !== currentSession()) return
       noteSignedInUser(result.id)
       dropAccountData(qc)
       qc.setQueryData(ME_QUERY_KEY, result)
@@ -186,8 +191,11 @@ export function useVerifyTwoFactor(beforeEnter?: () => Promise<void>) {
       api<Me>('/auth/2fa', { method: 'POST', body: JSON.stringify(body) }),
     // The form shows the failure inline.
     meta: { silent: true },
-    onSuccess: async (me) => {
+    onMutate: () => ({ session: currentSession() }),
+    onSuccess: async (me, _vars, context) => {
+      if (context?.session !== currentSession()) return
       await beforeEnter?.()
+      if (context?.session !== currentSession()) return
       noteSignedInUser(me.id)
       dropAccountData(qc)
       qc.setQueryData(ME_QUERY_KEY, me)
@@ -202,7 +210,9 @@ export function useSetup() {
       api<Me>('/auth/setup', { method: 'POST', body: JSON.stringify(body) }),
     // The form shows the failure inline.
     meta: { silent: true },
-    onSuccess: (me) => {
+    onMutate: () => ({ session: currentSession() }),
+    onSuccess: (me, _vars, context) => {
+      if (context?.session !== currentSession()) return
       noteSignedInUser(me.id)
       dropAccountData(qc)
       qc.setQueryData(ME_QUERY_KEY, me)
@@ -218,7 +228,9 @@ export function useLogout() {
       await dropPushSubscription()
       return api<void>('/auth/logout', { method: 'POST' })
     },
-    onSuccess: () => {
+    onMutate: () => ({ session: currentSession() }),
+    onSuccess: (_data, _vars, context) => {
+      if (context?.session !== currentSession()) return
       // Browsing caches go with an explicit sign-out; saved chapters and queued progress stay,
       // keyed by user, for when the same person signs back in.
       const userId = qc.getQueryData<Me | null>(ME_QUERY_KEY)?.id
@@ -257,6 +269,7 @@ export function useStartTwoFactorSetup() {
   return useMutation({
     mutationFn: () =>
       api<{ sharedKey: string; authenticatorUri: string }>('/account/2fa/setup', { method: 'POST' }),
+    onSuccess: () => void repostPushSubscription(),
   })
 }
 
@@ -269,6 +282,7 @@ export function useEnableTwoFactor() {
         body: JSON.stringify(body),
       }),
     onSuccess: () => {
+      void repostPushSubscription()
       void qc.invalidateQueries({ queryKey: ['account', '2fa'] })
       void qc.invalidateQueries({ queryKey: ME_QUERY_KEY })
     },
@@ -369,7 +383,10 @@ export function useUnlinkOidc() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: () => api<void>('/account/oidc', { method: 'DELETE' }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ME_QUERY_KEY }),
+    onSuccess: () => {
+      void repostPushSubscription()
+      void qc.invalidateQueries({ queryKey: ME_QUERY_KEY })
+    },
   })
 }
 
@@ -529,7 +546,13 @@ export function useUnlinkUserOidc() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: number) => api<void>(`/users/${id}/oidc`, { method: 'DELETE' }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['users'] }),
+    onSuccess: (_, id) => {
+      void qc.invalidateQueries({ queryKey: ['users'] })
+      if (qc.getQueryData<Me | null>(ME_QUERY_KEY)?.id === id) {
+        void repostPushSubscription()
+        void qc.invalidateQueries({ queryKey: ME_QUERY_KEY })
+      }
+    },
   })
 }
 

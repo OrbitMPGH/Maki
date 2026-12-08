@@ -32,7 +32,11 @@ export function optimistic<TVars>(queryClient: QueryClient, patches: (vars: TVar
       return { previous }
     },
     onError: (_err: unknown, _vars: TVars, snapshot: Snapshot | undefined) => {
-      for (const [key, data] of snapshot?.previous ?? []) queryClient.setQueryData(key, data)
+      for (const [key, data] of snapshot?.previous ?? []) {
+        // A newer mutation for the same key is still in flight; rolling back would clobber its value.
+        if ((inFlight.get(flightKey(key)) ?? 0) > 1) continue
+        queryClient.setQueryData(key, data)
+      }
     },
     onSettled: (_data: unknown, err: unknown, vars: TVars) => {
       for (const p of patches(vars)) {

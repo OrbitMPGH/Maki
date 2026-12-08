@@ -8,6 +8,8 @@ const STRIPS =
 const ACTIVE = '[aria-selected="true"], [data-active="true"], [data-active=""], [aria-current="page"]'
 
 const seen = new WeakSet<HTMLElement>()
+const activeStrips = new Map<HTMLElement, Element | null>()
+const targetToStrip = new WeakMap<Element, HTMLElement>()
 
 // A strip sized to its content can still report a few pixels of overflow from subpixel rounding at
 // some zoom levels, which faded the last item of a row that fits (the stats range's "All").
@@ -53,14 +55,50 @@ function scheduleMark(el: HTMLElement) {
 }
 
 const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((entries) => {
-  for (const entry of entries) scheduleMark(entry.target as HTMLElement)
+  for (const entry of entries) {
+    const target = entry.target as HTMLElement
+    const strip = targetToStrip.get(target) ?? target
+    if (!strip.isConnected) {
+      unobserveStrip(strip)
+      continue
+    }
+    scheduleMark(strip)
+  }
 })
 
-function adopt() {
+function unobserveStrip(strip: HTMLElement) {
+  const child = activeStrips.get(strip) ?? null
+  resize?.unobserve(strip)
+  if (child) {
+    resize?.unobserve(child)
+    targetToStrip.delete(child)
+  }
+  activeStrips.delete(strip)
+}
+
+export function adopt() {
+  for (const [el, child] of activeStrips) {
+    if (!el.isConnected) {
+      unobserveStrip(el)
+    } else if (child && (!child.isConnected || el.firstElementChild !== child)) {
+      resize?.unobserve(child)
+      targetToStrip.delete(child)
+      activeStrips.set(el, null)
+    }
+  }
+
   const fresh: HTMLElement[] = []
   for (const el of document.querySelectorAll<HTMLElement>(STRIPS)) {
-    if (seen.has(el)) continue
-    seen.add(el)
+    if (activeStrips.has(el)) {
+      const nextChild = el.firstElementChild
+      if (nextChild && activeStrips.get(el) !== nextChild) {
+        targetToStrip.set(nextChild, el)
+        resize?.observe(nextChild)
+        activeStrips.set(el, nextChild)
+        scheduleMark(el)
+      }
+      continue
+    }
     fresh.push(el)
   }
   if (fresh.length === 0) return
@@ -69,9 +107,11 @@ function adopt() {
   const scrollWrites: Array<{ el: HTMLElement; nextScrollLeft: number }> = []
   const fadeWrites: Array<{ el: HTMLElement; start: boolean; end: boolean }> = []
   for (const el of fresh) {
+    const firstSight = !seen.has(el)
+    seen.add(el)
     let scrollLeft = el.scrollLeft
     const max = el.scrollWidth - el.clientWidth
-    if (max > 0) {
+    if (firstSight && max > 0) {
       const active = el.querySelector<HTMLElement>(ACTIVE)
       if (active) {
         const box = el.getBoundingClientRect()
@@ -95,7 +135,12 @@ function adopt() {
     setFadeAttr(f.el, 'fadeStart', f.start)
     setFadeAttr(f.el, 'fadeEnd', f.end)
     resize?.observe(f.el)
-    if (f.el.firstElementChild) resize?.observe(f.el.firstElementChild)
+    const child = f.el.firstElementChild
+    if (child) {
+      targetToStrip.set(child, f.el)
+      resize?.observe(child)
+    }
+    activeStrips.set(f.el, child)
   }
 }
 

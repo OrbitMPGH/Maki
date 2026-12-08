@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } 
 import { postToWorker } from './pwa/serviceWorker'
 import { syncPushSubscription } from '../api/push'
 import { clearQueueUser } from '../pwa/progressQueue'
+import { loadOfflineChapters } from '../pwa/offlineChapters'
 
 const PREFIX = 'maki-page:'
 const TAB_SENTINEL = `${PREFIX}__tab__`
@@ -93,6 +94,7 @@ export function noteSignedInUser(id: number): void {
 export function noteSignedOut(): void {
   void postToWorker({ type: 'user', userId: null })
   clearQueueUser()
+  void loadOfflineChapters(null)
   try {
     sessionStorage.removeItem(USER_KEY)
     localStorage.setItem('maki-signed-in', '0')

@@ -389,16 +389,17 @@ function flyCover(
     ended = true
     target.style.removeProperty('visibility')
     // The card underneath carries its title and badges, which the copy doesn't; a short fade hands over.
-    ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pacedMs(DUR.base), easing: EASE_CSS }).finished.finally(() => {
+    const cleanup = () => {
       ghost.remove()
       unanchor()
-    })
+    }
+    ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pacedMs(DUR.base), easing: EASE_CSS }).finished.then(cleanup, cleanup)
   }
   return {
     decoded: ghost.decode().catch(() => {}),
     start: () => {
       ghost.style.transform = 'none'
-      ghost.animate([{ transform: launch }, { transform: 'none' }], { duration: pacedMs(PAGE.coverFlight), easing: EASE_CSS }).finished.finally(end)
+      ghost.animate([{ transform: launch }, { transform: 'none' }], { duration: pacedMs(PAGE.coverFlight), easing: EASE_CSS }).finished.then(end, end)
     },
     cancel: () => {
       ghost.remove()
@@ -494,7 +495,8 @@ function holdCover(
   return (fade) => {
     showLanding()
     if (!fade) return held.remove()
-    held.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pacedMs(DUR.base), easing: EASE_CSS }).finished.finally(() => held.remove())
+    const removeHeld = () => held.remove()
+    held.animate([{ opacity: 1 }, { opacity: 0 }], { duration: pacedMs(DUR.base), easing: EASE_CSS }).finished.then(removeHeld, removeHeld)
   }
 }
 
@@ -625,12 +627,13 @@ appHistory.listen = (listener) =>
         releaseTint()
       },
     )
-    transition.finished.finally(() => {
+    const finishTransition = () => {
       if (activeTransition === transition) activeTransition = null
       releaseTint()
       // A couple of frames past the capture, so every rail has been laid out once and remembers it.
       requestAnimationFrame(() => requestAnimationFrame(() => unsettleLayout(settled)))
-    })
+    }
+    transition.finished.then(finishTransition, finishTransition)
   })
 
 /** Rendered inside the router: tells a pending transition the new route has committed. */

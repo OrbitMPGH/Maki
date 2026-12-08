@@ -84,13 +84,20 @@ export function LoginPage() {
   const verify = useVerifyTwoFactor(beforeEnter)
 
   useEffect(() => {
-    void getInitialize().then((init) =>
-      setSso({
-        enabled: init.oidc.enabled,
-        displayName: init.oidc.displayName,
-        restricted: init.oidc.localLoginRestricted,
-      }),
-    )
+    let active = true
+    void getInitialize()
+      .then((init) => {
+        if (!active) return
+        setSso({
+          enabled: init.oidc.enabled,
+          displayName: init.oidc.displayName,
+          restricted: init.oidc.localLoginRestricted,
+        })
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
   }, [])
 
   const error = login.error ?? verify.error

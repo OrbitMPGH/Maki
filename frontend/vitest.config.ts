@@ -49,6 +49,20 @@ export default defineConfig((env) =>
             },
           },
         },
+        {
+          extends: true,
+          test: {
+            name: 'unit',
+            include: ['src/**/*.test.{ts,tsx}'],
+            browser: {
+              enabled: true,
+              provider: playwright({ contextOptions: { reducedMotion: 'reduce' } }),
+              headless: true,
+              viewport: { width: 1280, height: 800 },
+              instances: [{ browser: 'chromium' }],
+            },
+          },
+        },
       ],
     },
   }),
