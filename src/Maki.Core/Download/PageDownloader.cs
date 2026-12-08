@@ -200,7 +200,7 @@ public class PageDownloader(
         {
             if (page.Data != null)
             {
-                // Already fetched inside a real browser session (see PageRequest.Data) — re-requesting
+                // Already fetched inside a real browser session (see PageRequest.Data); re-requesting
                 // this URL from here would hit the same block that made the browser fetch necessary.
                 if (xorKey is null)
                 {
@@ -234,7 +234,7 @@ public class PageDownloader(
             {
                 // Another download from the same source may have tripped its backoff after this chapter
                 // started. A chapter already in flight is exactly what keeps hammering the source through
-                // the cooldown, so honor it per page — not only when a worker picks up its next item.
+                // the cooldown, so honor it per page, not only when a worker picks up its next item.
                 await cooldown.WaitAsync(sourceName, ct);
 
                 EnsureAllowed(pageClient, page.Url);
