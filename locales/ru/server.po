@@ -346,33 +346,39 @@ msgstr "Главы относятся к разным сериям"
 
 #. English: {label} is already a chapter of this series
 #: src/Maki.Api/Controllers/ChapterController.cs
+#, fuzzy
 msgid "error.chapter.numberTaken"
-msgstr ""
+msgstr "{label} уже есть в этой серии"
 
 #. English: {label} is already a chapter, and the two can't be merged while both have reading progress or one is downloading
 #: src/Maki.Api/Controllers/ChapterController.cs
+#, fuzzy
 msgid "error.chapter.cannotMerge"
-msgstr ""
+msgstr "{label} уже есть как глава, и две главы нельзя объединить, пока у обеих есть прогресс чтения или одна из них загружается."
 
 #. English: A chapter number can't be negative
 #: src/Maki.Api/Controllers/ChapterController.cs
+#, fuzzy
 msgid "error.chapter.numberInvalid"
-msgstr ""
+msgstr "Номер главы не может быть отрицательным"
 
 #. English: A volume number can't be negative
 #: src/Maki.Api/Controllers/ChapterController.cs
+#, fuzzy
 msgid "error.chapter.volumeInvalid"
-msgstr ""
+msgstr "Номер тома не может быть отрицательным"
 
 #. English: A chapter with no number or volume needs a title
 #: src/Maki.Api/Controllers/ChapterController.cs
+#, fuzzy
 msgid "error.chapter.oneShotNeedsTitle"
-msgstr ""
+msgstr "Глава без номера и тома должна иметь название"
 
 #. English: Choose a shift or a volume to change
 #: src/Maki.Api/Controllers/ChapterController.cs
+#, fuzzy
 msgid "error.chapter.nothingToChange"
-msgstr ""
+msgstr "Выберите сдвиг или том для изменения"
 
 #. The cause is in the server log.
 #. English: Could not queue the chapter. Details are in the server log.
@@ -1344,8 +1350,9 @@ msgstr "Серия удалена из библиотеки после импо�
 
 #. English: This series already has a MangaBaka match
 #: src/Maki.Api/Controllers/SeriesMetadataController.cs
+#, fuzzy
 msgid "error.metadata.alreadyLinked"
-msgstr ""
+msgstr "У этой серии уже есть совпадение в MangaBaka"
 
 #. English: That file is not an image Maki can use. Upload a JPEG, PNG, GIF or WebP no larger than {pixels} pixels on either side.
 #: src/Maki.Api/Controllers/MediaCoverController.cs
@@ -1385,8 +1392,9 @@ msgstr "Год должен быть между {minYear} и {maxYear}."
 
 #. English: Another series in the library already has this MangaBaka match
 #: src/Maki.Api/Controllers/SeriesMetadataController.cs
+#, fuzzy
 msgid "error.metadata.linkTaken"
-msgstr ""
+msgstr "Другая серия в библиотеке уже связана с этим совпадением в MangaBaka"
 
 #. English: The provider rates this series above your content rating limit, so its rating can't be reset.
 #: src/Maki.Api/Controllers/SeriesMetadataController.cs
@@ -1714,8 +1722,9 @@ msgstr "Ни на одном устройстве для этого аккаун
 
 #. English: This download is being imported. Try again once the import finishes.
 #: src/Maki.Api/Controllers/QueueController.cs
+#, fuzzy
 msgid "error.queue.importInProgress"
-msgstr ""
+msgstr "Эта загрузка сейчас импортируется. Повторите попытку, когда импорт завершится."
 
 #. English: Item has no chapter to resolve
 #: src/Maki.Api/Controllers/QueueController.cs
@@ -3855,8 +3864,9 @@ msgstr "В шаблоне внутри токена есть лишняя отк
 
 #. English: Format must be a single line
 #: src/Maki.Core/Naming/NamingFormatter.cs
+#, fuzzy
 msgid "error.naming.controlCharacters"
-msgstr ""
+msgstr "Формат должен занимать одну строку"
 
 #. English: Format cannot contain ".."
 #: src/Maki.Core/Naming/NamingFormatter.cs
@@ -3867,8 +3877,9 @@ msgstr "Формат не может содержать две точки под
 #. {block} is the offending optional block as the caller wrote it, markers included, e.g. "<{Chapter Title}|>".
 #. English: {block} has an empty alternative
 #: src/Maki.Core/Naming/NamingFormatter.cs
+#, fuzzy
 msgid "error.naming.emptyAlternative"
-msgstr ""
+msgstr "В блоке {block} есть пустой вариант"
 
 #. The library settings save's field label for a bad chapter format, used as {field} in
 #. error.naming.formatInvalid.
@@ -3881,8 +3892,9 @@ msgstr "Формат главы"
 #. Same, for the chapter display title format.
 #. English: Chapter title format
 #: src/Maki.Api/Controllers/SettingsController.cs
+#, fuzzy
 msgid "error.naming.fieldChapterTitleFormat"
-msgstr ""
+msgstr "Формат названия главы"
 
 #. Same, for the series folder format.
 #. English: Series folder format
@@ -3909,13 +3921,15 @@ msgstr "{field}: {reason}"
 #. {max} is the maximum character count allowed for a display format.
 #. English: Format must be at most {max} characters
 #: src/Maki.Core/Naming/NamingFormatter.cs
+#, fuzzy
 msgid "error.naming.formatTooLong"
-msgstr ""
+msgstr "Формат должен быть не длиннее {max} символов"
 
 #. English: Format needs at least one chapter token (number, volume, VolChap, or title)
 #: src/Maki.Core/Naming/NamingFormatter.cs
+#, fuzzy
 msgid "error.naming.needsChapterToken"
-msgstr ""
+msgstr "В формате нужен хотя бы один токен главы: номер, том, VolChap или название"
 
 #. "<" and ">" are the literal optional block markers in a naming format; keep them as is.
 #. English: Format has a <...> block inside another one
@@ -3960,8 +3974,9 @@ msgstr "Формат не может содержать разделители �
 #. {token} is a valid token name that cannot be used in the chapter display title format.
 #. English: {token} cannot be used in a chapter title format
 #: src/Maki.Core/Naming/NamingFormatter.cs
+#, fuzzy
 msgid "error.naming.tokenNotAllowedInDisplay"
-msgstr ""
+msgstr "{token} нельзя использовать в формате названия главы"
 
 #. English: Unknown token: {token}
 #: src/Maki.Core/Naming/NamingFormatter.cs
@@ -4847,38 +4862,44 @@ msgstr "{series}: главу {chapter} не удалось ни заменить
 
 #. English: Upgrade left a chapter without its file
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+#, fuzzy
 msgid "inbox.upgrade.restoreFailedGone.title"
-msgstr ""
+msgstr "Улучшение оставило главу без файла"
 
 #. Admins only. The original file could not be put back, and its copy in the trash is gone too.
 #. English: {series}: chapter {chapter} could not be replaced or put back, and the original is no longer in the trash
 #: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+#, fuzzy
 msgid "inbox.upgrade.restoreFailedGone.body"
-msgstr ""
+msgstr "{series}: глава {chapter} не удалось заменить или вернуть, а оригинала больше нет в корзине"
 
 #. English: Page conversion left a file changed
 #: src/Maki.Api/Services/PageConversionService.cs
+#, fuzzy
 msgid "inbox.conversion.restoreFailed.title"
-msgstr ""
+msgstr "Конвертация страниц оставила файл изменённым"
 
 #. Admins only. {file} and {trashPath} are paths inside the root folder, shown as they are. The original
 #. file is still in the trash and has to be moved back by hand. The file is not converted again until then.
 #. English: {series}: {file} could not be replaced with its converted copy or put back. The original file is at {trashPath}
 #: src/Maki.Api/Services/PageConversionService.cs
+#, fuzzy
 msgid "inbox.conversion.restoreFailed.body"
-msgstr ""
+msgstr "{series}: {file} не удалось заменить конвертированной копией или вернуть. Оригинал лежит по пути {trashPath}"
 
 #. English: Page conversion left a file changed
 #: src/Maki.Api/Services/PageConversionService.cs
+#, fuzzy
 msgid "inbox.conversion.restoreFailedGone.title"
-msgstr ""
+msgstr "Конвертация страниц оставила файл изменённым"
 
 #. Admins only. {file} is a path inside the root folder, shown as it is. The original could not be put back,
 #. and its copy in the trash is gone too.
 #. English: {series}: {file} could not be replaced with its converted copy or put back, and the original is no longer in the trash
 #: src/Maki.Api/Services/PageConversionService.cs
+#, fuzzy
 msgid "inbox.conversion.restoreFailedGone.body"
-msgstr ""
+msgstr "{series}: {file} не удалось заменить конвертированной копией или вернуть, а оригинала больше нет в корзине"
 
 #. English: Chapters upgraded
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
@@ -5995,8 +6016,9 @@ msgstr "{service} ограничивает или блокирует запро�
 #. {service} is the tracker's name. {remote} is the tracker's own id for the entry, which has since been deleted or merged there.
 #. English: {service} has no entry {remote} any more. Syncing this series to it stops until the series is matched to another entry.
 #: src/Maki.Api/Services/ScrobbleService.cs
+#, fuzzy
 msgid "scrobble.error.remoteGone"
-msgstr ""
+msgstr "{service} больше не содержит запись {remote}. Синхронизация этой серии остановлена, пока её не сопоставят с другой записью."
 
 #. {remote} is the tracker's own id for the entry, which has since been deleted or merged there.
 #. English: Entry {remote} is gone from the tracker. The link was cleared and will be matched again next sync.

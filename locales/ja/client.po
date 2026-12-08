@@ -144,8 +144,9 @@ msgstr "{0, plural, other {いつものペース（1章あたり{paceMinutes}分
 
 #. placeholder {0}: unnumbered.length
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "{0, plural, one {# chapter has no number to move.} other {# chapters have no number to move.}}"
-msgstr ""
+msgstr "{0, plural, other {番号がないため移動できない章が#件あります。}}"
 
 #. placeholder {0}: counts.moves
 #: src/components/RelinkFilesModal.tsx
@@ -224,8 +225,9 @@ msgstr "{0, plural, other {#日}}"
 
 #. placeholder {0}: state.debouncedCount
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "{0, plural, one {# debounced} other {# debounced}}"
-msgstr ""
+msgstr "{0, plural, other {#件デバウンス済み}}"
 
 #. placeholder {0}: alertDelistedIds.length
 #: src/pages/SeriesDetailPage.tsx
@@ -402,8 +404,9 @@ msgstr "{0, plural, other {#個のファイル}}"
 
 #. placeholder {0}: state.flaggedCount
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "{0, plural, one {# flagged} other {# flagged}}"
-msgstr ""
+msgstr "{0, plural, other {#件にフラグ付き}}"
 
 #. placeholder {0}: ignoredFolders?.length ?? 0
 #: src/pages/ImportPage.tsx
@@ -779,8 +782,9 @@ msgstr "{0, plural, other {{displayName}から#章をキューに追加しまし
 #. placeholder {0}: result.queued
 #. placeholder {1}: result.unavailable
 #: src/components/SourceCompareModal.tsx
+#, fuzzy
 msgid "{0, plural, one {Queued # chapter.} other {Queued # chapters.}} {1, plural, one {# isn't on {displayName}, so it was left as it is.} other {# aren't on {displayName}, so they were left as they are.}}"
-msgstr ""
+msgstr "{0, plural, other {#章をキューに追加しました。}} {1, plural, other {{displayName}にない#章はそのまま残しました。}}"
 
 #. placeholder {0}: r.queuedCount
 #: src/pages/RequestsPage.tsx
@@ -852,8 +856,9 @@ msgstr "{0, plural, other {復元しました。#件のファイルはリンク�
 
 #. placeholder {0}: state.turns.length
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "{0, plural, one {Scroll debug · # turn} other {Scroll debug · # turns}}"
-msgstr ""
+msgstr "{0, plural, other {スクロールのデバッグ・#回}}"
 
 #. placeholder {0}: selectable.length
 #: src/components/import/MihonReview.tsx
@@ -905,8 +910,9 @@ msgstr "{0, plural, other {ネタバレタグです。クリックして表示�
 
 #. placeholder {0}: row.children
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "{0, plural, one {subtag} other {subtags}}"
-msgstr ""
+msgstr "{0, plural, other {サブタグ}}"
 
 #. placeholder {0}: parsed.skippedNonLibrary
 #: src/components/import/MihonImport.tsx
@@ -928,8 +934,9 @@ msgstr "{0, plural, other {#章のリンクを解除しました}}"
 
 #. placeholder {0}: changed.length
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "{0, plural, one {Updated # chapter} other {Updated # chapters}}"
-msgstr ""
+msgstr "{0, plural, other {#章を更新しました}}"
 
 #. placeholder {0}: f.mappedChapters.length
 #: src/components/SeriesFilesSection.tsx
@@ -1069,12 +1076,14 @@ msgid "{activeFilterCount, plural, one {Filters, # active} other {Filters, # act
 msgstr "{activeFilterCount, plural, other {フィルター（#件有効）}}"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "{addedCount, plural, one {Added # title to your shortlist.} other {Added # titles to your shortlist.}}"
-msgstr ""
+msgstr "{addedCount, plural, other {#作品をショートリストに追加しました。}}"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "{addedCount, plural, one {Added # title.} other {Added # titles.}}"
-msgstr ""
+msgstr "{addedCount, plural, other {#作品を追加しました。}}"
 
 #: src/components/library/libraryFilterChips.ts
 #, fuzzy
@@ -1225,8 +1234,9 @@ msgid "{binged} of {total}"
 msgstr "{total}件中{binged}件を一気読み"
 
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "{BROWSE_LIMIT, plural, one {Showing the first # result. Search to narrow it down.} other {Showing the first # results. Search to narrow it down.}}"
-msgstr ""
+msgstr "{BROWSE_LIMIT, plural, other {先頭の#件を表示しています。検索で絞り込めます。}}"
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
@@ -1546,8 +1556,9 @@ msgid "{count, plural, one {# saved} other {# saved}}"
 msgstr "{count, plural, other {#件保存}}"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "{count, plural, one {# seen} other {# seen}}"
-msgstr ""
+msgstr "{count, plural, other {#件は既読}}"
 
 #: src/components/library/libraryFilterChips.ts
 #, fuzzy
@@ -1565,8 +1576,9 @@ msgid "{count, plural, one {# series matches} other {# series match}}"
 msgstr "{count, plural, other {#件のシリーズ}}"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "{count, plural, one {# series seen, show the trail} other {# series seen, show the trail}}"
-msgstr ""
+msgstr "{count, plural, other {#シリーズを既読、経路を表示}}"
 
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -1945,8 +1957,9 @@ msgid "{exposed} read or watched elsewhere"
 msgstr "他で読了または視聴済み：{exposed}"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "{failed, plural, one {Could not add # title to your shortlist.} other {Could not add # titles to your shortlist.}}"
-msgstr ""
+msgstr "{failed, plural, other {#作品をショートリストに追加できませんでした。}}"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -2081,8 +2094,9 @@ msgid "{free} free"
 msgstr "空き: {free}"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "{from} becomes {to}"
-msgstr ""
+msgstr "{from}が{to}になります"
 
 #: src/components/library/libraryFilterChips.ts
 #: src/components/pageconversion/PlanEstimate.tsx
@@ -2261,8 +2275,9 @@ msgid "{inLibraryCount, plural, one {Show # series already in the library} other
 msgstr "{inLibraryCount, plural, other {すでにライブラリにある # 件のシリーズを表示}}"
 
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "{inside, plural, one {# picked} other {# picked}}"
-msgstr ""
+msgstr "{inside, plural, other {#件選択中}}"
 
 #: src/pages/settings/SuwayomiCards.tsx
 #, fuzzy
@@ -2482,12 +2497,14 @@ msgid "{leftOut, plural, one {You've read every chapter you kept. # chapter was 
 msgstr "{leftOut, plural, other {残すと決めた章はすべて読み終えました。#章は対象外でした。このシリーズを読了にしますか？}}"
 
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "{levelCount, plural, one {# group} other {# groups}}"
-msgstr ""
+msgstr "{levelCount, plural, other {#グループ}}"
 
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "{levelCount, plural, one {# tag} other {# tags}}"
-msgstr ""
+msgstr "{levelCount, plural, other {#タグ}}"
 
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -2601,16 +2618,19 @@ msgid "{medianWidth}px"
 msgstr "{medianWidth}px"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "{mergeLabel} is already a chapter, and this one can't be merged into it."
-msgstr ""
+msgstr "{mergeLabel}はすでに章になっているため、この章はそこに統合できません。"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "{mergeLabel} is already a chapter. Saving merges the two."
-msgstr ""
+msgstr "{mergeLabel}はすでに章になっています。保存すると2つが統合されます。"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "{merges, plural, one {# of these is already a chapter. Saving merges them.} other {# of these are already chapters. Saving merges them.}}"
-msgstr ""
+msgstr "{merges, plural, other {このうち#件はすでに章になっています。保存すると統合されます。}}"
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -3245,8 +3265,9 @@ msgid "{reasonText} - {measurement}"
 msgstr "{reasonText} - {measurement}"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "{refused, plural, one {# of these would land on a chapter it can't be merged into.} other {# of these would land on chapters they can't be merged into.}}"
-msgstr ""
+msgstr "{refused, plural, other {このうち#件は、統合できない章に入ることになります。}}"
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -3461,8 +3482,9 @@ msgid "{selectedCount, plural, one {Move # series} other {Move # series}}"
 msgstr "{selectedCount, plural, other {#件のシリーズを移動}}"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "{selectedCount, plural, one {Permanently removes # chapter row and everyone's read history for it.} other {Permanently removes # chapter rows and everyone's read history for them.}}"
-msgstr ""
+msgstr "{selectedCount, plural, other {#件の章の行と、それに対する全員の既読履歴を完全に削除します。}}"
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -3510,8 +3532,9 @@ msgid "{selectedCount, plural, one {Tag # series} other {Tag # series}}"
 msgstr "{selectedCount, plural, other {#件のシリーズにタグを付ける}}"
 
 #: src/pages/LibraryPage.tsx
+#, fuzzy
 msgid "{selectedCount, plural, one {Update ComicInfo for # series} other {Update ComicInfo for # series}}"
-msgstr ""
+msgstr "{selectedCount, plural, other {#件のシリーズのComicInfoを更新}}"
 
 #. placeholder {0}: plan.files.length
 #: src/components/ImportReviewModal.tsx
@@ -3654,8 +3677,9 @@ msgstr "{skipped, plural, other {#件をスキップ}}"
 
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "{skippedHardlinks, plural, one {# hardlinked file skipped} other {# hardlinked files skipped}}"
-msgstr ""
+msgstr "{skippedHardlinks, plural, other {#件のハードリンク済みファイルをスキップ}}"
 
 #: src/components/import/MihonReview.tsx
 #, fuzzy
@@ -3783,8 +3807,9 @@ msgid "{stopKind, select, early {When you stop, it is usually early in, around {
 msgstr "{stopKind, select, early {読むのをやめるのは通常早い段階で、進捗はおよそ{stopPointPct}です。} midway {読むのをやめるのは通常中盤で、進捗はおよそ{stopPointPct}です。} late {読むのをやめるのは通常終盤で、進捗はおよそ{stopPointPct}です。} other {}}"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "{subtags, plural, one {# tag under {name}} other {# tags under {name}}}"
-msgstr ""
+msgstr "{subtags, plural, other {{name}の下に#個のタグ}}"
 
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
@@ -4152,8 +4177,9 @@ msgid "{unusedName} is not used."
 msgstr "{unusedName}は使用されていません。"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "{updated, plural, one {# file updated} other {# files updated}}"
-msgstr ""
+msgstr "{updated, plural, other {#件のファイルを更新しました}}"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -4181,12 +4207,14 @@ msgid "{updated, plural, one {Updated # record} other {Updated # records}}"
 msgstr "{updated, plural, other {#件のレコードを更新しました}}"
 
 #: src/pages/LibraryPage.tsx
+#, fuzzy
 msgid "{updatedFiles, plural, one {# file updated} other {# files updated}}"
-msgstr ""
+msgstr "{updatedFiles, plural, other {#件のファイルを更新}}"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "{updatedText}, {skippedText}"
-msgstr ""
+msgstr "{updatedText}、{skippedText}"
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -4715,13 +4743,15 @@ msgid "A chapter is taken from the first group on this list that uploaded it. Wi
 msgstr "章は、このリストで最初にアップロードしたグループから取得します。どのグループもアップロードしていない場合は、シリーズを最も多く翻訳したグループから取得します。"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "A chapter with no number or title needs a volume."
-msgstr ""
+msgstr "番号もタイトルもない章には、巻が必要です。"
 
 #: src/components/EditChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
+#, fuzzy
 msgid "A chapter with no number or volume needs a title."
-msgstr ""
+msgstr "番号も巻もない章には、タイトルが必要です。"
 
 #. Glossary: what the manga term "Tsundere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -5811,8 +5841,9 @@ msgid "Add a series and Maki starts tracking its chapters."
 msgstr "シリーズを追加すると、Makiがその章の追跡を開始します。"
 
 #: src/components/LinkFileToChaptersModal.tsx
+#, fuzzy
 msgid "Add and link"
-msgstr ""
+msgstr "追加してリンク"
 
 #: src/components/pageconversion/RuleEditor.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
@@ -5940,8 +5971,9 @@ msgid "Added"
 msgstr "追加済み"
 
 #: src/components/LinkFileToChaptersModal.tsx
+#, fuzzy
 msgid "Added {label} and linked it to {fileName}"
-msgstr ""
+msgstr "{label}を追加し、{fileName}にリンクしました"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
@@ -6173,8 +6205,9 @@ msgid "All downloaded chapters read"
 msgstr "ダウンロード済みの章をすべて読了"
 
 #: src/components/ActivityButton.tsx
+#, fuzzy
 msgid "All downloads finished"
-msgstr ""
+msgstr "すべてのダウンロードが完了しました"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -6337,8 +6370,9 @@ msgid "Also blocked everywhere: {inheritedBlocked}"
 msgstr "全体でもブロック中: {inheritedBlocked}"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Also by {author}"
-msgstr ""
+msgstr "{author}の他の作品"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -6356,8 +6390,9 @@ msgid "Also delete the downloaded files"
 msgstr "ダウンロードしたファイルも削除"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Also finished"
-msgstr ""
+msgstr "ほかに読み終えた作品"
 
 #: src/components/pageconversion/recommendation.ts
 #, fuzzy
@@ -6405,8 +6440,9 @@ msgid "Also remove the files to free {size}"
 msgstr "ファイルも削除して{size}を空ける"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "Also seen"
-msgstr ""
+msgstr "ほかの既読作品"
 
 #: src/components/series/UndoConversionModal.tsx
 #, fuzzy
@@ -6692,9 +6728,10 @@ msgid "Any"
 msgstr "任意"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgctxt "tag strength"
 msgid "Any"
-msgstr ""
+msgstr "任意"
 
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy
@@ -6722,8 +6759,9 @@ msgid "Any series can be set differently from its own page."
 msgstr "どのシリーズも、そのシリーズのページから別の設定にできます。"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Any strength"
-msgstr ""
+msgstr "強さは問わない"
 
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy
@@ -7001,9 +7039,10 @@ msgid "Archived, but your rating didn't save"
 msgstr "アーカイブしましたが、評価を保存できませんでした"
 
 #: src/pages/LibraryPage.tsx
+#, fuzzy
 msgctxt "series"
 msgid "Archiving stops source checks and keeps your reading history and rating."
-msgstr ""
+msgstr "アーカイブすると、ソースのチェックは止まりますが、読書履歴と評価は残ります。"
 
 #: src/api/ratings.ts
 #: src/components/CreditPicker.tsx
@@ -7332,12 +7371,14 @@ msgid "Back to {0}"
 msgstr "{0}に戻る"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "Back to {previousTitle}"
-msgstr ""
+msgstr "{previousTitle}に戻る"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "Back to {title} in your library"
-msgstr ""
+msgstr "ライブラリの{title}に戻る"
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -7725,8 +7766,9 @@ msgid "Bookmark this page"
 msgstr "このページをブックマーク"
 
 #: src/pages/stats/sections/RhythmSection.tsx
+#, fuzzy
 msgid "Bookmarks added"
-msgstr ""
+msgstr "追加したブックマーク"
 
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
@@ -8576,13 +8618,15 @@ msgstr "章のスナップショットを更新"
 
 #: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "Chapter title format"
-msgstr ""
+msgstr "章タイトルの形式"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "chapter title, display title, chapter title format, komga, opds, comicinfo, template, release group"
-msgstr ""
+msgstr "章タイトル, 表示タイトル, 章タイトル形式, komga, opds, comicinfo, テンプレート, リリースグループ"
 
 #: src/api/inbox.ts
 #, fuzzy
@@ -9390,8 +9434,9 @@ msgid "comicinfo, comicinfo.xml, cover.jpg, folder poster, library files, komga"
 msgstr "comicinfo, comicinfo.xml, cover.jpg, フォルダーポスター, ライブラリファイル, komga"
 
 #: src/pages/LibraryPage.tsx
+#, fuzzy
 msgid "ComicInfo: {updatedText}, {skippedText}"
-msgstr ""
+msgstr "ComicInfo: {updatedText}、{skippedText}"
 
 #. Glossary: what the manga term "Manhua" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -9858,20 +9903,24 @@ msgid "Copied"
 msgstr "コピー済み"
 
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "Copied log"
-msgstr ""
+msgstr "ログをコピーしました"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
+#, fuzzy
 msgid "Copied, kept in the client"
-msgstr ""
+msgstr "コピー済み、クライアントに保持"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
+#, fuzzy
 msgid "Copied, removed after import"
-msgstr ""
+msgstr "コピー済み、インポート後に削除"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
+#, fuzzy
 msgid "Copied, removed after seeding"
-msgstr ""
+msgstr "コピー済み、シーディング後に削除"
 
 #: src/pages/settings/DropFolderSection.tsx
 #, fuzzy
@@ -9950,8 +9999,9 @@ msgid "Could not build a plan for this series."
 msgstr "このシリーズの再リンク計画を作成できませんでした。"
 
 #: src/api/scrobbleOAuth.ts
+#, fuzzy
 msgid "Could not connect the tracker"
-msgstr ""
+msgstr "トラッカーに接続できませんでした"
 
 #: src/components/settings/LogViewerModal.tsx
 #, fuzzy
@@ -10103,8 +10153,9 @@ msgid "Could not undo: {reason}"
 msgstr "取り消せませんでした：{reason}"
 
 #: src/components/home/ReadingCardMenu.tsx
+#, fuzzy
 msgid "Could not update {seriesTitle}: {reason}"
-msgstr ""
+msgstr "{seriesTitle}を更新できませんでした: {reason}"
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
@@ -10182,8 +10233,9 @@ msgid "Couldn't load this section"
 msgstr "このセクションを読み込めませんでした"
 
 #: src/components/LinkFileToChaptersModal.tsx
+#, fuzzy
 msgid "Couldn't load this series' chapters"
-msgstr ""
+msgstr "このシリーズの章を読み込めませんでした"
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #, fuzzy
@@ -10706,12 +10758,14 @@ msgid "Deeper"
 msgstr "より深い"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Deeper cut"
-msgstr ""
+msgstr "隠れた名作"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Deeper cuts"
-msgstr ""
+msgstr "隠れた名作"
 
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
@@ -10760,8 +10814,9 @@ msgid "Defining"
 msgstr "定義中"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Defining or core"
-msgstr ""
+msgstr "特徴または中核"
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -11319,8 +11374,9 @@ msgid "Dismissed for 30 days. It comes back on its own."
 msgstr "30日間非表示にしました。期限が来ると自動的に戻ります。"
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
 msgid "Dismissed for 30 days. It comes back on its own. It also left your shortlist."
-msgstr ""
+msgstr "30日間非表示にします。自動的に戻ります。ショートリストからも外れました。"
 
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -11514,8 +11570,9 @@ msgid "Download it again"
 msgstr "もう一度ダウンロード"
 
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "Download JSON"
-msgstr ""
+msgstr "JSONをダウンロード"
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -11807,8 +11864,9 @@ msgid "Dropped"
 msgstr "視聴中止"
 
 #: src/components/home/ReadingCardMenu.tsx
+#, fuzzy
 msgid "Dropped {seriesTitle}."
-msgstr ""
+msgstr "{seriesTitle}を視聴中止にしました。"
 
 #: src/pages/rewind/slides.tsx
 #, fuzzy
@@ -11956,8 +12014,9 @@ msgstr "カテゴリーを編集"
 
 #: src/components/EditChaptersModal.tsx
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Edit chapter"
-msgstr ""
+msgstr "章を編集"
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -11993,8 +12052,9 @@ msgid "Edit metadata"
 msgstr "メタデータを編集"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Edit metadata to add one."
-msgstr ""
+msgstr "メタデータを編集して追加してください。"
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -12255,8 +12315,9 @@ msgid "Enter"
 msgstr "Enter"
 
 #: src/pages/ImportPage.tsx
+#, fuzzy
 msgid "Enter a title"
-msgstr ""
+msgstr "タイトルを入力してください"
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -12557,8 +12618,9 @@ msgid "Everything is passing"
 msgstr "すべて通過しています。"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "Everything on this trail is already on your shortlist."
-msgstr ""
+msgstr "この経路の作品はすべてショートリストに入っています。"
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -12596,8 +12658,9 @@ msgid "Everything, no filter"
 msgstr "すべて、フィルターなし"
 
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "Everywhere else"
-msgstr ""
+msgstr "それ以外のすべて"
 
 #: src/components/NamingTokenModal.tsx
 #, fuzzy
@@ -12633,8 +12696,9 @@ msgid "Exclude {label}"
 msgstr "{label} を除外"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Exclude {match}"
-msgstr ""
+msgstr "{match}を除外"
 
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #, fuzzy
@@ -12648,8 +12712,9 @@ msgid "Exclude from taste"
 msgstr "好みから除外"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Exclude instead"
-msgstr ""
+msgstr "代わりに除外"
 
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -12865,8 +12930,9 @@ msgid "Fastest"
 msgstr "最速"
 
 #: src/pages/stats/sections/HabitsSection.tsx
+#, fuzzy
 msgid "Fastest pace"
-msgstr ""
+msgstr "最も速いペース"
 
 #: src/components/settings/LogViewerModal.tsx
 #, fuzzy
@@ -13419,8 +13485,9 @@ msgid "Fixed once saved."
 msgstr "保存すると固定されます。"
 
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "Flag skip and copy"
-msgstr ""
+msgstr "スキップにフラグを付けてコピー"
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/registry.ts
@@ -13454,8 +13521,9 @@ msgstr "フォルダー"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "folder naming, rename folder, rename files, imported files, chapter format, chapter title format, series folder format, naming tokens, file name, rename all"
-msgstr ""
+msgstr "フォルダー命名, フォルダー名変更, ファイル名変更, インポートしたファイル, 章の形式, 章タイトル形式, シリーズフォルダー形式, 命名トークン, ファイル名, すべての名前を変更"
 
 #: src/components/settings/FolderBrowserModal.tsx
 #: src/components/SetupWizard.tsx
@@ -13907,8 +13975,9 @@ msgid "Go back"
 msgstr "戻る"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "Go to {title}"
-msgstr ""
+msgstr "{title}へ移動"
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -14198,16 +14267,19 @@ msgid "Hardlink imported torrents when possible"
 msgstr "可能な場合はインポートしたtorrentをハードリンク"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
+#, fuzzy
 msgid "Hardlinked, kept in the client"
-msgstr ""
+msgstr "ハードリンク済み、クライアントに保持"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
+#, fuzzy
 msgid "Hardlinked, removed after import"
-msgstr ""
+msgstr "ハードリンク済み、インポート後に削除"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
+#, fuzzy
 msgid "Hardlinked, removed after seeding"
-msgstr ""
+msgstr "ハードリンク済み、シーディング後に削除"
 
 #: src/components/CatalogueFilters.tsx
 #, fuzzy
@@ -14417,8 +14489,9 @@ msgid "Hide credit pages"
 msgstr "クレジットページを非表示"
 
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "Hide debug overlay"
-msgstr ""
+msgstr "デバッグのオーバーレイを隠す"
 
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -14655,8 +14728,9 @@ msgid "How signals work"
 msgstr "シグナルの仕組み"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "How strongly {name} must apply"
-msgstr ""
+msgstr "{name}がどの程度当てはまる必要があるか"
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -15013,8 +15087,9 @@ msgid "Import what you have"
 msgstr "今ある作品をインポート"
 
 #: src/pages/ImportPage.tsx
+#, fuzzy
 msgid "Import without a match"
-msgstr ""
+msgstr "一致なしでインポート"
 
 #: src/pages/ImportPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -15067,8 +15142,9 @@ msgid "Imports can be undone for 30 days."
 msgstr "インポートは30日間取り消せます。"
 
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "In {groupName}"
-msgstr ""
+msgstr "{groupName}内"
 
 #. On the New tab of Settings: links to the tab where this card normally lives.
 #: src/pages/SettingsPage.tsx
@@ -15173,12 +15249,14 @@ msgid "Include {label}"
 msgstr "{label} を含める"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Include {match}"
-msgstr ""
+msgstr "{match}を含める"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Include instead"
-msgstr ""
+msgstr "代わりに含める"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -15186,8 +15264,9 @@ msgid "Include subtags"
 msgstr "下位タグを含める"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Include subtags of {name}"
-msgstr ""
+msgstr "{name}のサブタグを含める"
 
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
@@ -15210,8 +15289,9 @@ msgid "Included with Maki"
 msgstr "Makiに同梱"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Includes series with no grade"
-msgstr ""
+msgstr "強さが未設定のシリーズも含みます"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -16288,8 +16368,9 @@ msgid "Leave empty to use this profile only on series you pin it to."
 msgstr "空欄にすると、このプロファイルは固定したシリーズにだけ使います。"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "Leave it empty to clear the volume."
-msgstr ""
+msgstr "空のままにすると、巻を消去します。"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
@@ -16468,8 +16549,9 @@ msgid "Light"
 msgstr "ライト"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Like {from}, less known"
-msgstr ""
+msgstr "{from}に似た、知名度の低い作品"
 
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -16600,8 +16682,9 @@ msgid "Link to file"
 msgstr "ファイルにリンク"
 
 #: src/components/series/SeriesActionsMenu.tsx
+#, fuzzy
 msgid "Link to MangaBaka"
-msgstr ""
+msgstr "MangaBakaにリンク"
 
 #: src/components/settings/AccountSection.tsx
 #: src/components/ui/status.tsx
@@ -16640,8 +16723,9 @@ msgid "Linked here"
 msgstr "ここにリンク済み"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Linked to {title}"
-msgstr ""
+msgstr "{title}にリンク済み"
 
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
@@ -17511,8 +17595,9 @@ msgid "Marked as already read or seen. Your taste profile was not changed."
 msgstr "既読・視聴済みとしてマークしました。好みのプロファイルは変更されていません。"
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
 msgid "Marked as already read or seen. Your taste profile was not changed. It also left your shortlist."
-msgstr ""
+msgstr "既読としてマークしました。好みのプロフィールは変更されていません。ショートリストからも外れました。"
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -17554,8 +17639,9 @@ msgid "Match mode for {label}"
 msgstr "{label}の照合モード"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Match series where this tag is"
-msgstr ""
+msgstr "このタグが次の状態にあるシリーズを対象にする"
 
 #: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/PreferenceCards.tsx
@@ -17590,8 +17676,9 @@ msgid "Matches a series with any of these tags."
 msgstr "これらのタグのいずれかを持つシリーズに一致します。"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Matches by synopsis and themes. Falls back to title search without a recommendation index."
-msgstr ""
+msgstr "あらすじとテーマで一致させます。おすすめのインデックスがない場合は、タイトル検索を使います。"
 
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
@@ -17715,8 +17802,9 @@ msgid "Measuring {done}/{planned}"
 msgstr "測定中 {done}/{planned}"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
 msgid "Measuring could not start"
-msgstr ""
+msgstr "計測を開始できませんでした"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -18098,8 +18186,9 @@ msgid "More actions for {title}"
 msgstr "{title}のその他の操作"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "More by {author}"
-msgstr ""
+msgstr "{author}の作品をもっと"
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -18127,8 +18216,9 @@ msgid "More from these"
 msgstr "これらの作品をさらに"
 
 #: src/components/discover/DiscoverDetailModal.tsx
+#, fuzzy
 msgid "More like {origin}"
-msgstr ""
+msgstr "{origin}に似た作品"
 
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
@@ -18155,8 +18245,9 @@ msgid "More options"
 msgstr "その他のオプション"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "More options for {name}"
-msgstr ""
+msgstr "{name}のその他の設定"
 
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/home/ReadingCardMenu.tsx
@@ -18556,8 +18647,9 @@ msgstr "importやmangafireのような名前。torrent:* のように * で終�
 
 #: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "Naming"
-msgstr ""
+msgstr "命名"
 
 #: src/components/NamingTokenModal.tsx
 #, fuzzy
@@ -18580,8 +18672,9 @@ msgid "Needs a newer Maki"
 msgstr "より新しいMakiが必要"
 
 #: src/pages/stats/sections/HabitsSection.tsx
+#, fuzzy
 msgid "Needs a second timed series."
-msgstr ""
+msgstr "計測したシリーズがもう1つ必要です。"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -19057,8 +19150,9 @@ msgid "No change: this title was already in that state."
 msgstr "変更なし: このタイトルはすでにその状態です。"
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
 msgid "No change: this title was already in that state. It also left your shortlist."
-msgstr ""
+msgstr "変更なし: この作品はすでにその状態でした。ショートリストからも外れました。"
 
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
@@ -19209,8 +19303,9 @@ msgid "No difference we could see."
 msgstr "違いは見られませんでした。"
 
 #: src/components/ActivityButton.tsx
+#, fuzzy
 msgid "No downloads in progress"
-msgstr ""
+msgstr "ダウンロード中のものはありません"
 
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
@@ -20058,8 +20153,9 @@ msgid "Not enough timed chapters yet."
 msgstr "計測済みの章がまだ十分にありません。"
 
 #: src/pages/stats/sections/HabitsSection.tsx
+#, fuzzy
 msgid "Not enough timed reading yet."
-msgstr ""
+msgstr "計測された読書がまだ十分ではありません。"
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -20444,8 +20540,9 @@ msgid "Nothing here"
 msgstr "ここには何もありません"
 
 #: src/pages/discover/ShortlistTab.tsx
+#, fuzzy
 msgid "Nothing here is downloaded or counted in your taste until you add it."
-msgstr ""
+msgstr "追加するまで、ここにあるものはダウンロードされず、あなたの好みにも数えられません。"
 
 #: src/components/import/ManualImport.tsx
 #, fuzzy
@@ -20579,8 +20676,9 @@ msgid "Nothing queued: {displayName} doesn't list those chapters."
 msgstr "キューに追加されませんでした：{displayName}にはその章が一覧表示されていません。"
 
 #: src/pages/stats/sections/TasteSection.tsx
+#, fuzzy
 msgid "Nothing read in this window."
-msgstr ""
+msgstr "この期間に読んだものはありません。"
 
 #: src/components/DiscoverPresets.tsx
 #, fuzzy
@@ -21722,8 +21820,9 @@ msgstr "概要"
 
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Overwrites existing embedded titles with the current chapter title format."
-msgstr ""
+msgstr "既存の埋め込みタイトルを、現在の章タイトル形式で上書きします。"
 
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
@@ -22846,8 +22945,9 @@ msgid "Pushes down titles close to this one"
 msgstr "このタイトルに近い作品の順位を下げます"
 
 #: src/components/home/ReadingCardMenu.tsx
+#, fuzzy
 msgid "Put {seriesTitle} on hold."
-msgstr ""
+msgstr "{seriesTitle}を中断中にしました。"
 
 #: src/components/settings/ReadingStatusSection.tsx
 #, fuzzy
@@ -23473,8 +23573,9 @@ msgid "Reader"
 msgstr "リーダー"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Reader pick"
-msgstr ""
+msgstr "読者のおすすめ"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/settings/registry.ts
@@ -23499,8 +23600,9 @@ msgid "Reader, OPDS, Komga and KOReader"
 msgstr "リーダー、OPDS、Komga、KOReader"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Readers also finished"
-msgstr ""
+msgstr "読者が他に読み終えた作品"
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -23529,16 +23631,19 @@ msgid "Readers like you finished this"
 msgstr "あなたに似た読者が読了した作品"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Readers of {from} also finished this"
-msgstr ""
+msgstr "{from}の読者は、これも読み終えています"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Readers of {from} recommend this"
-msgstr ""
+msgstr "{from}の読者がおすすめしています"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Readers recommend"
-msgstr ""
+msgstr "読者がおすすめする作品"
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
@@ -24022,8 +24127,9 @@ msgid "Refresh started, downloading in the background if a new snapshot is avail
 msgstr "更新を開始しました。新しいスナップショットがあればバックグラウンドでダウンロードします"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "Refreshes keep what you set here, and sources stay linked."
-msgstr ""
+msgstr "更新しても、ここで設定した内容は保持され、ソースとの紐付けも残ります。"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -24317,8 +24423,9 @@ msgid "Remove {name} from the preferred groups"
 msgstr "{name}を優先グループから削除"
 
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "Remove {pickName}"
-msgstr ""
+msgstr "{pickName}を削除"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -24437,8 +24544,9 @@ msgid "Remove from Continue reading"
 msgstr "「続きを読む」から削除"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Remove from filter"
-msgstr ""
+msgstr "フィルターから外す"
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
@@ -24646,8 +24754,9 @@ msgid "Removed from recommendations. Only this title: its genres and author are 
 msgstr "おすすめから除外しました。対象はこのタイトルのみで、ジャンルや作者への影響はありません。"
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
 msgid "Removed from recommendations. Only this title: its genres and author are unaffected. It also left your shortlist."
-msgstr ""
+msgstr "おすすめから外しました。この作品だけに適用され、ジャンルと作者は影響を受けません。ショートリストからも外れました。"
 
 #: src/components/settings/OfflineReadingSection.tsx
 #, fuzzy
@@ -24748,12 +24857,14 @@ msgid "Renaming series"
 msgstr "シリーズの名前を変更中"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Renumber"
-msgstr ""
+msgstr "番号を振り直す"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "Renumber chapters"
-msgstr ""
+msgstr "章の番号を振り直す"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -24792,8 +24903,9 @@ msgstr "置き換え"
 
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Replace existing chapter titles"
-msgstr ""
+msgstr "既存の章タイトルを置き換える"
 
 #: src/components/import/ManualImport.tsx
 #, fuzzy
@@ -25077,16 +25189,19 @@ msgid "Resolution {resolution}, compression {compression}, formats {formats}."
 msgstr "解像度{resolution}、圧縮{compression}、フォーマット{formats}。"
 
 #: src/components/SourceCompareModal.tsx
+#, fuzzy
 msgid "Resolution {resolution}, compression {compression}, formats {formats}. {bpp} bits per pixel, JPG equivalent."
-msgstr ""
+msgstr "解像度 {resolution}、圧縮 {compression}、形式 {formats}。{bpp}ビット/ピクセル、JPG相当。"
 
 #: src/components/SourceCompareModal.tsx
+#, fuzzy
 msgid "Resolution {resolution}, compression {compression}, formats {formats}. {bpp} bits per pixel, JPG equivalent. Resolution is scored at about {from}px, the width the pages were enlarged from."
-msgstr ""
+msgstr "解像度 {resolution}、圧縮 {compression}、形式 {formats}。{bpp}ビット/ピクセル、JPG相当。解像度は、ページを拡大した元の幅である約{from}pxとして評価します。"
 
 #: src/components/SourceCompareModal.tsx
+#, fuzzy
 msgid "Resolution {resolution}, compression {compression}, formats {formats}. Resolution is scored at about {from}px, the width the pages were enlarged from."
-msgstr ""
+msgstr "解像度 {resolution}、圧縮 {compression}、形式 {formats}。解像度は、ページを拡大した元の幅である約{from}pxとして評価します。"
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -25553,12 +25668,14 @@ msgid "Revoked"
 msgstr "取り消し済み"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Rewrites ComicInfo.xml inside each CBZ of this series. Hardlinked archives are skipped."
-msgstr ""
+msgstr "このシリーズの各CBZ内のComicInfo.xmlを書き換えます。ハードリンク済みのアーカイブはスキップします。"
 
 #: src/pages/LibraryPage.tsx
+#, fuzzy
 msgid "Rewrites ComicInfo.xml inside each CBZ. Hardlinked archives are skipped."
-msgstr ""
+msgstr "各CBZ内のComicInfo.xmlを書き換えます。ハードリンク済みのアーカイブはスキップします。"
 
 #: src/pages/stats/sectionList.ts
 #, fuzzy
@@ -25889,12 +26006,14 @@ msgid "same author"
 msgstr "同じ著者"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Same author"
-msgstr ""
+msgstr "同じ作者"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Same author as {from}"
-msgstr ""
+msgstr "{from}と同じ作者"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -25907,12 +26026,14 @@ msgid "Same copy as the file on disk"
 msgstr "ディスク上のファイルと同じコピーです"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Same feel"
-msgstr ""
+msgstr "同じ雰囲気"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Same feel as {from}"
-msgstr ""
+msgstr "{from}と同じ雰囲気"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -26147,8 +26268,9 @@ msgid "Saved"
 msgstr "保存済み"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "Saved {label}"
-msgstr ""
+msgstr "{label}を保存しました"
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -26795,8 +26917,9 @@ msgid "searched as “{hint}” from series.json"
 msgstr "series.jsonから「{hint}」で検索"
 
 #: src/components/ReleaseSearchModal.tsx
+#, fuzzy
 msgid "Searched for {triedList}."
-msgstr ""
+msgstr "{triedList}を検索しました。"
 
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -27085,8 +27208,9 @@ msgid "Sent to the download client: {title}"
 msgstr "ダウンロードクライアントに送信しました：{title}"
 
 #: src/components/NamingTokenModal.tsx
+#, fuzzy
 msgid "Separate alternatives with {pipeMarker} inside {openMarker}...{closeMarker} to fall back: <0>{fallbackExample}</0> uses the chapter title when present, otherwise Chapter 24."
-msgstr ""
+msgstr "{openMarker}と{closeMarker}の間で{pipeMarker}を使うと、代わりの候補を指定できます。<0>{fallbackExample}</0>は、章のタイトルがあればそれを使い、なければ第24章になります。"
 
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
@@ -27218,8 +27342,9 @@ msgid "Series moved"
 msgstr "シリーズを移動しました"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Series need all of these tags, or any one"
-msgstr ""
+msgstr "シリーズにはこれらのタグすべて、またはいずれか1つが必要です"
 
 #: src/api/upgrades.ts
 #: src/pages/LibraryPage.tsx
@@ -27285,8 +27410,9 @@ msgid "Series that override the default for this"
 msgstr "これについて既定値を上書きするシリーズ"
 
 #: src/pages/ImportPage.tsx
+#, fuzzy
 msgid "Series title for {folderName}"
-msgstr ""
+msgstr "{folderName}のシリーズタイトル"
 
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy
@@ -27440,8 +27566,9 @@ msgid "Set one up in <0>Settings - Quality profiles</0>."
 msgstr "<0>設定→品質プロファイル</0>で設定してください。"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "Set the volume"
-msgstr ""
+msgstr "巻を設定する"
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -27501,8 +27628,9 @@ msgid "Set up trackers"
 msgstr "トラッカーを設定"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "Set volume"
-msgstr ""
+msgstr "巻を設定"
 
 #: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
@@ -27672,8 +27800,9 @@ msgid "Short, finished series"
 msgstr "短い完結シリーズ"
 
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "Shortcut: Alt+Shift+D"
-msgstr ""
+msgstr "ショートカット: Alt+Shift+D"
 
 #: src/components/discover/ShortlistButton.tsx
 #: src/components/ui/DiscoverRail.tsx
@@ -27690,8 +27819,9 @@ msgid "Shortlist {title}"
 msgstr "{title}をショートリストに追加"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "Shortlist trail ({count})"
-msgstr ""
+msgstr "ショートリストの経路（{count}）"
 
 #: src/components/discover/ShortlistButton.tsx
 #, fuzzy
@@ -27722,8 +27852,9 @@ msgid "Show {label}"
 msgstr "{label}を表示"
 
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "Show {label} in the tree"
-msgstr ""
+msgstr "ツリーで{label}を表示"
 
 #: src/components/settings/NotificationPrefsSection.tsx
 #, fuzzy
@@ -28311,8 +28442,9 @@ msgid "Slower requests are logged as warnings."
 msgstr "遅いリクエストは警告としてログに記録されます。"
 
 #: src/pages/stats/sections/HabitsSection.tsx
+#, fuzzy
 msgid "Slowest pace"
-msgstr ""
+msgstr "最も遅いペース"
 
 #. Glossary: what the manga term "Furigana" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -28794,8 +28926,9 @@ msgid "Start now"
 msgstr "今すぐ開始"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "Start numbering at"
-msgstr ""
+msgstr "この番号から振り始める"
 
 #: src/components/discover/RabbitHoleTrail.tsx
 #: src/pages/LoginPage.tsx
@@ -28987,12 +29120,14 @@ msgid "Stop {jobLabel}"
 msgstr "{jobLabel}を停止"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "Stop {stop} of {total}"
-msgstr ""
+msgstr "{total}件中{stop}件目"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "Stop {stopNumber}: {title}"
-msgstr ""
+msgstr "{stopNumber}番目: {title}"
 
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
@@ -29148,8 +29283,9 @@ msgid "Supernatural creatures and spirits from Japanese folklore."
 msgstr ""
 
 #: src/components/discover/WhereNext.tsx
+#, fuzzy
 msgid "Surprise hop"
-msgstr ""
+msgstr "意外な寄り道"
 
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -29481,12 +29617,14 @@ msgid "Text"
 msgstr "テキスト"
 
 #: src/components/NamingTokenModal.tsx
+#, fuzzy
 msgid "Text between {openMarker} and {closeMarker} is kept only when every token inside has a value: <0>{optionalExample}</0> is omitted when a chapter has no title."
-msgstr ""
+msgstr "{openMarker}と{closeMarker}の間の文字は、中のトークンがすべて値を持つ場合にだけ残ります。<0>{optionalExample}</0>は、章にタイトルがない場合は省かれます。"
 
 #: src/components/NamingTokenModal.tsx
+#, fuzzy
 msgid "Text between {openMarker} and {closeMarker} is kept only when every token inside has a value: <0>{optionalExample}</0> leaves out the brackets too when a chapter has no group."
-msgstr ""
+msgstr "{openMarker}と{closeMarker}の間の文字は、中のトークンがすべて値を持つ場合にだけ残ります。<0>{optionalExample}</0>は、章にグループがない場合、かっこごと省かれます。"
 
 #: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/registry.ts
@@ -29552,8 +29690,9 @@ msgid "That source's tier isn't allowed by the profile"
 msgstr "そのソースのティアはプロファイルで許可されていません"
 
 #: src/api/scrobbleOAuth.ts
+#, fuzzy
 msgid "That tracker is not supported"
-msgstr ""
+msgstr "そのトラッカーには対応していません"
 
 #: src/components/series/RatingCheckpointPrompt.tsx
 #, fuzzy
@@ -30520,16 +30659,19 @@ msgid "The toughest fighter and boss of a school or gang. The word means the bes
 msgstr ""
 
 #: src/api/scrobbleOAuth.ts
+#, fuzzy
 msgid "The tracker did not accept the sign-in. Connect again."
-msgstr ""
+msgstr "トラッカーがサインインを受け付けませんでした。もう一度接続してください。"
 
 #: src/api/scrobbleOAuth.ts
+#, fuzzy
 msgid "The tracker sign-in expired. Connect again."
-msgstr ""
+msgstr "トラッカーのサインインの期限が切れました。もう一度接続してください。"
 
 #: src/api/scrobbleOAuth.ts
+#, fuzzy
 msgid "The tracker sign-in was cancelled or returned no code"
-msgstr ""
+msgstr "トラッカーのサインインがキャンセルされたか、コードが返されませんでした"
 
 #. Glossary: what the manga term "Yamato nadeshiko" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -30735,8 +30877,9 @@ msgid "This chapter was added or upgraded too recently"
 msgstr "この章は追加またはアップグレードされてから日が浅すぎます"
 
 #: src/api/scrobbleOAuth.ts
+#, fuzzy
 msgid "This connection was started from another account. Sign in as that account and connect again."
-msgstr ""
+msgstr "この接続は別のアカウントから開始されました。そのアカウントでサインインし、もう一度接続してください。"
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
@@ -30978,8 +31121,9 @@ msgid "This source's images don't match the others, usually a different edition 
 msgstr "このソースの画像は他と一致しません。通常は別版または別のscanlationです。ページは提供されたまま表示されるため、他の列と行が揃いません。"
 
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "This tag"
-msgstr ""
+msgstr "このタグ"
 
 #: src/components/MetadataDumpProgress.tsx
 #, fuzzy
@@ -30992,8 +31136,9 @@ msgid "this title only"
 msgstr "このタイトルのみ"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "This trail"
-msgstr ""
+msgstr "この経路"
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -31072,8 +31217,9 @@ msgid "Thumbs down. This title is out, and titles closer to it than to what you 
 msgstr "低評価。このタイトルは除外され、残したものよりこの作品に近いタイトルの順位が下がります。"
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
 msgid "Thumbs down. This title is out, and titles closer to it than to what you kept rank lower. It also left your shortlist."
-msgstr ""
+msgstr "低評価です。この作品は除外され、残した作品より近い作品は順位が下がります。ショートリストからも外れました。"
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
@@ -31092,8 +31238,9 @@ msgid "Thumbs up. This title now steers your recommendations, and it will not be
 msgstr "高評価。このタイトルはおすすめの傾向に反映され、今後このタイトル自体がおすすめされることはありません。"
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
 msgid "Thumbs up. This title now steers your recommendations, and it will not be recommended back to you. It also left your shortlist."
-msgstr ""
+msgstr "高評価です。この作品はおすすめの方向を決め、再びおすすめされることはありません。ショートリストからも外れました。"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -31258,8 +31405,9 @@ msgid "Title uncertain"
 msgstr "タイトルが不確か"
 
 #: src/pages/settings/LibraryCards.tsx
+#, fuzzy
 msgid "Titled"
-msgstr ""
+msgstr "タイトルあり"
 
 #: src/pages/CreatorPage.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -31531,8 +31679,9 @@ msgid "Tragedy"
 msgstr "悲劇"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "Trail"
-msgstr ""
+msgstr "経路"
 
 #. Glossary: what the manga term "Xiuxian" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -31713,8 +31862,9 @@ msgid "Two chapters want one name"
 msgstr "2つの章が1つの名前を必要としています"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "Two of these chapters would end up as the same chapter."
-msgstr ""
+msgstr "この章のうち2つが、同じ章になってしまいます。"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
@@ -32162,8 +32312,9 @@ msgid "Until: {end}"
 msgstr "終了：{end}"
 
 #: src/pages/settings/LibraryCards.tsx
+#, fuzzy
 msgid "Untitled"
-msgstr ""
+msgstr "タイトルなし"
 
 #: src/components/import/ManualImport.tsx
 #: src/components/layout/SectionSettings.tsx
@@ -32223,8 +32374,9 @@ msgstr "今後の公開"
 
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Update"
-msgstr ""
+msgstr "更新"
 
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #, fuzzy
@@ -32250,8 +32402,9 @@ msgstr "更新があります：{latestVersion}"
 
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Update ComicInfo"
-msgstr ""
+msgstr "ComicInfoを更新"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -32270,8 +32423,9 @@ msgid "Updated. This title can appear in recommendations again."
 msgstr "更新しました。このタイトルは再びおすすめに表示されるようになります。"
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
 msgid "Updated. This title can appear in recommendations again. It also left your shortlist."
-msgstr ""
+msgstr "更新しました。この作品はおすすめに再び表示されることがあります。ショートリストからも外れました。"
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #, fuzzy
@@ -32279,8 +32433,9 @@ msgid "Updated. This title stays out of recommendations."
 msgstr "更新しました。このタイトルはおすすめから除外されたままです。"
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
 msgid "Updated. This title stays out of recommendations. It also left your shortlist."
-msgstr ""
+msgstr "更新しました。この作品はおすすめに表示されません。ショートリストからも外れました。"
 
 #: src/pages/settings/registry.ts
 #: src/pages/settings/SystemCards.tsx
@@ -32611,8 +32766,9 @@ msgid "Use your authenticator app"
 msgstr "認証アプリを使う"
 
 #: src/pages/settings/LibraryCards.tsx
+#, fuzzy
 msgid "Used by Komga and OPDS clients and written to ComicInfo.xml. Leave blank for Automatic."
-msgstr ""
+msgstr "KomgaとOPDSのクライアントで使われ、ComicInfo.xmlに書き込まれます。自動の場合は空欄のままにしてください。"
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -33453,8 +33609,9 @@ msgstr "表示される場所"
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/WhereNext.tsx
 #: src/pages/discover/ShortlistTab.tsx
+#, fuzzy
 msgid "Where next"
-msgstr ""
+msgstr "次に読むもの"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -33467,8 +33624,9 @@ msgid "Where the files on disk came from, which can outlive the link"
 msgstr "ディスク上のファイルの取得元。リンクがなくなった後も残る場合があります"
 
 #: src/components/discover/WhereNext.tsx
+#, fuzzy
 msgid "Where the picks come from"
-msgstr ""
+msgstr "おすすめの根拠"
 
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
@@ -33649,8 +33807,9 @@ msgid "With no target, torrents stay in the client after import."
 msgstr "目標がない場合、トレントはインポート後もクライアントに残ります。"
 
 #: src/components/CatalogueFilterBar.tsx
+#, fuzzy
 msgid "with subtags"
-msgstr ""
+msgstr "サブタグ付き"
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy

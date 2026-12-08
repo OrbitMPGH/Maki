@@ -144,8 +144,9 @@ msgstr "{0, plural, one {# capítulo no seu ritmo habitual de {paceMinutes} min 
 
 #. placeholder {0}: unnumbered.length
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "{0, plural, one {# chapter has no number to move.} other {# chapters have no number to move.}}"
-msgstr ""
+msgstr "{0, plural, one {# capítulo não tem número para mover.} many {# capítulos não têm número para mover.} other {# capítulos não têm número para mover.}}"
 
 #. placeholder {0}: counts.moves
 #: src/components/RelinkFilesModal.tsx
@@ -224,8 +225,9 @@ msgstr "{0, plural, one {# dia} many {# dias} other {# dias}}"
 
 #. placeholder {0}: state.debouncedCount
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "{0, plural, one {# debounced} other {# debounced}}"
-msgstr ""
+msgstr "{0, plural, one {# com debounce} many {# com debounce} other {# com debounce}}"
 
 #. placeholder {0}: alertDelistedIds.length
 #: src/pages/SeriesDetailPage.tsx
@@ -402,8 +404,9 @@ msgstr "{0, plural, one {# arquivo} many {# arquivos} other {# arquivos}}"
 
 #. placeholder {0}: state.flaggedCount
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "{0, plural, one {# flagged} other {# flagged}}"
-msgstr ""
+msgstr "{0, plural, one {# marcado} many {# marcados} other {# marcados}}"
 
 #. placeholder {0}: ignoredFolders?.length ?? 0
 #: src/pages/ImportPage.tsx
@@ -779,8 +782,9 @@ msgstr "{0, plural, one {# capítulo enfileirado de {displayName}.} many {# cap�
 #. placeholder {0}: result.queued
 #. placeholder {1}: result.unavailable
 #: src/components/SourceCompareModal.tsx
+#, fuzzy
 msgid "{0, plural, one {Queued # chapter.} other {Queued # chapters.}} {1, plural, one {# isn't on {displayName}, so it was left as it is.} other {# aren't on {displayName}, so they were left as they are.}}"
-msgstr ""
+msgstr "{0, plural, one {# capítulo enfileirado.} many {# capítulos enfileirados.} other {# capítulos enfileirados.}} {1, plural, one {# não está em {displayName}, então foi deixado como está.} many {# não estão em {displayName}, então foram deixados como estão.} other {# não estão em {displayName}, então foram deixados como estão.}}"
 
 #. placeholder {0}: r.queuedCount
 #: src/pages/RequestsPage.tsx
@@ -905,8 +909,9 @@ msgstr "{0, plural, one {Tag de spoiler. Clique para revelar.} many {Tags de spo
 
 #. placeholder {0}: row.children
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "{0, plural, one {subtag} other {subtags}}"
-msgstr ""
+msgstr "{0, plural, one {subtag} many {subtags} other {subtags}}"
 
 #. placeholder {0}: parsed.skippedNonLibrary
 #: src/components/import/MihonImport.tsx
@@ -928,8 +933,9 @@ msgstr "{0, plural, one {Desvinculado # capítulo} many {Desvinculados # capítu
 
 #. placeholder {0}: changed.length
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "{0, plural, one {Updated # chapter} other {Updated # chapters}}"
-msgstr ""
+msgstr "{0, plural, one {Atualizado # capítulo} many {Atualizados # capítulos} other {Atualizados # capítulos}}"
 
 #. placeholder {0}: f.mappedChapters.length
 #: src/components/SeriesFilesSection.tsx
@@ -1069,12 +1075,14 @@ msgid "{activeFilterCount, plural, one {Filters, # active} other {Filters, # act
 msgstr "{activeFilterCount, plural, one {Filtros, # ativo} many {Filtros, # ativos} other {Filtros, # ativos}}"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "{addedCount, plural, one {Added # title to your shortlist.} other {Added # titles to your shortlist.}}"
-msgstr ""
+msgstr "{addedCount, plural, one {Adicionado # título à sua lista de interesse.} many {Adicionados # títulos à sua lista de interesse.} other {Adicionados # títulos à sua lista de interesse.}}"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "{addedCount, plural, one {Added # title.} other {Added # titles.}}"
-msgstr ""
+msgstr "{addedCount, plural, one {Adicionado # título.} many {Adicionados # títulos.} other {Adicionados # títulos.}}"
 
 #: src/components/library/libraryFilterChips.ts
 #, fuzzy
@@ -1225,8 +1233,9 @@ msgid "{binged} of {total}"
 msgstr "{binged} de {total}"
 
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "{BROWSE_LIMIT, plural, one {Showing the first # result. Search to narrow it down.} other {Showing the first # results. Search to narrow it down.}}"
-msgstr ""
+msgstr "{BROWSE_LIMIT, plural, one {Mostrando o primeiro # resultado. Pesquise para refinar.} many {Mostrando os primeiros # resultados. Pesquise para refinar.} other {Mostrando os primeiros # resultados. Pesquise para refinar.}}"
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
@@ -1546,8 +1555,9 @@ msgid "{count, plural, one {# saved} other {# saved}}"
 msgstr "{count, plural, one {# salvo} many {# salvos} other {# salvos}}"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "{count, plural, one {# seen} other {# seen}}"
-msgstr ""
+msgstr "{count, plural, one {# visto} many {# vistos} other {# vistos}}"
 
 #: src/components/library/libraryFilterChips.ts
 #, fuzzy
@@ -1565,8 +1575,9 @@ msgid "{count, plural, one {# series matches} other {# series match}}"
 msgstr "{count, plural, one {# série correspondente} many {# séries correspondentes} other {# séries correspondentes}}"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "{count, plural, one {# series seen, show the trail} other {# series seen, show the trail}}"
-msgstr ""
+msgstr "{count, plural, one {# série vista, mostrar a trilha} many {# séries vistas, mostrar a trilha} other {# séries vistas, mostrar a trilha}}"
 
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -1945,8 +1956,9 @@ msgid "{exposed} read or watched elsewhere"
 msgstr "{exposed} lido ou assistido em outro lugar"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "{failed, plural, one {Could not add # title to your shortlist.} other {Could not add # titles to your shortlist.}}"
-msgstr ""
+msgstr "{failed, plural, one {Não foi possível adicionar # título à sua lista de interesse.} many {Não foi possível adicionar # títulos à sua lista de interesse.} other {Não foi possível adicionar # títulos à sua lista de interesse.}}"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -2081,8 +2093,9 @@ msgid "{free} free"
 msgstr "{free} disponível"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "{from} becomes {to}"
-msgstr ""
+msgstr "{from} vira {to}"
 
 #: src/components/library/libraryFilterChips.ts
 #: src/components/pageconversion/PlanEstimate.tsx
@@ -2261,8 +2274,9 @@ msgid "{inLibraryCount, plural, one {Show # series already in the library} other
 msgstr "{inLibraryCount, plural, one {Mostrar # série que já está na biblioteca} many {Mostrar # séries que já estão na biblioteca} other {Mostrar # séries que já estão na biblioteca}}"
 
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "{inside, plural, one {# picked} other {# picked}}"
-msgstr ""
+msgstr "{inside, plural, one {# escolhido} many {# escolhidos} other {# escolhidos}}"
 
 #: src/pages/settings/SuwayomiCards.tsx
 #, fuzzy
@@ -2482,12 +2496,14 @@ msgid "{leftOut, plural, one {You've read every chapter you kept. # chapter was 
 msgstr "{leftOut, plural, one {Você leu todos os capítulos que guardou. # capítulo ficou de fora. Terminou esta série?} many {Você leu todos os capítulos que guardou. # capítulos ficaram de fora. Terminou esta série?} other {Você leu todos os capítulos que guardou. # capítulos ficaram de fora. Terminou esta série?}}"
 
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "{levelCount, plural, one {# group} other {# groups}}"
-msgstr ""
+msgstr "{levelCount, plural, one {# grupo} many {# grupos} other {# grupos}}"
 
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "{levelCount, plural, one {# tag} other {# tags}}"
-msgstr ""
+msgstr "{levelCount, plural, one {# tag} many {# tags} other {# tags}}"
 
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -2601,16 +2617,19 @@ msgid "{medianWidth}px"
 msgstr "{medianWidth}px"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "{mergeLabel} is already a chapter, and this one can't be merged into it."
-msgstr ""
+msgstr "{mergeLabel} já é um capítulo, e este não pode ser mesclado nele."
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "{mergeLabel} is already a chapter. Saving merges the two."
-msgstr ""
+msgstr "{mergeLabel} já é um capítulo. Ao salvar, os dois são mesclados."
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "{merges, plural, one {# of these is already a chapter. Saving merges them.} other {# of these are already chapters. Saving merges them.}}"
-msgstr ""
+msgstr "{merges, plural, one {# destes já é um capítulo. Ao salvar, ele é mesclado.} many {# destes já são capítulos. Ao salvar, eles são mesclados.} other {# destes já são capítulos. Ao salvar, eles são mesclados.}}"
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -3245,8 +3264,9 @@ msgid "{reasonText} - {measurement}"
 msgstr "{reasonText} - {measurement}"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "{refused, plural, one {# of these would land on a chapter it can't be merged into.} other {# of these would land on chapters they can't be merged into.}}"
-msgstr ""
+msgstr "{refused, plural, one {# destes cairia em um capítulo no qual não pode ser mesclado.} many {# destes cairiam em capítulos nos quais não podem ser mesclados.} other {# destes cairiam em capítulos nos quais não podem ser mesclados.}}"
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -3461,8 +3481,9 @@ msgid "{selectedCount, plural, one {Move # series} other {Move # series}}"
 msgstr "{selectedCount, plural, one {Mover # série} many {Mover # séries} other {Mover # séries}}"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "{selectedCount, plural, one {Permanently removes # chapter row and everyone's read history for it.} other {Permanently removes # chapter rows and everyone's read history for them.}}"
-msgstr ""
+msgstr "{selectedCount, plural, one {Remove permanentemente # linha de capítulo e o histórico de leitura de todos para ela.} many {Remove permanentemente # linhas de capítulos e o histórico de leitura de todos para elas.} other {Remove permanentemente # linhas de capítulos e o histórico de leitura de todos para elas.}}"
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -3510,8 +3531,9 @@ msgid "{selectedCount, plural, one {Tag # series} other {Tag # series}}"
 msgstr "{selectedCount, plural, one {Adicionar tag a # série} many {Adicionar tag a # séries} other {Adicionar tag a # séries}}"
 
 #: src/pages/LibraryPage.tsx
+#, fuzzy
 msgid "{selectedCount, plural, one {Update ComicInfo for # series} other {Update ComicInfo for # series}}"
-msgstr ""
+msgstr "{selectedCount, plural, one {Atualizar ComicInfo de # série} many {Atualizar ComicInfo de # séries} other {Atualizar ComicInfo de # séries}}"
 
 #. placeholder {0}: plan.files.length
 #: src/components/ImportReviewModal.tsx
@@ -3654,8 +3676,9 @@ msgstr "{skipped, plural, one {# ignorado} many {# ignorados} other {# ignorados
 
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "{skippedHardlinks, plural, one {# hardlinked file skipped} other {# hardlinked files skipped}}"
-msgstr ""
+msgstr "{skippedHardlinks, plural, one {# arquivo com hardlink ignorado} many {# arquivos com hardlink ignorados} other {# arquivos com hardlink ignorados}}"
 
 #: src/components/import/MihonReview.tsx
 #, fuzzy
@@ -3783,8 +3806,9 @@ msgid "{stopKind, select, early {When you stop, it is usually early in, around {
 msgstr "{stopKind, select, early {Quando você para, geralmente ainda está no começo, por volta de {stopPointPct} do caminho.} midway {Quando você para, geralmente está na metade, por volta de {stopPointPct} do caminho.} late {Quando você para, geralmente está perto do fim, por volta de {stopPointPct} do caminho.} other {}}"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "{subtags, plural, one {# tag under {name}} other {# tags under {name}}}"
-msgstr ""
+msgstr "{subtags, plural, one {# tag sob {name}} many {# tags sob {name}} other {# tags sob {name}}}"
 
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
@@ -4152,8 +4176,9 @@ msgid "{unusedName} is not used."
 msgstr "{unusedName} não está em uso."
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "{updated, plural, one {# file updated} other {# files updated}}"
-msgstr ""
+msgstr "{updated, plural, one {# arquivo atualizado} many {# arquivos atualizados} other {# arquivos atualizados}}"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -4181,12 +4206,14 @@ msgid "{updated, plural, one {Updated # record} other {Updated # records}}"
 msgstr "{updated, plural, one {# registro atualizado} many {# registros atualizados} other {# registros atualizados}}"
 
 #: src/pages/LibraryPage.tsx
+#, fuzzy
 msgid "{updatedFiles, plural, one {# file updated} other {# files updated}}"
-msgstr ""
+msgstr "{updatedFiles, plural, one {# arquivo atualizado} many {# arquivos atualizados} other {# arquivos atualizados}}"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "{updatedText}, {skippedText}"
-msgstr ""
+msgstr "{updatedText}, {skippedText}"
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -4725,13 +4752,15 @@ msgid "A chapter is taken from the first group on this list that uploaded it. Wi
 msgstr "Um capítulo vem do primeiro grupo desta lista que o enviou. Se nenhum deles o enviou, vem do grupo que traduziu a maior parte da série."
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "A chapter with no number or title needs a volume."
-msgstr ""
+msgstr "Um capítulo sem número nem título precisa de um volume."
 
 #: src/components/EditChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
+#, fuzzy
 msgid "A chapter with no number or volume needs a title."
-msgstr ""
+msgstr "Um capítulo sem número nem volume precisa de um título."
 
 #. Glossary: what the manga term "Tsundere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -5921,8 +5950,9 @@ msgid "Add a series and Maki starts tracking its chapters."
 msgstr "Adicione uma série e o Maki começa a acompanhar os capítulos dela."
 
 #: src/components/LinkFileToChaptersModal.tsx
+#, fuzzy
 msgid "Add and link"
-msgstr ""
+msgstr "Adicionar e vincular"
 
 #: src/components/pageconversion/RuleEditor.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
@@ -6050,8 +6080,9 @@ msgid "Added"
 msgstr "Adicionado"
 
 #: src/components/LinkFileToChaptersModal.tsx
+#, fuzzy
 msgid "Added {label} and linked it to {fileName}"
-msgstr ""
+msgstr "{label} adicionado e vinculado a {fileName}"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
@@ -6282,8 +6313,9 @@ msgid "All downloaded chapters read"
 msgstr "Todos os capítulos baixados lidos"
 
 #: src/components/ActivityButton.tsx
+#, fuzzy
 msgid "All downloads finished"
-msgstr ""
+msgstr "Todos os downloads terminaram"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -6446,8 +6478,9 @@ msgid "Also blocked everywhere: {inheritedBlocked}"
 msgstr "Também bloqueado em todos os lugares: {inheritedBlocked}"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Also by {author}"
-msgstr ""
+msgstr "Também de {author}"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -6465,8 +6498,9 @@ msgid "Also delete the downloaded files"
 msgstr "Excluir também os arquivos baixados"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Also finished"
-msgstr ""
+msgstr "Também terminados"
 
 #: src/components/pageconversion/recommendation.ts
 #, fuzzy
@@ -6514,8 +6548,9 @@ msgid "Also remove the files to free {size}"
 msgstr "Remover também os arquivos para liberar {size}"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "Also seen"
-msgstr ""
+msgstr "Também vistos"
 
 #: src/components/series/UndoConversionModal.tsx
 #, fuzzy
@@ -6810,9 +6845,10 @@ msgid "Any"
 msgstr "Qualquer"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgctxt "tag strength"
 msgid "Any"
-msgstr ""
+msgstr "Qualquer"
 
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy
@@ -6840,8 +6876,9 @@ msgid "Any series can be set differently from its own page."
 msgstr "Qualquer série pode ter uma configuração diferente na própria página."
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Any strength"
-msgstr ""
+msgstr "Qualquer força"
 
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy
@@ -7119,9 +7156,10 @@ msgid "Archived, but your rating didn't save"
 msgstr "Arquivada, mas sua nota não foi salva"
 
 #: src/pages/LibraryPage.tsx
+#, fuzzy
 msgctxt "series"
 msgid "Archiving stops source checks and keeps your reading history and rating."
-msgstr ""
+msgstr "Arquivar interrompe as verificações nas fontes e mantém seu histórico de leitura e sua nota."
 
 #: src/api/ratings.ts
 #: src/components/CreditPicker.tsx
@@ -7450,12 +7488,14 @@ msgid "Back to {0}"
 msgstr "Voltar para {0}"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "Back to {previousTitle}"
-msgstr ""
+msgstr "Voltar para {previousTitle}"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "Back to {title} in your library"
-msgstr ""
+msgstr "Voltar para {title} na sua biblioteca"
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -7846,8 +7886,9 @@ msgid "Bookmark this page"
 msgstr "Adicionar esta página aos favoritos"
 
 #: src/pages/stats/sections/RhythmSection.tsx
+#, fuzzy
 msgid "Bookmarks added"
-msgstr ""
+msgstr "Marcadores adicionados"
 
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
@@ -8698,13 +8739,15 @@ msgstr "Snapshots de capítulos atualizados"
 
 #: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "Chapter title format"
-msgstr ""
+msgstr "Formato do título do capítulo"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "chapter title, display title, chapter title format, komga, opds, comicinfo, template, release group"
-msgstr ""
+msgstr "título do capítulo, título de exibição, formato do título do capítulo, komga, opds, comicinfo, modelo, grupo de release"
 
 #: src/api/inbox.ts
 #, fuzzy
@@ -9521,8 +9564,9 @@ msgid "comicinfo, comicinfo.xml, cover.jpg, folder poster, library files, komga"
 msgstr "comicinfo, comicinfo.xml, cover.jpg, pôster da pasta, arquivos da biblioteca, komga"
 
 #: src/pages/LibraryPage.tsx
+#, fuzzy
 msgid "ComicInfo: {updatedText}, {skippedText}"
-msgstr ""
+msgstr "ComicInfo: {updatedText}, {skippedText}"
 
 #. Glossary: what the manga term "Manhua" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -9991,20 +10035,24 @@ msgid "Copied"
 msgstr "Copiado"
 
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "Copied log"
-msgstr ""
+msgstr "Log copiado"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
+#, fuzzy
 msgid "Copied, kept in the client"
-msgstr ""
+msgstr "Copiado, mantido no cliente"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
+#, fuzzy
 msgid "Copied, removed after import"
-msgstr ""
+msgstr "Copiado, removido após a importação"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
+#, fuzzy
 msgid "Copied, removed after seeding"
-msgstr ""
+msgstr "Copiado, removido após o seed"
 
 #: src/pages/settings/DropFolderSection.tsx
 #, fuzzy
@@ -10083,8 +10131,9 @@ msgid "Could not build a plan for this series."
 msgstr "Não foi possível montar um plano para esta série."
 
 #: src/api/scrobbleOAuth.ts
+#, fuzzy
 msgid "Could not connect the tracker"
-msgstr ""
+msgstr "Não foi possível conectar o tracker"
 
 #: src/components/settings/LogViewerModal.tsx
 #, fuzzy
@@ -10236,8 +10285,9 @@ msgid "Could not undo: {reason}"
 msgstr "Não foi possível desfazer: {reason}"
 
 #: src/components/home/ReadingCardMenu.tsx
+#, fuzzy
 msgid "Could not update {seriesTitle}: {reason}"
-msgstr ""
+msgstr "Não foi possível atualizar {seriesTitle}: {reason}"
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
@@ -10315,8 +10365,9 @@ msgid "Couldn't load this section"
 msgstr "Não foi possível carregar esta seção"
 
 #: src/components/LinkFileToChaptersModal.tsx
+#, fuzzy
 msgid "Couldn't load this series' chapters"
-msgstr ""
+msgstr "Não foi possível carregar os capítulos desta série"
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #, fuzzy
@@ -10839,12 +10890,14 @@ msgid "Deeper"
 msgstr "Mais fundo"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Deeper cut"
-msgstr ""
+msgstr "Pérola escondida"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Deeper cuts"
-msgstr ""
+msgstr "Pérolas escondidas"
 
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
@@ -10893,8 +10946,9 @@ msgid "Defining"
 msgstr "Definindo"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Defining or core"
-msgstr ""
+msgstr "Definidora ou principal"
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -11452,8 +11506,9 @@ msgid "Dismissed for 30 days. It comes back on its own."
 msgstr "Dispensado por 30 dias. Ele volta sozinho."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
 msgid "Dismissed for 30 days. It comes back on its own. It also left your shortlist."
-msgstr ""
+msgstr "Dispensado por 30 dias. Ele volta sozinho. Também saiu da sua lista de interesse."
 
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -11647,8 +11702,9 @@ msgid "Download it again"
 msgstr "Baixar de novo"
 
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "Download JSON"
-msgstr ""
+msgstr "Baixar JSON"
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -11940,8 +11996,9 @@ msgid "Dropped"
 msgstr "Abandonado"
 
 #: src/components/home/ReadingCardMenu.tsx
+#, fuzzy
 msgid "Dropped {seriesTitle}."
-msgstr ""
+msgstr "Série {seriesTitle} abandonada."
 
 #: src/pages/rewind/slides.tsx
 #, fuzzy
@@ -12089,8 +12146,9 @@ msgstr "Editar categorias"
 
 #: src/components/EditChaptersModal.tsx
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Edit chapter"
-msgstr ""
+msgstr "Editar capítulo"
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -12126,8 +12184,9 @@ msgid "Edit metadata"
 msgstr "Editar metadados"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Edit metadata to add one."
-msgstr ""
+msgstr "Edite os metadados para adicionar um."
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -12390,8 +12449,9 @@ msgid "Enter"
 msgstr "Enter"
 
 #: src/pages/ImportPage.tsx
+#, fuzzy
 msgid "Enter a title"
-msgstr ""
+msgstr "Digite um título"
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -12692,8 +12752,9 @@ msgid "Everything is passing"
 msgstr "Tudo aprovado"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "Everything on this trail is already on your shortlist."
-msgstr ""
+msgstr "Tudo nesta trilha já está na sua lista de interesse."
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -12731,8 +12792,9 @@ msgid "Everything, no filter"
 msgstr "Tudo, sem filtro"
 
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "Everywhere else"
-msgstr ""
+msgstr "Em todos os outros lugares"
 
 #: src/components/NamingTokenModal.tsx
 #, fuzzy
@@ -12768,8 +12830,9 @@ msgid "Exclude {label}"
 msgstr "Excluir {label}"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Exclude {match}"
-msgstr ""
+msgstr "Excluir {match}"
 
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #, fuzzy
@@ -12783,8 +12846,9 @@ msgid "Exclude from taste"
 msgstr "Excluir do gosto"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Exclude instead"
-msgstr ""
+msgstr "Excluir em vez disso"
 
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -13000,8 +13064,9 @@ msgid "Fastest"
 msgstr "O mais rápido"
 
 #: src/pages/stats/sections/HabitsSection.tsx
+#, fuzzy
 msgid "Fastest pace"
-msgstr ""
+msgstr "Ritmo mais rápido"
 
 #: src/components/settings/LogViewerModal.tsx
 #, fuzzy
@@ -13554,8 +13619,9 @@ msgid "Fixed once saved."
 msgstr "Fixo depois de salvo."
 
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "Flag skip and copy"
-msgstr ""
+msgstr "Marcar pulo e copiar"
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/registry.ts
@@ -13590,8 +13656,9 @@ msgstr "Pasta"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "folder naming, rename folder, rename files, imported files, chapter format, chapter title format, series folder format, naming tokens, file name, rename all"
-msgstr ""
+msgstr "nomeação de pasta, renomear pasta, renomear arquivos, arquivos importados, formato do capítulo, formato do título do capítulo, formato da pasta da série, tokens de nomeação, nome do arquivo, renomear tudo"
 
 #: src/components/settings/FolderBrowserModal.tsx
 #: src/components/SetupWizard.tsx
@@ -14047,8 +14114,9 @@ msgid "Go back"
 msgstr "Voltar"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "Go to {title}"
-msgstr ""
+msgstr "Ir para {title}"
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -14340,16 +14408,19 @@ msgid "Hardlink imported torrents when possible"
 msgstr "Importar torrents com hardlink quando possível"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
+#, fuzzy
 msgid "Hardlinked, kept in the client"
-msgstr ""
+msgstr "Com hardlink, mantido no cliente"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
+#, fuzzy
 msgid "Hardlinked, removed after import"
-msgstr ""
+msgstr "Com hardlink, removido após a importação"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
+#, fuzzy
 msgid "Hardlinked, removed after seeding"
-msgstr ""
+msgstr "Com hardlink, removido após o seed"
 
 #: src/components/CatalogueFilters.tsx
 #, fuzzy
@@ -14559,8 +14630,9 @@ msgid "Hide credit pages"
 msgstr "Ocultar páginas de créditos"
 
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "Hide debug overlay"
-msgstr ""
+msgstr "Ocultar sobreposição de depuração"
 
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -14797,8 +14869,9 @@ msgid "How signals work"
 msgstr "Como os sinais funcionam"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "How strongly {name} must apply"
-msgstr ""
+msgstr "Quão forte {name} precisa estar presente"
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -15155,8 +15228,9 @@ msgid "Import what you have"
 msgstr "Importar o que você já tem"
 
 #: src/pages/ImportPage.tsx
+#, fuzzy
 msgid "Import without a match"
-msgstr ""
+msgstr "Importar sem correspondência"
 
 #: src/pages/ImportPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -15209,8 +15283,9 @@ msgid "Imports can be undone for 30 days."
 msgstr "Importações podem ser desfeitas por 30 dias."
 
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "In {groupName}"
-msgstr ""
+msgstr "Em {groupName}"
 
 #. On the New tab of Settings: links to the tab where this card normally lives.
 #: src/pages/SettingsPage.tsx
@@ -15315,12 +15390,14 @@ msgid "Include {label}"
 msgstr "Incluir {label}"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Include {match}"
-msgstr ""
+msgstr "Incluir {match}"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Include instead"
-msgstr ""
+msgstr "Incluir em vez disso"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -15328,8 +15405,9 @@ msgid "Include subtags"
 msgstr "Incluir tags subordinadas"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Include subtags of {name}"
-msgstr ""
+msgstr "Incluir subtags de {name}"
 
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
@@ -15352,8 +15430,9 @@ msgid "Included with Maki"
 msgstr "Incluído no Maki"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Includes series with no grade"
-msgstr ""
+msgstr "Inclui séries sem nota"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -16435,8 +16514,9 @@ msgid "Leave empty to use this profile only on series you pin it to."
 msgstr "Deixe vazio para usar este perfil só nas séries em que você o fixar."
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "Leave it empty to clear the volume."
-msgstr ""
+msgstr "Deixe em branco para limpar o volume."
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
@@ -16616,8 +16696,9 @@ msgid "Light"
 msgstr "Claro"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Like {from}, less known"
-msgstr ""
+msgstr "Como {from}, menos conhecido"
 
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -16748,8 +16829,9 @@ msgid "Link to file"
 msgstr "Vincular ao arquivo"
 
 #: src/components/series/SeriesActionsMenu.tsx
+#, fuzzy
 msgid "Link to MangaBaka"
-msgstr ""
+msgstr "Vincular ao MangaBaka"
 
 #: src/components/settings/AccountSection.tsx
 #: src/components/ui/status.tsx
@@ -16788,8 +16870,9 @@ msgid "Linked here"
 msgstr "Vinculado aqui"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Linked to {title}"
-msgstr ""
+msgstr "Vinculado a {title}"
 
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
@@ -17667,8 +17750,9 @@ msgid "Marked as already read or seen. Your taste profile was not changed."
 msgstr "Marcado como já lido ou assistido. Seu perfil de gosto não foi alterado."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
 msgid "Marked as already read or seen. Your taste profile was not changed. It also left your shortlist."
-msgstr ""
+msgstr "Marcado como já lido ou visto. Seu perfil de gosto não foi alterado. Também saiu da sua lista de interesse."
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -17710,8 +17794,9 @@ msgid "Match mode for {label}"
 msgstr "Modo de correspondência para {label}"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Match series where this tag is"
-msgstr ""
+msgstr "Corresponde a séries em que esta tag é"
 
 #: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/PreferenceCards.tsx
@@ -17746,8 +17831,9 @@ msgid "Matches a series with any of these tags."
 msgstr "Corresponde a uma série com qualquer uma destas tags."
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Matches by synopsis and themes. Falls back to title search without a recommendation index."
-msgstr ""
+msgstr "Compara pela sinopse e pelos temas. Sem um índice de recomendações, usa a busca por título."
 
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
@@ -17871,8 +17957,9 @@ msgid "Measuring {done}/{planned}"
 msgstr "Medindo {done}/{planned}"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
 msgid "Measuring could not start"
-msgstr ""
+msgstr "Não foi possível iniciar a medição"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -18254,8 +18341,9 @@ msgid "More actions for {title}"
 msgstr "Mais ações para {title}"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "More by {author}"
-msgstr ""
+msgstr "Mais de {author}"
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -18283,8 +18371,9 @@ msgid "More from these"
 msgstr "Mais destes"
 
 #: src/components/discover/DiscoverDetailModal.tsx
+#, fuzzy
 msgid "More like {origin}"
-msgstr ""
+msgstr "Mais parecidos com {origin}"
 
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
@@ -18311,8 +18400,9 @@ msgid "More options"
 msgstr "Mais opções"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "More options for {name}"
-msgstr ""
+msgstr "Mais opções para {name}"
 
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/home/ReadingCardMenu.tsx
@@ -18712,8 +18802,9 @@ msgstr "Nomes como import ou mangafire. Termine com * para corresponder a um pre
 
 #: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/registry.ts
+#, fuzzy
 msgid "Naming"
-msgstr ""
+msgstr "Nomeação"
 
 #: src/components/NamingTokenModal.tsx
 #, fuzzy
@@ -18736,8 +18827,9 @@ msgid "Needs a newer Maki"
 msgstr "Precisa de um Maki mais novo"
 
 #: src/pages/stats/sections/HabitsSection.tsx
+#, fuzzy
 msgid "Needs a second timed series."
-msgstr ""
+msgstr "Precisa de uma segunda série cronometrada."
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -19213,8 +19305,9 @@ msgid "No change: this title was already in that state."
 msgstr "Nenhuma alteração: este título já estava nesse estado."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
 msgid "No change: this title was already in that state. It also left your shortlist."
-msgstr ""
+msgstr "Nada mudou: este título já estava nesse estado. Ele também saiu da sua lista de interesse."
 
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
@@ -19365,8 +19458,9 @@ msgid "No difference we could see."
 msgstr "Não encontramos diferença."
 
 #: src/components/ActivityButton.tsx
+#, fuzzy
 msgid "No downloads in progress"
-msgstr ""
+msgstr "Nenhum download em andamento"
 
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
@@ -20214,8 +20308,9 @@ msgid "Not enough timed chapters yet."
 msgstr "Ainda não há capítulos cronometrados suficientes."
 
 #: src/pages/stats/sections/HabitsSection.tsx
+#, fuzzy
 msgid "Not enough timed reading yet."
-msgstr ""
+msgstr "Ainda não há leitura cronometrada suficiente."
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -20600,8 +20695,9 @@ msgid "Nothing here"
 msgstr "Nada aqui"
 
 #: src/pages/discover/ShortlistTab.tsx
+#, fuzzy
 msgid "Nothing here is downloaded or counted in your taste until you add it."
-msgstr ""
+msgstr "Nada aqui é baixado nem conta para o seu gosto até você adicionar."
 
 #: src/components/import/ManualImport.tsx
 #, fuzzy
@@ -20735,8 +20831,9 @@ msgid "Nothing queued: {displayName} doesn't list those chapters."
 msgstr "Nada enfileirado: {displayName} não lista esses capítulos."
 
 #: src/pages/stats/sections/TasteSection.tsx
+#, fuzzy
 msgid "Nothing read in this window."
-msgstr ""
+msgstr "Nada lido neste período."
 
 #: src/components/DiscoverPresets.tsx
 #, fuzzy
@@ -21879,8 +21976,9 @@ msgstr "Visão geral"
 
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Overwrites existing embedded titles with the current chapter title format."
-msgstr ""
+msgstr "Sobrescreve os títulos embutidos existentes com o formato de título de capítulo atual."
 
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
@@ -23003,8 +23101,9 @@ msgid "Pushes down titles close to this one"
 msgstr "Rebaixa títulos próximos a este"
 
 #: src/components/home/ReadingCardMenu.tsx
+#, fuzzy
 msgid "Put {seriesTitle} on hold."
-msgstr ""
+msgstr "Série {seriesTitle} em espera."
 
 #: src/components/settings/ReadingStatusSection.tsx
 #, fuzzy
@@ -23630,8 +23729,9 @@ msgid "Reader"
 msgstr "Leitor"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Reader pick"
-msgstr ""
+msgstr "Escolha dos leitores"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/settings/registry.ts
@@ -23656,8 +23756,9 @@ msgid "Reader, OPDS, Komga and KOReader"
 msgstr "Leitor, OPDS, Komga e KOReader"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Readers also finished"
-msgstr ""
+msgstr "Leitores também terminaram"
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -23686,16 +23787,19 @@ msgid "Readers like you finished this"
 msgstr "Leitores como você concluíram isto"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Readers of {from} also finished this"
-msgstr ""
+msgstr "Leitores de {from} também terminaram este"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Readers of {from} recommend this"
-msgstr ""
+msgstr "Leitores de {from} recomendam este"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Readers recommend"
-msgstr ""
+msgstr "Leitores recomendam"
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
@@ -24179,8 +24283,9 @@ msgid "Refresh started, downloading in the background if a new snapshot is avail
 msgstr "Atualização iniciada, baixando em segundo plano se houver um novo snapshot disponível"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "Refreshes keep what you set here, and sources stay linked."
-msgstr ""
+msgstr "As atualizações mantêm o que você definiu aqui, e as fontes continuam vinculadas."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -24475,8 +24580,9 @@ msgid "Remove {name} from the preferred groups"
 msgstr "Remover {name} dos grupos preferidos"
 
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "Remove {pickName}"
-msgstr ""
+msgstr "Remover {pickName}"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -24595,8 +24701,9 @@ msgid "Remove from Continue reading"
 msgstr "Remover de Continuar lendo"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Remove from filter"
-msgstr ""
+msgstr "Remover do filtro"
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
@@ -24804,8 +24911,9 @@ msgid "Removed from recommendations. Only this title: its genres and author are 
 msgstr "Removido das recomendações. Somente este título: seus gêneros e autor não são afetados."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
 msgid "Removed from recommendations. Only this title: its genres and author are unaffected. It also left your shortlist."
-msgstr ""
+msgstr "Removido das recomendações. Só este título: seus gêneros e seu autor não são afetados. Também saiu da sua lista de interesse."
 
 #: src/components/settings/OfflineReadingSection.tsx
 #, fuzzy
@@ -24906,12 +25014,14 @@ msgid "Renaming series"
 msgstr "Renomeando séries"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Renumber"
-msgstr ""
+msgstr "Renumerar"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "Renumber chapters"
-msgstr ""
+msgstr "Renumerar capítulos"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -24950,8 +25060,9 @@ msgstr "Substituição"
 
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Replace existing chapter titles"
-msgstr ""
+msgstr "Substituir títulos de capítulos existentes"
 
 #: src/components/import/ManualImport.tsx
 #, fuzzy
@@ -25235,16 +25346,19 @@ msgid "Resolution {resolution}, compression {compression}, formats {formats}."
 msgstr "Resolução {resolution}, compressão {compression}, formatos {formats}."
 
 #: src/components/SourceCompareModal.tsx
+#, fuzzy
 msgid "Resolution {resolution}, compression {compression}, formats {formats}. {bpp} bits per pixel, JPG equivalent."
-msgstr ""
+msgstr "Resolução {resolution}, compressão {compression}, formatos {formats}. {bpp} bits por pixel, equivalente a JPG."
 
 #: src/components/SourceCompareModal.tsx
+#, fuzzy
 msgid "Resolution {resolution}, compression {compression}, formats {formats}. {bpp} bits per pixel, JPG equivalent. Resolution is scored at about {from}px, the width the pages were enlarged from."
-msgstr ""
+msgstr "Resolução {resolution}, compressão {compression}, formatos {formats}. {bpp} bits por pixel, equivalente a JPG. A resolução é avaliada em cerca de {from}px, a largura de onde as páginas foram ampliadas."
 
 #: src/components/SourceCompareModal.tsx
+#, fuzzy
 msgid "Resolution {resolution}, compression {compression}, formats {formats}. Resolution is scored at about {from}px, the width the pages were enlarged from."
-msgstr ""
+msgstr "Resolução {resolution}, compressão {compression}, formatos {formats}. A resolução é avaliada em cerca de {from}px, a largura de onde as páginas foram ampliadas."
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -25711,12 +25825,14 @@ msgid "Revoked"
 msgstr "Revogado"
 
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Rewrites ComicInfo.xml inside each CBZ of this series. Hardlinked archives are skipped."
-msgstr ""
+msgstr "Reescreve o ComicInfo.xml dentro de cada CBZ desta série. Arquivos com hardlink são ignorados."
 
 #: src/pages/LibraryPage.tsx
+#, fuzzy
 msgid "Rewrites ComicInfo.xml inside each CBZ. Hardlinked archives are skipped."
-msgstr ""
+msgstr "Reescreve o ComicInfo.xml dentro de cada CBZ. Arquivos com hardlink são ignorados."
 
 #: src/pages/stats/sectionList.ts
 #, fuzzy
@@ -26054,12 +26170,14 @@ msgid "same author"
 msgstr "mesmo autor"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Same author"
-msgstr ""
+msgstr "Mesmo autor"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Same author as {from}"
-msgstr ""
+msgstr "Mesmo autor de {from}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -26072,12 +26190,14 @@ msgid "Same copy as the file on disk"
 msgstr "Mesma cópia do arquivo no disco"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Same feel"
-msgstr ""
+msgstr "Mesmo clima"
 
 #: src/components/discover/hopLens.ts
+#, fuzzy
 msgid "Same feel as {from}"
-msgstr ""
+msgstr "Mesmo clima de {from}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -26312,8 +26432,9 @@ msgid "Saved"
 msgstr "Salvo"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "Saved {label}"
-msgstr ""
+msgstr "{label} salvo"
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -26960,8 +27081,9 @@ msgid "searched as “{hint}” from series.json"
 msgstr "pesquisado como “{hint}” do series.json"
 
 #: src/components/ReleaseSearchModal.tsx
+#, fuzzy
 msgid "Searched for {triedList}."
-msgstr ""
+msgstr "Pesquisado por {triedList}."
 
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -27251,8 +27373,9 @@ msgid "Sent to the download client: {title}"
 msgstr "Enviado ao cliente de download: {title}"
 
 #: src/components/NamingTokenModal.tsx
+#, fuzzy
 msgid "Separate alternatives with {pipeMarker} inside {openMarker}...{closeMarker} to fall back: <0>{fallbackExample}</0> uses the chapter title when present, otherwise Chapter 24."
-msgstr ""
+msgstr "Separe as alternativas com {pipeMarker} dentro de {openMarker}...{closeMarker} para usar uma reserva: <0>{fallbackExample}</0> usa o título do capítulo quando existe, senão Capítulo 24."
 
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
@@ -27384,8 +27507,9 @@ msgid "Series moved"
 msgstr "Série movida"
 
 #: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Series need all of these tags, or any one"
-msgstr ""
+msgstr "As séries precisam de todas estas tags, ou de qualquer uma"
 
 #: src/api/upgrades.ts
 #: src/pages/LibraryPage.tsx
@@ -27451,8 +27575,9 @@ msgid "Series that override the default for this"
 msgstr "Séries que substituem o padrão para isto"
 
 #: src/pages/ImportPage.tsx
+#, fuzzy
 msgid "Series title for {folderName}"
-msgstr ""
+msgstr "Título da série para {folderName}"
 
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy
@@ -27607,8 +27732,9 @@ msgid "Set one up in <0>Settings - Quality profiles</0>."
 msgstr "Configure um em <0>Configurações - Perfis de qualidade</0>."
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "Set the volume"
-msgstr ""
+msgstr "Definir o volume"
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -27668,8 +27794,9 @@ msgid "Set up trackers"
 msgstr "Configurar trackers"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "Set volume"
-msgstr ""
+msgstr "Definir volume"
 
 #: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
@@ -27846,8 +27973,9 @@ msgid "Short, finished series"
 msgstr "Séries curtas e concluídas"
 
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "Shortcut: Alt+Shift+D"
-msgstr ""
+msgstr "Atalho: Alt+Shift+D"
 
 #: src/components/discover/ShortlistButton.tsx
 #: src/components/ui/DiscoverRail.tsx
@@ -27864,8 +27992,9 @@ msgid "Shortlist {title}"
 msgstr "Lista de interesse: {title}"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "Shortlist trail ({count})"
-msgstr ""
+msgstr "Trilha da lista de interesse ({count})"
 
 #: src/components/discover/ShortlistButton.tsx
 #, fuzzy
@@ -27896,8 +28025,9 @@ msgid "Show {label}"
 msgstr "Mostrar {label}"
 
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "Show {label} in the tree"
-msgstr ""
+msgstr "Mostrar {label} na árvore"
 
 #: src/components/settings/NotificationPrefsSection.tsx
 #, fuzzy
@@ -28485,8 +28615,9 @@ msgid "Slower requests are logged as warnings."
 msgstr "Requisições mais lentas são registradas como avisos."
 
 #: src/pages/stats/sections/HabitsSection.tsx
+#, fuzzy
 msgid "Slowest pace"
-msgstr ""
+msgstr "Ritmo mais lento"
 
 #. Glossary: what the manga term "Furigana" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -28974,8 +29105,9 @@ msgid "Start now"
 msgstr "Iniciar agora"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "Start numbering at"
-msgstr ""
+msgstr "Começar a numeração em"
 
 #: src/components/discover/RabbitHoleTrail.tsx
 #: src/pages/LoginPage.tsx
@@ -29167,12 +29299,14 @@ msgid "Stop {jobLabel}"
 msgstr "Parar {jobLabel}"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "Stop {stop} of {total}"
-msgstr ""
+msgstr "Parada {stop} de {total}"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "Stop {stopNumber}: {title}"
-msgstr ""
+msgstr "Parada {stopNumber}: {title}"
 
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
@@ -29331,8 +29465,9 @@ msgid "Supernatural creatures and spirits from Japanese folklore."
 msgstr "Criaturas sobrenaturais e espíritos do folclore japonês."
 
 #: src/components/discover/WhereNext.tsx
+#, fuzzy
 msgid "Surprise hop"
-msgstr ""
+msgstr "Salto surpresa"
 
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -29665,12 +29800,14 @@ msgid "Text"
 msgstr "Texto"
 
 #: src/components/NamingTokenModal.tsx
+#, fuzzy
 msgid "Text between {openMarker} and {closeMarker} is kept only when every token inside has a value: <0>{optionalExample}</0> is omitted when a chapter has no title."
-msgstr ""
+msgstr "O texto entre {openMarker} e {closeMarker} só é mantido quando todo token dentro dele tem valor: <0>{optionalExample}</0> é omitido quando um capítulo não tem título."
 
 #: src/components/NamingTokenModal.tsx
+#, fuzzy
 msgid "Text between {openMarker} and {closeMarker} is kept only when every token inside has a value: <0>{optionalExample}</0> leaves out the brackets too when a chapter has no group."
-msgstr ""
+msgstr "O texto entre {openMarker} e {closeMarker} só é mantido quando todo token dentro dele tem valor: <0>{optionalExample}</0> também tira os colchetes quando um capítulo não tem grupo."
 
 #: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/registry.ts
@@ -29736,8 +29873,9 @@ msgid "That source's tier isn't allowed by the profile"
 msgstr "O nível dessa fonte não é permitido pelo perfil"
 
 #: src/api/scrobbleOAuth.ts
+#, fuzzy
 msgid "That tracker is not supported"
-msgstr ""
+msgstr "Esse tracker não é compatível"
 
 #: src/components/series/RatingCheckpointPrompt.tsx
 #, fuzzy
@@ -30725,16 +30863,19 @@ msgid "The toughest fighter and boss of a school or gang. The word means the bes
 msgstr "O lutador mais forte e chefe de uma escola ou gangue. A palavra significa o melhor."
 
 #: src/api/scrobbleOAuth.ts
+#, fuzzy
 msgid "The tracker did not accept the sign-in. Connect again."
-msgstr ""
+msgstr "O tracker não aceitou o login. Conecte de novo."
 
 #: src/api/scrobbleOAuth.ts
+#, fuzzy
 msgid "The tracker sign-in expired. Connect again."
-msgstr ""
+msgstr "O login no tracker expirou. Conecte de novo."
 
 #: src/api/scrobbleOAuth.ts
+#, fuzzy
 msgid "The tracker sign-in was cancelled or returned no code"
-msgstr ""
+msgstr "O login no tracker foi cancelado ou não devolveu um código"
 
 #. Glossary: what the manga term "Yamato nadeshiko" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -30944,8 +31085,9 @@ msgid "This chapter was added or upgraded too recently"
 msgstr "Este capítulo foi adicionado ou recebeu upgrade há pouco tempo"
 
 #: src/api/scrobbleOAuth.ts
+#, fuzzy
 msgid "This connection was started from another account. Sign in as that account and connect again."
-msgstr ""
+msgstr "Esta conexão foi iniciada em outra conta. Entre com essa conta e conecte de novo."
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
@@ -31187,8 +31329,9 @@ msgid "This source's images don't match the others, usually a different edition 
 msgstr "As imagens desta fonte não correspondem às outras, geralmente por ser uma edição ou scanlation diferente. As páginas são mostradas como fornecidas, então as linhas não se alinham às outras colunas."
 
 #: src/components/TagBrowserModal.tsx
+#, fuzzy
 msgid "This tag"
-msgstr ""
+msgstr "Esta tag"
 
 #: src/components/MetadataDumpProgress.tsx
 #, fuzzy
@@ -31201,8 +31344,9 @@ msgid "this title only"
 msgstr "somente este título"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "This trail"
-msgstr ""
+msgstr "Esta trilha"
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -31232,8 +31376,9 @@ msgid "Those series are already being matched."
 msgstr "Essas séries já estão sendo correspondidas."
 
 #: src/pages/settings/UpscalingSection.tsx
+#, fuzzy
 msgid "Threads per page"
-msgstr ""
+msgstr "Threads por página"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -31281,8 +31426,9 @@ msgid "Thumbs down. This title is out, and titles closer to it than to what you 
 msgstr "Voto negativo. Este título está fora, e títulos mais próximos dele do que dos que você manteve ficam com classificação mais baixa."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
 msgid "Thumbs down. This title is out, and titles closer to it than to what you kept rank lower. It also left your shortlist."
-msgstr ""
+msgstr "Voto negativo. Este título sai, e títulos mais próximos dele do que dos que você manteve ficam mais abaixo. Também saiu da sua lista de interesse."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
@@ -31301,8 +31447,9 @@ msgid "Thumbs up. This title now steers your recommendations, and it will not be
 msgstr "Voto positivo. Este título agora direciona suas recomendações, e não será recomendado a você novamente."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
 msgid "Thumbs up. This title now steers your recommendations, and it will not be recommended back to you. It also left your shortlist."
-msgstr ""
+msgstr "Voto positivo. Este título agora guia suas recomendações, e ele não será recomendado de volta para você. Também saiu da sua lista de interesse."
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -31467,8 +31614,9 @@ msgid "Title uncertain"
 msgstr "Título incerto"
 
 #: src/pages/settings/LibraryCards.tsx
+#, fuzzy
 msgid "Titled"
-msgstr ""
+msgstr "Com título"
 
 #: src/pages/CreatorPage.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -31743,8 +31891,9 @@ msgid "Tragedy"
 msgstr "Tragédia"
 
 #: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
 msgid "Trail"
-msgstr ""
+msgstr "Trilha"
 
 #. Glossary: what the manga term "Xiuxian" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -31926,8 +32075,9 @@ msgid "Two chapters want one name"
 msgstr "Dois capítulos querem um nome"
 
 #: src/components/EditChaptersModal.tsx
+#, fuzzy
 msgid "Two of these chapters would end up as the same chapter."
-msgstr ""
+msgstr "Dois destes capítulos acabariam como o mesmo capítulo."
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
@@ -32375,8 +32525,9 @@ msgid "Until: {end}"
 msgstr "Até: {end}"
 
 #: src/pages/settings/LibraryCards.tsx
+#, fuzzy
 msgid "Untitled"
-msgstr ""
+msgstr "Sem título"
 
 #: src/components/import/ManualImport.tsx
 #: src/components/layout/SectionSettings.tsx
@@ -32436,8 +32587,9 @@ msgstr "Próximos"
 
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Update"
-msgstr ""
+msgstr "Atualizar"
 
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #, fuzzy
@@ -32463,8 +32615,9 @@ msgstr "Atualização disponível: {latestVersion}"
 
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/SeriesDetailPage.tsx
+#, fuzzy
 msgid "Update ComicInfo"
-msgstr ""
+msgstr "Atualizar ComicInfo"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -32483,8 +32636,9 @@ msgid "Updated. This title can appear in recommendations again."
 msgstr "Atualizado. Este título pode aparecer nas recomendações novamente."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
 msgid "Updated. This title can appear in recommendations again. It also left your shortlist."
-msgstr ""
+msgstr "Atualizado. Este título pode voltar a aparecer nas recomendações. Também saiu da sua lista de interesse."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #, fuzzy
@@ -32492,8 +32646,9 @@ msgid "Updated. This title stays out of recommendations."
 msgstr "Atualizado. Este título permanece fora das recomendações."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
 msgid "Updated. This title stays out of recommendations. It also left your shortlist."
-msgstr ""
+msgstr "Atualizado. Este título continua fora das recomendações. Também saiu da sua lista de interesse."
 
 #: src/pages/settings/registry.ts
 #: src/pages/settings/SystemCards.tsx
@@ -32824,8 +32979,9 @@ msgid "Use your authenticator app"
 msgstr "Usar seu aplicativo autenticador"
 
 #: src/pages/settings/LibraryCards.tsx
+#, fuzzy
 msgid "Used by Komga and OPDS clients and written to ComicInfo.xml. Leave blank for Automatic."
-msgstr ""
+msgstr "Usado pelos clientes Komga e OPDS e gravado no ComicInfo.xml. Deixe em branco para Automático."
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -33670,8 +33826,9 @@ msgstr "Onde aparece"
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/WhereNext.tsx
 #: src/pages/discover/ShortlistTab.tsx
+#, fuzzy
 msgid "Where next"
-msgstr ""
+msgstr "Para onde ir depois"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -33684,8 +33841,9 @@ msgid "Where the files on disk came from, which can outlive the link"
 msgstr "De onde vieram os arquivos do disco, o que pode sobreviver ao vínculo"
 
 #: src/components/discover/WhereNext.tsx
+#, fuzzy
 msgid "Where the picks come from"
-msgstr ""
+msgstr "De onde vêm as escolhas"
 
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
@@ -33866,8 +34024,9 @@ msgid "With no target, torrents stay in the client after import."
 msgstr "Sem meta, os torrents ficam no cliente depois da importação."
 
 #: src/components/CatalogueFilterBar.tsx
+#, fuzzy
 msgid "with subtags"
-msgstr ""
+msgstr "com subtags"
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
