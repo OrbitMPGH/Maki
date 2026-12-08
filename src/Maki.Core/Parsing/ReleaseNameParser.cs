@@ -175,28 +175,30 @@ public static partial class ReleaseNameParser
             return null;
         }
 
-        // Drop leading number, marker, or noise segments (e.g. "02-Danke-Empire" from "v01-02-Danke-Empire")
-        // while keeping single-letter prefixes intact so groups like "A-Team" are preserved.
+        // The group is the last run of segments that could be part of a name: "v01-02-Danke-Empire" gives
+        // "Danke-Empire", while "v01-Part-2-GROUP" gives "GROUP", since a number, marker or noise word
+        // ends whatever title words came before it. A single letter counts as a name part ("A-Team").
         var segments = suffix.Groups[1].Value.Split('-');
-        var start = 0;
-        while (start < segments.Length)
+        static bool Noise(string seg) =>
+            !seg.Any(char.IsLetter) || NotAGroup.Contains(seg) || (seg.Length > 1 && ReleaseTags.Group([seg]) is null);
+        var end = segments.Length;
+        while (end > 0 && Noise(segments[end - 1]))
         {
-            var seg = segments[start];
-            if (!seg.Any(char.IsLetter) || NotAGroup.Contains(seg) || (seg.Length > 1 && ReleaseTags.Group([seg]) is null))
-            {
-                start++;
-                continue;
-            }
-
-            break;
+            end--;
         }
 
-        if (start >= segments.Length)
+        var start = end;
+        while (start > 0 && !Noise(segments[start - 1]))
+        {
+            start--;
+        }
+
+        if (start >= end)
         {
             return null;
         }
 
-        var candidate = string.Join('-', segments[start..]);
+        var candidate = string.Join('-', segments[start..end]);
         if (!candidate.Any(char.IsLetter) || NotAGroup.Contains(candidate))
         {
             return null;

@@ -237,6 +237,9 @@ public class ReleaseNameParserTests
     [InlineData("Series.Name.v01.2024.Digital-Danke-Empire", "Danke-Empire")]
     [InlineData("Series.Name.v01-02-Danke-Empire", "Danke-Empire")]
     [InlineData("Series.Name.v01-A-Team", "A-Team")]
+    [InlineData("Series.Name.v01-Part-2-GROUP", "GROUP")]
+    [InlineData("Series.Name.c010-Special-v2-GROUP", "GROUP")]
+    [InlineData("Series.Name.v01-GROUP-Digital", "GROUP")]
     public void A_scene_name_ends_in_its_group(string name, string group)
     {
         Assert.Equal(group, ReleaseNameParser.ExtractTags(name)[^1]);
