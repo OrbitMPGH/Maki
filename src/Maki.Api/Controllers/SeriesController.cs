@@ -1088,7 +1088,7 @@ public class SeriesController(
             return this.Fail(localizer, "error.upgrades.profileNotFound");
         // Same answer as a folder that does not exist: a non-admin must not be able to tell a folder
         // they were not granted apart from one that is not there.
-        var everyFolder = currentUser.AllRootFolders;
+        var everyFolder = currentUser.AllRootFolders || currentUser.Has(MakiPermission.Admin);
         if (!everyFolder && request.RootFolderId is int chosen && !currentUser.RootFolderIds.Contains(chosen))
             return this.Fail(localizer, "error.series.rootFolderNotFound");
         // deferSourceMatching: the button is the whole point here. Matching every source and pulling
