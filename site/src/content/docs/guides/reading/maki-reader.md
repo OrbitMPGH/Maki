@@ -23,8 +23,8 @@ current value and open a page of their own:
   the server, each with a line on what it does or why it cannot be picked yet.
 - **Chapters**: showing the chapter name when a new chapter opens, auto-advance to the next chapter,
   **Skip recaps**, **Hide credit pages** and scrolling webtoon chapters.
-- **While reading**: tap zones, the page number, **Notes beside the page**, **Progress rail** and
-  **Keep the screen awake**.
+- **While reading**: tap zones, the page number, **Notes beside the page**, **Progress rail**,
+  **Adaptive scrolling** (Continuous only) and **Keep the screen awake**.
 
 Each page opens in place with a back row at the top. `Esc` on one of those pages goes back to the
 first one, and `Esc` there closes the panel.
@@ -67,11 +67,16 @@ With tap zones on, a tap on the bottom third of the screen moves the strip down 
 and a tap on the top third moves it back. A strip of what you just read stays at the top so you keep
 your place. `Space` and `Page Down` do the same, and `Shift` + `Space` and `Page Up` go back.
 
+**Adaptive scrolling**, under While reading and on by default, makes those screen turns try to keep
+panels and their dialogue together instead of cutting through them. Turn it off for plain screen
+turns. Upgrading to 0.40.0 turned it on once for everyone, including saved reading profiles and
+series overrides.
+
 The auto-scroll button in the toolbar (or `A`) scrolls the strip for you, at one of ten speeds (`[`
 slower, `]` faster). It pauses while your finger is on the screen or the toolbar is up, picks up
-again after you scroll by hand, and carries on into the next chapter when auto-advance is on. A
-reader left on auto-scroll with nobody there stops counting reading time and lets the screen sleep
-after five idle minutes.
+again after you scroll by hand, and carries on into the next chapter when auto-advance is on.
+While it scrolls, reading time keeps counting and the screen stays awake. The five idle minutes
+after which Maki stops counting and lets the screen sleep start when it stops.
 
 **Progress rail**, under While reading, shows the chapter's progress as a thin line down the right
 edge. With the bars up you can drag it to move through the chapter. Reopening a chapter brings you

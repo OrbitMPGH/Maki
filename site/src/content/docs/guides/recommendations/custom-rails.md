@@ -25,8 +25,10 @@ You can have up to 30 custom rails.
   **gems**, variety between **closest** and **varied**.
 
 Filters use the same panel as the catalogue. Under **Genres and tags**, the **Simple** view has genre
-chips (click once to require a genre, twice to exclude it), **Tags to include** with an **All** or
-**Any** switch, and **Tags to exclude**. The **Rules** view builds a list of rules, each set to **Has
+chips (click once to require a genre, twice to exclude it) and a tag search. Picked tags sit under
+**Include** or **Exclude**, each set to **Any**, **Defining** or **Core** for how strongly a series
+has to carry it, with an **All** or **Any** switch once you include two or more. See
+[Filter by genre and tag](/Maki/features/discover/#filter-by-genre-and-tag). The **Rules** view builds a list of rules, each set to **Has
 all of**, **Has any of** or **Has none of**, and a series has to pass every rule.
 
 ![The New rail dialog for a rail named Teen romcoms shown on Home with titles from Your library, a Saved Library filter picker, genre chips and tag fields](../../../../assets/ui/home/new-rail.webp)

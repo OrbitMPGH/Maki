@@ -3,9 +3,9 @@ title: Folder layout and naming
 description: How Maki names series folders and chapter files, where root folders fit in, and what changing a format does to files already on disk.
 ---
 
-Naming is set in **Settings, Library, Folder & file naming**.
+Naming is set in **Settings, Library, Naming**.
 
-![Folder & file naming card with the series folder format, the chapter file format, a Rename every series to current format button and Folders on import set to Rename the folder](../../../../assets/ui/settings/naming.webp)
+![Naming card with the series folder format, the chapter file format, a Rename every series to current format button and Folders on import set to Rename the folder](../../../../assets/ui/settings/naming.webp)
 
 ## Root folders
 
@@ -88,6 +88,29 @@ one token outside them so a name never comes out empty:
 ```
 {Series Title} - <Vol. {Chapter Volume:00} ><Ch. {Chapter Number:0000}>
 ```
+
+## Chapter titles
+
+**Chapter title format**, on the same card, sets the chapter titles Komga and OPDS apps show and the
+`Title` written to ComicInfo.xml. It does not rename any file. Left blank it stays on
+**Automatic**: the chapter's own title when it has a real one, otherwise its number. Release group
+tags on their own, such as `(1r0n)`, never count as a title.
+
+A format uses the same tokens and optional parts as the file format, and a part can offer a
+fallback with `|`:
+
+- `<Vol. {Chapter Volume} >Ch. {Chapter Number}< - {Chapter Title}>` gives `Vol. 3 Ch. 24 - The
+  Chapter Title`, and `Ch. 24` for a chapter with no volume or title.
+- `<{Chapter Title}|Chapter {Chapter Number}>` uses the chapter title when there is one, otherwise
+  `Chapter 24`.
+
+The examples under the field update as you type, for a titled chapter, an untitled one and a
+one-shot. One-shots and chapters with no number keep their usual title.
+
+![Naming card with the chapter title format set to Vol., chapter number and title, and examples for a titled chapter, an untitled chapter and a one-shot below it](../../../../assets/ui/settings/chapter-title-format.webp)
+
+ComicInfo.xml inside files already on disk keeps its title until you update it. See
+[CBZ and ComicInfo.xml](/Maki/guides/library/cbz-and-comicinfo/#files-maki-adopts).
 
 ## Characters and length
 

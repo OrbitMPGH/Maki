@@ -55,6 +55,59 @@ a disc beside the year and chapter count. Detail cards also have thumbs up and t
 after you mark a title seen, a toast offers **Liked it** and **Disliked it**. See
 [Tune what you see](/Maki/guides/recommendations/feedback/).
 
+Japanese, Korean and Chinese words in tags, genres and synopses, such as uke, senpai, isekai or
+murim, have a dotted underline. Hover, tap or focus one to see what it means, with the original
+script and its counterpart where it has one (seme and uke, senpai and kouhai). A tag like "Older Uke
+Younger Seme" explains both words at once. Nothing is underlined when Maki is in Japanese, Korean or
+Chinese.
+
+![Detail card with the pointer on the Shoujo genre chip, showing what Shoujo and Shounen mean with their Japanese script](../../../assets/ui/discover/glossary.webp)
+
+## Where next
+
+A detail card ends with **Where next**: series to hop to, each saying why it is there. The chips
+above the cards narrow them to one reason: **Same feel**, **Readers recommend**, **Readers also
+finished**, **Deeper cuts**, or more by the same author. Picking a card switches the detail card to that series, and
+**Surprise hop** picks one for you.
+
+![Where next at the bottom of the SSS-Class Revival Hunter detail card, with Mixed, Same feel, Readers recommend, Readers also finished, Deeper cuts and More by chips above a row of series, each with its reason](../../../assets/ui/discover/where-next.webp)
+
+Every hop adds a stop to the trail at the top of the card. Step back with the arrow or your
+browser's or phone's Back, or select an earlier stop to branch off from there. Open the trail to see
+every stop, **Shortlist trail** to save all of them, or **Start over**. Opening a **More like this**
+card on a series page starts the trail from your own series.
+
+![The trail open at the top of a detail card with three stops, SSS-Class Revival Hunter, I'm the Max-Level Newbie and Level Up with the Gods, and Shortlist trail and Start over buttons](../../../assets/ui/discover/where-next-trail.webp)
+
+## Filter by genre and tag
+
+**Genres and tags** in the filter bar has genre chips (click once to require a genre, twice to
+exclude it) and a tag search. Each picked tag gets a row under **Include** or **Exclude**, and
+**Any**, **Defining** and **Core** on the row say how strongly a series has to carry it: **Any**
+counts every mention, **Defining** needs the tag graded defining or core, and **Core** only core. With two or more tags, choose whether a series needs all
+of them or any one. Picking a genre that is also a tag adds it as that tag at **Defining**.
+
+![Genres and tags panel with the genre chips, the tag search and Found Family under Include set to Defining](../../../assets/ui/discover/tag-levels.webp)
+
+The arrow on a tag's row opens its page inside the panel: how many series carry it at each
+strength, its subtags, **Exclude instead**, **Remove from filter** and **Hide everywhere on
+Discover**. A tag that is a loanword shows its meaning here too.
+
+![Found Family's page in the Genres and tags panel, under Themes and Kinship, with counts for Any strength, Defining or core and Core, and Exclude instead, Remove from filter and Hide everywhere on Discover](../../../assets/ui/discover/tag-page.webp)
+
+The icon at the end of the tag search opens **Browse tags to include** or **Browse tags to
+exclude**. The top level shows the tag groups,
+each group slides in with the path above it, and your picks collect at the bottom. Searching from
+inside a group lists that group's matches first. **Include subtags when adding** picks a tag with
+everything under it.
+
+![Browse tags to include with the search box and a grid of tag groups such as Themes, Sexual Content, Work Info and Character Types, with their tag counts](../../../assets/ui/discover/browse-tags.webp)
+
+![Browse tags inside the Themes group, with checkboxes for Romance, Boys Love, Drama, Comedy and more, their series counts and links to their subtags](../../../assets/ui/discover/browse-tags-group.webp)
+
+The **Rules** view builds the same filter as a list of rules, for combinations the simple view
+cannot hold. Custom rails and saved filters use the same panel.
+
 ## Shortlist
 
 Save titles you might read later without adding them to the library. The series modal has a save
