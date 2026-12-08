@@ -172,8 +172,8 @@ public static class NamingTokens
             .ToList();
 
     /// <summary>
-    /// A chapter Maki names as a one-shot. A missing number counts as one too: there's nothing to
-    /// build a "Ch.x" out of either way, and that's the rule the hardcoded builder always used.
+    /// A chapter Maki names as a one-shot. A missing number counts as one too unless the chapter has
+    /// a volume: a volume-only entry is named "Vol.3", which parses back as that volume.
     /// </summary>
     private static bool IsOneShot(Chapter? chapter) =>
         chapter is not null && (chapter.IsOneShot || (chapter.Number is null && chapter.Volume is null));

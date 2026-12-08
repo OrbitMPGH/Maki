@@ -58,6 +58,10 @@ internal static class Program
 
             Thread.Sleep(500);
         }
+
+        // Not answering (stopped from the tray, or still migrating): open anyway, as before, so the
+        // launch is never silent.
+        Process.Start(new ProcessStartInfo($"{baseUrl}/") { UseShellExecute = true });
     }
 
     /// <summary>

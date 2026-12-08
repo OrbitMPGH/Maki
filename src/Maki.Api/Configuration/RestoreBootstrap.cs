@@ -56,9 +56,19 @@ public static class RestoreBootstrap
             foreach (var suffix in Sidecars)
             {
                 var live = paths.DatabasePath + suffix;
-                if (!renamed.Contains(live))
+                if (renamed.Contains(live))
+                {
+                    continue;
+                }
+
+                // The restore has landed: failing to tidy a leftover must not roll it back.
+                try
                 {
                     File.Delete(live + PreRestoreSuffix);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogWarning("Could not delete stale {File}: {Error}", live + PreRestoreSuffix, ex.Message);
                 }
             }
         }
