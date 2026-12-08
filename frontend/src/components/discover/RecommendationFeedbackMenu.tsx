@@ -107,13 +107,14 @@ export function RecommendationFeedbackMenu({
       if (mountedRef.current && queuedActionRef.current) {
         return
       }
-      // The server drops the title from the shortlist on a hide or thumbs down, and Undo below
-      // does not put it back, so the toast says so.
-      const leftShortlist = result.shortlistRemoved ? ` ${t`It also left your shortlist.`}` : ''
       // Previously a no-op returned silently, so pressing Hide on an already-hidden title looked
       // like a dead button. Say that nothing changed instead.
       if (!result.changed) {
-        notifications.show({ message: t`No change: this title was already in that state.` + leftShortlist })
+        notifications.show({
+          message: result.shortlistRemoved
+            ? t`No change: this title was already in that state. It also left your shortlist.`
+            : t`No change: this title was already in that state.`,
+        })
         return
       }
       const eventId = result.eventId
@@ -128,7 +129,7 @@ export function RecommendationFeedbackMenu({
       }
       const toast = notifications.show({
         message: <Group gap="xs" wrap="wrap">
-          <Text size="sm">{describe(result.feedbackEffect, result.queueEffect) + leftShortlist}</Text>
+          <Text size="sm">{describe(result.feedbackEffect, result.queueEffect, result.shortlistRemoved)}</Text>
           {offerOpinion && <>
             <Button size="xs" variant="subtle" leftSection={<IconThumbUp size={16} />} onClick={() => opinion('like')}>
               <Trans>Liked it</Trans>
@@ -293,21 +294,36 @@ export function RecommendationFeedbackMenu({
 
 function useDescribe() {
   const { t } = useLingui()
-  return (feedbackEffect: string, queueEffect: string): string => {
+  return (feedbackEffect: string, queueEffect: string, shortlistRemoved: boolean): string => {
     switch (feedbackEffect) {
       case 'positive-title':
-        return t`Thumbs up. This title now steers your recommendations, and it will not be recommended back to you.`
+        return shortlistRemoved
+          ? t`Thumbs up. This title now steers your recommendations, and it will not be recommended back to you. It also left your shortlist.`
+          : t`Thumbs up. This title now steers your recommendations, and it will not be recommended back to you.`
       case 'negative-taste':
-        return t`Thumbs down. This title is out, and titles closer to it than to what you kept rank lower.`
+        return shortlistRemoved
+          ? t`Thumbs down. This title is out, and titles closer to it than to what you kept rank lower. It also left your shortlist.`
+          : t`Thumbs down. This title is out, and titles closer to it than to what you kept rank lower.`
       case 'negative-title':
-        return t`Removed from recommendations. Only this title: its genres and author are unaffected.`
+        return shortlistRemoved
+          ? t`Removed from recommendations. Only this title: its genres and author are unaffected. It also left your shortlist.`
+          : t`Removed from recommendations. Only this title: its genres and author are unaffected.`
       case 'temporary':
-        return t`Dismissed for 30 days. It comes back on its own.`
+        return shortlistRemoved
+          ? t`Dismissed for 30 days. It comes back on its own. It also left your shortlist.`
+          : t`Dismissed for 30 days. It comes back on its own.`
       case 'neutral-exposure':
-        return t`Marked as already read or seen. Your taste profile was not changed.`
+        return shortlistRemoved
+          ? t`Marked as already read or seen. Your taste profile was not changed. It also left your shortlist.`
+          : t`Marked as already read or seen. Your taste profile was not changed.`
       default:
-        return queueEffect === 'suppressed'
-          ? t`Updated. This title stays out of recommendations.`
+        if (queueEffect === 'suppressed') {
+          return shortlistRemoved
+            ? t`Updated. This title stays out of recommendations. It also left your shortlist.`
+            : t`Updated. This title stays out of recommendations.`
+        }
+        return shortlistRemoved
+          ? t`Updated. This title can appear in recommendations again. It also left your shortlist.`
           : t`Updated. This title can appear in recommendations again.`
     }
   }

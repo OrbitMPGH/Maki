@@ -148,13 +148,16 @@ export function TorrentLifecycleFields({ form }: { form: TorrentLifecycleForm })
     save.mutate({ removeCompleted: next }, { onSuccess: savedToast })
   }
 
-  const linkText = useHardlinks ? t`Hardlinked` : t`Copied`
-  const removalText =
-    mode === 'afterseeding'
-      ? t`removed after seeding`
-      : mode === 'afterimport'
-        ? t`removed after import`
-        : t`kept in the client`
+  const finishedSummary = () => {
+    if (useHardlinks) {
+      if (mode === 'afterseeding') return t`Hardlinked, removed after seeding`
+      if (mode === 'afterimport') return t`Hardlinked, removed after import`
+      return t`Hardlinked, kept in the client`
+    }
+    if (mode === 'afterseeding') return t`Copied, removed after seeding`
+    if (mode === 'afterimport') return t`Copied, removed after import`
+    return t`Copied, kept in the client`
+  }
   const stallHours = Number(form.stallHours)
 
   return (
@@ -180,7 +183,7 @@ export function TorrentLifecycleFields({ form }: { form: TorrentLifecycleForm })
                     <NewSettingPill id="remove-after-seeding" />
                   </>
                 }
-                value={settings ? t`${linkText}, ${removalText}` : undefined}
+                value={settings ? finishedSummary() : undefined}
                 onClick={() => pages.open('finished')}
               />
               <DrillRow

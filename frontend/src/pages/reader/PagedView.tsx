@@ -594,7 +594,7 @@ export default function PagedView({
         delete scroller.dataset.swiping
       }
     }
-  }, [leadSrc, shown.half, toStart])
+  }, [leadSrc, shown.key, shown.half, toStart])
 
   useEffect(() => {
     const scroller = root.current?.parentElement

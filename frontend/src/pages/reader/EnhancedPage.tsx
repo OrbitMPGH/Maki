@@ -200,9 +200,11 @@ export default function EnhancedPage({
   useEffect(() => {
     if (urlNow || !serverKey || serverChapter === undefined || !serverModel || serverVersion === undefined) return
     let live = true
-    void serverEnhancedUrl(serverChapter, page, serverModel, serverVersion).then((url) => {
-      if (live) setResolved({ key: serverKey, url })
-    })
+    void serverEnhancedUrl(serverChapter, page, serverModel, serverVersion)
+      .then((url) => {
+        if (live) setResolved({ key: serverKey, url })
+      })
+      .catch(() => {})
     return () => {
       live = false
     }

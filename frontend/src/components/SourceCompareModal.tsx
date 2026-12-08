@@ -169,10 +169,6 @@ export function SourceCompareModal({
     const from = i18n.number(width)
     return t`The pages look enlarged from pages about ${from}px wide.`
   }
-  const upscaledScoring = (width: number) => {
-    const from = i18n.number(width)
-    return t`Resolution is scored at about ${from}px, the width the pages were enlarged from.`
-  }
   const breakdown = (
     score: number,
     resolutionPoints: number,
@@ -183,13 +179,18 @@ export function SourceCompareModal({
     const resolution = signed(resolutionPoints)
     const compression = signed(compressionPoints)
     const formats = signed(score - resolutionPoints - compressionPoints)
-    const parts = [t`Resolution ${resolution}, compression ${compression}, formats ${formats}.`]
-    if (bitsPerPixel != null) {
-      const bpp = i18n.number(bitsPerPixel, { maximumFractionDigits: 2 })
-      parts.push(t`${bpp} bits per pixel, JPG equivalent.`)
+    const bpp = bitsPerPixel != null ? i18n.number(bitsPerPixel, { maximumFractionDigits: 2 }) : null
+    const from = upscaledFrom != null ? i18n.number(upscaledFrom) : null
+    if (bpp !== null && from !== null) {
+      return t`Resolution ${resolution}, compression ${compression}, formats ${formats}. ${bpp} bits per pixel, JPG equivalent. Resolution is scored at about ${from}px, the width the pages were enlarged from.`
     }
-    if (upscaledFrom != null) parts.push(upscaledScoring(upscaledFrom))
-    return parts.join(' ')
+    if (bpp !== null) {
+      return t`Resolution ${resolution}, compression ${compression}, formats ${formats}. ${bpp} bits per pixel, JPG equivalent.`
+    }
+    if (from !== null) {
+      return t`Resolution ${resolution}, compression ${compression}, formats ${formats}. Resolution is scored at about ${from}px, the width the pages were enlarged from.`
+    }
+    return t`Resolution ${resolution}, compression ${compression}, formats ${formats}.`
   }
   const scoreBreakdown = (q: ComparePanelQualityDto) =>
     breakdown(q.score, q.resolutionPoints, q.compressionPoints, q.bitsPerPixel, q.upscaledFromWidth)
@@ -384,7 +385,7 @@ export function SourceCompareModal({
             result.queued === 0
               ? now`Nothing queued: ${displayName} doesn't list those chapters.`
               : result.unavailable > 0
-                ? `${plural(result.queued, {
+                ? now`${plural(result.queued, {
                     one: 'Queued # chapter.',
                     other: 'Queued # chapters.',
                   })} ${plural(result.unavailable, {

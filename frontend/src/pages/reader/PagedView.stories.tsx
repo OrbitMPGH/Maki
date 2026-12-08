@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor } from 'storybook/test'
+import { expect, fn, userEvent, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, spreadImage } from '../../../.storybook/mocks/api'
 import { pageUrlsFor } from '../../../.storybook/mocks/entry/fixtures'
@@ -271,5 +272,34 @@ export const CachedPageSkipsSkeletonLinger: Story = {
     const img = await canvas.findByRole('img', { name: 'Chapter 132 - page 1' })
     await expect(img).toBeVisible()
     await expect(canvasElement.querySelector('.reader-page-skeleton')).toBeNull()
+  },
+}
+
+function SpreadSwitchHarness(args: React.ComponentProps<typeof PagedView>) {
+  const [spread, setSpread] = useState<number[]>(args.spread)
+  return (
+    <>
+      <button type="button" onClick={() => setSpread((s) => (s.length === 1 ? [3, 4] : [3]))}>
+        Toggle spread
+      </button>
+      <PagedView {...args} spread={spread} />
+    </>
+  )
+}
+
+/** Switching between single and double spread resets scroll even when the lead page is unchanged. */
+export const SingleToDoubleResetsScroll: Story = {
+  args: { fit: 'width', spread: [3] },
+  render: (args) => <SpreadSwitchHarness {...args} />,
+  play: async ({ canvas, canvasElement }) => {
+    await canvas.findByRole('img', { name: 'Chapter 132 - page 4' })
+    const scroller = canvasElement.querySelector<HTMLElement>('.reader-surface')!
+    scroller.style.overflow = 'auto'
+    scroller.style.height = '300px'
+    scroller.scrollTop = 120
+    await expect(scroller.scrollTop).toBeGreaterThan(0)
+    await userEvent.click(canvas.getByRole('button', { name: 'Toggle spread' }))
+    await canvas.findByRole('img', { name: 'Chapter 132 - page 5' })
+    await waitFor(() => expect(scroller.scrollTop).toBe(0))
   },
 }

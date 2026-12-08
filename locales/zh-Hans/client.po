@@ -411,12 +411,6 @@ msgstr ""
 msgid "{0, plural, one {# ignored folder} other {# ignored folders}}"
 msgstr "{0, plural, other {# 个已忽略的文件夹}}"
 
-#. placeholder {0}: result.unavailable
-#: src/components/SourceCompareModal.tsx
-#, fuzzy
-msgid "{0, plural, one {# isn't on {displayName}, so it was left as it is.} other {# aren't on {displayName}, so they were left as they are.}}"
-msgstr "{0, plural, other {# 个不在 {displayName} 上，因此保持原样。}}"
-
 #. placeholder {0}: counts.kept
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -783,10 +777,10 @@ msgid "{0, plural, one {Queued # chapter from {displayName}.} other {Queued # ch
 msgstr "{0, plural, other {已将来自 {displayName} 的 # 个章节加入队列。}}"
 
 #. placeholder {0}: result.queued
+#. placeholder {1}: result.unavailable
 #: src/components/SourceCompareModal.tsx
-#, fuzzy
-msgid "{0, plural, one {Queued # chapter.} other {Queued # chapters.}}"
-msgstr "{0, plural, other {已将 # 个章节加入队列。}}"
+msgid "{0, plural, one {Queued # chapter.} other {Queued # chapters.}} {1, plural, one {# isn't on {displayName}, so it was left as it is.} other {# aren't on {displayName}, so they were left as they are.}}"
+msgstr ""
 
 #. placeholder {0}: r.queuedCount
 #: src/pages/RequestsPage.tsx
@@ -1229,11 +1223,6 @@ msgstr "{binDays, plural, other {文件会在回收站中保留 # 天，在此�
 #, fuzzy
 msgid "{binged} of {total}"
 msgstr "{binged}/{total}"
-
-#: src/components/SourceCompareModal.tsx
-#, fuzzy
-msgid "{bpp} bits per pixel, JPG equivalent."
-msgstr "每像素 {bpp} 位，按 JPG 折算。"
 
 #: src/components/TagBrowserModal.tsx
 msgid "{BROWSE_LIMIT, plural, one {Showing the first # result. Search to narrow it down.} other {Showing the first # results. Search to narrow it down.}}"
@@ -2529,11 +2518,6 @@ msgstr "{linked, plural, other {已导入 # 个压缩包}}"
 #, fuzzy
 msgid "{linkingTotal, plural, one {Sources found and files linked for # series} other {Sources found and files linked for # series}}"
 msgstr "{linkingTotal, plural, other {已为 # 个系列找到来源并关联文件}}"
-
-#: src/components/settings/TorrentLifecycleFields.tsx
-#, fuzzy
-msgid "{linkText}, {removalText}"
-msgstr "{linkText}，{removalText}"
 
 #: src/components/series/ChapterCountsInfo.tsx
 #, fuzzy
@@ -9868,7 +9852,6 @@ msgstr "以「无损」模式转换扫描组章节，因此像素不会改变。
 
 #: src/components/settings/AccountSection.tsx
 #: src/components/settings/LogViewerModal.tsx
-#: src/components/settings/TorrentLifecycleFields.tsx
 #: src/components/ui/MonoValue.tsx
 #, fuzzy
 msgid "Copied"
@@ -9876,6 +9859,18 @@ msgstr "已复制"
 
 #: src/pages/reader/AdaptiveDebugHud.tsx
 msgid "Copied log"
+msgstr ""
+
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "Copied, kept in the client"
+msgstr ""
+
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "Copied, removed after import"
+msgstr ""
+
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "Copied, removed after seeding"
 msgstr ""
 
 #: src/pages/settings/DropFolderSection.tsx
@@ -11322,6 +11317,10 @@ msgstr "已忽略"
 #, fuzzy
 msgid "Dismissed for 30 days. It comes back on its own."
 msgstr "已忽略 30 天。之后会自动恢复。"
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Dismissed for 30 days. It comes back on its own. It also left your shortlist."
+msgstr ""
 
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -14199,9 +14198,16 @@ msgid "Hardlink imported torrents when possible"
 msgstr "可能时对导入的种子使用硬链接"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
-#, fuzzy
-msgid "Hardlinked"
-msgstr "硬链接"
+msgid "Hardlinked, kept in the client"
+msgstr ""
+
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "Hardlinked, removed after import"
+msgstr ""
+
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "Hardlinked, removed after seeding"
+msgstr ""
 
 #: src/components/CatalogueFilters.tsx
 #, fuzzy
@@ -15493,11 +15499,6 @@ msgstr "异世界"
 msgid "Issuer URL"
 msgstr "签发者 URL"
 
-#: src/components/discover/RecommendationFeedbackMenu.tsx
-#, fuzzy
-msgid "It also left your shortlist."
-msgstr "它也已移出你的待读清单。"
-
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "It is {ratio} times as fast as ONNX Runtime on this server."
@@ -15806,11 +15807,6 @@ msgstr "保留"
 #, fuzzy
 msgid "Kept as linked"
 msgstr "保持现有关联"
-
-#: src/components/settings/TorrentLifecycleFields.tsx
-#, fuzzy
-msgid "kept in the client"
-msgstr "保留在客户端中"
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
@@ -17514,6 +17510,10 @@ msgstr "标记为看过"
 msgid "Marked as already read or seen. Your taste profile was not changed."
 msgstr "已标记为已读或看过。你的品味资料没有改变。"
 
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Marked as already read or seen. Your taste profile was not changed. It also left your shortlist."
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Marked ch. 1 to {to} watched"
@@ -19055,6 +19055,10 @@ msgstr "没有变化：整个系列已经隐藏。"
 #, fuzzy
 msgid "No change: this title was already in that state."
 msgstr "没有变化：此标题已经处于该状态。"
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "No change: this title was already in that state. It also left your shortlist."
+msgstr ""
 
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
@@ -24621,16 +24625,6 @@ msgstr "已移除 {seriesTitle}。这里不会再推荐它。"
 msgid "Removed {title} from your shortlist."
 msgstr "已将 {title} 从待读清单移除。"
 
-#: src/components/settings/TorrentLifecycleFields.tsx
-#, fuzzy
-msgid "removed after import"
-msgstr "导入后移除"
-
-#: src/components/settings/TorrentLifecycleFields.tsx
-#, fuzzy
-msgid "removed after seeding"
-msgstr "做种后移除"
-
 #: src/components/notes/NoteThread.tsx
 #, fuzzy
 msgid "Removed by an admin"
@@ -24650,6 +24644,10 @@ msgstr "将从所有对其计分的配置中移除。此操作无法撤销。"
 #, fuzzy
 msgid "Removed from recommendations. Only this title: its genres and author are unaffected."
 msgstr "已从推荐中移除。仅此标题受影响，其类型和作者不受影响。"
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Removed from recommendations. Only this title: its genres and author are unaffected. It also left your shortlist."
+msgstr ""
 
 #: src/components/settings/OfflineReadingSection.tsx
 #, fuzzy
@@ -25079,9 +25077,16 @@ msgid "Resolution {resolution}, compression {compression}, formats {formats}."
 msgstr "分辨率 {resolution}，压缩 {compression}，格式 {formats}。"
 
 #: src/components/SourceCompareModal.tsx
-#, fuzzy
-msgid "Resolution is scored at about {from}px, the width the pages were enlarged from."
-msgstr "分辨率按约 {from}px 评分，即页面被放大前的宽度。"
+msgid "Resolution {resolution}, compression {compression}, formats {formats}. {bpp} bits per pixel, JPG equivalent."
+msgstr ""
+
+#: src/components/SourceCompareModal.tsx
+msgid "Resolution {resolution}, compression {compression}, formats {formats}. {bpp} bits per pixel, JPG equivalent. Resolution is scored at about {from}px, the width the pages were enlarged from."
+msgstr ""
+
+#: src/components/SourceCompareModal.tsx
+msgid "Resolution {resolution}, compression {compression}, formats {formats}. Resolution is scored at about {from}px, the width the pages were enlarged from."
+msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -31067,6 +31072,10 @@ msgid "Thumbs down. This title is out, and titles closer to it than to what you 
 msgstr "点踩。此标题已排除，与保留内容相比更接近它的标题排名会降低。"
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Thumbs down. This title is out, and titles closer to it than to what you kept rank lower. It also left your shortlist."
+msgstr ""
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Thumbs up"
@@ -31081,6 +31090,10 @@ msgstr "喜欢 / 不喜欢"
 #, fuzzy
 msgid "Thumbs up. This title now steers your recommendations, and it will not be recommended back to you."
 msgstr "点赞。此标题现在会影响你的推荐，也不会再次推荐给你。"
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Thumbs up. This title now steers your recommendations, and it will not be recommended back to you. It also left your shortlist."
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -32257,9 +32270,17 @@ msgid "Updated. This title can appear in recommendations again."
 msgstr "已更新。此标题可以再次出现在推荐中。"
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Updated. This title can appear in recommendations again. It also left your shortlist."
+msgstr ""
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
 #, fuzzy
 msgid "Updated. This title stays out of recommendations."
 msgstr "已更新。此标题仍不会出现在推荐中。"
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Updated. This title stays out of recommendations. It also left your shortlist."
+msgstr ""
 
 #: src/pages/settings/registry.ts
 #: src/pages/settings/SystemCards.tsx

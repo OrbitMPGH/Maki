@@ -411,12 +411,6 @@ msgstr ""
 msgid "{0, plural, one {# ignored folder} other {# ignored folders}}"
 msgstr "{0, plural, other {무시된 폴더 #개}}"
 
-#. placeholder {0}: result.unavailable
-#: src/components/SourceCompareModal.tsx
-#, fuzzy
-msgid "{0, plural, one {# isn't on {displayName}, so it was left as it is.} other {# aren't on {displayName}, so they were left as they are.}}"
-msgstr "{0, plural, other {{displayName}에 없는 항목 #개를 그대로 두었습니다.}}"
-
 #. placeholder {0}: counts.kept
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -783,10 +777,10 @@ msgid "{0, plural, one {Queued # chapter from {displayName}.} other {Queued # ch
 msgstr "{0, plural, other {{displayName}에서 챕터 #개를 대기열에 추가했습니다.}}"
 
 #. placeholder {0}: result.queued
+#. placeholder {1}: result.unavailable
 #: src/components/SourceCompareModal.tsx
-#, fuzzy
-msgid "{0, plural, one {Queued # chapter.} other {Queued # chapters.}}"
-msgstr "{0, plural, other {챕터 #개를 대기열에 추가했습니다.}}"
+msgid "{0, plural, one {Queued # chapter.} other {Queued # chapters.}} {1, plural, one {# isn't on {displayName}, so it was left as it is.} other {# aren't on {displayName}, so they were left as they are.}}"
+msgstr ""
 
 #. placeholder {0}: r.queuedCount
 #: src/pages/RequestsPage.tsx
@@ -1229,11 +1223,6 @@ msgstr "{binDays, plural, other {파일은 #일 동안 휴지통에 보관되며
 #, fuzzy
 msgid "{binged} of {total}"
 msgstr "{total} 중 {binged}"
-
-#: src/components/SourceCompareModal.tsx
-#, fuzzy
-msgid "{bpp} bits per pixel, JPG equivalent."
-msgstr "픽셀당 {bpp}비트, JPG 환산."
 
 #: src/components/TagBrowserModal.tsx
 msgid "{BROWSE_LIMIT, plural, one {Showing the first # result. Search to narrow it down.} other {Showing the first # results. Search to narrow it down.}}"
@@ -2529,11 +2518,6 @@ msgstr "{linked, plural, other {보관 파일 #개 가져옴}}"
 #, fuzzy
 msgid "{linkingTotal, plural, one {Sources found and files linked for # series} other {Sources found and files linked for # series}}"
 msgstr "{linkingTotal, plural, other {시리즈 #개의 소스를 찾고 파일을 연결함}}"
-
-#: src/components/settings/TorrentLifecycleFields.tsx
-#, fuzzy
-msgid "{linkText}, {removalText}"
-msgstr "{linkText}, {removalText}"
 
 #: src/components/series/ChapterCountsInfo.tsx
 #, fuzzy
@@ -9867,7 +9851,6 @@ msgstr "스캔레이션 챕터는 Lossless로 변환하므로 픽셀이 바뀌�
 
 #: src/components/settings/AccountSection.tsx
 #: src/components/settings/LogViewerModal.tsx
-#: src/components/settings/TorrentLifecycleFields.tsx
 #: src/components/ui/MonoValue.tsx
 #, fuzzy
 msgid "Copied"
@@ -9875,6 +9858,18 @@ msgstr "복사됨"
 
 #: src/pages/reader/AdaptiveDebugHud.tsx
 msgid "Copied log"
+msgstr ""
+
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "Copied, kept in the client"
+msgstr ""
+
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "Copied, removed after import"
+msgstr ""
+
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "Copied, removed after seeding"
 msgstr ""
 
 #: src/pages/settings/DropFolderSection.tsx
@@ -11321,6 +11316,10 @@ msgstr "일시 숨김"
 #, fuzzy
 msgid "Dismissed for 30 days. It comes back on its own."
 msgstr "30일간 숨겨집니다. 이후 자동으로 다시 표시됩니다."
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Dismissed for 30 days. It comes back on its own. It also left your shortlist."
+msgstr ""
 
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -14198,9 +14197,16 @@ msgid "Hardlink imported torrents when possible"
 msgstr "가능하면 가져온 토렌트를 하드링크"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
-#, fuzzy
-msgid "Hardlinked"
-msgstr "하드링크됨"
+msgid "Hardlinked, kept in the client"
+msgstr ""
+
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "Hardlinked, removed after import"
+msgstr ""
+
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "Hardlinked, removed after seeding"
+msgstr ""
 
 #: src/components/CatalogueFilters.tsx
 #, fuzzy
@@ -15492,11 +15498,6 @@ msgstr "이세계"
 msgid "Issuer URL"
 msgstr "발급자 URL"
 
-#: src/components/discover/RecommendationFeedbackMenu.tsx
-#, fuzzy
-msgid "It also left your shortlist."
-msgstr "찜 목록에서도 빠졌습니다."
-
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "It is {ratio} times as fast as ONNX Runtime on this server."
@@ -15805,11 +15806,6 @@ msgstr "유지됨"
 #, fuzzy
 msgid "Kept as linked"
 msgstr "기존 연결 유지"
-
-#: src/components/settings/TorrentLifecycleFields.tsx
-#, fuzzy
-msgid "kept in the client"
-msgstr "클라이언트에 보관됨"
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
@@ -17513,6 +17509,10 @@ msgstr "시청함으로 표시"
 msgid "Marked as already read or seen. Your taste profile was not changed."
 msgstr "이미 읽었거나 본 것으로 표시했습니다. 취향 프로필은 변경되지 않았습니다."
 
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Marked as already read or seen. Your taste profile was not changed. It also left your shortlist."
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Marked ch. 1 to {to} watched"
@@ -19054,6 +19054,10 @@ msgstr "변경 없음: 프랜차이즈 전체가 이미 숨겨져 있습니다."
 #, fuzzy
 msgid "No change: this title was already in that state."
 msgstr "변경 없음: 이 작품은 이미 해당 상태였습니다."
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "No change: this title was already in that state. It also left your shortlist."
+msgstr ""
 
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
@@ -24620,16 +24624,6 @@ msgstr "{seriesTitle}을(를) 제거했습니다. 여기에서는 다시 추천�
 msgid "Removed {title} from your shortlist."
 msgstr "{title}을(를) 찜 목록에서 제거했습니다."
 
-#: src/components/settings/TorrentLifecycleFields.tsx
-#, fuzzy
-msgid "removed after import"
-msgstr "가져온 뒤 제거됨"
-
-#: src/components/settings/TorrentLifecycleFields.tsx
-#, fuzzy
-msgid "removed after seeding"
-msgstr "시딩 후 제거됨"
-
 #: src/components/notes/NoteThread.tsx
 #, fuzzy
 msgid "Removed by an admin"
@@ -24649,6 +24643,10 @@ msgstr "이 형식을 점수에 포함하는 모든 프로필에서 제거됩니
 #, fuzzy
 msgid "Removed from recommendations. Only this title: its genres and author are unaffected."
 msgstr "추천에서 제외되었습니다. 이 작품에만 적용되며, 장르와 작가는 영향받지 않습니다."
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Removed from recommendations. Only this title: its genres and author are unaffected. It also left your shortlist."
+msgstr ""
 
 #: src/components/settings/OfflineReadingSection.tsx
 #, fuzzy
@@ -25078,9 +25076,16 @@ msgid "Resolution {resolution}, compression {compression}, formats {formats}."
 msgstr "해상도 {resolution}, 압축 {compression}, 형식 {formats}."
 
 #: src/components/SourceCompareModal.tsx
-#, fuzzy
-msgid "Resolution is scored at about {from}px, the width the pages were enlarged from."
-msgstr "해상도는 페이지를 확대하기 전 너비인 약 {from}px를 기준으로 평가합니다."
+msgid "Resolution {resolution}, compression {compression}, formats {formats}. {bpp} bits per pixel, JPG equivalent."
+msgstr ""
+
+#: src/components/SourceCompareModal.tsx
+msgid "Resolution {resolution}, compression {compression}, formats {formats}. {bpp} bits per pixel, JPG equivalent. Resolution is scored at about {from}px, the width the pages were enlarged from."
+msgstr ""
+
+#: src/components/SourceCompareModal.tsx
+msgid "Resolution {resolution}, compression {compression}, formats {formats}. Resolution is scored at about {from}px, the width the pages were enlarged from."
+msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -31066,6 +31071,10 @@ msgid "Thumbs down. This title is out, and titles closer to it than to what you 
 msgstr "싫어요를 눌렀습니다. 이 작품은 제외되고, 유지한 작품보다 이 작품에 더 가까운 작품들의 순위가 낮아집니다."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Thumbs down. This title is out, and titles closer to it than to what you kept rank lower. It also left your shortlist."
+msgstr ""
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Thumbs up"
@@ -31080,6 +31089,10 @@ msgstr "좋아요 / 싫어요"
 #, fuzzy
 msgid "Thumbs up. This title now steers your recommendations, and it will not be recommended back to you."
 msgstr "좋아요를 눌렀습니다. 이 작품이 이제 추천 방향에 반영되며, 다시 추천되지 않습니다."
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Thumbs up. This title now steers your recommendations, and it will not be recommended back to you. It also left your shortlist."
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -32256,9 +32269,17 @@ msgid "Updated. This title can appear in recommendations again."
 msgstr "업데이트되었습니다. 이 작품이 다시 추천에 나타날 수 있습니다."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Updated. This title can appear in recommendations again. It also left your shortlist."
+msgstr ""
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
 #, fuzzy
 msgid "Updated. This title stays out of recommendations."
 msgstr "업데이트되었습니다. 이 작품은 계속 추천에서 제외됩니다."
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Updated. This title stays out of recommendations. It also left your shortlist."
+msgstr ""
 
 #: src/pages/settings/registry.ts
 #: src/pages/settings/SystemCards.tsx

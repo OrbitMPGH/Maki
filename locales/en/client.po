@@ -349,11 +349,6 @@ msgstr "{0, plural, one {# flagged} other {# flagged}}"
 msgid "{0, plural, one {# ignored folder} other {# ignored folders}}"
 msgstr "{0, plural, one {# ignored folder} other {# ignored folders}}"
 
-#. placeholder {0}: result.unavailable
-#: src/components/SourceCompareModal.tsx
-msgid "{0, plural, one {# isn't on {displayName}, so it was left as it is.} other {# aren't on {displayName}, so they were left as they are.}}"
-msgstr "{0, plural, one {# isn't on {displayName}, so it was left as it is.} other {# aren't on {displayName}, so they were left as they are.}}"
-
 #. placeholder {0}: counts.kept
 #: src/components/RelinkFilesModal.tsx
 msgid "{0, plural, one {# kept where it is} other {# kept where they are}}"
@@ -662,9 +657,10 @@ msgid "{0, plural, one {Queued # chapter from {displayName}.} other {Queued # ch
 msgstr "{0, plural, one {Queued # chapter from {displayName}.} other {Queued # chapters from {displayName}.}}"
 
 #. placeholder {0}: result.queued
+#. placeholder {1}: result.unavailable
 #: src/components/SourceCompareModal.tsx
-msgid "{0, plural, one {Queued # chapter.} other {Queued # chapters.}}"
-msgstr "{0, plural, one {Queued # chapter.} other {Queued # chapters.}}"
+msgid "{0, plural, one {Queued # chapter.} other {Queued # chapters.}} {1, plural, one {# isn't on {displayName}, so it was left as it is.} other {# aren't on {displayName}, so they were left as they are.}}"
+msgstr "{0, plural, one {Queued # chapter.} other {Queued # chapters.}} {1, plural, one {# isn't on {displayName}, so it was left as it is.} other {# aren't on {displayName}, so they were left as they are.}}"
 
 #. placeholder {0}: r.queuedCount
 #: src/pages/RequestsPage.tsx
@@ -1032,10 +1028,6 @@ msgstr "{binDays, plural, one {The files go to the recycle bin for # day and can
 #: src/pages/discover/taste/TasteHabits.tsx
 msgid "{binged} of {total}"
 msgstr "{binged} of {total}"
-
-#: src/components/SourceCompareModal.tsx
-msgid "{bpp} bits per pixel, JPG equivalent."
-msgstr "{bpp} bits per pixel, JPG equivalent."
 
 #: src/components/TagBrowserModal.tsx
 msgid "{BROWSE_LIMIT, plural, one {Showing the first # result. Search to narrow it down.} other {Showing the first # results. Search to narrow it down.}}"
@@ -2082,10 +2074,6 @@ msgstr "{linked, plural, one {Imported # archive} other {Imported # archives}}"
 #: src/pages/ImportPage.tsx
 msgid "{linkingTotal, plural, one {Sources found and files linked for # series} other {Sources found and files linked for # series}}"
 msgstr "{linkingTotal, plural, one {Sources found and files linked for # series} other {Sources found and files linked for # series}}"
-
-#: src/components/settings/TorrentLifecycleFields.tsx
-msgid "{linkText}, {removalText}"
-msgstr "{linkText}, {removalText}"
 
 #: src/components/series/ChapterCountsInfo.tsx
 msgid "{listed, plural, one {# chapter is listed} other {# chapters are listed}}, the count on the Chapters tab and under Listed."
@@ -8191,7 +8179,6 @@ msgstr "Converts scanlator chapters at Lossless, so no pixel changes."
 
 #: src/components/settings/AccountSection.tsx
 #: src/components/settings/LogViewerModal.tsx
-#: src/components/settings/TorrentLifecycleFields.tsx
 #: src/components/ui/MonoValue.tsx
 msgid "Copied"
 msgstr "Copied"
@@ -8199,6 +8186,18 @@ msgstr "Copied"
 #: src/pages/reader/AdaptiveDebugHud.tsx
 msgid "Copied log"
 msgstr "Copied log"
+
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "Copied, kept in the client"
+msgstr "Copied, kept in the client"
+
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "Copied, removed after import"
+msgstr "Copied, removed after import"
+
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "Copied, removed after seeding"
+msgstr "Copied, removed after seeding"
 
 #: src/pages/settings/DropFolderSection.tsx
 msgid "Copy"
@@ -9380,6 +9379,10 @@ msgstr "Dismissed"
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 msgid "Dismissed for 30 days. It comes back on its own."
 msgstr "Dismissed for 30 days. It comes back on its own."
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Dismissed for 30 days. It comes back on its own. It also left your shortlist."
+msgstr "Dismissed for 30 days. It comes back on its own. It also left your shortlist."
 
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -11739,8 +11742,16 @@ msgid "Hardlink imported torrents when possible"
 msgstr "Hardlink imported torrents when possible"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
-msgid "Hardlinked"
-msgstr "Hardlinked"
+msgid "Hardlinked, kept in the client"
+msgstr "Hardlinked, kept in the client"
+
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "Hardlinked, removed after import"
+msgstr "Hardlinked, removed after import"
+
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "Hardlinked, removed after seeding"
+msgstr "Hardlinked, removed after seeding"
 
 #: src/components/CatalogueFilters.tsx
 msgid "Harem"
@@ -12796,10 +12807,6 @@ msgstr "Isekai"
 msgid "Issuer URL"
 msgstr "Issuer URL"
 
-#: src/components/discover/RecommendationFeedbackMenu.tsx
-msgid "It also left your shortlist."
-msgstr "It also left your shortlist."
-
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "It is {ratio} times as fast as ONNX Runtime on this server."
 msgstr "It is {ratio} times as fast as ONNX Runtime on this server."
@@ -13053,10 +13060,6 @@ msgstr "Kept"
 #: src/components/RelinkFilesModal.tsx
 msgid "Kept as linked"
 msgstr "Kept as linked"
-
-#: src/components/settings/TorrentLifecycleFields.tsx
-msgid "kept in the client"
-msgstr "kept in the client"
 
 #: src/components/series/SeriesActionsMenu.tsx
 msgid "Kept out of your trackers, Rewind, stats and reading history."
@@ -14456,6 +14459,10 @@ msgstr "Mark watched"
 msgid "Marked as already read or seen. Your taste profile was not changed."
 msgstr "Marked as already read or seen. Your taste profile was not changed."
 
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Marked as already read or seen. Your taste profile was not changed. It also left your shortlist."
+msgstr "Marked as already read or seen. Your taste profile was not changed. It also left your shortlist."
+
 #: src/pages/SeriesDetailPage.tsx
 msgid "Marked ch. 1 to {to} watched"
 msgstr "Marked ch. 1 to {to} watched"
@@ -15715,6 +15722,10 @@ msgstr "No change: the whole franchise was already hidden."
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 msgid "No change: this title was already in that state."
 msgstr "No change: this title was already in that state."
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "No change: this title was already in that state. It also left your shortlist."
+msgstr "No change: this title was already in that state. It also left your shortlist."
 
 #: src/components/series/MetadataHistoryModal.tsx
 msgid "No changes recorded yet."
@@ -20251,14 +20262,6 @@ msgstr "Removed {seriesTitle}. It won't be suggested here again."
 msgid "Removed {title} from your shortlist."
 msgstr "Removed {title} from your shortlist."
 
-#: src/components/settings/TorrentLifecycleFields.tsx
-msgid "removed after import"
-msgstr "removed after import"
-
-#: src/components/settings/TorrentLifecycleFields.tsx
-msgid "removed after seeding"
-msgstr "removed after seeding"
-
 #: src/components/notes/NoteThread.tsx
 msgid "Removed by an admin"
 msgstr "Removed by an admin"
@@ -20274,6 +20277,10 @@ msgstr "Removed from every profile that scores it. This can't be undone."
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 msgid "Removed from recommendations. Only this title: its genres and author are unaffected."
 msgstr "Removed from recommendations. Only this title: its genres and author are unaffected."
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Removed from recommendations. Only this title: its genres and author are unaffected. It also left your shortlist."
+msgstr "Removed from recommendations. Only this title: its genres and author are unaffected. It also left your shortlist."
 
 #: src/components/settings/OfflineReadingSection.tsx
 msgid "Removed once read. Chapters you save yourself stay."
@@ -20624,8 +20631,16 @@ msgid "Resolution {resolution}, compression {compression}, formats {formats}."
 msgstr "Resolution {resolution}, compression {compression}, formats {formats}."
 
 #: src/components/SourceCompareModal.tsx
-msgid "Resolution is scored at about {from}px, the width the pages were enlarged from."
-msgstr "Resolution is scored at about {from}px, the width the pages were enlarged from."
+msgid "Resolution {resolution}, compression {compression}, formats {formats}. {bpp} bits per pixel, JPG equivalent."
+msgstr "Resolution {resolution}, compression {compression}, formats {formats}. {bpp} bits per pixel, JPG equivalent."
+
+#: src/components/SourceCompareModal.tsx
+msgid "Resolution {resolution}, compression {compression}, formats {formats}. {bpp} bits per pixel, JPG equivalent. Resolution is scored at about {from}px, the width the pages were enlarged from."
+msgstr "Resolution {resolution}, compression {compression}, formats {formats}. {bpp} bits per pixel, JPG equivalent. Resolution is scored at about {from}px, the width the pages were enlarged from."
+
+#: src/components/SourceCompareModal.tsx
+msgid "Resolution {resolution}, compression {compression}, formats {formats}. Resolution is scored at about {from}px, the width the pages were enlarged from."
+msgstr "Resolution {resolution}, compression {compression}, formats {formats}. Resolution is scored at about {from}px, the width the pages were enlarged from."
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 msgid "Resolution weight"
@@ -25566,6 +25581,10 @@ msgid "Thumbs down. This title is out, and titles closer to it than to what you 
 msgstr "Thumbs down. This title is out, and titles closer to it than to what you kept rank lower."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Thumbs down. This title is out, and titles closer to it than to what you kept rank lower. It also left your shortlist."
+msgstr "Thumbs down. This title is out, and titles closer to it than to what you kept rank lower. It also left your shortlist."
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
 msgid "Thumbs up"
 msgstr "Thumbs up"
@@ -25577,6 +25596,10 @@ msgstr "Thumbs up / down"
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 msgid "Thumbs up. This title now steers your recommendations, and it will not be recommended back to you."
 msgstr "Thumbs up. This title now steers your recommendations, and it will not be recommended back to you."
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Thumbs up. This title now steers your recommendations, and it will not be recommended back to you. It also left your shortlist."
+msgstr "Thumbs up. This title now steers your recommendations, and it will not be recommended back to you. It also left your shortlist."
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Tick at least one model."
@@ -26546,8 +26569,16 @@ msgid "Updated. This title can appear in recommendations again."
 msgstr "Updated. This title can appear in recommendations again."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Updated. This title can appear in recommendations again. It also left your shortlist."
+msgstr "Updated. This title can appear in recommendations again. It also left your shortlist."
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
 msgid "Updated. This title stays out of recommendations."
 msgstr "Updated. This title stays out of recommendations."
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+msgid "Updated. This title stays out of recommendations. It also left your shortlist."
+msgstr "Updated. This title stays out of recommendations. It also left your shortlist."
 
 #: src/pages/settings/registry.ts
 #: src/pages/settings/SystemCards.tsx
