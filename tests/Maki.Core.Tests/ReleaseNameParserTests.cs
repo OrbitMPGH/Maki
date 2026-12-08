@@ -188,15 +188,14 @@ public class ReleaseNameParserTests
     }
 
     [Theory]
-    [InlineData("My Series c049.1-057 (Digital) (1r0n).cbz", 49.1, 57)]
-    [InlineData("My Series ch 1-100.cbz", 1, 100)]
-    [InlineData("My Series c001-c010.cbz", 1, 10)]
-    public void A_chapter_range_fills_number_end(string file, double number, double numberEnd)
+    [InlineData("My Series c049.1-057 (Digital) (1r0n).cbz", 49.1)]
+    [InlineData("My Series ch 1-100.cbz", 1)]
+    [InlineData("My Series c001-c010.cbz", 1)]
+    public void A_chapter_range_parses_the_starting_chapter(string file, double number)
     {
         var parsed = ReleaseNameParser.ParseFileName(file);
         Assert.True(parsed.IsChapter);
         Assert.Equal((decimal)number, parsed.Number);
-        Assert.Equal((decimal)numberEnd, parsed.NumberEnd);
     }
 
     // Maki's own names put " - " before the chapter title, and a title can start with a number.
@@ -204,11 +203,10 @@ public class ReleaseNameParserTests
     [InlineData("My Series Ch.10 - 15 Years Later.cbz", 10)]
     [InlineData("My Series c010-005.cbz", 10)]
     [InlineData("Dandadan 148 (2024) (Digital) (1r0n).cbz", 148)]
-    public void A_single_chapter_has_no_number_end(string file, double number)
+    public void A_single_chapter_parses_its_number(string file, double number)
     {
         var parsed = ReleaseNameParser.ParseFileName(file);
         Assert.Equal((decimal)number, parsed.Number);
-        Assert.Null(parsed.NumberEnd);
     }
 
     [Fact]
@@ -223,6 +221,7 @@ public class ReleaseNameParserTests
     [InlineData("My_Series_Ch.001-Special")]
     [InlineData("My.Series.Vol.3-Extras")]
     [InlineData("My.Series.v01-bonus")]
+    [InlineData("Series.Name.v01-Digital-HD")]
     public void A_title_word_after_a_hyphen_is_not_a_group(string name)
     {
         Assert.Empty(ReleaseNameParser.ExtractTags(name));
@@ -235,6 +234,9 @@ public class ReleaseNameParserTests
     [InlineData("Series_Name_c001-LuCaZ", "LuCaZ")]
     [InlineData("Series.Name.v01.FR.[CBZ]-GROUP [2024]", "GROUP")]
     [InlineData("Series.Name.v01.digital-HR", "HR")]
+    [InlineData("Series.Name.v01.2024.Digital-Danke-Empire", "Danke-Empire")]
+    [InlineData("Series.Name.v01-02-Danke-Empire", "Danke-Empire")]
+    [InlineData("Series.Name.v01-A-Team", "A-Team")]
     public void A_scene_name_ends_in_its_group(string name, string group)
     {
         Assert.Equal(group, ReleaseNameParser.ExtractTags(name)[^1]);

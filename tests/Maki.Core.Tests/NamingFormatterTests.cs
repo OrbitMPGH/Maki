@@ -128,6 +128,19 @@ public class NamingFormatterTests
     }
 
     [Fact]
+    public void Volume_entry_without_chapter_number_renders_volume_and_is_not_a_oneshot()
+    {
+        var series = new Series { Title = "Berserk" };
+        var vol3 = new Chapter { Volume = 3, Title = "Volume 3" };
+        var vol4 = new Chapter { Volume = 4, Title = "Volume 4" };
+
+        Assert.Equal("Berserk Vol.3", NamingFormatter.Format(NamingDefaults.ChapterFormat,
+            new NamingContext(series, vol3)));
+        Assert.Equal("Berserk Vol.4", NamingFormatter.Format(NamingDefaults.ChapterFormat,
+            new NamingContext(series, vol4)));
+    }
+
+    [Fact]
     public void Ids_render_and_vanish_when_unmatched()
     {
         Assert.Equal("The Series Title's! [12345]",

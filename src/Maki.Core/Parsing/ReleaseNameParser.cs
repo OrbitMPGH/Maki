@@ -22,9 +22,6 @@ public record ParsedReleaseFile(decimal? Number, int? Volume, int? VolumeEnd)
     /// empty so the positional constructor keeps working for callers that don't care about tags.
     /// </summary>
     public IReadOnlyList<string> Tags { get; init; } = [];
-
-    /// <summary>Last chapter of a range like "c049.1-057"; null for a single chapter.</summary>
-    public decimal? NumberEnd { get; init; }
 }
 
 /// <summary>
@@ -40,7 +37,7 @@ public static partial class ReleaseNameParser
     [GeneratedRegex(@"\s*[\(\[【][^\)\]】]*[\)\]】]")]
     internal static partial Regex TagGroups();
 
-    [GeneratedRegex(@"-([\p{L}\p{N}]+)$")]
+    [GeneratedRegex(@"-([\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*)$")]
     private static partial Regex SceneSuffix();
 
     // Words that follow a hyphen in a title ("My_Series_Ch.001-Special") rather than naming a group.
@@ -173,12 +170,39 @@ public static partial class ReleaseNameParser
         if (!IsSceneStyle(name)) return null;
 
         var suffix = SceneSuffix().Match(TagGroups().Replace(name, string.Empty).Trim());
-        if (!suffix.Success || !suffix.Groups[1].Value.Any(char.IsLetter) || NotAGroup.Contains(suffix.Groups[1].Value))
+        if (!suffix.Success)
         {
             return null;
         }
 
-        return ReleaseTags.Group([suffix.Groups[1].Value]);
+        // Drop leading number, marker, or noise segments (e.g. "02-Danke-Empire" from "v01-02-Danke-Empire")
+        // while keeping single-letter prefixes intact so groups like "A-Team" are preserved.
+        var segments = suffix.Groups[1].Value.Split('-');
+        var start = 0;
+        while (start < segments.Length)
+        {
+            var seg = segments[start];
+            if (!seg.Any(char.IsLetter) || NotAGroup.Contains(seg) || (seg.Length > 1 && ReleaseTags.Group([seg]) is null))
+            {
+                start++;
+                continue;
+            }
+
+            break;
+        }
+
+        if (start >= segments.Length)
+        {
+            return null;
+        }
+
+        var candidate = string.Join('-', segments[start..]);
+        if (!candidate.Any(char.IsLetter) || NotAGroup.Contains(candidate))
+        {
+            return null;
+        }
+
+        return ReleaseTags.Group([candidate]);
     }
 
     /// <summary>First and last number of a <see cref="ChapterPattern"/> match; End is null unless it is a real, ascending range.</summary>
@@ -224,13 +248,13 @@ public static partial class ReleaseNameParser
     {
         // Explicit chapter marker wins ("Chapter 0001", "Ch. 10.5").
         var chapter = profile.ChapterMatches(stripped).FirstOrDefault();
-        if (chapter is not null && ChapterRange(chapter) is var (number, numberEnd))
+        if (chapter is not null && ChapterRange(chapter) is var (number, _))
         {
             var volumeForChapter = profile.VolumeMatches(stripped).FirstOrDefault();
             return new ParsedReleaseFile(
                 number,
                 volumeForChapter is not null ? MarkerInt(volumeForChapter.Groups[1].Value) : null,
-                null) { NumberEnd = numberEnd };
+                null);
         }
 
         // Volume marker ("v01", "v01-02", "Vol. 3").

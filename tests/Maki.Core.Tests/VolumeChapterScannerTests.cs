@@ -50,6 +50,7 @@ public class VolumeChapterScannerTests
     [Theory]
     [InlineData("Title - ch049 - p001.png", 49)]
     [InlineData("Title Chapter 49 - 001.png", 49)]
+    [InlineData("chapter_001.png", 1)]
     [InlineData("Chapter 007/page 001.png", 7)] // chapter grouped as a folder
     [InlineData("Title c049p113.png", 49)]
     [InlineData("Vagabond v01 c001 p001.png", 1)]

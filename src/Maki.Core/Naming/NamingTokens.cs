@@ -176,7 +176,7 @@ public static class NamingTokens
     /// build a "Ch.x" out of either way, and that's the rule the hardcoded builder always used.
     /// </summary>
     private static bool IsOneShot(Chapter? chapter) =>
-        chapter is not null && (chapter.IsOneShot || chapter.Number is null);
+        chapter is not null && (chapter.IsOneShot || (chapter.Number is null && chapter.Volume is null));
 
     private static string? ChapterTitle(NamingContext c)
     {
@@ -217,6 +217,11 @@ public static class NamingTokens
         var volumes = VolumeSpan(c, null);
         if (Through(c) is null)
         {
+            if (chapter.Number is null)
+            {
+                return volumes is null ? string.Empty : $"Vol.{volumes}";
+            }
+
             var number = Number(chapter.Number, null);
             return volumes is null ? $"Ch.{number}" : $"Vol.{volumes} Ch.{number}";
         }
