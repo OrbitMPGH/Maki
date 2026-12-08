@@ -479,13 +479,20 @@ public class BackupService(
         }
     }
 
+    private const long MaxManifestBytes = 1024 * 1024;
+
     private static BackupManifest? ReadManifestFromArchive(ZipArchive archive)
     {
         var entry = archive.GetEntry(ManifestEntry);
         if (entry is null)
             return null;
 
-        using var reader = new StreamReader(entry.Open());
+        using var stream = entry.Open();
+        var bytes = PooledStreams.ReadAllBytesCapped(stream, MaxManifestBytes, "backup-manifest", entry.Length);
+        if (bytes is null)
+            return null;
+
+        using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
         return JsonSerializer.Deserialize<BackupManifest>(reader.ReadToEnd());
     }
 

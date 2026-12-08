@@ -38,6 +38,7 @@ public sealed class PrecompressedFileProvider(IFileProvider inner, IHttpContextA
 
         var accepted = context.Request.GetTypedHeaders().AcceptEncoding;
         IFileInfo? chosen = null;
+        var bestQ = 0.0;
         foreach (var (token, extension) in Encodings)
         {
             var sibling = inner.GetFileInfo(subpath + extension);
@@ -45,14 +46,41 @@ public sealed class PrecompressedFileProvider(IFileProvider inner, IHttpContextA
                 continue;
 
             context.Items[HasSiblingKey] = true;
-            if (chosen is null && sibling.LastModified >= plain.LastModified &&
-                accepted.Any(e => e.Quality != 0 && string.Equals(e.Value.Value, token, StringComparison.OrdinalIgnoreCase)))
+            if (sibling.LastModified >= plain.LastModified)
             {
-                chosen = new EncodedFileInfo(sibling, token);
+                var q = QualityFor(accepted, token);
+                if (q > bestQ)
+                {
+                    bestQ = q;
+                    chosen = new EncodedFileInfo(sibling, token);
+                }
             }
         }
 
+        if (chosen is not null && ExplicitQualityFor(accepted, "identity") is { } identityQ && identityQ > bestQ)
+        {
+            return plain;
+        }
+
         return chosen ?? plain;
+    }
+
+    private static double QualityFor(IList<StringWithQualityHeaderValue> accepted, string token) =>
+        ExplicitQualityFor(accepted, token) ?? ExplicitQualityFor(accepted, "*") ?? 0.0;
+
+    private static double? ExplicitQualityFor(IList<StringWithQualityHeaderValue> accepted, string token)
+    {
+        double? best = null;
+        foreach (var entry in accepted)
+        {
+            if (string.Equals(entry.Value.Value, token, StringComparison.OrdinalIgnoreCase))
+            {
+                var q = entry.Quality ?? 1.0;
+                best = best is { } cur ? Math.Max(cur, q) : q;
+            }
+        }
+
+        return best;
     }
 
     public static void Apply(StaticFileResponseContext context)

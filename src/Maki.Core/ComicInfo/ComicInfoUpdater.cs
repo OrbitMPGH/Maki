@@ -1,6 +1,7 @@
 ﻿using System.Globalization;
 using System.IO.Compression;
 using Maki.Core.Entities;
+using Maki.Core.Io;
 using Maki.Core.Naming;
 using Maki.Core.Parsing;
 using Maki.Core.Reading;
@@ -19,6 +20,8 @@ namespace Maki.Core.ComicInfo;
 /// </summary>
 public static class ComicInfoUpdater
 {
+    private const long MaxComicInfoBytes = 1024 * 1024;
+
     private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp", ".jxl"
@@ -56,9 +59,15 @@ public static class ComicInfoUpdater
             string? existingXml = null;
             if (existingEntry != null)
             {
-                using var reader = new StreamReader(existingEntry.Open());
-                existingXml = reader.ReadToEnd();
-                info = ComicInfoBuilder.Deserialize(new StringReader(existingXml));
+                using var entryStream = existingEntry.Open();
+                var bytes = PooledStreams.ReadAllBytesCapped(
+                    entryStream, MaxComicInfoBytes, "comicinfo", existingEntry.Length);
+                if (bytes != null)
+                {
+                    using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
+                    existingXml = reader.ReadToEnd();
+                    info = ComicInfoBuilder.Deserialize(new StringReader(existingXml));
+                }
             }
 
             info ??= new ComicInfo();
@@ -94,7 +103,7 @@ public static class ComicInfoUpdater
         info.LocalizedSeries =
             ComicInfoBuilder.LocalizedSeriesFor(series, chapter?.Language ?? SourceLanguages.Default)
             ?? info.LocalizedSeries;
-        info.Summary = series.Overview;
+        info.Summary = series.Overview ?? info.Summary;
         info.Writer = ComicInfoBuilder.JoinList(series.AuthorStory) ?? info.Writer;
         info.Penciller = ComicInfoBuilder.JoinList(series.AuthorArt) ?? info.Penciller;
         info.Publisher = ComicInfoBuilder.JoinList(series.Publisher) ?? info.Publisher;
@@ -120,12 +129,7 @@ public static class ComicInfoUpdater
             info.VolumeSerialized = v.ToString(CultureInfo.InvariantCulture);
         }
 
-        // Kavita compares Count against the highest volume when the files carry no chapter
-        // number, so a volume-only file has to count volumes or a finished series reads 12 / 119.
-        var volumeOnly = string.IsNullOrWhiteSpace(info.Number) && !string.IsNullOrWhiteSpace(info.VolumeSerialized);
-        info.CountSerialized = series.Status == SeriesStatus.Completed
-            ? (volumeOnly ? series.TotalVolumes : series.TotalChapters)?.ToString(CultureInfo.InvariantCulture)
-            : null;
+        info.CountSerialized = ComicInfoBuilder.CountFor(series, info.Number, info.VolumeSerialized);
 
         if (chapter is not null)
         {
@@ -205,6 +209,12 @@ public static class ComicInfoUpdater
                         continue;
                     }
 
+                    if (entry.Length > CbzReader.MaxEntryBytes)
+                    {
+                        throw new InvalidDataException(
+                            $"Zip entry '{entry.FullName}' exceeds the {CbzReader.MaxEntryBytes} byte limit.");
+                    }
+
                     var compression = ImageExtensions.Contains(Path.GetExtension(entry.Name))
                         ? CompressionLevel.NoCompression // already-compressed formats
                         : CompressionLevel.Optimal;
@@ -212,7 +222,11 @@ public static class ComicInfoUpdater
                     copied.LastWriteTime = entry.LastWriteTime;
                     using var input = entry.Open();
                     using var output = copied.Open();
-                    input.CopyTo(output);
+                    if (!CbzReader.CopyBounded(input, output, CbzReader.MaxEntryBytes))
+                    {
+                        throw new InvalidDataException(
+                            $"Zip entry '{entry.FullName}' exceeds the {CbzReader.MaxEntryBytes} byte limit.");
+                    }
                 }
             }
 

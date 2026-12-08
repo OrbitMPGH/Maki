@@ -218,4 +218,20 @@ public class BackupServiceTests : IDisposable
         using var writer = new StreamWriter(zip.CreateEntry(name).Open());
         writer.Write(content);
     }
+
+    [Fact]
+    public void List_falls_back_when_manifest_exceeds_size_cap()
+    {
+        Directory.CreateDirectory(_paths.BackupDir);
+        var zipPath = Path.Combine(_paths.BackupDir, "maki-20260101-000000-manual.zip");
+        var oversized = new string(' ', 1024 * 1024 + 100);
+        using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            WriteEntry(zip, "manifest.json", $"{{\"AppVersion\":\"9.9.9\",\"Kind\":\"manual\",\"Extra\":\"{oversized}\"}}");
+        }
+
+        var listed = Assert.Single(Build().List());
+        Assert.Equal("unknown", listed.Manifest.AppVersion);
+        Assert.Equal("manual", listed.Manifest.Kind);
+    }
 }

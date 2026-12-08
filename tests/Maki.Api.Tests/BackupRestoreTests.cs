@@ -190,6 +190,46 @@ public class BackupRestoreTests : IDisposable
     }
 
     [Fact]
+    public void Apply_keeps_pre_restore_copies_when_live_file_is_missing_and_staged_db_fails()
+    {
+        ReleaseLiveDb();
+        var original = File.ReadAllBytes(_paths.DatabasePath);
+        var preRestore = _paths.DatabasePath + RestoreBootstrap.PreRestoreSuffix;
+        File.Move(_paths.DatabasePath, preRestore, overwrite: true);
+
+        Directory.CreateDirectory(_paths.RestorePendingDir);
+        File.WriteAllBytes(Path.Combine(_paths.RestorePendingDir, "maki.db"), new byte[1024]);
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance);
+
+        Assert.True(File.Exists(preRestore));
+        Assert.Equal(original, File.ReadAllBytes(preRestore));
+        Assert.False(File.Exists(_paths.DatabasePath));
+        Assert.False(Directory.Exists(_paths.RestorePendingDir));
+    }
+
+    [Fact]
+    public void Apply_cleans_stale_pre_restore_copies_for_missing_live_files_after_verified_restore()
+    {
+        ReleaseLiveDb();
+        var staleWalPreRestore = _paths.DatabasePath + "-wal" + RestoreBootstrap.PreRestoreSuffix;
+        File.WriteAllText(staleWalPreRestore, "stale wal");
+        if (File.Exists(_paths.DatabasePath + "-wal"))
+        {
+            File.Delete(_paths.DatabasePath + "-wal");
+        }
+
+        Directory.CreateDirectory(_paths.RestorePendingDir);
+        File.WriteAllBytes(Path.Combine(_paths.RestorePendingDir, "maki.db"), ValidDatabase(_configDir, LastKnownMigration));
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance);
+
+        Assert.True(File.Exists(_paths.DatabasePath));
+        Assert.True(File.Exists(_paths.DatabasePath + RestoreBootstrap.PreRestoreSuffix));
+        Assert.False(File.Exists(staleWalPreRestore));
+    }
+
+    [Fact]
     public void Pre_restore_copies_are_purged_only_once_they_are_a_week_old()
     {
         var copy = _paths.DatabasePath + RestoreBootstrap.PreRestoreSuffix;

@@ -483,4 +483,48 @@ public class ComicInfoUpdaterTests : IDisposable
 
         Assert.Equal("Volume 3", ReadComicInfo(path).Title);
     }
+
+    [Fact]
+    public void Imported_summary_survives_when_series_has_no_overview()
+    {
+        var path = CreateCbz("Berserk v06.cbz", "<ComicInfo><Summary>Imported summary</Summary></ComicInfo>");
+        var series = TestSeries();
+        series.Overview = null;
+
+        ComicInfoUpdater.UpdateFile(path, series, ReleaseNameParser.ParseFileName(path), null);
+
+        Assert.Equal("Imported summary", ReadComicInfo(path).Summary);
+    }
+
+    [Fact]
+    public void Oversized_comicinfo_is_replaced_without_reading_unbounded()
+    {
+        var padding = new string('x', 1024 * 1024 + 100);
+        var path = CreateCbz("Berserk v07.cbz", $"<ComicInfo><Series>Old</Series><Summary>{padding}</Summary></ComicInfo>");
+
+        var rewritten = ComicInfoUpdater.UpdateFile(path, TestSeries(), ReleaseNameParser.ParseFileName(path), null);
+
+        Assert.True(rewritten);
+        Assert.Equal("Berserk", ReadComicInfo(path).Series);
+    }
+
+    [Fact]
+    public void RewriteArchive_rejects_entry_exceeding_max_bytes_and_keeps_original()
+    {
+        var path = Path.Combine(_dir, "Bomb v01.cbz");
+        using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            var entry = archive.CreateEntry("001.jpg", CompressionLevel.Optimal);
+            using var stream = entry.Open();
+            var chunk = new byte[1024 * 1024];
+            for (var i = 0; i < 65; i++)
+            {
+                stream.Write(chunk);
+            }
+        }
+
+        Assert.Throws<InvalidDataException>(() =>
+            ComicInfoUpdater.UpdateFile(path, TestSeries(), ReleaseNameParser.ParseFileName(path), null));
+        Assert.False(File.Exists(path + ".partial"));
+    }
 }

@@ -199,4 +199,21 @@ public sealed class PrecompressedStaticFilesTests : IDisposable
         using var reader = new StreamReader(brotli);
         Assert.Equal(Shell, await reader.ReadToEndAsync());
     }
+
+    [Theory]
+    [InlineData("gzip;q=1, br;q=0.1", "gzip")]
+    [InlineData("*", "br")]
+    [InlineData("*, br;q=0", "gzip")]
+    [InlineData("*;q=0", null)]
+    [InlineData("identity;q=1, br;q=0.5", null)]
+    public async Task Accept_encoding_respects_quality_values_and_wildcards(string acceptEncoding, string? expectedEncoding)
+    {
+        using var factory = new WebApplicationFactory<Program>();
+        using var client = Client(factory);
+
+        using var response = await Get(client, "/assets/app-abc123.js", acceptEncoding);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(expectedEncoding is null ? [] : [expectedEncoding], response.Content.Headers.ContentEncoding);
+    }
 }

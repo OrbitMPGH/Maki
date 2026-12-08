@@ -195,98 +195,116 @@ public class PageDownloader(
             xorKey = null;
         }
 
-        if (page.Data != null)
+        var moved = false;
+        try
         {
-            // Already fetched inside a real browser session (see PageRequest.Data) — re-requesting
-            // this URL from here would hit the same block that made the browser fetch necessary.
-            if (xorKey is null)
+            if (page.Data != null)
             {
-                await File.WriteAllBytesAsync(temp, page.Data, ct);
+                // Already fetched inside a real browser session (see PageRequest.Data) — re-requesting
+                // this URL from here would hit the same block that made the browser fetch necessary.
+                if (xorKey is null)
+                {
+                    await File.WriteAllBytesAsync(temp, page.Data, ct);
+                }
+                else
+                {
+                    await WriteXorBytesAsync(temp, page.Data, xorKey, ct);
+                    logger.LogDebug("XOR-decrypted page {Target}", Path.GetFileName(target));
+                }
+            }
+            else if (page.Fetch != null)
+            {
+                if (!page.SkipCooldown)
+                {
+                    await cooldown.WaitAsync(sourceName, ct);
+                }
+
+                var fetched = await page.Fetch(ct);
+                if (xorKey is null)
+                {
+                    await File.WriteAllBytesAsync(temp, fetched, ct);
+                }
+                else
+                {
+                    await WriteXorBytesAsync(temp, fetched, xorKey, ct);
+                    logger.LogDebug("XOR-decrypted page {Target}", Path.GetFileName(target));
+                }
             }
             else
             {
-                await WriteXorBytesAsync(temp, page.Data, xorKey, ct);
-                logger.LogDebug("XOR-decrypted page {Target}", Path.GetFileName(target));
-            }
-        }
-        else if (page.Fetch != null)
-        {
-            if (!page.SkipCooldown)
-            {
+                // Another download from the same source may have tripped its backoff after this chapter
+                // started. A chapter already in flight is exactly what keeps hammering the source through
+                // the cooldown, so honor it per page — not only when a worker picks up its next item.
                 await cooldown.WaitAsync(sourceName, ct);
+
+                EnsureAllowed(pageClient, page.Url);
+                using var request = new HttpRequestMessage(HttpMethod.Get, page.Url);
+                route.ApplyTo(request);
+                if (page.Headers != null)
+                {
+                    foreach (var (key, value) in page.Headers)
+                    {
+                        request.Headers.TryAddWithoutValidation(key, value);
+                    }
+                }
+
+                using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+                if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
+                {
+                    var retryAfter = response.Headers.RetryAfter?.Delta;
+                    if (retryAfter is null && response.Headers.RetryAfter?.Date is { } date)
+                    {
+                        retryAfter = TimeSpan.FromTicks(Math.Max(0, (date - time.GetUtcNow()).Ticks));
+                    }
+
+                    throw new RateLimitException(
+                        $"Rate limited by {request.RequestUri?.Host} (HTTP {(int)response.StatusCode})", retryAfter);
+                }
+
+                if (!response.IsSuccessStatusCode && onFailure is not null)
+                {
+                    // Only a status that can make a ghost is worth waiting on its body; any other is recorded
+                    // without one, which is enough to break the pattern.
+                    var status = (int)response.StatusCode;
+                    var size = GhostChapter.IsEligibleStatus(status) ? await ErrorBodySizeAsync(response.Content, ct) : null;
+                    // A read the chapter's own cancellation cut short says nothing about the page.
+                    if (!ct.IsCancellationRequested)
+                    {
+                        onFailure(new PageFailure(status, size));
+                    }
+                }
+
+                response.EnsureSuccessStatusCode();
+
+                await using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None,
+                                 bufferSize: CopyBufferSize, FileOptions.Asynchronous))
+                {
+                    await CopyWithStallTimeoutAsync(response.Content, file, page.Url, StallTimeout, time, ct, xorKey);
+                }
+
+                if (xorKey is not null)
+                {
+                    logger.LogDebug("XOR-decrypted page {Target}", Path.GetFileName(target));
+                }
             }
 
-            var fetched = await page.Fetch(ct);
-            if (xorKey is null)
-            {
-                await File.WriteAllBytesAsync(temp, fetched, ct);
-            }
-            else
-            {
-                await WriteXorBytesAsync(temp, fetched, xorKey, ct);
-                logger.LogDebug("XOR-decrypted page {Target}", Path.GetFileName(target));
-            }
+            File.Move(temp, target, overwrite: true);
+            moved = true;
+            logger.LogDebug("Downloaded page {Target}", Path.GetFileName(target));
         }
-        else
+        finally
         {
-            // Another download from the same source may have tripped its backoff after this chapter
-            // started. A chapter already in flight is exactly what keeps hammering the source through
-            // the cooldown, so honor it per page — not only when a worker picks up its next item.
-            await cooldown.WaitAsync(sourceName, ct);
-
-            EnsureAllowed(pageClient, page.Url);
-            using var request = new HttpRequestMessage(HttpMethod.Get, page.Url);
-            route.ApplyTo(request);
-            if (page.Headers != null)
+            if (!moved)
             {
-                foreach (var (key, value) in page.Headers)
+                try
                 {
-                    request.Headers.TryAddWithoutValidation(key, value);
+                    File.Delete(temp);
                 }
-            }
-
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-            if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
-            {
-                var retryAfter = response.Headers.RetryAfter?.Delta;
-                if (retryAfter is null && response.Headers.RetryAfter?.Date is { } date)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    retryAfter = TimeSpan.FromTicks(Math.Max(0, (date - time.GetUtcNow()).Ticks));
                 }
-
-                throw new RateLimitException(
-                    $"Rate limited by {request.RequestUri?.Host} (HTTP {(int)response.StatusCode})", retryAfter);
-            }
-
-            if (!response.IsSuccessStatusCode && onFailure is not null)
-            {
-                // Only a status that can make a ghost is worth waiting on its body; any other is recorded
-                // without one, which is enough to break the pattern.
-                var status = (int)response.StatusCode;
-                var size = GhostChapter.IsEligibleStatus(status) ? await ErrorBodySizeAsync(response.Content, ct) : null;
-                // A read the chapter's own cancellation cut short says nothing about the page.
-                if (!ct.IsCancellationRequested)
-                {
-                    onFailure(new PageFailure(status, size));
-                }
-            }
-
-            response.EnsureSuccessStatusCode();
-
-            await using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None,
-                             bufferSize: CopyBufferSize, FileOptions.Asynchronous))
-            {
-                await CopyWithStallTimeoutAsync(response.Content, file, page.Url, StallTimeout, time, ct, xorKey);
-            }
-
-            if (xorKey is not null)
-            {
-                logger.LogDebug("XOR-decrypted page {Target}", Path.GetFileName(target));
             }
         }
-
-        File.Move(temp, target, overwrite: true);
-        logger.LogDebug("Downloaded page {Target}", Path.GetFileName(target));
     }
 
     /// <summary>The length of an error page, or null when it is too long to be a template or does not arrive.</summary>
