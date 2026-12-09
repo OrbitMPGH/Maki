@@ -595,4 +595,6 @@ internal sealed record CheckArgs(
 internal sealed record CheckHooks(
     UpscaleGpuDevice? GpuDevice = null,
     GpuWorkerLaunch? GpuLaunch = null,
-    (string Executable, IReadOnlyList<string> Prefix)? ChildCommand = null);
+    (string Executable, IReadOnlyList<string> Prefix)? ChildCommand = null,
+    IReadOnlyList<(string Name, Maki.Core.Images.Raster Source)>? SyntheticPages = null,
+    IReadOnlyList<(int Width, int Height)>? MixedSizes = null);

@@ -35,10 +35,7 @@ public class CustomRailsMigrationTests
         connection.Open();
         var options = new DbContextOptionsBuilder<MakiDbContext>().UseSqlite(connection).Options;
 
-        using (var before = new MakiDbContext(options))
-        {
-            before.Database.GetInfrastructure().GetRequiredService<IMigrator>().Migrate(PreMigration);
-        }
+        TestMigrations.CloneAt(connection, PreMigration);
 
         Exec(connection, """
             INSERT INTO SavedFilters (UserId, Name, Spec, SortOrder, Created, Scope, Pinned)
@@ -53,9 +50,9 @@ public class CustomRailsMigrationTests
             VALUES (1, 'Library preset', '{}', 0, '2026-01-01 00:00:00', 'library', 0)
             """);
 
+        TestMigrations.Migrate(connection);
         using (var after = new MakiDbContext(options))
         {
-            after.Database.Migrate();
 
             var rows = after.SavedFilters.AsNoTracking().ToList();
             // Two presets kept, plus the one new discoverrail row the pinned preset became.

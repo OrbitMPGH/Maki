@@ -1,22 +1,49 @@
 import { useState, type ReactNode } from 'react'
-import { MantineThemeProvider } from '@mantine/core'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
+import { MantineProvider } from '@mantine/core'
 import { AppToaster, notifications } from '../src/lib/toast'
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, type MemoryRouterProps, Route, Routes } from 'react-router-dom'
 import { ApiError } from '../src/api/client'
-import { AppThemeProvider } from '../src/theme-context'
+import { AppThemeProvider, DEFAULT_ACCENT, DEFAULT_BACKGROUND } from '../src/theme-context'
+import { accents, createAppTheme, cssVariablesResolver, groundRamp } from '../src/theme'
 import { AppI18nProvider } from '../src/i18n-context'
 import { AuthProvider } from '../src/auth/AuthProvider'
 import { NavHistoryProvider } from '../src/lib/navHistory'
 import { DocumentTitleProvider } from '../src/lib/documentTitle'
 
-// Mantine's Transition waits two animation frames plus its duration before a modal, drawer or menu
-// counts as entered, and under a loaded test run `toBeVisible` lands in between. With reduced motion
-// respected it goes straight to entered. Only under the runner (vitest.config emulates
-// `reducedMotion: 'reduce'`); the interactive Storybook animates like the app.
-function TestMotion({ children, real }: { children: ReactNode; real?: boolean }) {
-  if (real || !navigator.webdriver) return children
-  return <MantineThemeProvider theme={{ respectReducedMotion: true }}>{children}</MantineThemeProvider>
+let persistedStyleKey: string | undefined
+
+// Mount Mantine's default CSS variables and responsive classes once per Vitest worker page so
+// stories using the default theme do not insert and tear down two <style> tags on every story.
+export function mountDefaultMantineStyles() {
+  if (persistedStyleKey) return
+  const host = document.createElement('div')
+  host.id = 'maki-story-mantine-styles'
+  host.hidden = true
+  document.body.appendChild(host)
+  const theme = createAppTheme(accents[DEFAULT_ACCENT], 'dark', groundRamp(DEFAULT_BACKGROUND, accents[DEFAULT_ACCENT]), {
+    close: 'Close',
+    firstPage: 'First page',
+    previousPage: 'Previous page',
+    nextPage: 'Next page',
+    lastPage: 'Last page',
+    showPassword: 'Show password',
+  })
+  flushSync(() => {
+    createRoot(host).render(
+      <MantineProvider
+        theme={theme}
+        defaultColorScheme="dark"
+        forceColorScheme="dark"
+        cssVariablesResolver={cssVariablesResolver}
+      >
+        {null}
+      </MantineProvider>,
+    )
+  })
+  persistedStyleKey = `${DEFAULT_ACCENT}|${DEFAULT_BACKGROUND}|dark`
 }
 
 function reportError(error: unknown, meta?: Record<string, unknown>) {
@@ -56,22 +83,25 @@ export function StoryProviders({
   ) : (
     children
   )
+  // Mantine's Transition waits two animation frames plus its duration before a modal, drawer or menu
+  // counts as entered, and under a loaded test run `toBeVisible` lands in between. With reduced motion
+  // respected it goes straight to entered. Only under the runner (vitest.config emulates
+  // `reducedMotion: 'reduce'`); the interactive Storybook animates like the app.
+  const respectReducedMotion = !realMotion && navigator.webdriver
   // Same order as main.tsx and App.tsx, so hooks find every context they would in the app.
   return (
     <AppI18nProvider>
-      <AppThemeProvider>
-        <TestMotion real={realMotion}>
-          <AppToaster />
-          <QueryClientProvider client={client}>
-            <MemoryRouter initialEntries={router?.initialEntries ?? (router?.path ? [router.path] : ['/'])}>
-              <AuthProvider>
-                <NavHistoryProvider>
-                  <DocumentTitleProvider>{content}</DocumentTitleProvider>
-                </NavHistoryProvider>
-              </AuthProvider>
-            </MemoryRouter>
-          </QueryClientProvider>
-        </TestMotion>
+      <AppThemeProvider skipStylesWhenKey={persistedStyleKey} respectReducedMotion={respectReducedMotion}>
+        <AppToaster />
+        <QueryClientProvider client={client}>
+          <MemoryRouter initialEntries={router?.initialEntries ?? (router?.path ? [router.path] : ['/'])}>
+            <AuthProvider>
+              <NavHistoryProvider>
+                <DocumentTitleProvider>{content}</DocumentTitleProvider>
+              </NavHistoryProvider>
+            </AuthProvider>
+          </MemoryRouter>
+        </QueryClientProvider>
       </AppThemeProvider>
     </AppI18nProvider>
   )

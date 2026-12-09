@@ -87,6 +87,37 @@ public static class ImageWorkGate
     /// </summary>
     private static readonly WeightedGate BackgroundQuarterConversions = new(QuarterLimit(Parallelism));
 
+    private static readonly AsyncLocal<bool> EnforceGate = new();
+    private static readonly IDisposable NoopHandle = new NoopDisposable();
+
+    /// <summary>
+    /// Allows test suites with many parallel image tests to bypass the machine-wide concurrency
+    /// cap while keeping <see cref="Parallelism"/> and <see cref="ConversionLimit"/> intact.
+    /// Individual tests that assert gate blocking opt back in with <see cref="EnforceGateScope"/>.
+    /// </summary>
+    internal static bool BypassInTests { get; set; }
+
+    private static bool ShouldBypass => BypassInTests && !EnforceGate.Value;
+
+    internal static IDisposable EnforceGateScope()
+    {
+        var previous = EnforceGate.Value;
+        EnforceGate.Value = true;
+        return new GateScope(previous);
+    }
+
+    private sealed class GateScope(bool previous) : IDisposable
+    {
+        public void Dispose() => EnforceGate.Value = previous;
+    }
+
+    private sealed class NoopDisposable : IDisposable
+    {
+        public void Dispose()
+        {
+        }
+    }
+
     private static int _conversionLimit = Parallelism;
 
     private static int HalfLimit(int limit) => (limit + 1) / 2;
@@ -193,6 +224,12 @@ public static class ImageWorkGate
     public static async Task<T> RunConversionAsync<T>(
         Func<T> work, ConversionWeight weight, CancellationToken ct, bool background = false)
     {
+        if (ShouldBypass)
+        {
+            ct.ThrowIfCancellationRequested();
+            return work();
+        }
+
         var megabytes = Math.Clamp(weight.Megabytes, 1, ConversionBudgetMegabytes);
         var taken = new List<(WeightedGate Gate, int Weight)>(5);
         try
@@ -371,6 +408,12 @@ public static class ImageWorkGate
 
     public static async Task<T> RunAsync<T>(Func<Task<T>> work, int megapixels, CancellationToken ct = default)
     {
+        if (ShouldBypass)
+        {
+            ct.ThrowIfCancellationRequested();
+            return await work();
+        }
+
         megapixels = Math.Clamp(megapixels, 1, BudgetMegapixels);
         await EnterAsync(megapixels, ct);
         try
@@ -390,6 +433,12 @@ public static class ImageWorkGate
     /// </summary>
     public static async Task<IDisposable> HoldAsync(int megapixels, CancellationToken ct = default)
     {
+        if (ShouldBypass)
+        {
+            ct.ThrowIfCancellationRequested();
+            return NoopHandle;
+        }
+
         megapixels = Math.Clamp(megapixels, 1, BudgetMegapixels);
         await EnterAsync(megapixels, ct);
         return new Held(megapixels);
@@ -410,6 +459,13 @@ public static class ImageWorkGate
 
     public static async Task RunAsync(Func<Task> work, CancellationToken ct = default)
     {
+        if (ShouldBypass)
+        {
+            ct.ThrowIfCancellationRequested();
+            await work();
+            return;
+        }
+
         await EnterAsync(1, ct);
         try
         {

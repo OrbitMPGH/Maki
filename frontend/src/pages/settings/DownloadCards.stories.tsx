@@ -213,10 +213,9 @@ export const Sources: Story = {
 export const SourcesPickByQuality: Story = {
   render: () => <SourcePrioritySection />,
   play: async ({ canvas, userEvent }) => {
-    await waitFor(async () => {
-      await userEvent.click(await canvas.findByRole('radio', { name: 'Best measured quality' }))
-      await expect(await canvas.findByText('Unsaved')).toBeVisible()
-    })
+    await canvas.findByText(/of 8 sources enabled/)
+    await userEvent.click(await canvas.findByRole('radio', { name: 'Best measured quality' }))
+    await expect(await canvas.findByText('Unsaved')).toBeVisible()
   },
 }
 

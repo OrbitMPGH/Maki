@@ -99,6 +99,11 @@ const WARM_NEXT_WITHIN = 3
 const RECAP_SKIPPED_MS = 2400
 /** How long a chapter's first render waits for its credit pages. Later than this, only the end is trimmed. */
 const CREDITS_WAIT_MS = 1200
+let creditsWaitMs = CREDITS_WAIT_MS
+
+export function setCreditsWaitMsForTest(ms: number | null) {
+  creditsWaitMs = ms ?? CREDITS_WAIT_MS
+}
 const PLAIN_SEEK = { offset: 0, smooth: false }
 const CHROME_HIDE_MS = 4000
 // Pages measured before a chapter's width is saved as the series' own.
@@ -726,7 +731,7 @@ export default function ReaderPage() {
   // The first render waits for the credit pages only so long.
   useEffect(() => {
     if (!creditsPending || resumedFor === chapterId) return
-    const timer = setTimeout(() => setCreditsWaited(chapterId), CREDITS_WAIT_MS)
+    const timer = setTimeout(() => setCreditsWaited(chapterId), creditsWaitMs)
     return () => clearTimeout(timer)
   }, [creditsPending, resumedFor, chapterId])
 

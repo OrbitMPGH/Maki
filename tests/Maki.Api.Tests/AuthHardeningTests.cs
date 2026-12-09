@@ -86,7 +86,7 @@ public sealed class AuthHardeningTests : IDisposable
         }
 
         return new AuthController(
-            new TestLocalizer(), db, users, signIn, hasher ?? new PasswordHasher<MakiUser>(), new NoopAntiforgery(),
+            new TestLocalizer(), db, users, signIn, hasher ?? IdentityTestKit.FastHasher, new NoopAntiforgery(),
             new TestCurrentUser(userId), new AuthEventLogger(db, _clock), oidc, null!, _clock,
             NullLogger<AuthController>.Instance, Inbox(), settings: settings)
         {
@@ -165,7 +165,7 @@ public sealed class AuthHardeningTests : IDisposable
 
     private sealed class CountingHasher : IPasswordHasher<MakiUser>
     {
-        private readonly PasswordHasher<MakiUser> _inner = new();
+        private readonly IPasswordHasher<MakiUser> _inner = IdentityTestKit.FastHasher;
         public int Verifies { get; private set; }
 
         public string HashPassword(MakiUser user, string password) => _inner.HashPassword(user, password);

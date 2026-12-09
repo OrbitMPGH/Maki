@@ -26,41 +26,71 @@ namespace Maki.Api.Tests;
 /// testing nothing.
 /// </para>
 /// </summary>
-public class MultiUserMigrationTests : IDisposable
+public class MultiUserMigrationTests(MultiUserMigrationTests.PopulatedUpgradeFixture upgraded)
+    : IClassFixture<MultiUserMigrationTests.PopulatedUpgradeFixture>, IDisposable
 {
     /// <summary>The last migration before identity/multi-user work began.</summary>
     private const string PreMultiUser = "20260726190323_AddChapterFileDateAddedIndex";
 
-    private readonly SqliteConnection _connection;
-    private readonly DbContextOptions<MakiDbContext> _options;
-
-    public MultiUserMigrationTests()
+    /// <summary>
+    /// Runs the pre-multi-user seed -> head migration once for all read-only assertions in this class,
+    /// avoiding 8 redundant replays of 60+ migrations.
+    /// </summary>
+    public sealed class PopulatedUpgradeFixture : IDisposable
     {
-        _connection = new SqliteConnection("DataSource=:memory:");
-        _connection.Open();
-        _options = new DbContextOptionsBuilder<MakiDbContext>().UseSqlite(_connection).Options;
+        public SqliteConnection Connection { get; }
+        public DbContextOptions<MakiDbContext> Options { get; }
+
+        public PopulatedUpgradeFixture()
+        {
+            Connection = new SqliteConnection("DataSource=:memory:");
+            Connection.Open();
+            Options = new DbContextOptionsBuilder<MakiDbContext>().UseSqlite(Connection).Options;
+            TestMigrations.CloneAt(Connection, PreMultiUser);
+            SeedPreUpgradeLibrary(Connection);
+            TestMigrations.Migrate(Connection);
+        }
+
+        public MakiDbContext NewContext() => new(Options);
+
+        public T Scalar<T>(string sql)
+        {
+            using var cmd = Connection.CreateCommand();
+            cmd.CommandText = sql;
+            var value = cmd.ExecuteScalar();
+            return value is null or DBNull ? default! : (T)Convert.ChangeType(value, typeof(T))!;
+        }
+
+        public void Dispose() => Connection.Dispose();
     }
 
-    private MakiDbContext NewContext() => new(_options);
+    private readonly SqliteConnection _connection = OpenMemory();
+    private DbContextOptions<MakiDbContext>? _options;
 
-    private void MigrateTo(string target)
+    private static SqliteConnection OpenMemory()
     {
-        using var db = NewContext();
-        db.Database.GetInfrastructure().GetRequiredService<IMigrator>().Migrate(target);
+        var c = new SqliteConnection("DataSource=:memory:");
+        c.Open();
+        return c;
     }
 
-    private void MigrateToHead()
-    {
-        using var db = NewContext();
-        db.Database.Migrate();
-    }
+    private DbContextOptions<MakiDbContext> FreshOptions =>
+        _options ??= new DbContextOptionsBuilder<MakiDbContext>().UseSqlite(_connection).Options;
 
-    private void Exec(string sql)
+    private MakiDbContext NewContext() => new(FreshOptions);
+
+    private void MigrateTo(string target) => TestMigrations.CloneAt(_connection, target);
+
+    private void MigrateToHead() => TestMigrations.Migrate(_connection);
+
+    private static void Exec(SqliteConnection connection, string sql)
     {
-        using var cmd = _connection.CreateCommand();
+        using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
         cmd.ExecuteNonQuery();
     }
+
+    private void Exec(string sql) => Exec(_connection, sql);
 
     private T Scalar<T>(string sql)
     {
@@ -76,9 +106,9 @@ public class MultiUserMigrationTests : IDisposable
     /// the same series, which the schema comments call out as legal (two Kavita series can resolve
     /// to one local series). A migration that assumed one row per series would fail right here.
     /// </summary>
-    private void SeedPreUpgradeLibrary()
+    private static void SeedPreUpgradeLibrary(SqliteConnection connection)
     {
-        Exec("""
+        Exec(connection, """
             INSERT INTO "AppConfig" ("Key", "Value") VALUES ('discover.maxcontentrating', 'suggestive');
             INSERT INTO "AppConfig" ("Key", "Value") VALUES ('setup.completed', 'true');
 
@@ -122,22 +152,13 @@ public class MultiUserMigrationTests : IDisposable
     [Fact]
     public void A_series_already_read_starts_as_Reading_after_the_upgrade()
     {
-        MigrateTo(PreMultiUser);
-        SeedPreUpgradeLibrary();
-
-        MigrateToHead();
-
-        Assert.Equal(1L, Scalar<long>("""SELECT COUNT(*) FROM "UserSeriesStates" WHERE "SeriesId" = 1"""));
-        Assert.Equal(1L, Scalar<long>("""SELECT "Status" FROM "UserSeriesStates" WHERE "SeriesId" = 1 AND "UserId" = 1"""));
+        Assert.Equal(1L, upgraded.Scalar<long>("""SELECT COUNT(*) FROM "UserSeriesStates" WHERE "SeriesId" = 1"""));
+        Assert.Equal(1L, upgraded.Scalar<long>("""SELECT "Status" FROM "UserSeriesStates" WHERE "SeriesId" = 1 AND "UserId" = 1"""));
     }
 
     [Fact]
     public void ReadingStateKeepsAllThreeInterlockingIndexesAfterTheUpgrade()
     {
-        MigrateTo(PreMultiUser);
-        SeedPreUpgradeLibrary();
-        MigrateToHead();
-
         // The most dangerous edit in the per-user split: three indexes over overlapping columns, each
         // load-bearing for a different invariant, all rekeyed at once. See MakiDbContext for what each
         // one is for. Adding a column rebuilds the table in SQLite, so this is really asking whether the
@@ -149,7 +170,7 @@ public class MultiUserMigrationTests : IDisposable
                      "IX_ReadingStates_UserId_KavitaSeriesId",
                  })
         {
-            Assert.Equal(1, Scalar<long>(
+            Assert.Equal(1, upgraded.Scalar<long>(
                 $"SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = '{name}';"));
         }
 
@@ -157,20 +178,16 @@ public class MultiUserMigrationTests : IDisposable
         // most one *native* row — lose it and Migrate() throws on any real database.
         Assert.Contains(
             "\"SeriesId\" IS NOT NULL AND \"KavitaSeriesId\" IS NULL",
-            Scalar<string>(
+            upgraded.Scalar<string>(
                 """SELECT "sql" FROM sqlite_master WHERE name = 'IX_ReadingStates_NativeSeries';"""));
     }
 
     [Fact]
     public void GamificationTablesArriveOnAPopulatedUpgrade()
     {
-        MigrateTo(PreMultiUser);
-        SeedPreUpgradeLibrary();
-        MigrateToHead();
-
         foreach (var table in new[] { "UserAchievements", "ReadingGoals" })
         {
-            Assert.Equal(1, Scalar<long>(
+            Assert.Equal(1, upgraded.Scalar<long>(
                 $"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '{table}';"));
         }
 
@@ -183,20 +200,20 @@ public class MultiUserMigrationTests : IDisposable
                      "IX_ReadingGoals_UserId_Period_Metric",
                  })
         {
-            Assert.Contains("UNIQUE", Scalar<string>(
+            Assert.Contains("UNIQUE", upgraded.Scalar<string>(
                 $"""SELECT "sql" FROM sqlite_master WHERE name = '{index}';"""));
         }
 
         // Nothing is seeded or backfilled: unlocks are derived from the event log the first time the
         // user loads a page, so an upgrade that pre-filled rows would be inventing history.
-        Assert.Equal(0, Scalar<long>("SELECT COUNT(*) FROM UserAchievements;"));
+        Assert.Equal(0, upgraded.Scalar<long>("SELECT COUNT(*) FROM UserAchievements;"));
     }
 
     [Fact]
     public void MigratesAnEmptyDatabaseToHead()
     {
         // A fresh install takes the same path and must also get the placeholder admin.
-        MigrateToHead();
+        TestMigrations.CloneAt(_connection);
 
         Assert.Equal(1, Scalar<long>("""SELECT COUNT(*) FROM "AspNetUsers";"""));
     }
@@ -204,11 +221,7 @@ public class MultiUserMigrationTests : IDisposable
     [Fact]
     public void PlaceholderAdminIsUserOneAndUnclaimed()
     {
-        MigrateTo(PreMultiUser);
-        SeedPreUpgradeLibrary();
-        MigrateToHead();
-
-        using var db = NewContext();
+        using var db = upgraded.NewContext();
         var admin = Assert.Single(db.Users.ToList());
 
         // Id 1 is load-bearing: every per-user column a later migration adds defaults to it.
@@ -231,13 +244,10 @@ public class MultiUserMigrationTests : IDisposable
     [Fact]
     public void PlaceholderAdminInheritsTheExistingContentRatingSetting()
     {
-        MigrateTo(PreMultiUser);
-        SeedPreUpgradeLibrary();
-        MigrateToHead();
-
         // The install had discover.maxcontentrating = suggestive; the upgrade must not silently
         // widen it back to the default.
-        Assert.Equal("suggestive", NewContext().Users.Single().MaxContentRating);
+        using var db = upgraded.NewContext();
+        Assert.Equal("suggestive", db.Users.Single().MaxContentRating);
     }
 
     [Fact]
@@ -247,17 +257,14 @@ public class MultiUserMigrationTests : IDisposable
         Exec("""INSERT INTO "RootFolders" ("Id", "Path") VALUES (1, '/manga');""");
         MigrateToHead();
 
-        Assert.Equal("erotica", NewContext().Users.Single().MaxContentRating);
+        using var db = NewContext();
+        Assert.Equal("erotica", db.Users.Single().MaxContentRating);
     }
 
     [Fact]
     public void ExistingLibraryDataSurvivesTheUpgrade()
     {
-        MigrateTo(PreMultiUser);
-        SeedPreUpgradeLibrary();
-        MigrateToHead();
-
-        using var db = NewContext();
+        using var db = upgraded.NewContext();
 
         var series = Assert.Single(db.Series.ToList());
         Assert.Equal("Berserk", series.Title);
@@ -281,14 +288,11 @@ public class MultiUserMigrationTests : IDisposable
     [Fact]
     public void DuplicateReadingStateRowsForOneSeriesSurviveTheUpgrade()
     {
-        MigrateTo(PreMultiUser);
-        SeedPreUpgradeLibrary();
-        MigrateToHead();
-
         // Two rows for series 1 — one Kavita-adopted, one native. Any migration that tightened
         // this into a plain unique index on SeriesId would have thrown above rather than reaching
         // this assertion, which is precisely the failure mode worth a test.
-        var rows = NewContext().ReadingStates.Where(r => r.SeriesId == 1).ToList();
+        using var db = upgraded.NewContext();
+        var rows = db.ReadingStates.Where(r => r.SeriesId == 1).ToList();
         Assert.Equal(2, rows.Count);
         Assert.Contains(rows, r => r.KavitaSeriesId == 42);
         Assert.Contains(rows, r => r.KavitaSeriesId is null);
@@ -302,11 +306,8 @@ public class MultiUserMigrationTests : IDisposable
     [Fact]
     public void ExistingUsersAreSeededWithTheBuiltInReadingProfiles()
     {
-        MigrateTo(PreMultiUser);
-        SeedPreUpgradeLibrary();
-        MigrateToHead();
-
-        var profiles = NewContext().ReadingProfiles.IgnoreQueryFilters().ToList();
+        using var db = upgraded.NewContext();
+        var profiles = db.ReadingProfiles.IgnoreQueryFilters().ToList();
         Assert.Equal(3, profiles.Count);
         Assert.All(profiles, p => Assert.Equal(1, p.UserId));
 
@@ -318,13 +319,13 @@ public class MultiUserMigrationTests : IDisposable
         Assert.Equal(Maki.Core.Reading.ReaderPrefsSpec.FitOriginal, prefs.Fit);
 
         // The library predates the Type column, so nothing auto-selects until a metadata refresh.
-        Assert.Null(NewContext().Series.IgnoreQueryFilters().Single(s => s.Id == 1).Type);
+        Assert.Null(db.Series.IgnoreQueryFilters().Single(s => s.Id == 1).Type);
     }
 
     [Fact]
     public void UserApiKeyHashIsUnique()
     {
-        MigrateToHead();
+        TestMigrations.CloneAt(_connection);
 
         Exec("""
             INSERT INTO "UserApiKeys" ("UserId", "Name", "KeyHash", "Prefix", "Scope", "CreatedAt")

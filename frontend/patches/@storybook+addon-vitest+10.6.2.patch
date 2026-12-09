@@ -89,3 +89,75 @@ index bdd41b2..221ed9b 100644
        }), this.store.getState().currentRun.unhandledErrors.length > 0)
          throw new Error("Tests completed but there are unhandled errors");
      });
+diff --git a/node_modules/@storybook/addon-vitest/dist/vitest-plugin/setup-file-with-project-annotations.js b/node_modules/@storybook/addon-vitest/dist/vitest-plugin/setup-file-with-project-annotations.js
+index e295129..f13bae7 100644
+--- a/node_modules/@storybook/addon-vitest/dist/vitest-plugin/setup-file-with-project-annotations.js
++++ b/node_modules/@storybook/addon-vitest/dist/vitest-plugin/setup-file-with-project-annotations.js
+@@ -1,4 +1,7 @@
+ // src/vitest-plugin/setup-file-with-project-annotations.ts
+ import { setProjectAnnotations } from "storybook/internal/preview-api";
+ import { getProjectAnnotations } from "virtual:/@storybook/builder-vite/project-annotations.js";
+-setProjectAnnotations(getProjectAnnotations());
++if (!globalThis.__makiProjectAnnotationsSet) {
++  globalThis.__makiProjectAnnotationsSet = true;
++  setProjectAnnotations(getProjectAnnotations());
++}
+diff --git a/node_modules/@storybook/addon-vitest/dist/vitest-plugin/setup-file.browser.4.js b/node_modules/@storybook/addon-vitest/dist/vitest-plugin/setup-file.browser.4.js
+index 8987958..de37c96 100644
+--- a/node_modules/@storybook/addon-vitest/dist/vitest-plugin/setup-file.browser.4.js
++++ b/node_modules/@storybook/addon-vitest/dist/vitest-plugin/setup-file.browser.4.js
+@@ -6,8 +6,17 @@ import {
+ import { beforeEach } from "vitest";
+ import { commands } from "vitest/browser";
+ var resetMousePositionBeforeTests = async () => {
++  if (globalThis.__makiMouseResetDone && !globalThis.__makiStoryMouseDirty) return;
++  globalThis.__makiMouseResetDone = true;
++  globalThis.__makiStoryMouseDirty = false;
+   "resetMousePosition" in commands && isFunction(commands.resetMousePosition) && await commands.resetMousePosition();
+ };
++if (!globalThis.__makiMouseWatcherInstalled && typeof window !== "undefined") {
++  globalThis.__makiMouseWatcherInstalled = true;
++  window.addEventListener("pointermove", (e) => {
++    if (e.isTrusted) globalThis.__makiStoryMouseDirty = true;
++  }, { capture: true, passive: true });
++}
+ beforeEach(async () => {
+   await resetMousePositionBeforeTests();
+ });
+diff --git a/node_modules/@storybook/addon-vitest/dist/vitest-plugin/test-utils.js b/node_modules/@storybook/addon-vitest/dist/vitest-plugin/test-utils.js
+index dd40de2..d899e6a 100644
+--- a/node_modules/@storybook/addon-vitest/dist/vitest-plugin/test-utils.js
++++ b/node_modules/@storybook/addon-vitest/dist/vitest-plugin/test-utils.js
+@@ -48,13 +48,17 @@ var DEFAULT_VIEWPORT_DIMENSIONS = {
+       return Number.parseInt(value, 10) * 16;
+     throw new UnsupportedViewportDimensionError({ dimension, value });
+   }
+-}, setViewport = async (parameters = {}, globals = {}) => {
++};
++var cachedBrowserContextPromise = null;
++var setViewport = async (parameters = {}, globals = {}) => {
+   let defaultViewport, viewportsParam = parameters.viewport ?? {}, viewportsGlobal = globals.viewport ?? {}, isDisabled = viewportsParam.disable || viewportsParam.disabled;
+   viewportsGlobal.value && !isDisabled ? defaultViewport = viewportsGlobal.value : isDisabled || (defaultViewport = viewportsParam.defaultViewport);
+-  let { page } = await import("@vitest/browser/context").catch(() => ({
++  if (!globalThis.__vitest_browser__)
++    return;
++  let { page } = await (cachedBrowserContextPromise ??= import("@vitest/browser/context").catch(() => ({
+     page: null
+-  }));
+-  if (!page || !globalThis.__vitest_browser__)
++  })));
++  if (!page)
+     return;
+   let options = {
+     ...MINIMAL_VIEWPORTS,
+@@ -68,7 +72,9 @@ var DEFAULT_VIEWPORT_DIMENSIONS = {
+       viewportWidth = parseDimension(width, "width"), viewportHeight = parseDimension(height, "height");
+     }
+   }
+-  await page.viewport(viewportWidth, viewportHeight);
++  if (window.innerWidth !== viewportWidth || window.innerHeight !== viewportHeight) {
++    await page.viewport(viewportWidth, viewportHeight);
++  }
+ };
+ 
+ // src/vitest-plugin/test-utils.ts

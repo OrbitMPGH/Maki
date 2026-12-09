@@ -2,6 +2,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Maki.Api.Tests" />
+    <InternalsVisibleTo Include="Maki.Api.Host.Tests" />
+    <InternalsVisibleTo Include="Maki.Api.Startup.Tests" />
   </ItemGroup>
 
   <!--

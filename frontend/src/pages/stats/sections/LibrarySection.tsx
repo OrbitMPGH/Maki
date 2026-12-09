@@ -12,6 +12,7 @@ import { Panel } from '../../../components/ui/Panel'
 import { PanelTitle } from '../../../components/ui/PanelTitle'
 import { TagChip, TagChips } from '../../../components/ui/TagChip'
 import { formatBytes, formatNumber, formatPercent, formatStatsBucket } from '../../../format'
+import { reduceMotion } from '../../../lib/a11yPrefs'
 import { ChartSkeleton } from '../ChartSkeleton'
 import { seriesStatusVisual, statusColor } from '../../../components/ui/status'
 import { SplitBar } from '../charts/SplitBar'
@@ -227,6 +228,7 @@ export default function LibrarySection({ range }: StatsSectionProps) {
                   {...statsChartProps}
                   gridProps={statsGridProps}
                   xAxisProps={growthXAxis}
+                  areaProps={{ isAnimationActive: !reduceMotion() }}
                   valueFormatter={growthMetric === 'size' ? formatBytes : undefined}
                   series={[{ name: 'Total', label: t`Total`, color: statsSeriesColor.you }]}
                 />
@@ -240,6 +242,7 @@ export default function LibrarySection({ range }: StatsSectionProps) {
                   {...statsChartProps}
                   gridProps={statsGridProps}
                   xAxisProps={growthXAxis}
+                  barProps={{ isAnimationActive: !reduceMotion() }}
                   valueFormatter={growthMetric === 'size' ? formatBytes : undefined}
                   series={[{ name: 'Added', label: t`Added`, color: statsSeriesColor.you }]}
                 />

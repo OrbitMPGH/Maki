@@ -1814,7 +1814,7 @@ public sealed class ReaderServiceTests : IDisposable
     /// </summary>
     private sealed class ReadBarrier
     {
-        private static readonly TimeSpan Wait = TimeSpan.FromSeconds(1);
+        private static readonly TimeSpan Wait = TimeSpan.FromMilliseconds(100);
         private readonly TaskCompletionSource _both = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _arrived;
 

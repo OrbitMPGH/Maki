@@ -46,10 +46,7 @@ public class AdaptiveScrollOnMigrationTests : IDisposable
     [Fact]
     public void Saved_prefs_with_adaptive_scroll_off_are_turned_on()
     {
-        using (var db = new MakiDbContext(_options))
-        {
-            db.Database.GetInfrastructure().GetRequiredService<IMigrator>().Migrate(Previous);
-        }
+        TestMigrations.CloneAt(_connection, Previous);
 
         Exec("PRAGMA foreign_keys = OFF");
         Exec("""
@@ -70,10 +67,7 @@ public class AdaptiveScrollOnMigrationTests : IDisposable
                 (2, 1, 2, NULL, 0, 0, 0, 0, 0, 0, '2026-01-01 00:00:00');
             """);
 
-        using (var db = new MakiDbContext(_options))
-        {
-            db.Database.Migrate();
-        }
+        TestMigrations.Migrate(_connection);
 
         Assert.Equal(
             ["{\"mode\":\"vertical\",\"adaptiveScroll\":true}", "{\"mode\":\"paged\"}", "not json", "{\"adaptiveScroll\":false}"],

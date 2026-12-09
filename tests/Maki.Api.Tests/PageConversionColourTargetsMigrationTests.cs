@@ -32,10 +32,7 @@ public class PageConversionColourTargetsMigrationTests
         using var connection = new SqliteConnection("DataSource=:memory:");
         connection.Open();
         var options = new DbContextOptionsBuilder<MakiDbContext>().UseSqlite(connection).Options;
-        using (var before = new MakiDbContext(options))
-        {
-            before.Database.GetInfrastructure().GetRequiredService<IMigrator>().Migrate(PreMigration);
-        }
+        TestMigrations.CloneAt(connection, PreMigration);
 
         if (planFormat is not null)
         {
@@ -49,8 +46,8 @@ public class PageConversionColourTargetsMigrationTests
                 (2, 'Lossless', '{}', 0, 4)
             """);
 
+        TestMigrations.Migrate(connection);
         using var after = new MakiDbContext(options);
-        after.Database.Migrate();
 
         var rules = after.PageConversionRules.AsNoTracking().OrderBy(r => r.Order).ToList();
         Assert.Equal(expected, rules[0].Format);

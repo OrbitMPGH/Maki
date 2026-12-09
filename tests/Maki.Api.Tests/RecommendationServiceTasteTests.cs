@@ -103,29 +103,42 @@ public class RecommendationServiceTasteTests : IDisposable
     private void SeedFinished(int seriesId, int chapters = 40)
     {
         using var db = _db.NewContext();
-        for (var i = 1; i <= chapters; i++)
+        var files = new ChapterFile[chapters];
+        for (var i = 0; i < chapters; i++)
         {
-            var file = new ChapterFile { SeriesId = seriesId, RelativePath = $"{seriesId}-{i}.cbz", DateAdded = Now };
-            db.ChapterFiles.Add(file);
-            db.SaveChanges();
+            files[i] = new ChapterFile { SeriesId = seriesId, RelativePath = $"{seriesId}-{i + 1}.cbz", DateAdded = Now };
+        }
 
-            var chapter = new Chapter { SeriesId = seriesId, Number = i, ChapterFileId = file.Id };
-            db.Chapters.Add(chapter);
-            db.SaveChanges();
+        db.ChapterFiles.AddRange(files);
+        db.SaveChanges();
 
-            db.ChapterProgress.Add(new ChapterProgress
+        var chapterRows = new Chapter[chapters];
+        for (var i = 0; i < chapters; i++)
+        {
+            chapterRows[i] = new Chapter { SeriesId = seriesId, Number = i + 1, ChapterFileId = files[i].Id };
+        }
+
+        db.Chapters.AddRange(chapterRows);
+        db.SaveChanges();
+
+        var progress = new ChapterProgress[chapters];
+        for (var i = 0; i < chapters; i++)
+        {
+            progress[i] = new ChapterProgress
             {
                 UserId = 1,
                 SeriesId = seriesId,
-                ChapterId = chapter.Id,
+                ChapterId = chapterRows[i].Id,
                 PageCount = 20,
                 Completed = true,
                 ReadSeconds = 600,
                 StartedAt = Now,
                 UpdatedAt = Now
-            });
-            db.SaveChanges();
+            };
         }
+
+        db.ChapterProgress.AddRange(progress);
+        db.SaveChanges();
     }
 
     private void SeedRating(int seriesId, int rating)

@@ -1203,6 +1203,9 @@ public class EmbeddingStore(EmbeddingOptions options)
 
     private SqliteKeeper Keeper => SqliteKeeper.For(DbPath);
 
+    /// <summary>Skips disk fsync on throwaway test databases (set by test module initializer only).</summary>
+    internal static bool DisableSynchronousForTests { get; set; }
+
     private SqliteConnection OpenWritable()
     {
         _count = null;
@@ -1211,7 +1214,9 @@ public class EmbeddingStore(EmbeddingOptions options)
         var conn = new SqliteConnection($"Data Source={DbPath};Pooling=False");
         conn.Open();
         using var limit = conn.CreateCommand();
-        limit.CommandText = "PRAGMA journal_size_limit=8388608";
+        limit.CommandText = DisableSynchronousForTests
+            ? "PRAGMA synchronous=OFF; PRAGMA journal_size_limit=8388608"
+            : "PRAGMA journal_size_limit=8388608";
         limit.ExecuteNonQuery();
         return conn;
     }

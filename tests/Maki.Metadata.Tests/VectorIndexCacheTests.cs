@@ -17,28 +17,45 @@ public class VectorIndexCacheTests : IDisposable
     private readonly string _dumpPath;
     private readonly string _vectorPath;
 
+    private static readonly Lazy<byte[]> SeedDumpBytes = new(() =>
+    {
+        var temp = Path.Combine(Path.GetTempPath(), $"maki-vindex-seed-{Guid.NewGuid():N}.db");
+        try
+        {
+            using (var conn = new SqliteConnection($"Data Source={temp};Pooling=False"))
+            {
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = """
+                    PRAGMA synchronous = OFF;
+                    PRAGMA journal_mode = MEMORY;
+                    CREATE TABLE series (
+                        id INTEGER PRIMARY KEY, state TEXT, rating REAL, content_rating TEXT, type TEXT,
+                        status TEXT, year INTEGER, total_chapters TEXT, genres TEXT, authors TEXT, artists TEXT,
+                        popularity_global_current INTEGER);
+                    INSERT INTO series VALUES (1, 'active', 80, 'safe', 'manga', 'completed', 1999, '12', '["Action"]', '["Miura"]', NULL, 3);
+                    INSERT INTO series VALUES (2, 'active', 70, 'safe', 'manhwa', 'releasing', 2015, '30.5', '["Romance"]', '["Miura","Other"]', NULL, 240);
+                    INSERT INTO series VALUES (3, 'active', 60, 'safe', 'manga', 'completed', NULL, NULL, NULL, NULL, NULL, NULL);
+                    INSERT INTO series VALUES (4, 'active', 90, 'pornographic', 'manga', 'completed', 2000, '5', NULL, NULL, NULL, 9);
+                    """;
+                cmd.ExecuteNonQuery();
+            }
+
+            return File.ReadAllBytes(temp);
+        }
+        finally
+        {
+            try { File.Delete(temp); } catch (IOException) { }
+        }
+    });
+
     public VectorIndexCacheTests()
     {
         _dir = Path.Combine(Path.GetTempPath(), "maki-vindex-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_dir);
         _dumpPath = Path.Combine(_dir, "mangabaka.db");
         _vectorPath = Path.Combine(_dir, "embeddings.db");
-
-        // Only the columns the index build reads; the real dump has ~130.
-        using var conn = new SqliteConnection($"Data Source={_dumpPath};Pooling=False");
-        conn.Open();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            CREATE TABLE series (
-                id INTEGER PRIMARY KEY, state TEXT, rating REAL, content_rating TEXT, type TEXT,
-                status TEXT, year INTEGER, total_chapters TEXT, genres TEXT, authors TEXT, artists TEXT,
-                popularity_global_current INTEGER);
-            INSERT INTO series VALUES (1, 'active', 80, 'safe', 'manga', 'completed', 1999, '12', '["Action"]', '["Miura"]', NULL, 3);
-            INSERT INTO series VALUES (2, 'active', 70, 'safe', 'manhwa', 'releasing', 2015, '30.5', '["Romance"]', '["Miura","Other"]', NULL, 240);
-            INSERT INTO series VALUES (3, 'active', 60, 'safe', 'manga', 'completed', NULL, NULL, NULL, NULL, NULL, NULL);
-            INSERT INTO series VALUES (4, 'active', 90, 'pornographic', 'manga', 'completed', 2000, '5', NULL, NULL, NULL, 9);
-            """;
-        cmd.ExecuteNonQuery();
+        File.WriteAllBytes(_dumpPath, SeedDumpBytes.Value);
     }
 
     [Fact]
@@ -653,7 +670,9 @@ public class VectorIndexCacheTests : IDisposable
             begin.CommandText = "BEGIN IMMEDIATE";
             begin.ExecuteNonQuery();
 
-            Assert.False(await Cache(dimensions: 4).SwapDatabaseAsync(staged));
+            var cache = Cache(dimensions: 4);
+            cache.SwapBusyTimeoutMs = 50;
+            Assert.False(await cache.SwapDatabaseAsync(staged));
         }
 
         Assert.True(File.Exists(staged));

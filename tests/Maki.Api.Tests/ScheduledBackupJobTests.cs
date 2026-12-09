@@ -23,15 +23,15 @@ public class ScheduledBackupJobTests : IDisposable
 
         _paths = new AppPaths(_configDir);
         _db = new MakiDbContext(new DbContextOptionsBuilder<MakiDbContext>()
-            .UseSqlite($"Data Source={_paths.DatabasePath}")
+            .UseSqlite($"Data Source={_paths.DatabasePath};Pooling=False")
+            .UseMemoryCache(TestDb.TestQueryCache)
             .Options);
-        _db.Database.EnsureCreated();
+        TestMigrations.WriteHeadDatabaseFile(_paths.DatabasePath);
     }
 
     public void Dispose()
     {
         _db.Dispose();
-        SqliteConnection.ClearAllPools();
         try
         {
             Directory.Delete(_configDir, recursive: true);
@@ -109,7 +109,7 @@ public class ScheduledBackupJobTests : IDisposable
         Assert.True(await job.RunAsync(default));
         foreach (var zip in Zips())
             File.SetLastWriteTimeUtc(zip, DateTime.UtcNow.AddDays(-30));
-        await Task.Delay(5);
+        await Task.Delay(20);
 
         Assert.True(await job.RunAsync(default));
 

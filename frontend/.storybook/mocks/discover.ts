@@ -121,6 +121,12 @@ export function feedbackMutation(id: number, action: string, medium?: string): F
  * Everything under `/recommendations`, the Discover filter presets and the series preview. Nothing
  * outside Discover, Add series, the creator page and Settings calls these, so they are global.
  */
+let currentFollowedCreators: FollowedCreators = followedCreators
+
+export function resetDiscoverMockState() {
+  currentFollowedCreators = followedCreators
+}
+
 export const discoverHandlers: HttpHandler[] = [
   // Global, since every page that opens the detail modal asks for it.
   http.get(api('/recommendations/rabbit-hole/:id'), ({ params, request }) =>
@@ -141,10 +147,11 @@ export const discoverHandlers: HttpHandler[] = [
     HttpResponse.json(searchItems((await request.json()) as DiscoverSearchRequest)),
   ),
   http.post(api('/recommendations/discover/count'), () => HttpResponse.json({ count: 128 })),
-  http.get(api('/recommendations/discover/following'), () => HttpResponse.json(followedCreators)),
-  http.put(api('/recommendations/discover/following'), async ({ request }) =>
-    HttpResponse.json((await request.json()) as FollowedCreators),
-  ),
+  http.get(api('/recommendations/discover/following'), () => HttpResponse.json(currentFollowedCreators)),
+  http.put(api('/recommendations/discover/following'), async ({ request }) => {
+    currentFollowedCreators = (await request.json()) as FollowedCreators
+    return HttpResponse.json(currentFollowedCreators)
+  }),
   http.get(api('/recommendations/discover/hidden'), () => HttpResponse.json(hiddenContent)),
   http.put(api('/recommendations/discover/hidden'), async ({ request }) =>
     HttpResponse.json((await request.json()) as HiddenContent),
@@ -359,6 +366,7 @@ export const discoverPage = (...variants: HttpHandler[]): HttpHandler[] => [...v
  * outlives a story. Run this in `beforeEach` so each story starts from the page's defaults.
  */
 export function resetTabState() {
+  resetDiscoverMockState()
   try {
     for (const key of Object.keys(sessionStorage)) {
       if (key.startsWith('maki-page:') || key.startsWith('maki-scroll:')) sessionStorage.removeItem(key)

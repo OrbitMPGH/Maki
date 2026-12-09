@@ -42,36 +42,6 @@ public class AvifGridTests
         Assert.True((long)plan.Rows * plan.TileHeight >= height);
     }
 
-    [Theory]
-    [InlineData(720, 5200)]
-    [InlineData(2600, 2600)]
-    public void Tiled_avif_round_trips_with_exact_dimensions_zero_base_offset_and_high_fidelity(int width, int height)
-    {
-        var source = TallStrips.Jpeg(width, height, []);
-
-        var encoded = ImageCodec.EncodePage(source, PageEncoding.Avif, 80, out var skipped);
-
-        Assert.Null(skipped);
-        Assert.NotNull(encoded);
-        Assert.Contains("grid"u8.ToArray(), encoded);
-        Assert.True(ImageCodec.IsAvifGrid(encoded));
-        AssertZeroBaseOffsetSize(encoded);
-        Assert.Equal(new ImageHeader(width, height, ImageFormat.Avif), ImageCodec.Identify(encoded));
-
-        using var src = ImageCodec.Load(source);
-        using var dec = ImageCodec.Load(encoded);
-        Assert.Equal((width, height, 3), (dec.Width, dec.Height, dec.Bands));
-
-        var singleFrame = src.HeifsaveBuffer(q: 80, bitdepth: 8, compression: Enums.ForeignHeifCompression.Av1,
-            effort: ImageCodec.AvifEffort, keep: Enums.ForeignKeep.Icc);
-        using var singleDec = ImageCodec.Load(singleFrame);
-        var srcPixels = src.WriteToMemory<byte>();
-        var gridPsnr = Psnr(srcPixels, dec.WriteToMemory<byte>());
-        var singlePsnr = Psnr(srcPixels, singleDec.WriteToMemory<byte>());
-        Assert.True(Math.Abs(gridPsnr - singlePsnr) < 0.5,
-            $"Grid PSNR ({gridPsnr:F2} dB) drifted from single-frame AVIF ({singlePsnr:F2} dB)");
-    }
-
     [Fact]
     public void Odd_dimension_tall_page_stays_single_frame_avif()
     {
@@ -119,7 +89,7 @@ public class AvifGridTests
         var strip = TallStrips.Strip(width, height, []);
         using var raw = ImageCodec.FromMemory(strip.Pixels, width, height, 3);
         using var srgb = raw.Copy(interpretation: Enums.Interpretation.Srgb);
-        var png = srgb.PngsaveBuffer(palette: palette, interlace: interlace);
+        var png = srgb.PngsaveBuffer(compression: 1, palette: palette, interlace: interlace);
 
         var encoded = ImageCodec.EncodePage(png, PageEncoding.Avif, 80, out var skipped);
 
@@ -136,7 +106,7 @@ public class AvifGridTests
         using var ramp = VipsImage.Xyz(720, 4400);
         using var luma = (ramp.ExtractBand(0) + ramp.ExtractBand(1)) % 256;
         using var grey = luma.Cast(Enums.BandFormat.Uchar).Copy(interpretation: Enums.Interpretation.Bw);
-        var png = grey.PngsaveBuffer();
+        var png = grey.PngsaveBuffer(compression: 1);
 
         var encoded = ImageCodec.EncodePage(png, PageEncoding.Avif, 80, out var skipped);
 
@@ -230,7 +200,7 @@ public class AvifGridTests
 
         using var raw = ImageCodec.FromMemory(pixels, width, height, 3);
         using var srgb = raw.Copy(interpretation: Enums.Interpretation.Srgb);
-        var png = srgb.PngsaveBuffer();
+        var png = srgb.PngsaveBuffer(compression: 1);
 
         var encoded = ImageCodec.EncodePage(png, PageEncoding.Avif, quality, out var skipped);
 
@@ -253,7 +223,7 @@ public class AvifGridTests
         using var rgb = VipsImage.Black(400, 4400, bands: 3) + 120;
         using var alpha = VipsImage.Black(400, 4400) + 128;
         using var rgba = rgb.Bandjoin(alpha).Cast(Enums.BandFormat.Uchar).Copy(interpretation: Enums.Interpretation.Srgb);
-        var png = rgba.PngsaveBuffer();
+        var png = rgba.PngsaveBuffer(compression: 1);
 
         var encoded = ImageCodec.EncodePage(png, PageEncoding.Avif, 80, out var skipped);
 
@@ -265,7 +235,7 @@ public class AvifGridTests
         Assert.Equal((400, 4400), (decoded.Width, decoded.Height));
     }
 
-    private static void AssertZeroBaseOffsetSize(byte[] avif)
+    internal static void AssertZeroBaseOffsetSize(byte[] avif)
     {
         var idx = avif.AsSpan().IndexOf("iloc"u8);
         Assert.True(idx >= 4, "iloc box not found");
@@ -286,7 +256,7 @@ public class AvifGridTests
         return sum / stride;
     }
 
-    private static double Psnr(byte[] a, byte[] b)
+    internal static double Psnr(byte[] a, byte[] b)
     {
         Assert.Equal(a.Length, b.Length);
         double sse = 0;
@@ -298,5 +268,38 @@ public class AvifGridTests
 
         if (sse == 0) return 99.0;
         return 10.0 * Math.Log10(255.0 * 255.0 / (sse / a.Length));
+    }
+}
+
+public sealed class AvifGridRoundTripTests
+{
+    [Theory]
+    [InlineData(720, 5200)]
+    [InlineData(2600, 2600)]
+    public void Tiled_avif_round_trips_with_exact_dimensions_zero_base_offset_and_high_fidelity(int width, int height)
+    {
+        var source = TallStrips.Jpeg(width, height, []);
+
+        var encoded = ImageCodec.EncodePage(source, PageEncoding.Avif, 80, out var skipped);
+
+        Assert.Null(skipped);
+        Assert.NotNull(encoded);
+        Assert.Contains("grid"u8.ToArray(), encoded);
+        Assert.True(ImageCodec.IsAvifGrid(encoded));
+        AvifGridTests.AssertZeroBaseOffsetSize(encoded);
+        Assert.Equal(new ImageHeader(width, height, ImageFormat.Avif), ImageCodec.Identify(encoded));
+
+        using var src = ImageCodec.Load(source);
+        using var dec = ImageCodec.Load(encoded);
+        Assert.Equal((width, height, 3), (dec.Width, dec.Height, dec.Bands));
+
+        var singleFrame = src.HeifsaveBuffer(q: 80, bitdepth: 8, compression: Enums.ForeignHeifCompression.Av1,
+            effort: ImageCodec.AvifEffort, keep: Enums.ForeignKeep.Icc);
+        using var singleDec = ImageCodec.Load(singleFrame);
+        var srcPixels = src.WriteToMemory<byte>();
+        var gridPsnr = AvifGridTests.Psnr(srcPixels, dec.WriteToMemory<byte>());
+        var singlePsnr = AvifGridTests.Psnr(srcPixels, singleDec.WriteToMemory<byte>());
+        Assert.True(Math.Abs(gridPsnr - singlePsnr) < 0.5,
+            $"Grid PSNR ({gridPsnr:F2} dB) drifted from single-frame AVIF ({singlePsnr:F2} dB)");
     }
 }

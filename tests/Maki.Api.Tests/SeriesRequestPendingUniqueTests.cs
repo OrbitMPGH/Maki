@@ -40,16 +40,23 @@ public class SeriesRequestPendingUniqueTests : IDisposable
 
     private MakiDbContext NewContext() => new(_options);
 
+    private bool _clonedCheckpoint;
+
     private void MigrateTo(string target)
     {
-        using var db = NewContext();
-        db.Database.GetInfrastructure().GetRequiredService<IMigrator>().Migrate(target);
+        TestMigrations.CloneAt(_connection, target);
+        _clonedCheckpoint = true;
     }
 
     private void MigrateToHead()
     {
-        using var db = NewContext();
-        db.Database.Migrate();
+        if (!_clonedCheckpoint)
+        {
+            TestMigrations.CloneAt(_connection);
+            return;
+        }
+
+        TestMigrations.Migrate(_connection);
     }
 
     /// <summary>Every <c>SeriesRequests</c> row needs an owning user; the placeholder admin is Id 1.</summary>

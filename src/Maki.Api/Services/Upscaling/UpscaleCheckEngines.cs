@@ -727,7 +727,7 @@ internal sealed class UpscaleCheckEngines : IDisposable
 
         // Real pages stay encoded and are decoded one at a time, so only one source raster is held.
         var real = ReadPages();
-        var synthetic = SyntheticPages().ToList();
+        var synthetic = _hooks.SyntheticPages ?? CachedSyntheticPages.Value;
         IEnumerable<(string Name, Raster? Source)> Sources()
         {
             foreach (var (name, bytes) in real)
@@ -787,8 +787,11 @@ internal sealed class UpscaleCheckEngines : IDisposable
                     break;
                 }
 
-                var gpuPage = onGpu.Run(source, info, Threads, luma: false, CancellationToken.None);
-                var cpuPage = onCpu.Run(source, info, Threads, luma: false, CancellationToken.None);
+                var gpuTask = Task.Run(() => onGpu.Run(source, info, Threads, luma: false, CancellationToken.None));
+                var cpuTask = Task.Run(() => onCpu.Run(source, info, Threads, luma: false, CancellationToken.None));
+                await Task.WhenAll(gpuTask, cpuTask);
+                var gpuPage = gpuTask.Result;
+                var cpuPage = cpuTask.Result;
                 var tiles = UpscaleTiling.Plan(source.Width, source.Height, multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4,
                     tile: UpscaleTiling.GpuTileSize);
                 var diffs = tiles.Select(tile => TileDifference(gpuPage, cpuPage, tile, info.OutputScale)).ToArray();
@@ -849,6 +852,9 @@ internal sealed class UpscaleCheckEngines : IDisposable
 
         return max;
     }
+
+    private static readonly Lazy<IReadOnlyList<(string Name, Raster Source)>> CachedSyntheticPages =
+        new(() => SyntheticPages().ToList());
 
     /// <summary>The page sizes the conformance tests use, a dark ramp, a 2 px checker, and flat black and white each with one line.</summary>
     internal static IEnumerable<(string Name, Raster Source)> SyntheticPages()
@@ -1306,8 +1312,8 @@ internal sealed class UpscaleCheckEngines : IDisposable
 
         var info = _catalog.Get(id);
         var count = _args.Count > 0 ? _args.Count : 200;
-        var sources = MixedSizes.Select(s => Synthetic(s.Width, s.Height, (x, y) =>
-            new Rgba((byte)((x * 7 + y * 3) % 256), (byte)(x * y % 251), (byte)((x ^ y) % 256)))).ToArray();
+        var mixedSizes = _hooks.MixedSizes ?? MixedSizes;
+        var sources = new Raster?[mixedSizes.Count];
         using var upscaler = Upscaler(engine);
         var kind = EngineKind(engine);
         var times = new List<(int Size, double Seconds, bool Compiled)>();
@@ -1316,12 +1322,14 @@ internal sealed class UpscaleCheckEngines : IDisposable
         var stopped = false;
         for (var i = 0; i < count; i++)
         {
-            var size = MixedSize(i, count);
+            var size = MixedSize(i, count) % mixedSizes.Count;
+            var source = sources[size] ??= Synthetic(mixedSizes[size].Width, mixedSizes[size].Height, (x, y) =>
+                new Rgba((byte)((x * 7 + y * 3) % 256), (byte)(x * y % 251), (byte)((x ^ y) % 256)));
             var clock = Stopwatch.StartNew();
             try
             {
                 _stop.ThrowIfCancellationRequested();
-                upscaler.Run(sources[size], info, Threads, luma: false, _stop);
+                upscaler.Run(source, info, Threads, luma: false, _stop);
             }
             catch (OperationCanceledException) when (_stop.IsCancellationRequested)
             {

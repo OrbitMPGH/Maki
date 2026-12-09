@@ -1,4 +1,8 @@
-﻿using Maki.Api.Auth;
+﻿using System.Collections.Concurrent;
+using System.Data;
+using System.Runtime.InteropServices;
+using System.Text;
+using Maki.Api.Auth;
 using Maki.Api.Hubs;
 using Maki.Api.Localization;
 using Maki.Core.Entities;
@@ -19,10 +23,180 @@ namespace Maki.Api.Tests;
 /// </summary>
 internal sealed class TestDb : IDisposable
 {
+    internal static readonly EfQueryCache TestQueryCache = new(window: null, sizeLimit: 1_000_000);
+
+    private static readonly object TemplateLock = new();
+    private static SqliteConnection? _masterTemplate;
+    private static readonly ConcurrentBag<SqliteConnection> TemplatePool = [];
+    private static readonly Lazy<byte[]> MasterTemplateBytes = new(LoadOrBuildTemplateBytes);
+    private static readonly ConcurrentBag<PooledConnection> ReadyPool = [];
+    private static volatile bool _deserializeAvailable = true;
+
+    internal static byte[] TemplateBytes => MasterTemplateBytes.Value;
+
+    private readonly PooledConnection? _pooled;
     private readonly SqliteConnection _connection;
     private readonly DbContextOptions<MakiDbContext> _options;
+    private IServiceScopeFactory? _defaultScopeFactory;
+    private volatile bool _disposed;
 
     private readonly string? _file;
+
+    private sealed class PooledConnection
+    {
+        public required SqliteConnection Connection { get; init; }
+        public required DbContextOptions<MakiDbContext> Options { get; init; }
+        public required long InitialSchemaVersion { get; init; }
+        public HashSet<string> TouchedTables { get; } = new(StringComparer.Ordinal);
+        public bool Tracking;
+        public int HookHits;
+        public bool OwnerRowTouched;
+        public int TotalChangesBefore;
+        public bool UsedDistinctSeriesIds;
+    }
+
+    private static void OnSqliteUpdate(
+        object userData, int type, SQLitePCL.utf8z dbName, SQLitePCL.utf8z tableName, long rowid)
+    {
+        var entry = (PooledConnection)userData;
+        if (!entry.Tracking)
+        {
+            return;
+        }
+
+        entry.HookHits++;
+        var name = tableName.utf8_to_string();
+        if (name is null)
+        {
+            return;
+        }
+
+        entry.TouchedTables.Add(name);
+        if (rowid == 1 && string.Equals(name, "AspNetUsers", StringComparison.Ordinal))
+        {
+            entry.OwnerRowTouched = true;
+        }
+    }
+
+    private static PooledConnection CheckoutPooled()
+    {
+        if (!ReadyPool.TryTake(out var entry))
+        {
+            var conn = new SqliteConnection("DataSource=:memory:");
+            conn.Open();
+            var templateBytes = MasterTemplateBytes.Value;
+            if (!TryDeserializeInto(conn, templateBytes))
+            {
+                CloneTemplateInto(conn);
+            }
+
+            long schemaVersion;
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "PRAGMA schema_version;";
+                schemaVersion = Convert.ToInt64(cmd.ExecuteScalar());
+            }
+
+            var options = new DbContextOptionsBuilder<MakiDbContext>()
+                .UseSqlite(conn)
+                .UseMemoryCache(TestQueryCache)
+                .Options;
+
+            entry = new PooledConnection
+            {
+                Connection = conn,
+                Options = options,
+                InitialSchemaVersion = schemaVersion,
+            };
+            SQLitePCL.raw.sqlite3_update_hook(conn.Handle, OnSqliteUpdate, entry);
+        }
+
+        entry.TouchedTables.Clear();
+        entry.HookHits = 0;
+        entry.OwnerRowTouched = false;
+        entry.UsedDistinctSeriesIds = false;
+        entry.TotalChangesBefore = SQLitePCL.raw.sqlite3_total_changes(entry.Connection.Handle);
+        entry.Tracking = true;
+        return entry;
+    }
+
+    private static void ReturnPooled(PooledConnection entry)
+    {
+        entry.Tracking = false;
+        var conn = entry.Connection;
+        try
+        {
+            if (conn.State != ConnectionState.Open || conn.Handle is null || conn.Handle.IsClosed)
+            {
+                conn.Dispose();
+                return;
+            }
+
+            if (SQLitePCL.raw.sqlite3_get_autocommit(conn.Handle) == 0 ||
+                SQLitePCL.raw.sqlite3_next_stmt(conn.Handle, null) is not null)
+            {
+                conn.Dispose();
+                return;
+            }
+
+            using (var check = conn.CreateCommand())
+            {
+                check.CommandText = "SELECT (SELECT schema_version FROM pragma_schema_version), (SELECT COUNT(*) FROM sqlite_temp_master);";
+                using var reader = check.ExecuteReader();
+                if (!reader.Read() || reader.GetInt64(0) != entry.InitialSchemaVersion || reader.GetInt64(1) != 0)
+                {
+                    conn.Dispose();
+                    return;
+                }
+            }
+
+            var changesDelta = SQLitePCL.raw.sqlite3_total_changes(conn.Handle) - entry.TotalChangesBefore;
+            // If the pre-seeded owner row (Id = 1) was modified/deleted, or a truncate-optimized
+            // DELETE bypassed update_hook, discard and let the next checkout deserialize fresh.
+            if (entry.OwnerRowTouched || (changesDelta > 0 && entry.HookHits < changesDelta))
+            {
+                conn.Dispose();
+                return;
+            }
+
+            if (entry.TouchedTables.Count > 0 || entry.UsedDistinctSeriesIds)
+            {
+                var sb = new StringBuilder("PRAGMA foreign_keys = OFF; PRAGMA ignore_check_constraints = OFF;\n");
+                foreach (var table in entry.TouchedTables)
+                {
+                    var escaped = table.Replace("\"", "\"\"");
+                    if (string.Equals(table, "AspNetUsers", StringComparison.Ordinal))
+                    {
+                        sb.Append("DELETE FROM \"AspNetUsers\" WHERE \"Id\" <> 1;\n");
+                    }
+                    else
+                    {
+                        sb.Append("DELETE FROM \"").Append(escaped).Append("\";\n");
+                    }
+                }
+
+                sb.Append("DELETE FROM sqlite_sequence WHERE name <> 'AspNetUsers';\n");
+                sb.Append("UPDATE sqlite_sequence SET seq = 1 WHERE name = 'AspNetUsers';\n");
+                sb.Append("PRAGMA foreign_keys = ON;");
+
+                using var reset = conn.CreateCommand();
+                reset.CommandText = sb.ToString();
+                reset.ExecuteNonQuery();
+            }
+            else
+            {
+                using var fk = conn.CreateCommand();
+                fk.CommandText = "PRAGMA foreign_keys = ON; PRAGMA ignore_check_constraints = OFF;";
+                fk.ExecuteNonQuery();
+            }
+
+            ReadyPool.Add(entry);
+        }
+        catch
+        {
+            try { conn.Dispose(); } catch { }
+        }
+    }
 
     /// <param name="file">
     /// A database file instead of memory, for a test that needs a second connection of its own
@@ -31,21 +205,244 @@ internal sealed class TestDb : IDisposable
     public TestDb(string? file = null)
     {
         _file = file;
-        _connection = new SqliteConnection(file is null ? "DataSource=:memory:" : $"Data Source={file};Pooling=False");
-        _connection.Open();
-        _options = new DbContextOptionsBuilder<MakiDbContext>()
-            .UseSqlite(_connection)
-            .Options;
+        if (file is not null)
+        {
+            var templateBytes = MasterTemplateBytes.Value;
+            var dir = Path.GetDirectoryName(file);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
 
-        using var db = NewContext();
-        db.Database.EnsureCreated();
-        db.Database.ExecuteSqlRaw(ActivityPrivacyTrigger.Create);
+            File.WriteAllBytes(file, templateBytes);
+            _connection = new SqliteConnection($"Data Source={file};Pooling=False");
+            _connection.Open();
+            using var pragma = _connection.CreateCommand();
+            pragma.CommandText = "PRAGMA synchronous = OFF;";
+            pragma.ExecuteNonQuery();
+            _options = new DbContextOptionsBuilder<MakiDbContext>()
+                .UseSqlite(_connection)
+                .UseMemoryCache(TestQueryCache)
+                .Options;
+        }
+        else
+        {
+            _pooled = CheckoutPooled();
+            _connection = _pooled.Connection;
+            _options = _pooled.Options;
+        }
+    }
 
-        // Every per-user table has a foreign key to AspNetUsers now, so a fixture with no user at all
-        // cannot store a single page of reading progress. EnsureCreated runs no migrations, so the
-        // placeholder admin the multi-user migration inserts does not exist here — seed the same id
-        // it uses, and tests that only care about reading get an owner for free.
-        SeedUser("owner", MakiPermission.None);
+    private static bool TryDeserializeInto(SqliteConnection destination, byte[] templateBytes)
+    {
+        if (!_deserializeAvailable || destination.Handle is null)
+        {
+            return false;
+        }
+
+        var addedRef = false;
+        var buffer = IntPtr.Zero;
+        try
+        {
+            destination.Handle.DangerousAddRef(ref addedRef);
+            var dbPtr = destination.Handle.DangerousGetHandle();
+            buffer = NativeSqlite.sqlite3_malloc64((ulong)templateBytes.Length);
+            if (buffer == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            Marshal.Copy(templateBytes, 0, buffer, templateBytes.Length);
+            const uint FreeOnClose = 1;
+            const uint Resizeable = 2;
+            var rc = NativeSqlite.sqlite3_deserialize(
+                dbPtr,
+                "main",
+                buffer,
+                templateBytes.Length,
+                templateBytes.Length,
+                FreeOnClose | Resizeable);
+            if (rc == 0)
+            {
+                buffer = IntPtr.Zero; // Owned by SQLite now (FreeOnClose).
+                return true;
+            }
+
+            return false;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            _deserializeAvailable = false;
+            return false;
+        }
+        finally
+        {
+            if (buffer != IntPtr.Zero)
+            {
+                NativeSqlite.sqlite3_free(buffer);
+            }
+
+            if (addedRef)
+            {
+                destination.Handle.DangerousRelease();
+            }
+        }
+    }
+
+    private static class NativeSqlite
+    {
+        [DllImport("e_sqlite3", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr sqlite3_malloc64(ulong n);
+
+        [DllImport("e_sqlite3", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void sqlite3_free(IntPtr ptr);
+
+        [DllImport("e_sqlite3", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int sqlite3_deserialize(
+            IntPtr db,
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string zSchema,
+            IntPtr pData,
+            long szDb,
+            long szBuf,
+            uint mFlags);
+    }
+
+    private static byte[] LoadOrBuildTemplateBytes()
+    {
+        var cachePath = Path.Combine(
+            Path.GetTempPath(),
+            $"maki-test-db-v1-{TestMigrations.DataAssemblyFingerprint}.db");
+        try
+        {
+            if (File.Exists(cachePath))
+            {
+                var cached = File.ReadAllBytes(cachePath);
+                if (cached.Length > 4096)
+                {
+                    return cached;
+                }
+            }
+        }
+        catch
+        {
+        }
+
+        var temp = Path.Combine(Path.GetTempPath(), $"maki-test-db-build-{Guid.NewGuid():N}.db");
+        try
+        {
+            using (var conn = new SqliteConnection($"Data Source={temp};Pooling=False"))
+            {
+                conn.Open();
+                using var pragma = conn.CreateCommand();
+                pragma.CommandText = "PRAGMA synchronous = OFF; PRAGMA journal_mode = MEMORY;";
+                pragma.ExecuteNonQuery();
+
+                var options = new DbContextOptionsBuilder<MakiDbContext>()
+                    .UseSqlite(conn)
+                    .UseMemoryCache(TestQueryCache)
+                    .Options;
+
+                using var db = new MakiDbContext(options);
+                db.Database.EnsureCreated();
+                db.Database.ExecuteSqlRaw(ActivityPrivacyTrigger.Create);
+
+                // Every per-user table has a foreign key to AspNetUsers now, so a fixture with no user at all
+                // cannot store a single page of reading progress. EnsureCreated runs no migrations, so the
+                // placeholder admin the multi-user migration inserts does not exist here - seed the same id
+                // it uses, and tests that only care about reading get an owner for free.
+                db.Users.Add(new MakiUser
+                {
+                    UserName = "owner",
+                    NormalizedUserName = "OWNER",
+                    Permissions = MakiPermission.None,
+                    AllRootFolders = true,
+                    MaxContentRating = "erotica",
+                    SecurityStamp = Guid.NewGuid().ToString(),
+                    ConcurrencyStamp = Guid.NewGuid().ToString(),
+                    LockoutEnabled = true,
+                    CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+                });
+                db.SaveChanges();
+            }
+
+            var bytes = File.ReadAllBytes(temp);
+            try
+            {
+                var tmp = $"{cachePath}.{Guid.NewGuid():N}.tmp";
+                File.WriteAllBytes(tmp, bytes);
+                File.Move(tmp, cachePath, overwrite: true);
+            }
+            catch
+            {
+            }
+
+            return bytes;
+        }
+        finally
+        {
+            try { File.Delete(temp); } catch (IOException) { }
+        }
+    }
+
+    private static void CloneTemplateInto(SqliteConnection destination)
+    {
+        if (!TemplatePool.TryTake(out var template))
+        {
+            template = CreateTemplateClone();
+        }
+
+        try
+        {
+            template.BackupDatabase(destination);
+        }
+        finally
+        {
+            TemplatePool.Add(template);
+        }
+    }
+
+    private static SqliteConnection CreateTemplateClone()
+    {
+        lock (TemplateLock)
+        {
+            if (_masterTemplate is null)
+            {
+                var master = new SqliteConnection("DataSource=:memory:");
+                master.Open();
+                var options = new DbContextOptionsBuilder<MakiDbContext>()
+                    .UseSqlite(master)
+                    .UseMemoryCache(TestQueryCache)
+                    .Options;
+
+                using var db = new MakiDbContext(options);
+                db.Database.EnsureCreated();
+                db.Database.ExecuteSqlRaw(ActivityPrivacyTrigger.Create);
+
+                // Every per-user table has a foreign key to AspNetUsers now, so a fixture with no user at all
+                // cannot store a single page of reading progress. EnsureCreated runs no migrations, so the
+                // placeholder admin the multi-user migration inserts does not exist here; seed the same id
+                // it uses, and tests that only care about reading get an owner for free.
+                db.Users.Add(new MakiUser
+                {
+                    UserName = "owner",
+                    NormalizedUserName = "OWNER",
+                    Permissions = MakiPermission.None,
+                    AllRootFolders = true,
+                    MaxContentRating = "erotica",
+                    SecurityStamp = Guid.NewGuid().ToString(),
+                    ConcurrencyStamp = Guid.NewGuid().ToString(),
+                    LockoutEnabled = true,
+                    CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+                });
+                db.SaveChanges();
+                _masterTemplate = master;
+            }
+
+            var copy = new SqliteConnection("DataSource=:memory:");
+            copy.Open();
+            _masterTemplate.BackupDatabase(copy);
+            return copy;
+        }
     }
 
     private static long _blocks;
@@ -58,8 +455,13 @@ internal sealed class TestDb : IDisposable
     /// </summary>
     public TestDb WithDistinctSeriesIds()
     {
+        if (_pooled is not null)
+        {
+            _pooled.UsedDistinctSeriesIds = true;
+        }
+
         using var seq = _connection.CreateCommand();
-        seq.CommandText = "INSERT INTO sqlite_sequence (name, seq) VALUES ('Series', $base)";
+        seq.CommandText = "INSERT INTO sqlite_sequence (name, seq) VALUES ('Series', $base), ('DownloadQueue', $base)";
         seq.Parameters.AddWithValue("$base", Interlocked.Increment(ref _blocks) * 1_000_000L);
         seq.ExecuteNonQuery();
         return this;
@@ -68,7 +470,11 @@ internal sealed class TestDb : IDisposable
     /// <summary>The options behind every context here, for a test that needs its own scope.</summary>
     public DbContextOptions<MakiDbContext> Options => _options;
 
-    public MakiDbContext NewContext() => new(_options);
+    public MakiDbContext NewContext()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return new(_options);
+    }
 
     /// <summary>
     /// A context scoped to one user, the way <c>CurrentUserMiddleware</c> scopes a request's. Needed by
@@ -78,6 +484,7 @@ internal sealed class TestDb : IDisposable
     /// </summary>
     public MakiDbContext NewContext(int userId, bool allRootFolders = true)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         var scope = new DataScope();
         scope.SetUser(userId, allRootFolders);
         return new MakiDbContext(_options, scope);
@@ -104,22 +511,60 @@ internal sealed class TestDb : IDisposable
         db.SaveChanges();
     }
 
+    private static readonly ILocalizer SharedLocalizer = new TestLocalizer();
+    private static readonly IUserLocaleResolver SharedLocaleResolver = new TestUserLocaleResolver();
+    private static readonly InboxRenderer SharedInboxRenderer = new(SharedLocalizer);
+
     /// <summary>A scope factory whose scopes each resolve a fresh context over this same DB.</summary>
     public IServiceScopeFactory ScopeFactory(IUserLocaleResolver? locales = null)
     {
-        var services = new ServiceCollection();
-        services.AddScoped(_ => NewContext());
-        services.AddSingleton<EventBroadcaster>(
-            sp => new EventBroadcaster(new NoopHubContext(), sp.GetRequiredService<IServiceScopeFactory>()));
+        if (locales is null)
+        {
+            return _defaultScopeFactory ??= new DirectScopeFactory(this, SharedLocaleResolver);
+        }
 
-        // InboxService renders each notification out of the scope it already opens, so a scope with
-        // no renderer in it means every raise fails and writes nothing. Registered here rather than
-        // in each test, because the failure is silent: RaiseAsync swallows its own exceptions so a
-        // notification can never be the reason a download fails.
-        services.AddSingleton<ILocalizer>(new TestLocalizer());
-        services.AddSingleton(locales ?? new TestUserLocaleResolver());
-        services.AddScoped<InboxRenderer>();
-        return services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
+        return new DirectScopeFactory(this, locales);
+    }
+
+    private sealed class DirectScopeFactory : IServiceScopeFactory
+    {
+        private readonly TestDb _owner;
+        private readonly IUserLocaleResolver _locales;
+        private readonly EventBroadcaster _broadcaster;
+
+        public DirectScopeFactory(TestDb owner, IUserLocaleResolver locales)
+        {
+            _owner = owner;
+            _locales = locales;
+            _broadcaster = new EventBroadcaster(new NoopHubContext(), this);
+        }
+
+        public IServiceScope CreateScope() => new DirectScope(_owner, _locales, _broadcaster, this);
+
+        private sealed class DirectScope(
+            TestDb owner,
+            IUserLocaleResolver locales,
+            EventBroadcaster broadcaster,
+            IServiceScopeFactory factory) : IServiceScope, IServiceProvider
+        {
+            private MakiDbContext? _db;
+
+            public IServiceProvider ServiceProvider => this;
+
+            public object? GetService(Type serviceType)
+            {
+                if (serviceType == typeof(MakiDbContext)) return _db ??= owner.NewContext();
+                if (serviceType == typeof(EventBroadcaster)) return broadcaster;
+                if (serviceType == typeof(ILocalizer)) return SharedLocalizer;
+                if (serviceType == typeof(IUserLocaleResolver)) return locales;
+                if (serviceType == typeof(InboxRenderer)) return SharedInboxRenderer;
+                if (serviceType == typeof(IServiceScopeFactory)) return factory;
+                if (serviceType == typeof(IServiceProvider)) return this;
+                return null;
+            }
+
+            public void Dispose() => _db?.Dispose();
+        }
     }
 
     /// <summary>
@@ -236,6 +681,18 @@ internal sealed class TestDb : IDisposable
 
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        if (_pooled is not null)
+        {
+            ReturnPooled(_pooled);
+            return;
+        }
+
         _connection.Dispose();
         if (_file is not null)
         {

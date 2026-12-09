@@ -31,7 +31,7 @@ public sealed class MigrationLockTests : IDisposable
         using var db = Context();
         var started = DateTimeOffset.UtcNow;
         Assert.Equal(MigrationLockState.None, MigrationLock.ClearAbandoned(db.Database, started));
-        await db.Database.MigrateAsync();
+        TestMigrations.CloneAt(connection);
         await Lock(db, started.AddMinutes(-5));
 
         Assert.Equal(MigrationLockState.Cleared, MigrationLock.ClearAbandoned(db.Database, started));
@@ -44,7 +44,7 @@ public sealed class MigrationLockTests : IDisposable
     {
         using var db = Context();
         var started = DateTimeOffset.UtcNow;
-        await db.Database.MigrateAsync();
+        TestMigrations.CloneAt(connection);
         await Lock(db, started.AddSeconds(2));
 
         Assert.Equal(MigrationLockState.KeptNewer, MigrationLock.ClearAbandoned(db.Database, started));

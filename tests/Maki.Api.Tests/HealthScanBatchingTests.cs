@@ -29,13 +29,25 @@ public sealed class HealthScanBatchingTests : IDisposable
         new KavitaScanService(null!, null!, fixture.ScopeFactory(), NullLogger<KavitaScanService>.Instance),
         TestQuality.Create());
 
+    private static readonly byte[] TinyArchiveBytes = BuildTinyArchive();
+
+    private static byte[] BuildTinyArchive()
+    {
+        using var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var stream = zip.CreateEntry("001.png", CompressionLevel.NoCompression).Open();
+            stream.Write([0x89, 0x50, 0x4E, 0x47]);
+        }
+
+        return ms.ToArray();
+    }
+
     private string Archive(string relative)
     {
         var path = Path.Combine(root, relative);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
-        using var stream = zip.CreateEntry("001.png").Open();
-        stream.Write([0x89, 0x50, 0x4E, 0x47]);
+        File.WriteAllBytes(path, TinyArchiveBytes);
         return path;
     }
 
@@ -45,18 +57,23 @@ public sealed class HealthScanBatchingTests : IDisposable
         var folder = new RootFolder { Path = root };
         db.RootFolders.Add(folder);
         await db.SaveChangesAsync();
-        var ids = new List<int>();
+        var files = new List<HealthFile>(count);
         for (var i = 0; i < count; i++)
         {
             Archive($"s/c{i}.cbz");
-            var file = new HealthFile { RootFolderId = folder.Id, RelativePath = Path.Combine("s", $"c{i}.cbz") };
-            db.HealthFiles.Add(file);
-            await db.SaveChangesAsync();
-            await new HealthScanService(db).AnalyzeAsync(file, root, true, default);
-            ids.Add(file.Id);
+            files.Add(new HealthFile { RootFolderId = folder.Id, RelativePath = Path.Combine("s", $"c{i}.cbz") });
         }
 
-        return (folder.Id, ids);
+        db.HealthFiles.AddRange(files);
+        await db.SaveChangesAsync();
+
+        var scanner = new HealthScanService(db);
+        foreach (var file in files)
+        {
+            await scanner.AnalyzeAsync(file, root, true, default);
+        }
+
+        return (folder.Id, [.. files.Select(f => f.Id)]);
     }
 
     private async Task<HealthScan> ScanAsync(int rootId)

@@ -1,0 +1,76 @@
+diff --git a/node_modules/msw/lib/_chunks/execute-handlers.js b/node_modules/msw/lib/_chunks/execute-handlers.js
+index dbd6ed4..ed09140 100644
+--- a/node_modules/msw/lib/_chunks/execute-handlers.js
++++ b/node_modules/msw/lib/_chunks/execute-handlers.js
+@@ -7,7 +7,13 @@
+ const executeHandlers = async ({ request, requestId, handlers, resolutionContext }) => {
+ 	let matchingHandler = null;
+ 	let result = null;
++	let parsedUrl;
++	const baseUrl = resolutionContext?.baseUrl;
+ 	for (const handler of handlers) {
++		if (typeof handler.canMatch === "function") {
++			if (parsedUrl === undefined) parsedUrl = new URL(request.url);
++			if (!handler.canMatch(request.method, parsedUrl, baseUrl)) continue;
++		}
+ 		result = await handler.run({
+ 			request,
+ 			requestId,
+diff --git a/node_modules/msw/lib/_chunks/http-handler.js b/node_modules/msw/lib/_chunks/http-handler.js
+index ef77c7c..9fe7ff1 100644
+--- a/node_modules/msw/lib/_chunks/http-handler.js
++++ b/node_modules/msw/lib/_chunks/http-handler.js
+@@ -106,6 +106,40 @@ var HttpHandler = class extends RequestHandler {
+ 			options
+ 		});
+ 		this.checkRedundantQueryParameters();
++		this._methodUpper = typeof method === "string" ? method.toUpperCase() : null;
++		if (typeof predicate === "string" && predicate.startsWith("/") && !/[?#()\\{}]/.test(predicate)) {
++			const metaIdx = predicate.search(/[:*+]/);
++			if (metaIdx === -1) {
++				this._exactPath = predicate;
++			} else if (metaIdx > 1) {
++				let prefix = predicate.slice(0, metaIdx);
++				if (predicate[metaIdx] === "*" && prefix.endsWith("/")) prefix = prefix.slice(0, -1);
++				if (prefix.length > 1) this._pathPrefix = prefix;
++			}
++		}
++	}
++	canMatch(method, url, baseUrl) {
++		if (this.isUsed && this.options?.once) return false;
++		if (isStringEqual(method, "CONNECT")) return false;
++		if (this._methodUpper !== null) {
++			if (method.toUpperCase() !== this._methodUpper) return false;
++		} else if (!this.matchMethod(method)) {
++			return false;
++		}
++		const path = this.info.path;
++		if (!path) return false;
++		if (typeof path === "function") return true;
++		if (!baseUrl && typeof location !== "undefined") {
++			if (this._exactPath !== void 0) {
++				if (url.origin !== location.origin) return false;
++				const p = url.pathname;
++				return p === this._exactPath || (p.length === this._exactPath.length + 1 && p.endsWith("/") && p.startsWith(this._exactPath));
++			}
++			if (this._pathPrefix !== void 0) {
++				if (url.origin !== location.origin || !url.pathname.startsWith(this._pathPrefix)) return false;
++			}
++		}
++		return matchRequestUrl(url, path, baseUrl).matches;
+ 	}
+ 	checkRedundantQueryParameters() {
+ 		const { method, path } = this.info;
+diff --git a/node_modules/msw/lib/_chunks/request-handler.js b/node_modules/msw/lib/_chunks/request-handler.js
+index 0189bff..9d0f781 100644
+--- a/node_modules/msw/lib/_chunks/request-handler.js
++++ b/node_modules/msw/lib/_chunks/request-handler.js
+@@ -86,7 +86,7 @@ var RequestHandler = class RequestHandler extends Handler {
+ 		this.resolver = args.resolver;
+ 		this.options = args.options;
+ 		this.scheduledCleanups = /* @__PURE__ */ new Map();
+-		const callFrame = getCallFrame(/* @__PURE__ */ new Error());
++		const callFrame = typeof navigator !== "undefined" && navigator.webdriver ? void 0 : getCallFrame(/* @__PURE__ */ new Error());
+ 		this.info = {
+ 			...args.info,
+ 			callFrame

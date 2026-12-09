@@ -138,6 +138,7 @@ catch (Exception ex) when (ex is not HostAbortedException)
     return;
 }
 
+var hostAborted = false;
 try
 {
     // The content root decides where wwwroot is looked for, and the default is the current directory.
@@ -1904,6 +1905,10 @@ try
         {
             startupLog.LogInformation("Left the migration lock in place: it was taken after this process started, so another start may hold it");
         }
+        // Enable WAL before applying pending migrations so a fresh install or multi-migration
+        // upgrade avoids per-migration rollback-journal fsyncs while staying crash-safe.
+        db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
+
         // Only invoke Migrate() when migrations are pending or the DB is fresh. On a normal start
         // where every migration is already applied, Migrate() is a schema no-op that still builds
         // EF Core's full design-time model and snapshot (~10+ MB of Gen2 and hundreds of ms at boot).
@@ -1917,7 +1922,6 @@ try
             }
         }
         scope.ServiceProvider.GetRequiredService<HealthOperationService>().RecoverAsync(CancellationToken.None).GetAwaiter().GetResult();
-        db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
         SqliteStartup.KeepAttached(paths);
 
         VersionHistory.RecordAsync(scope.ServiceProvider.GetRequiredService<IAppSettings>(), VersionInfo.Version, freshDatabase)
@@ -2265,14 +2269,24 @@ try
 
     app.Run();
 }
-catch (Exception ex) when (ex is not HostAbortedException)
+catch (HostAbortedException)
+{
+    // WebApplicationFactory and EF design-time tools abort Program.Main right after building the
+    // host; keep the logger open because the caller is about to run that host.
+    hostAborted = true;
+    throw;
+}
+catch (Exception ex)
 {
     startupLog.LogCritical(ex, "Maki terminated unexpectedly");
     Environment.ExitCode = 1;
 }
 finally
 {
-    Log.CloseAndFlush();
+    if (!hostAborted)
+    {
+        Log.CloseAndFlush();
+    }
 }
 
 static async Task TrackInFlightAsync(HttpContext context, RequestDelegate next, AppIdleActivity activity)

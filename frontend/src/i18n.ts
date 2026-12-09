@@ -281,8 +281,12 @@ export async function ensureCatalogGroup(group: CatalogGroup): Promise<void> {
 
 /** Loads every slice for `locale`. Used by Storybook, where stories mount lazy components directly. */
 export async function loadFullLocale(locale: LocaleCode): Promise<void> {
+  const seq = ++loadSeq
   for (const g of ALL_GROUPS) neededGroups.add(g)
-  await loadLocale(locale)
+  await Promise.all([loadSlice(locale, 'core'), ...ALL_GROUPS.map((g) => loadSlice(locale, g))])
+  if (seq !== loadSeq) return
+  activeLocale = locale
+  i18n.activate(locale)
 }
 
 export { i18n }

@@ -2,8 +2,32 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
+import { inboxPrefs, pushPrefs } from '../../../.storybook/mocks/settings/data'
 import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import { NotificationPrefsSection } from './NotificationPrefsSection'
+
+function statefulPrefs() {
+  let inbox = { ...inboxPrefs, types: { ...inboxPrefs.types } }
+  let push = { ...pushPrefs, types: [...pushPrefs.types] }
+  return settingsMsw(
+    http.get(api('/inbox/prefs'), () => HttpResponse.json(inbox)),
+    http.put(api('/inbox/prefs'), async ({ request }) => {
+      const body = (await request.json()) as { types?: Record<string, boolean>; toasts?: boolean; seriesDefault?: string }
+      inbox = {
+        ...inbox,
+        ...body,
+        types: { ...inbox.types, ...(body.types ?? {}) },
+      }
+      return HttpResponse.json(inbox)
+    }),
+    http.get(api('/push/prefs'), () => HttpResponse.json(push)),
+    http.put(api('/push/prefs'), async ({ request }) => {
+      const body = (await request.json()) as { types?: string[] }
+      push = { ...push, ...(body.types ? { types: [...body.types] } : {}) }
+      return HttpResponse.json(push)
+    }),
+  )
+}
 
 const meta = {
   component: NotificationPrefsSection,
@@ -68,6 +92,7 @@ export const Reader: Story = {
 }
 
 export const ToggleABellEvent: Story = {
+  parameters: { msw: statefulPrefs() },
   play: async ({ canvas, userEvent }) => {
     const events = await openEvents(canvas, userEvent)
     const toggle = await events.findByRole('checkbox', { name: 'Level up in the bell' })
@@ -79,6 +104,7 @@ export const ToggleABellEvent: Story = {
 
 /** Push and bell are separate columns: pushing an event does not touch its bell choice. */
 export const TogglePushForAnEvent: Story = {
+  parameters: { msw: statefulPrefs() },
   play: async ({ canvas, userEvent }) => {
     const events = await openEvents(canvas, userEvent)
     const push = await events.findByRole('checkbox', { name: 'Level up as a push notification' })
@@ -92,13 +118,13 @@ export const TogglePushForAnEvent: Story = {
 
 /** The server only pushes rows it wrote to the bell, so Push is off and locked while Bell is off. */
 export const PushNeedsTheBell: Story = {
+  parameters: { msw: statefulPrefs() },
   play: async ({ canvas, userEvent }) => {
     const events = await openEvents(canvas, userEvent)
     const bell = await events.findByRole('checkbox', { name: 'New chapters available in the bell' })
     const push = events.getByRole('checkbox', { name: 'New chapters available as a push notification' })
     await waitFor(() => expect(push).toBeChecked())
     await userEvent.click(bell)
-    // The mock refetches the fixture after the save, so both are checked in the one optimistic render.
     await waitFor(() => {
       expect(push).toBeDisabled()
       expect(push).not.toBeChecked()

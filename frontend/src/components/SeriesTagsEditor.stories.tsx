@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { api, failWith } from '../../.storybook/mocks/api'
 import { seriesMsw } from '../../.storybook/mocks/series'
 import { SeriesTagsEditor } from './SeriesTagsEditor'
@@ -41,7 +41,10 @@ export const Editing: Story = {
 export const CreatesNewTag: Story = {
   parameters: {
     msw: seriesMsw(
-      http.put(api('/series/:id/tags'), () => HttpResponse.json({ tagIds: [1, 2, 99] })),
+      http.put(api('/series/:id/tags'), async () => {
+        await delay(20)
+        return HttpResponse.json({ tagIds: [1, 2, 99] })
+      }),
     ),
   },
   play: async ({ canvas, userEvent }) => {

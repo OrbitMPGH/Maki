@@ -52,7 +52,10 @@ async function scrollToEnd(canvasElement: HTMLElement): Promise<HTMLElement> {
     const top = scroller.getBoundingClientRect().top
     return pages.filter((page) => !page.complete && page.getBoundingClientRect().bottom >= top).length
   }
-  await waitFor(() => expect(pending()).toBe(0))
+  await waitFor(() => {
+    scroller.scrollTop = scroller.scrollHeight
+    expect(pending()).toBe(0)
+  })
   scroller.scrollTop = scroller.scrollHeight
   await waitFor(atEnd)
   return scroller

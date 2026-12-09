@@ -1,6 +1,7 @@
 import { Skeleton, SegmentedControl, SimpleGrid, Stack, Group } from '@mantine/core'
 import { BarChart } from '@mantine/charts'
 import { statsChartProps, statsGridProps, statsSeriesColor, statsXAxisProps } from '../chartTheme'
+import { reduceMotion } from '../../../lib/a11yPrefs'
 import {
   IconBook2,
   IconBookmark,
@@ -371,6 +372,7 @@ export default function ReadingSection({ userId, range, previous, windowLabel }:
                 {...statsChartProps}
                 gridProps={statsGridProps}
                 xAxisProps={statsXAxisProps(timelineData.length)}
+                barProps={{ isAnimationActive: !reduceMotion() }}
                 unit={metric === 'time' ? t`h` : undefined}
                 series={
                   metric === 'chapters'

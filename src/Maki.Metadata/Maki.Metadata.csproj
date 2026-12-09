@@ -40,6 +40,8 @@
     <InternalsVisibleTo Include="Maki.Metadata.Tests" />
     <!-- Maki.Api.Tests links DumpDbBuilder rather than keeping a second fake dump schema. -->
     <InternalsVisibleTo Include="Maki.Api.Tests" />
+    <InternalsVisibleTo Include="Maki.Api.Host.Tests" />
+    <InternalsVisibleTo Include="Maki.Api.Startup.Tests" />
     <!-- The file-based eval tool grades a requantized copy of the index (VectorIndex.Requantized). -->
     <InternalsVisibleTo Include="eval-reco-labels" />
   </ItemGroup>

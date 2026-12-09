@@ -12,11 +12,11 @@ namespace Maki.Api.Tests.Upscaling;
 /// file name: SPAN-S is the catalogue's plain 2× entry, and the upscaler takes the tensor type from
 /// the model file rather than the catalogue, so the float32 and float16 fixtures both run there.
 /// </summary>
-public class OnnxPageUpscalerTests : IDisposable
+public abstract class OnnxPageUpscalerTestBase : IDisposable
 {
-    private readonly string _configDir = Path.Combine(Path.GetTempPath(), "maki-upscaler-" + Guid.NewGuid().ToString("N"));
-    private readonly FakeAppSettings _settings = new FakeAppSettings().Set(SettingKeys.UpscalingThreads, "2");
-    private readonly UpscaleModelCatalog _catalog = new();
+    protected readonly string _configDir = Path.Combine(Path.GetTempPath(), "maki-upscaler-" + Guid.NewGuid().ToString("N"));
+    private protected readonly FakeAppSettings _settings = new FakeAppSettings().Set(SettingKeys.UpscalingThreads, "2");
+    protected readonly UpscaleModelCatalog _catalog = new();
 
     public void Dispose()
     {
@@ -29,7 +29,7 @@ public class OnnxPageUpscalerTests : IDisposable
         }
     }
 
-    private OnnxPageUpscaler NewUpscaler(string fixture = "identity-2x.onnx", UpscaleModelId? installAs = null)
+    protected OnnxPageUpscaler NewUpscaler(string fixture = "identity-2x.onnx", UpscaleModelId? installAs = null)
     {
         var models = Path.Combine(_configDir, "models", "upscale");
         Directory.CreateDirectory(models);
@@ -41,20 +41,24 @@ public class OnnxPageUpscalerTests : IDisposable
         return new OnnxPageUpscaler(_catalog, store, _settings, NullLogger<OnnxPageUpscaler>.Instance);
     }
 
-    private static Raster Pattern(int width, int height, bool grey = false)
-    {
-        var image = new Raster(width, height, bands: 3);
-        for (var y = 0; y < height; y++)
-        for (var x = 0; x < width; x++)
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int W, int H, bool Grey), Raster> PatternCache = new();
+
+    protected static Raster Pattern(int width, int height, bool grey = false) =>
+        PatternCache.GetOrAdd((width, height, grey), static key =>
         {
-            var v = (byte)((x * 7 + y * 13 + (x * y) % 17) % 256);
-            image[x, y] = grey ? new Rgba(v, v, v) : new Rgba(v, (byte)(x % 256), (byte)((y * 3) % 256));
-        }
+            var (w, h, g) = key;
+            var image = new Raster(w, h, bands: 3);
+            for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+            {
+                var v = (byte)((x * 7 + y * 13 + (x * y) % 17) % 256);
+                image[x, y] = g ? new Rgba(v, v, v) : new Rgba(v, (byte)(x % 256), (byte)((y * 3) % 256));
+            }
 
-        return image;
-    }
+            return image;
+        }).Clone();
 
-    private static void AssertNearest2x(Raster source, OnnxPageUpscaler.StitchedPage page)
+    private protected static void AssertNearest2x(Raster source, OnnxPageUpscaler.StitchedPage page)
     {
         Assert.Equal((source.Width * 2, source.Height * 2), (page.Width, page.Height));
         for (var y = 0; y < page.Height; y++)
@@ -68,6 +72,58 @@ public class OnnxPageUpscalerTests : IDisposable
             }
         }
     }
+
+    protected static UpscaledImage WholePageJpegXl(OnnxPageUpscaler upscaler, UpscaleModelInfo info, byte[] png)
+    {
+        var source = ImageCodec.DecodeForUpscale(png).Raster!;
+        var whole = upscaler.Run(source, info, threads: 2, luma: false, CancellationToken.None);
+        UpscalePixels.TakeColourFrom(whole.Pixels, whole.Width, whole.Height, source.Pixels, source.Width, source.Height, 2);
+        return ImageCodec.EncodeUpscaled(whole.Pixels, whole.Width, whole.Height, grey: false, jpegXl: true);
+    }
+
+    protected sealed class CountingGate
+    {
+        private int _held;
+        public int Held => Volatile.Read(ref _held);
+        public int Taken { get; private set; }
+
+        public async Task<IDisposable> HoldAsync(int megapixels, CancellationToken ct)
+        {
+            var inner = await ImageWorkGate.HoldAsync(megapixels, ct);
+            Interlocked.Increment(ref _held);
+            Taken++;
+            return new Releaser(this, inner);
+        }
+
+        private sealed class Releaser(CountingGate gate, IDisposable inner) : IDisposable
+        {
+            private int _released;
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref _released, 1) == 0)
+                {
+                    inner.Dispose();
+                    Interlocked.Decrement(ref gate._held);
+                }
+            }
+        }
+    }
+
+    protected sealed class FreeGate : IDisposable
+    {
+        public void Dispose()
+        {
+        }
+    }
+
+    protected sealed class NoHttp : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => throw new NotSupportedException();
+    }
+}
+
+public class OnnxPageUpscalerTests : OnnxPageUpscalerTestBase
+{
 
     [Theory]
     [InlineData("identity-2x.onnx")]
@@ -115,7 +171,7 @@ public class OnnxPageUpscalerTests : IDisposable
     {
         using var upscaler = NewUpscaler("identity-2x-crop16.onnx", UpscaleModelId.Maki2x);
 
-        var result = await upscaler.UpscaleAsync(Pattern(200, 200).EncodePng(), "maki-2x", CancellationToken.None);
+        var result = await upscaler.UpscaleAsync(Pattern(200, 200).EncodePng(compression: 1), "maki-2x", CancellationToken.None);
 
         Assert.Equal((UpscaleOutcome.Failed, UpscaleReasons.ModelUnavailable), (result.Outcome, result.Reason));
         Assert.False(upscaler.IsLoaded(UpscaleModelId.Maki2x));
@@ -405,7 +461,7 @@ public class OnnxPageUpscalerTests : IDisposable
     public async Task A_colour_page_comes_back_three_band_at_twice_the_size_as_jpeg_xl_unless_turned_off()
     {
         using var upscaler = NewUpscaler();
-        var png = Pattern(400, 500).EncodePng();
+        var png = Pattern(400, 500).EncodePng(compression: 1);
 
         var result = await upscaler.UpscaleAsync(png, "span-s", CancellationToken.None);
         _settings.Set(SettingKeys.UpscalingJpegXl, "false");
@@ -426,7 +482,7 @@ public class OnnxPageUpscalerTests : IDisposable
     public async Task A_colour_page_nobody_can_show_as_jpeg_xl_is_encoded_as_webp_asked_before_the_tiles_and_at_the_encode()
     {
         using var upscaler = NewUpscaler();
-        var png = Pattern(400, 500).EncodePng();
+        var png = Pattern(400, 500).EncodePng(compression: 1);
         var asked = 0;
 
         var pending = await upscaler.StartAsync(png, UpscaleModelId.SpanS,
@@ -447,7 +503,7 @@ public class OnnxPageUpscalerTests : IDisposable
     public async Task A_streamed_page_whose_readers_said_no_only_after_its_tiles_started_is_stored_as_the_jpeg_xl_it_streamed()
     {
         using var upscaler = NewUpscaler();
-        var png = Pattern(400, 500).EncodePng();
+        var png = Pattern(400, 500).EncodePng(compression: 1);
         var asked = 0;
         var direct = await upscaler.UpscaleAsync(png, "span-s", CancellationToken.None);
 
@@ -460,54 +516,10 @@ public class OnnxPageUpscalerTests : IDisposable
         Assert.Equal((UpscaleOutcome.Ready, "jxl"), (result.Outcome, result.Extension));
         Assert.Equal(direct.Bytes, result.Bytes);
     }
+}
 
-    private static UpscaledImage WholePageJpegXl(OnnxPageUpscaler upscaler, UpscaleModelInfo info, byte[] png)
-    {
-        var source = ImageCodec.DecodeForUpscale(png).Raster!;
-        var whole = upscaler.Run(source, info, threads: 2, luma: false, CancellationToken.None);
-        UpscalePixels.TakeColourFrom(whole.Pixels, whole.Width, whole.Height, source.Pixels, source.Width, source.Height, 2);
-        return ImageCodec.EncodeUpscaled(whole.Pixels, whole.Width, whole.Height, grey: false, jpegXl: true);
-    }
-
-    /// <summary>Wraps <see cref="ImageWorkGate.HoldAsync"/> and counts what a streamed page still holds.</summary>
-    private sealed class CountingGate
-    {
-        private int _held;
-
-        public int Held => Volatile.Read(ref _held);
-
-        public int Taken { get; private set; }
-
-        public async Task<IDisposable> HoldAsync(int megapixels, CancellationToken ct)
-        {
-            var inner = await ImageWorkGate.HoldAsync(megapixels, ct);
-            Interlocked.Increment(ref _held);
-            Taken++;
-            return new Releaser(this, inner);
-        }
-
-        private sealed class Releaser(CountingGate gate, IDisposable inner) : IDisposable
-        {
-            private int _released;
-
-            public void Dispose()
-            {
-                if (Interlocked.Exchange(ref _released, 1) == 0)
-                {
-                    inner.Dispose();
-                    Interlocked.Decrement(ref gate._held);
-                }
-            }
-        }
-    }
-
-    private sealed class FreeGate : IDisposable
-    {
-        public void Dispose()
-        {
-        }
-    }
-
+public class OnnxPageUpscalerStreamTests : OnnxPageUpscalerTestBase
+{
     [JpegXlFact]
     public async Task Flat_rows_below_the_art_do_not_run_ahead_of_the_encoder()
     {
@@ -521,7 +533,7 @@ public class OnnxPageUpscalerTests : IDisposable
             source[x, y] = art[x, y];
         }
 
-        var png = source.EncodePng();
+        var png = source.EncodePng(compression: 1);
         StreamedJpegXlPage? page = null;
         upscaler.StreamStarted = started => page = started;
         // The bound lifts by design while the encoder waits for the gate, and the real gate is shared with
@@ -542,7 +554,7 @@ public class OnnxPageUpscalerTests : IDisposable
         using var upscaler = NewUpscaler();
         var gate = new CountingGate();
         upscaler.HoldGate = gate.HoldAsync;
-        var png = Pattern(300, 2500).EncodePng();
+        var png = Pattern(300, 2500).EncodePng(compression: 1);
         var expected = WholePageJpegXl(upscaler, _catalog.Get(UpscaleModelId.SpanS), png);
         using var started = new ManualResetEventSlim();
         upscaler.StreamStarted = page => page.StripReady = strip =>
@@ -574,7 +586,7 @@ public class OnnxPageUpscalerTests : IDisposable
         using var upscaler = NewUpscaler();
         var gate = new CountingGate();
         upscaler.HoldGate = gate.HoldAsync;
-        var png = Pattern(300, 2500).EncodePng();
+        var png = Pattern(300, 2500).EncodePng(compression: 1);
         var expected = WholePageJpegXl(upscaler, _catalog.Get(UpscaleModelId.SpanS), png);
         upscaler.StreamStarted = page => page.StripReady = _ => throw new JpegXlException("libjxl failed");
 
@@ -591,7 +603,7 @@ public class OnnxPageUpscalerTests : IDisposable
         using var upscaler = NewUpscaler("identity-4x.onnx", UpscaleModelId.RealEsrganAv3);
         var gate = new CountingGate();
         upscaler.HoldGate = gate.HoldAsync;
-        var png = Pattern(300, 2500).EncodePng();
+        var png = Pattern(300, 2500).EncodePng(compression: 1);
         var expected = WholePageJpegXl(upscaler, _catalog.Get(UpscaleModelId.RealEsrganAv3), png);
 
         var result = await upscaler.UpscaleAsync(png, "realesrgan-av3", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(120));
@@ -609,7 +621,7 @@ public class OnnxPageUpscalerTests : IDisposable
     public async Task A_colour_page_streamed_into_jpeg_xl_has_the_bytes_of_the_whole_page_encode(int width, int height)
     {
         using var upscaler = NewUpscaler();
-        var png = Pattern(width, height).EncodePng();
+        var png = Pattern(width, height).EncodePng(compression: 1);
         var source = ImageCodec.DecodeForUpscale(png).Raster!;
         var whole = upscaler.Run(source, _catalog.Get(UpscaleModelId.SpanS), threads: 2, luma: false, CancellationToken.None);
         UpscalePixels.TakeColourFrom(whole.Pixels, whole.Width, whole.Height, source.Pixels, source.Width, source.Height, 2);
@@ -620,13 +632,16 @@ public class OnnxPageUpscalerTests : IDisposable
         Assert.Equal(("jxl", "jxl"), (expected.Extension, streamed.Extension));
         Assert.Equal(expected.Bytes, streamed.Bytes);
     }
+}
 
+public sealed class OnnxPageUpscalerVipsStreamTests : OnnxPageUpscalerTestBase
+{
     [Fact]
     public async Task A_tall_colour_page_streamed_into_jpeg_has_the_bytes_of_the_whole_page_encode()
     {
         _settings.Set(SettingKeys.UpscalingJpegXl, "false");
         using var upscaler = NewUpscaler();
-        var png = Pattern(40, 8200).EncodePng();
+        var png = Pattern(16, 8200).EncodePng(compression: 1);
         var source = ImageCodec.DecodeForUpscale(png).Raster!;
         var whole = upscaler.Run(source, _catalog.Get(UpscaleModelId.SpanS), threads: 2, luma: false, CancellationToken.None);
         UpscalePixels.TakeColourFrom(whole.Pixels, whole.Width, whole.Height, source.Pixels, source.Width, source.Height, 2);
@@ -646,16 +661,16 @@ public class OnnxPageUpscalerTests : IDisposable
         Assert.NotNull(streamedPage);
         Assert.True(streamedPage.Encoded.IsCompletedSuccessfully);
         Assert.True(strips > 0);
-        Assert.Equal(UpscaleTiling.Plan(40, 8200, multiple: 4).Count, tiles);
+        Assert.Equal(UpscaleTiling.Plan(16, 8200, multiple: 4).Count, tiles);
         Assert.Equal(("jpg", "jpg"), (expected.Extension, streamed.Extension));
         Assert.Equal(expected.Bytes, streamed.Bytes);
     }
 
     [Theory]
-    [InlineData(200, 300, true)]
-    [InlineData(200, 300, false)]
-    [InlineData(40, 8200, true)]
-    [InlineData(40, 8200, false)]
+    [InlineData(100, 300, true)]
+    [InlineData(100, 300, false)]
+    [InlineData(16, 8200, true)]
+    [InlineData(16, 8200, false)]
     public async Task A_grey_page_streamed_into_vips_matches_the_whole_page_encode(int width, int height, bool exactGrey)
     {
         using var upscaler = NewUpscaler();
@@ -734,7 +749,7 @@ public class OnnxPageUpscalerTests : IDisposable
         using var upscaler = NewUpscaler();
         var gate = new CountingGate();
         upscaler.HoldGate = gate.HoldAsync;
-        var png = Pattern(200, 1600).EncodePng(1);
+        var png = Pattern(80, 1600).EncodePng(1);
         var source = ImageCodec.DecodeForUpscale(png).Raster!;
         var whole = upscaler.Run(source, _catalog.Get(UpscaleModelId.SpanS), threads: 2, luma: false, CancellationToken.None);
         UpscalePixels.TakeColourFrom(whole.Pixels, whole.Width, whole.Height, source.Pixels, source.Width, source.Height, 2);
@@ -756,7 +771,7 @@ public class OnnxPageUpscalerTests : IDisposable
         using var upscaler = NewUpscaler();
         var gate = new CountingGate();
         upscaler.HoldGate = gate.HoldAsync;
-        var png = Pattern(200, 1600).EncodePng(1);
+        var png = Pattern(80, 1600).EncodePng(1);
         var source = ImageCodec.DecodeForUpscale(png).Raster!;
         var whole = upscaler.Run(source, _catalog.Get(UpscaleModelId.SpanS), threads: 2, luma: false, CancellationToken.None);
         UpscalePixels.TakeColourFrom(whole.Pixels, whole.Width, whole.Height, source.Pixels, source.Width, source.Height, 2);
@@ -796,7 +811,7 @@ public class OnnxPageUpscalerTests : IDisposable
             streamedPage = p;
             p.StripReady = _ => Interlocked.Increment(ref strips);
         };
-        var png = Pattern(200, 1600).EncodePng(1);
+        var png = Pattern(80, 1600).EncodePng(1);
         var source = ImageCodec.DecodeForUpscale(png).Raster!;
         var whole = upscaler.Run(source, _catalog.Get(UpscaleModelId.RealEsrganAv3), threads: 2, luma: false, CancellationToken.None);
         UpscalePixels.TakeColourFrom(whole.Pixels, whole.Width, whole.Height, source.Pixels, source.Width, source.Height, 2);
@@ -807,7 +822,7 @@ public class OnnxPageUpscalerTests : IDisposable
         Assert.NotNull(streamedPage);
         Assert.True(streamedPage.Encoded.IsCompletedSuccessfully);
         Assert.True(strips > 0);
-        Assert.Equal((UpscaleOutcome.Ready, "webp", 400, 3200), (result.Outcome, result.Extension, result.Width, result.Height));
+        Assert.Equal((UpscaleOutcome.Ready, "webp", 160, 3200), (result.Outcome, result.Extension, result.Width, result.Height));
         Assert.Equal(expected.Bytes, result.Bytes);
         Assert.Equal(0, gate.Held);
     }
@@ -817,7 +832,7 @@ public class OnnxPageUpscalerTests : IDisposable
     {
         _settings.Set(SettingKeys.UpscalingJpegXl, "false");
         using var upscaler = NewUpscaler("identity-4x.onnx", UpscaleModelId.RealEsrganAv3);
-        var png = Pattern(40, 8200).EncodePng(1);
+        var png = Pattern(16, 8200).EncodePng(1);
         var source = ImageCodec.DecodeForUpscale(png).Raster!;
         var whole = upscaler.Run(source, _catalog.Get(UpscaleModelId.RealEsrganAv3), threads: 2, luma: false, CancellationToken.None);
         UpscalePixels.TakeColourFrom(whole.Pixels, whole.Width, whole.Height, source.Pixels, source.Width, source.Height, 2);
@@ -832,7 +847,7 @@ public class OnnxPageUpscalerTests : IDisposable
         Assert.NotNull(streamedPage);
         Assert.True(streamedPage.Encoded.IsCompletedSuccessfully);
         Assert.InRange(streamedPage.MostChunksHeld, 1, StreamedVipsPage.Ahead + 2);
-        Assert.Equal((UpscaleOutcome.Ready, "jpg", 80, 16400), (result.Outcome, result.Extension, result.Width, result.Height));
+        Assert.Equal((UpscaleOutcome.Ready, "jpg", 32, 16400), (result.Outcome, result.Extension, result.Width, result.Height));
         Assert.Equal(expected.Bytes, result.Bytes);
     }
 
@@ -843,7 +858,7 @@ public class OnnxPageUpscalerTests : IDisposable
         using var upscaler = NewUpscaler();
         var gate = new CountingGate();
         upscaler.HoldGate = gate.HoldAsync;
-        var png = Pattern(200, 1600).EncodePng(1);
+        var png = Pattern(80, 1600).EncodePng(1);
         using var cts = new CancellationTokenSource();
         upscaler.VipsStreamStarted = page => page.StripReady = strip =>
         {
@@ -864,7 +879,10 @@ public class OnnxPageUpscalerTests : IDisposable
         Assert.Equal((UpscaleOutcome.Ready, "webp"), (next.Outcome, next.Extension));
         Assert.Equal(0, gate.Held);
     }
+}
 
+public sealed class OnnxPageUpscalerJxlStreamTests : OnnxPageUpscalerTestBase
+{
     [JpegXlTheory]
     [InlineData(true, 8, 500)]
     [InlineData(true, 2, 500)]
@@ -880,7 +898,7 @@ public class OnnxPageUpscalerTests : IDisposable
         StreamedJpegXlPage? streamed = null;
         upscaler.StreamStarted = page => streamed = page;
         var started = new List<UpscaleStarted>();
-        var png = Pattern(400, height).EncodePng();
+        var png = Pattern(400, height).EncodePng(compression: 1);
 
         var pending = await upscaler.StartAsync(png, UpscaleModelId.SpanS, new UpscaleRun { Started = started.Add }, CancellationToken.None);
         var result = await pending.FinishAsync(CancellationToken.None);
@@ -897,7 +915,7 @@ public class OnnxPageUpscalerTests : IDisposable
     {
         _settings.Set(SettingKeys.UpscalingThreads, "6");
         using var upscaler = NewUpscaler();
-        var png = Pattern(400, 500).EncodePng();
+        var png = Pattern(400, 500).EncodePng(compression: 1);
         var expected = WholePageJpegXl(upscaler, _catalog.Get(UpscaleModelId.SpanS), png);
         var tilesDone = 0;
         var stripReadyBeforeAllTiles = false;
@@ -971,7 +989,7 @@ public class OnnxPageUpscalerTests : IDisposable
         Assert.Equal(expectedIntraOp, prepared.IntraOpThreads);
         Assert.Equal(expectedIntraOp, loadedBefore.IntraOpThreads);
 
-        var result = await upscaler.UpscaleAsync(Pattern(320, 420).EncodePng(), UpscaleModelId.RealEsrganAv3, CancellationToken.None);
+        var result = await upscaler.UpscaleAsync(Pattern(320, 420).EncodePng(compression: 1), UpscaleModelId.RealEsrganAv3, CancellationToken.None);
         var loadedAfter = upscaler.LoadedModelOf(UpscaleModelId.RealEsrganAv3, UpscaleEngineKind.OnnxCpu);
         Assert.Equal(UpscaleOutcome.Ready, result.Outcome);
         Assert.Same(loadedBefore, loadedAfter);
@@ -1011,14 +1029,14 @@ public class OnnxPageUpscalerTests : IDisposable
         };
 
         // Page 1: tall colour JXL (400x2500 -> 800x5000, 3 DC strips, holds _encoderSlot across strips and needs _heavyEncodeGate).
-        var tallJxlPng = Pattern(400, 2500).EncodePng();
+        var tallJxlPng = Pattern(400, 2500).EncodePng(compression: 1);
         var pending1 = await upscaler.StartAsync(tallJxlPng, UpscaleModelId.SpanS, UpscaleRun.Default, CancellationToken.None);
         page1TilesDone.TrySetResult();
         var finish1 = pending1.FinishAsync(CancellationToken.None);
         await page1WaitingOnGate.Task.WaitAsync(TimeSpan.FromSeconds(15));
 
-        // Page 2: heavy grey WebP (1500x3600 -> 3000x7200 = 21.6 MP) starts while Page 1 holds _encoderSlot.
-        var heavyGrey = Pattern(1500, 3600, grey: true).EncodePng();
+        // Page 2: heavy grey WebP (1200x3200 -> 2400x6400 = 15.36 MP) starts while Page 1 holds _encoderSlot.
+        var heavyGrey = Pattern(1200, 3200, grey: true).EncodePng(compression: 1);
         var strip0Ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         upscaler.VipsStreamStarted = page =>
         {
@@ -1071,7 +1089,7 @@ public class OnnxPageUpscalerTests : IDisposable
         };
 
         // Page 1: compact colour JXL (deferred) whose encoder blocks on HoldGate and releases _heavyEncodeGate.
-        var page1Png = Pattern(400, 500).EncodePng();
+        var page1Png = Pattern(400, 500).EncodePng(compression: 1);
         var pending1 = await upscaler.StartAsync(page1Png, UpscaleModelId.SpanS, UpscaleRun.Default, CancellationToken.None);
         var finish1 = pending1.FinishAsync(CancellationToken.None);
         await page1ReachedGate.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -1321,7 +1339,7 @@ public class OnnxPageUpscalerTests : IDisposable
     public async Task A_page_decoded_ahead_is_not_decoded_again()
     {
         using var upscaler = NewUpscaler();
-        var png = Pattern(64, 48).EncodePng();
+        var png = Pattern(64, 48).EncodePng(compression: 1);
         var decoded = await upscaler.DecodeAsync(png, CancellationToken.None);
 
         var result = await (await upscaler.StartAsync([], UpscaleModelId.SpanS, new UpscaleRun { Decoded = decoded }, CancellationToken.None))
@@ -1360,7 +1378,7 @@ public class OnnxPageUpscalerTests : IDisposable
         using var upscaler = NewUpscaler();
         var gate = new CountingGate();
         upscaler.HoldGate = gate.HoldAsync;
-        var png = Pattern(300, 2500).EncodePng();
+        var png = Pattern(300, 2500).EncodePng(compression: 1);
         using var cts = new CancellationTokenSource();
         // At the second strip, so the encoder holds the slot and has had the gate.
         upscaler.StreamStarted = page => page.StripReady = strip =>
@@ -1393,8 +1411,8 @@ public class OnnxPageUpscalerTests : IDisposable
             await Task.Delay(Timeout.Infinite, ct);
             throw new InvalidOperationException("never granted");
         };
-        var first = await upscaler.StartAsync(Pattern(300, 2500).EncodePng(), UpscaleModelId.SpanS, CancellationToken.None);
-        var second = await upscaler.StartAsync(Pattern(310, 2400).EncodePng(), UpscaleModelId.SpanS, CancellationToken.None);
+        var first = await upscaler.StartAsync(Pattern(300, 2500).EncodePng(compression: 1), UpscaleModelId.SpanS, CancellationToken.None);
+        var second = await upscaler.StartAsync(Pattern(310, 2400).EncodePng(compression: 1), UpscaleModelId.SpanS, CancellationToken.None);
         using var shutdown = new CancellationTokenSource();
 
         var finishes = new[] { first.FinishAsync(shutdown.Token), second.FinishAsync(shutdown.Token) };
@@ -1408,7 +1426,7 @@ public class OnnxPageUpscalerTests : IDisposable
         }
 
         upscaler.HoldGate = ImageWorkGate.HoldAsync;
-        var next = await upscaler.UpscaleAsync(Pattern(300, 2500).EncodePng(), "span-s", CancellationToken.None)
+        var next = await upscaler.UpscaleAsync(Pattern(300, 2500).EncodePng(compression: 1), "span-s", CancellationToken.None)
             .WaitAsync(TimeSpan.FromSeconds(60));
         Assert.Equal((UpscaleOutcome.Ready, "jxl"), (next.Outcome, next.Extension));
     }
@@ -1417,7 +1435,7 @@ public class OnnxPageUpscalerTests : IDisposable
     public async Task Two_stages_give_the_same_bytes_as_one_call_and_the_session_is_free_in_between()
     {
         using var upscaler = NewUpscaler();
-        var png = Pattern(400, 500).EncodePng();
+        var png = Pattern(400, 500).EncodePng(compression: 1);
 
         var whole = await upscaler.UpscaleAsync(png, "span-s", CancellationToken.None);
         var pending = await ((IPageUpscaler)upscaler).StartAsync(png, "span-s", UpscaleRun.Default, CancellationToken.None);
@@ -1435,8 +1453,8 @@ public class OnnxPageUpscalerTests : IDisposable
         using var upscaler = NewUpscaler();
         var source = Pattern(300, 420, grey: true);
 
-        var grey = await upscaler.UpscaleAsync(source.EncodePng(), "span-s", CancellationToken.None);
-        var tall = await upscaler.UpscaleAsync(Pattern(30, 8200, grey: true).EncodePng(), "span-s", CancellationToken.None);
+        var grey = await upscaler.UpscaleAsync(source.EncodePng(compression: 1), "span-s", CancellationToken.None);
+        var tall = await upscaler.UpscaleAsync(Pattern(30, 8200, grey: true).EncodePng(compression: 1), "span-s", CancellationToken.None);
 
         Assert.Equal((UpscaleOutcome.Ready, "webp"), (grey.Outcome, grey.Extension));
         Assert.Equal(ImageFormat.Webp, ImageCodec.DetectFormat(grey.Bytes!));
@@ -1456,7 +1474,7 @@ public class OnnxPageUpscalerTests : IDisposable
     public async Task An_output_taller_than_webp_allows_is_a_jpeg_or_jpeg_xl_which_has_no_edge_limit()
     {
         using var upscaler = NewUpscaler();
-        var png = Pattern(40, 8200).EncodePng();
+        var png = Pattern(40, 8200).EncodePng(compression: 1);
 
         var result = await upscaler.UpscaleAsync(png, "span-s", CancellationToken.None);
         _settings.Set(SettingKeys.UpscalingJpegXl, "false");
@@ -1509,7 +1527,7 @@ public class OnnxPageUpscalerTests : IDisposable
         };
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            upscaler.UpscaleAsync(Pattern(900, 1300).EncodePng(), "span-s", cts.Token));
+            upscaler.UpscaleAsync(Pattern(900, 1300).EncodePng(compression: 1), "span-s", cts.Token));
 
         // Each of the two workers finishes at most the tile it was on.
         Assert.InRange(tiles, 1, 2);
@@ -1519,7 +1537,7 @@ public class OnnxPageUpscalerTests : IDisposable
     public async Task Unknown_and_missing_models_fail_without_throwing()
     {
         using var upscaler = NewUpscaler();
-        var png = Pattern(20, 20).EncodePng();
+        var png = Pattern(20, 20).EncodePng(compression: 1);
 
         var unknown = await upscaler.UpscaleAsync(png, "nope", CancellationToken.None);
         var missing = await upscaler.UpscaleAsync(png, "realesrgan-av3", CancellationToken.None);
@@ -1533,7 +1551,7 @@ public class OnnxPageUpscalerTests : IDisposable
     {
         using var upscaler = NewUpscaler(installAs: UpscaleModelId.RealEsrganAv3);
 
-        var result = await upscaler.UpscaleAsync(Pattern(50, 60).EncodePng(), "realesrgan-av3", CancellationToken.None);
+        var result = await upscaler.UpscaleAsync(Pattern(50, 60).EncodePng(compression: 1), "realesrgan-av3", CancellationToken.None);
 
         Assert.Equal((UpscaleOutcome.Failed, UpscaleReasons.InferenceFailed), (result.Outcome, result.Reason));
     }
@@ -1542,7 +1560,7 @@ public class OnnxPageUpscalerTests : IDisposable
     public async Task Sessions_unload_when_idle_and_when_their_model_is_released()
     {
         using var upscaler = NewUpscaler();
-        var png = Pattern(20, 20).EncodePng();
+        var png = Pattern(20, 20).EncodePng(compression: 1);
 
         await upscaler.UpscaleAsync(png, "span-s", CancellationToken.None);
         Assert.True(upscaler.IsLoaded(UpscaleModelId.SpanS));
@@ -1555,10 +1573,5 @@ public class OnnxPageUpscalerTests : IDisposable
         upscaler.ReleaseModel(UpscaleModelId.SpanS);
         Assert.False(upscaler.IsLoaded(UpscaleModelId.SpanS));
         File.Delete(Path.Combine(_configDir, "models", "upscale", "span-s-2x.onnx"));
-    }
-
-    private sealed class NoHttp : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => throw new NotSupportedException();
     }
 }

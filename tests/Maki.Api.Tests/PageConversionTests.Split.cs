@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO.Compression;
 using Maki.Api.Controllers;
 using Maki.Api.Services;
@@ -10,39 +11,48 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Tests;
 
-public sealed partial class PageConversionTests
+public sealed class PageConversionSplitTests : PageConversionTestBase
 {
     private static readonly PageConversionSettings WebpSplit = Webp with { SplitHeight = 5000 };
 
+    private static readonly ConcurrentDictionary<(int Width, int PageHeight), byte[]> StripCbzCache = new();
+
     /// <summary>
-    /// A chapter of three pages: an ordinary page, an 800 x 12000 strip with gutters at 4300 and 8900
+    /// A chapter of three pages: an ordinary page, a width x 12000 strip with gutters at 4300 and 8900
     /// (three pieces once split at 5000) and another ordinary page.
     /// </summary>
-    private (int ChapterId, int FileId, string Path) StripChapter(decimal number)
+    private (int ChapterId, int FileId, string Path) StripChapter(decimal number, int width = 400, int pageHeight = 600)
     {
         var (chapterId, fileId) = _world.Chapter(number, f => f.ImageFormat = "jpg");
         using var db = _world.Db.NewContext();
         var file = db.ChapterFiles.Single(f => f.Id == fileId);
         var path = Path.Combine(_world.Library, file.RelativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+        var bytes = StripCbzCache.GetOrAdd((width, pageHeight), static key =>
         {
-            foreach (var (name, bytes) in new[]
-                     {
-                         ("001.jpg", ScanJpeg(800, 1200, 1)),
-                         ("002.jpg", TallStrips.Jpeg(800, 12000, [(4300, 4400), (8900, 9000)])),
-                         ("003.jpg", ScanJpeg(800, 1200, 3))
-                     })
+            using var ms = new MemoryStream();
+            using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
             {
-                using var stream = zip.CreateEntry(name, CompressionLevel.NoCompression).Open();
-                stream.Write(bytes);
+                foreach (var (name, pageBytes) in new[]
+                         {
+                             ("001.jpg", ScanJpeg(key.Width, key.PageHeight, 1)),
+                             ("002.jpg", TallStrips.Jpeg(key.Width, 12000, [(4300, 4400), (8900, 9000)])),
+                             ("003.jpg", ScanJpeg(key.Width, key.PageHeight, 3))
+                         })
+                {
+                    using var stream = zip.CreateEntry(name, CompressionLevel.NoCompression).Open();
+                    stream.Write(pageBytes);
+                }
             }
-        }
 
-        file.Size = new FileInfo(path).Length;
+            return ms.ToArray();
+        });
+        File.WriteAllBytes(path, bytes);
+
+        file.Size = bytes.Length;
         file.PageCount = 3;
-        file.MedianWidth = 800;
-        file.MedianHeight = 1200;
+        file.MedianWidth = width;
+        file.MedianHeight = pageHeight;
         db.SaveChanges();
         return (chapterId, fileId!.Value, path);
     }
@@ -229,7 +239,7 @@ public sealed partial class PageConversionTests
     [Fact]
     public async Task The_split_preview_finds_the_tallest_page_and_where_it_would_be_cut()
     {
-        var (_, fileId, _) = StripChapter(1);
+        var (_, fileId, _) = StripChapter(1, width: 800, pageHeight: 1200);
         using var db = _world.Db.NewContext();
         db.ChapterFiles.Where(f => f.Id == fileId).ExecuteUpdate(set => set.SetProperty(f => f.MedianHeight, 1200));
 

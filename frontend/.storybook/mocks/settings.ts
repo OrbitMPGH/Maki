@@ -158,8 +158,11 @@ export const settingsHandlers: HttpHandler[] = [
   http.delete(api('/rootfolder/:id'), ok),
   http.get(api('/settings/library'), () => HttpResponse.json(d.libraryDefaults)),
   putEcho('/settings/library'),
-  http.get(api('/settings/creditscan'), () => HttpResponse.json({ enabled: false })),
-  putEcho('/settings/creditscan'),
+  http.get(api('/settings/creditscan'), () => HttpResponse.json(creditScanSettings)),
+  http.put(api('/settings/creditscan'), async ({ request }) => {
+    creditScanSettings = (await request.json()) as { enabled: boolean }
+    return HttpResponse.json(creditScanSettings)
+  }),
   http.get(api('/settings/watermarks'), () => HttpResponse.json({ enabled: false, files: 0, series: 0 })),
   putEcho('/settings/watermarks'),
   ...creditGroupsHandlers(),
@@ -426,4 +429,10 @@ export const settingsHandlers: HttpHandler[] = [
  * where another area's file registers the same route earlier in `defaultHandlers` (Home and Stats
  * both answer `/progress/*`, and the series and reader areas answer `/readingprofiles`).
  */
+let creditScanSettings = { enabled: false }
+
+export function resetSettingsMockState() {
+  creditScanSettings = { enabled: false }
+}
+
 export const settingsMsw = (...overrides: HttpHandler[]): HttpHandler[] => [...overrides, ...settingsHandlers]

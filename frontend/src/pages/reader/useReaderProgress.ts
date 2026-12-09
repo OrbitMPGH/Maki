@@ -11,6 +11,14 @@ const DEBOUNCE_MS = 1500
  */
 const OFFSET_DEBOUNCE_MS = 12_000
 
+let debounceMs = DEBOUNCE_MS
+let offsetDebounceMs = OFFSET_DEBOUNCE_MS
+
+export function setProgressDebounceForTest(ms: number | null, offsetMs?: number | null) {
+  debounceMs = ms ?? DEBOUNCE_MS
+  offsetDebounceMs = offsetMs ?? OFFSET_DEBOUNCE_MS
+}
+
 /** How long a final flush waits for the save in flight before sending anyway. */
 const FLUSH_CHAIN_WAIT_MS = 2000
 
@@ -116,7 +124,7 @@ export function useReaderProgress(
       if (!pending.current) return
       pending.current = false
       send(chapterId, seriesId, page, complete, latest.current.offset)
-    }, sameSpot ? OFFSET_DEBOUNCE_MS : DEBOUNCE_MS)
+    }, sameSpot ? offsetDebounceMs : debounceMs)
 
     return () => clearTimeout(timer.current)
   }, [chapterId, seriesId, page, complete, offset, enabled, send])
