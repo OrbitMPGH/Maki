@@ -58,10 +58,34 @@ hand.
 
 Files that no source chapter claims still become chapters. A chapter file gets a row under its
 number, and a volume file gets a row for each chapter its page names mark. A volume file with no
-chapter marks gets one **Vol.N** entry per volume it spans, but only while no source lists any
-chapter of the series. Entries can be read but are never downloaded. Chapter 0 and files with no
-number are left alone. Once sources list chapters, numbered rows take their links, and each
-entry gives way to the numbered chapters on its file, with its reads moving onto them.
+chapter marks gets one **Vol.N** entry per volume it spans while no source lists any chapter of the
+series. Once sources list chapters, only volumes past the last volume they list get an entry, so you
+can still read and mark read the volumes the sources have not reached. Entries can be read but are
+never downloaded. Chapter 0 and files with no number are left alone, but you can add a chapter for
+them by hand (below). Once sources list chapters, numbered rows take their links, and each entry
+gives way to the numbered chapters on its file, with its reads moving onto them.
+
+## Edit chapters by hand
+
+When the sources don't list everything or number it differently, set chapter numbers and volumes
+yourself. On the series page's **Chapters** tab, click **Select**, pick chapters (shift-click for a
+range), then open **More**:
+
+- **Edit chapter**, with one chapter selected, sets its number, volume and title.
+- **Renumber**, with several selected, gives them a new first number and keeps the gaps between
+  them. **Set the volume** puts them all in one volume, or clears it when left empty. This fixes a
+  source that starts again at chapter 1 each volume. The dialog shows the result, such as "Ch. 3-6
+  becomes Ch. 201-204", and warns when a new number lands on a chapter it cannot merge into.
+
+![Renumber chapters dialog over four selected Frieren chapters, set to start at 201 in volume 2, saying Ch. 3-6 becomes Ch. 201-204](../../../assets/ui/chapters/renumber.webp)
+
+Refreshes keep what you set, and the source stays linked, so the chapter still downloads from it.
+
+![Edit chapter dialog for Ch. 3 with Chapter, Volume and Title fields](../../../assets/ui/chapters/edit-chapter.webp)
+
+A file that no chapter fits, including one whose name carries no number, can get a chapter of its
+own: on the **Files** tab, open **Link chapters** for the file and choose **New chapter**. A chapter
+with no number or volume needs a title.
 
 ## Delisted and missing chapters
 

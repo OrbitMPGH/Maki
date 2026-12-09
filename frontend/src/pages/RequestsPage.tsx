@@ -1,4 +1,5 @@
 import { errorText } from '../api/errorText'
+import { useTabFade } from '../lib/useTabSwitch'
 import { archivedExistsSeriesId } from '../api/client'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
@@ -207,6 +208,8 @@ export default function RequestsPage() {
     editing?.originalChapterEnd ?? editing?.chapterEnd ?? null,
   )
 
+  const tabFade = useTabFade(filter)
+
   return (
     <SurfaceFrame pageStyle="operational">
       <PageHeader
@@ -240,186 +243,183 @@ export default function RequestsPage() {
         </Callout>
       )}
 
-      {isPending ? (
-        <Stack gap="xs" aria-hidden>
-          {[0, 1, 2].map((i) => (
-            <Panel key={i} p="sm">
-              <Skeleton h={72} />
-            </Panel>
-          ))}
-        </Stack>
-      ) : error && !requests ? (
-        <EmptyState
-          title={t`Couldn't load requests`}
-          description={error instanceof Error ? error.message : String(error)}
-          actionLabel={isRefetching ? t`Retrying…` : t`Retry`}
-          onAction={() => void refetch()}
-        />
-      ) : (requests?.length ?? 0) === 0 ? (
-        <EmptyState
-          compact
-          framed
-          mood="asleep"
-          title={filter === 'pending' ? t`No pending requests` : t`Nothing here`}
-          description={
-            isAdmin
-              ? t`Requests from users show up here.`
-              : t`Search for a series and request it.`
-          }
-        />
-      ) : (
-        <Stack gap="xs">
-          {requests?.map((r) => {
-            // Named locals, because a placeholder Lingui numbers `{0}` tells a translator nothing.
-            const askedFor = chapterRangeInline(r.originalChapterStart, r.originalChapterEnd)
-            const { title, editedBy, resolvedBy } = r
-            return (
-              <Panel key={r.id} p="sm">
-                <div className="requests-row">
-                  <Thumb src={r.coverUrl} size="lg" data-series-cover={r.seriesId ?? undefined} />
+      <div className="tab-panel-stage" {...tabFade}>
+        {isPending ? (
+          <Stack gap="xs" aria-hidden>
+            {[0, 1, 2].map((i) => (
+              <Panel key={i} p="sm">
+                <Skeleton h={72} />
+              </Panel>
+            ))}
+          </Stack>
+        ) : error && !requests ? (
+          <EmptyState
+            title={t`Couldn't load requests`}
+            description={error instanceof Error ? error.message : String(error)}
+            actionLabel={isRefetching ? t`Retrying…` : t`Retry`}
+            onAction={() => void refetch()}
+          />
+        ) : (requests?.length ?? 0) === 0 ? (
+          <EmptyState
+            compact
+            framed
+            mood="asleep"
+            title={filter === 'pending' ? t`No pending requests` : t`Nothing here`}
+          />
+        ) : (
+          <Stack gap="xs">
+            {requests?.map((r) => {
+              // Named locals, because a placeholder Lingui numbers `{0}` tells a translator nothing.
+              const askedFor = chapterRangeInline(r.originalChapterStart, r.originalChapterEnd)
+              const { title, editedBy, resolvedBy } = r
+              return (
+                <Panel key={r.id} p="sm">
+                  <div className="requests-row">
+                    <Thumb src={r.coverUrl} size="lg" data-series-cover={r.seriesId ?? undefined} />
 
-                  <div className="requests-row-main">
-                    <Group gap="xs">
-                      <Text className="series-title">
-                        {r.title}
-                      </Text>
-                      {r.year && (
-                        <Text size="sm" c="var(--ink-3)" className="tnum">
-                          {r.year}
+                    <div className="requests-row-main">
+                      <Group gap="xs">
+                        <Text className="series-title">
+                          {r.title}
+                        </Text>
+                        {r.year && (
+                          <Text size="sm" c="var(--ink-3)" className="tnum">
+                            {r.year}
+                          </Text>
+                        )}
+                        <Badge size="sm" variant="light" color={STATUS_COLOR[r.status]}>
+                          {renderLabel(STATUS_LABEL[r.status])}
+                        </Badge>
+                        <Badge size="sm" variant="light" color="var(--neutral)">
+                          {r.kind === 'NewSeries' ? t`New series` : t`Chapters`}
+                        </Badge>
+                      </Group>
+
+                      <Group gap="xs" mt={4}>
+                        <Text size="sm" c={r.editedAt ? undefined : 'var(--ink-3)'} fw={r.editedAt ? 600 : undefined}>
+                          {chapterRangeLabel(r.chapterStart, r.chapterEnd)}
+                        </Text>
+                        <Divider orientation="vertical" />
+                        <Text size="sm" c="var(--ink-3)">
+                          {r.requestedBy}, <TimeAgo value={r.created} />
+                        </Text>
+                      </Group>
+
+                      {/* The admin's range is what will be queued, so it leads, but what was actually
+                          asked for has to stay visible, or a trimmed request reads as the requester's
+                          own. */}
+                      {r.editedAt && (
+                        <Text size="xs" c="var(--ink-3)" mt={2}>
+                          {editedBy ? (
+                            <Trans>
+                              Adjusted by {editedBy}, asked for {askedFor}
+                            </Trans>
+                          ) : (
+                            <Trans>Adjusted, asked for {askedFor}</Trans>
+                          )}
                         </Text>
                       )}
-                      <Badge size="sm" variant="light" color={STATUS_COLOR[r.status]}>
-                        {renderLabel(STATUS_LABEL[r.status])}
-                      </Badge>
-                      <Badge size="sm" variant="light" color="var(--neutral)">
-                        {r.kind === 'NewSeries' ? t`New series` : t`Chapters`}
-                      </Badge>
-                    </Group>
 
-                    <Group gap="xs" mt={4}>
-                      <Text size="sm" c={r.editedAt ? undefined : 'var(--ink-3)'} fw={r.editedAt ? 600 : undefined}>
-                        {chapterRangeLabel(r.chapterStart, r.chapterEnd)}
-                      </Text>
-                      <Divider orientation="vertical" />
-                      <Text size="sm" c="var(--ink-3)">
-                        {r.requestedBy}, <TimeAgo value={r.created} />
-                      </Text>
-                    </Group>
+                      {r.note && (
+                        <Text size="sm" mt={4} style={{ whiteSpace: 'pre-line' }}>
+                          {r.note}
+                        </Text>
+                      )}
 
-                    {/* The admin's range is what will be queued, so it leads, but what was actually
-                        asked for has to stay visible, or a trimmed request reads as the requester's
-                        own. */}
-                    {r.editedAt && (
-                      <Text size="xs" c="var(--ink-3)" mt={2}>
-                        {editedBy ? (
-                          <Trans>
-                            Adjusted by {editedBy}, asked for {askedFor}
-                          </Trans>
-                        ) : (
-                          <Trans>Adjusted, asked for {askedFor}</Trans>
-                        )}
-                      </Text>
-                    )}
-
-                    {r.note && (
-                      <Text size="sm" mt={4} style={{ whiteSpace: 'pre-line' }}>
-                        {r.note}
-                      </Text>
-                    )}
-
-                    {r.status !== 'Pending' && (
-                      <Text size="xs" c="var(--ink-3)" mt={4}>
-                        {resolvedBy && r.status !== 'Processing' ? (
-                          r.status === 'Approved' ? (
-                            <Trans>Approved by {resolvedBy}</Trans>
+                      {r.status !== 'Pending' && (
+                        <Text size="xs" c="var(--ink-3)" mt={4}>
+                          {resolvedBy && r.status !== 'Processing' ? (
+                            r.status === 'Approved' ? (
+                              <Trans>Approved by {resolvedBy}</Trans>
+                            ) : (
+                              <Trans>Rejected by {resolvedBy}</Trans>
+                            )
                           ) : (
-                            <Trans>Rejected by {resolvedBy}</Trans>
-                          )
-                        ) : (
-                          renderLabel(STATUS_LABEL[r.status])
-                        )}
-                        {r.queuedCount != null && r.status === 'Approved' && (
-                          <>
-                            {', '}
-                            <Plural value={r.queuedCount} one="queued # chapter" other="queued # chapters" />
-                          </>
-                        )}
-                        {r.resolutionNote ? `. ${r.resolutionNote}` : ''}
-                      </Text>
-                    )}
-                  </div>
+                            renderLabel(STATUS_LABEL[r.status])
+                          )}
+                          {r.queuedCount != null && r.status === 'Approved' && (
+                            <>
+                              {', '}
+                              <Plural value={r.queuedCount} one="queued # chapter" other="queued # chapters" />
+                            </>
+                          )}
+                          {r.resolutionNote ? `. ${r.resolutionNote}` : ''}
+                        </Text>
+                      )}
+                    </div>
 
-                  <div className="requests-row-actions">
-                    {r.seriesId != null && (
-                      <Tooltip label={t`Open series`} withArrow>
-                        <ActionIcon
-                          component={Link}
-                          to={`/series/${r.seriesId}`}
-                          variant="subtle"
-                          color="var(--neutral)"
-                          aria-label={t`Open ${title}`}
-                        >
-                          <IconExternalLink size={17} />
-                        </ActionIcon>
-                      </Tooltip>
-                    )}
-                    {isAdmin && r.status === 'Pending' && (
-                      <>
-                        <Tooltip label={t`Change the chapter range`} withArrow>
+                    <div className="requests-row-actions">
+                      {r.seriesId != null && (
+                        <Tooltip label={t`Open series`} withArrow>
                           <ActionIcon
+                            component={Link}
+                            to={`/series/${r.seriesId}`}
                             variant="subtle"
                             color="var(--neutral)"
-                            aria-label={t`Edit request for ${title}`}
-                            onClick={() => openEdit(r)}
+                            aria-label={t`Open ${title}`}
                           >
-                            <IconPencil size={17} />
+                            <IconExternalLink size={17} />
                           </ActionIcon>
                         </Tooltip>
-                        <Button
-                          size="xs"
-                          variant="light"
-                          color="var(--ok)"
-                          leftSection={<IconCheck size={16} />}
-                          onClick={() => openApprove(r)}
-                          aria-label={t`Approve ${title}`}
-                        >
-                          <Trans>Approve</Trans>
-                        </Button>
-                        <Button
-                          size="xs"
-                          variant="subtle"
-                          color="var(--danger)"
-                          leftSection={<IconX size={16} />}
-                          onClick={() => {
-                            setRejecting(r)
-                            setRejectNote('')
-                          }}
-                          aria-label={t`Reject ${title}`}
-                        >
-                          <Trans>Reject</Trans>
-                        </Button>
-                      </>
-                    )}
-                    {((isAdmin && r.status !== 'Processing') || r.status === 'Pending') && (
-                      <Tooltip label={isAdmin ? t`Delete request` : t`Cancel request`} withArrow>
-                        <ActionIcon
-                          variant="subtle"
-                          color="var(--danger)"
-                          aria-label={isAdmin ? t`Delete request for ${title}` : t`Cancel request for ${title}`}
-                          onClick={() => setRemoving(r)}
-                          loading={remove.isPending && remove.variables === r.id}
-                        >
-                          <IconTrash size={17} />
-                        </ActionIcon>
-                      </Tooltip>
-                    )}
+                      )}
+                      {isAdmin && r.status === 'Pending' && (
+                        <>
+                          <Tooltip label={t`Change the chapter range`} withArrow>
+                            <ActionIcon
+                              variant="subtle"
+                              color="var(--neutral)"
+                              aria-label={t`Edit request for ${title}`}
+                              onClick={() => openEdit(r)}
+                            >
+                              <IconPencil size={17} />
+                            </ActionIcon>
+                          </Tooltip>
+                          <Button
+                            size="xs"
+                            variant="light"
+                            color="var(--ok)"
+                            leftSection={<IconCheck size={16} />}
+                            onClick={() => openApprove(r)}
+                            aria-label={t`Approve ${title}`}
+                          >
+                            <Trans>Approve</Trans>
+                          </Button>
+                          <Button
+                            size="xs"
+                            variant="subtle"
+                            color="var(--danger)"
+                            leftSection={<IconX size={16} />}
+                            onClick={() => {
+                              setRejecting(r)
+                              setRejectNote('')
+                            }}
+                            aria-label={t`Reject ${title}`}
+                          >
+                            <Trans>Reject</Trans>
+                          </Button>
+                        </>
+                      )}
+                      {((isAdmin && r.status !== 'Processing') || r.status === 'Pending') && (
+                        <Tooltip label={isAdmin ? t`Delete request` : t`Cancel request`} withArrow>
+                          <ActionIcon
+                            variant="subtle"
+                            color="var(--danger)"
+                            aria-label={isAdmin ? t`Delete request for ${title}` : t`Cancel request for ${title}`}
+                            onClick={() => setRemoving(r)}
+                            loading={remove.isPending && remove.variables === r.id}
+                          >
+                            <IconTrash size={17} />
+                          </ActionIcon>
+                        </Tooltip>
+                      )}
+                    </div>
                   </div>
-                </div>
-              </Panel>
-            )
-          })}
-        </Stack>
-      )}
+                </Panel>
+              )
+            })}
+          </Stack>
+        )}
+      </div>
 
       <Modal
         opened={approving !== null}

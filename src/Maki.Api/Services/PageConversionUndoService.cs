@@ -167,7 +167,7 @@ public class PageConversionUndoService(
 
         // An earlier undo whose rollback failed left the only converted copy aside.
         var aside = AsidePath(root, file.Id);
-        if (!File.Exists(library) && File.Exists(aside) && !(MoveFile ?? Move)(aside, library))
+        if (!File.Exists(library) && File.Exists(aside) && !MoverIn(root)(aside, library))
         {
             logger.LogWarning("Could not put {Aside} back at {Path}", aside, library);
             return "pageConversion.undo.moveFailed";
@@ -252,7 +252,7 @@ public class PageConversionUndoService(
             return false;
         }
 
-        var move = MoveFile ?? Move;
+        var move = MoverIn(root);
         if (!move(library, aside))
         {
             return false;
@@ -291,10 +291,22 @@ public class PageConversionUndoService(
         return true;
     }
 
-    private bool Move(string from, string to)
+    /// <summary>The move for files of <paramref name="root"/>: link then unlink only where hardlinks hold up there.</summary>
+    private Func<string, string, bool> MoverIn(string root)
     {
-        var outcome = SameVolumeMove.Move(from, to);
-        if (outcome.Result == MoveResult.Moved || SameVolumeMove.Landed(from, to))
+        if (MoveFile is { } move)
+        {
+            return move;
+        }
+
+        var linkFallback = UpgradeTrash.HardlinksHoldUpCached(root, logger);
+        return (from, to) => Move(from, to, linkFallback);
+    }
+
+    private bool Move(string from, string to, bool allowLinkFallback)
+    {
+        var outcome = SameVolumeMove.Move(from, to, allowLinkFallback);
+        if (SameVolumeMove.Done(outcome, from, to))
         {
             return true;
         }

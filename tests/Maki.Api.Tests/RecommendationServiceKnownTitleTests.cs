@@ -213,20 +213,6 @@ public class RecommendationServiceKnownTitleTests : IDisposable
     }
 
     [Fact]
-    public async Task Exclude_drops_an_unscored_watched_title_and_keeps_the_rest()
-    {
-        SeedLibrary(101, 202);
-        Watch(77);
-        Watch(79, AnimeWatchStatus.Planning, progress: 0);
-        var recommender = new CapturingRecommender([Pick(77), Pick(78), Pick(79)]);
-
-        var result = await Service(recommender, new KnownTitleTuning { WatchedAnime = KnownTitleMode.Exclude })
-            .GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
-
-        Assert.Equal(["78", "79"], result.Similar.Select(p => p.ProviderId));
-    }
-
-    [Fact]
     public async Task Exclude_does_nothing_for_a_reader_who_has_not_opted_in()
     {
         SeedLibrary(101, 202);

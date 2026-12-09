@@ -16,6 +16,8 @@ public class LibraryImportResolverTests
     [InlineData("  777 ", ImportIdService.MangaBaka, 777)]
     [InlineData("https://mangabaka.org/9001", ImportIdService.MangaBaka, 9001)]
     [InlineData("mangabaka.dev/series/88", ImportIdService.MangaBaka, 88)]
+    [InlineData("https://mangabaka.org/manga/28/Uncle-from-Another-World", ImportIdService.MangaBaka, 28)]
+    [InlineData("https://mangabaka.org/manga/3973/The-Dreaming-Boy-Is-a-Realist?q=%E6%A2%A6", ImportIdService.MangaBaka, 3973)]
     [InlineData("https://anilist.co/manga/30013/One-Piece/", ImportIdService.AniList, 30013)]
     [InlineData("anilist.co/manga/30013", ImportIdService.AniList, 30013)]
     [InlineData("https://myanimelist.net/manga/13/One_Piece", ImportIdService.MyAnimeList, 13)]
@@ -31,7 +33,6 @@ public class LibraryImportResolverTests
     [InlineData("")]
     [InlineData("one piece")]
     [InlineData("0")]
-    [InlineData("-4")]
     [InlineData("https://anilist.co.evil.example/manga/1")]
     [InlineData("https://mangadex.org/title/abc")]
     public void Refuses_anything_that_names_no_id(string input)

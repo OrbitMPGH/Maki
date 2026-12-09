@@ -27,6 +27,7 @@ import { errorText } from '../../api/errorText'
 import { formatBytes } from '../../format'
 import { IconArrowUp, IconFileImport, IconFileZip, IconFolder, IconInbox } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
+import { DelayedLoader } from '../ui/DelayedLoader'
 import { EmptyState } from '../ui/EmptyState'
 import { Panel } from '../ui/Panel'
 import { SectionHeader } from '../ui/SectionHeader'
@@ -249,10 +250,9 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
           framed
           mood="asking"
           title={t`Pick a path and a series`}
-          description={t`Click a file to import just that one.`}
         />
       ) : plan.isLoading ? (
-        <Loader size="sm" />
+        <DelayedLoader py={24} size="sm" />
       ) : plan.isError ? (
         <Text size="sm" c="var(--danger)">
           {errorText(plan.error)}

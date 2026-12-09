@@ -1,20 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  
   Badge,
   Button,
   Checkbox,
   Group,
   Modal,
+  NumberInput,
   ScrollArea,
   Stack,
   Text,
-  
+  TextInput,
   Skeleton,
   UnstyledButton,
 } from '@mantine/core'
 import { SearchInput } from './ui/SearchInput'
-import { IconCheck, IconFileZip } from '../lib/icons'
+import { IconCheck, IconFileZip, IconPlus } from '../lib/icons'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
 import { Panel } from './ui/Panel'
 import { EmptyState } from './ui/EmptyState'
@@ -22,7 +22,8 @@ import { notifications } from '../lib/toast'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
 import { chapterLabel as houseChapterLabel, serverChapterLabel } from '../format'
-import { useChapters, useLinkChapters, useUnlinkChapters } from '../api/hooks'
+import { enteredChapterLabel, numberOrNull } from '../lib/chapterEdit'
+import { useAddChapter, useChapters, useLinkChapters, useUnlinkChapters } from '../api/hooks'
 import type { ChapterDto, SeriesFileDto } from '../api/types'
 import { displayChapterTitle } from '../lib/chapterTitle'
 import { MODAL_SIZE } from './ui/modalSizes'
@@ -31,6 +32,95 @@ function chapterLabel(c: ChapterDto): string {
   if (!c.isOneShot && c.number === null && c.volume !== null) return serverChapterLabel(`Vol.${c.volume}`)
   if (c.isOneShot || c.number === null) return c.title ?? now`One-shot`
   return houseChapterLabel(c.number, c.volume)
+}
+
+/** The chapter number ("Ch.12") or single volume ("Vol.3") the server read off the file name, to start the form with. */
+function parsedPart(file: SeriesFileDto, marker: 'Ch' | 'Vol'): number | '' {
+  const match = new RegExp(`^${marker}\\.([\\d.]+)$`).exec(file.parsedLabel ?? '')
+  return match ? Number(match[1]) : ''
+}
+
+/**
+ * A chapter no source lists, made for this file and linked to it: the way in for a file whose name
+ * has no number, or a volume past what the sources list.
+ */
+function AddChapterForm({
+  seriesId,
+  file,
+  autoFocus,
+  onAdded,
+}: {
+  seriesId: number
+  file: SeriesFileDto
+  autoFocus?: boolean
+  onAdded: (id: number) => void
+}) {
+  const { t } = useLingui()
+  const add = useAddChapter()
+  const [number, setNumber] = useState<string | number>(() => parsedPart(file, 'Ch'))
+  const [volume, setVolume] = useState<string | number>(() => parsedPart(file, 'Vol'))
+  const [title, setTitle] = useState('')
+  const chapterNumber = numberOrNull(number)
+  const volumeNumber = numberOrNull(volume)
+  const invalid = chapterNumber === null && volumeNumber === null && title.trim() === ''
+
+  const submit = () => {
+    const { fileName } = file
+    const label = enteredChapterLabel(chapterNumber, volumeNumber, title)
+    add.mutate(
+      { seriesId, number: chapterNumber, volume: volumeNumber, title: title.trim() || null, relativePath: file.relativePath },
+      {
+        onSuccess: ({ id }) => {
+          notifications.show({ color: 'var(--ok)', message: t`Added ${label} and linked it to ${fileName}` })
+          onAdded(id)
+        },
+      },
+    )
+  }
+
+  return (
+    <Panel p="sm">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!invalid && !add.isPending) submit()
+        }}
+      >
+        <Stack gap="xs">
+          <Group grow align="flex-start" gap="xs">
+            <NumberInput
+              size="xs"
+              label={t`Chapter`}
+              value={number}
+              onChange={setNumber}
+              min={0}
+              decimalScale={3}
+              allowNegative={false}
+              autoFocus={autoFocus}
+            />
+            <NumberInput
+              size="xs"
+              label={t`Volume`}
+              value={volume}
+              onChange={setVolume}
+              min={0}
+              allowDecimal={false}
+              allowNegative={false}
+            />
+          </Group>
+          <TextInput size="xs" label={t`Title`} value={title} onChange={(e) => setTitle(e.currentTarget.value)} />
+          <Group justify="space-between" gap="xs" wrap="nowrap">
+            <Text size="xs" c="var(--ink-3)">
+              {invalid ? <Trans>A chapter with no number or volume needs a title.</Trans> : null}
+            </Text>
+            <Button size="xs" type="submit" loading={add.isPending} disabled={invalid} leftSection={<IconPlus size={16} />}>
+              <Trans>Add and link</Trans>
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </Panel>
+  )
 }
 
 /**
@@ -49,12 +139,13 @@ export function LinkFileToChaptersModal({
 }) {
   const { t, i18n } = useLingui()
   const opened = file !== null
-  const { data: chapters, isLoading } = useChapters(seriesId)
+  const { data: chapters, isLoading, isError, refetch } = useChapters(seriesId, opened)
   const link = useLinkChapters()
   const unlink = useUnlinkChapters()
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [initial, setInitial] = useState<Set<number>>(new Set())
   const [query, setQuery] = useState('')
+  const [adding, setAdding] = useState(false)
   const anchor = useRef<number | null>(null)
   const seededFor = useRef<string | null>(null)
 
@@ -72,6 +163,7 @@ export function LinkFileToChaptersModal({
     setInitial(onFile)
     setSelected(new Set(onFile))
     setQuery('')
+    setAdding(false)
     anchor.current = null
   }, [file, chapters])
 
@@ -201,12 +293,10 @@ export function LinkFileToChaptersModal({
               </div>
             ))}
           </div>
+        ) : isError && !chapters ? (
+          <EmptyState compact title={t`Couldn't load this series' chapters`} actionLabel={t`Retry`} onAction={() => void refetch()} />
         ) : sorted.length === 0 ? (
-          <EmptyState
-            compact
-            mood="asking"
-            title={t`This series has no chapters yet. Add a source mapping first so Maki knows what to link.`}
-          />
+          file && <AddChapterForm key={file.relativePath} seriesId={seriesId} file={file} onAdded={() => onClose()} />
         ) : (
           <>
             <Group gap="xs" wrap="wrap">
@@ -241,7 +331,30 @@ export function LinkFileToChaptersModal({
               >
                 <Trans>Clear</Trans>
               </Button>
+              <Button
+                size="xs"
+                variant={adding ? 'light' : 'subtle'}
+                leftSection={<IconPlus size={16} />}
+                aria-expanded={adding}
+                onClick={() => setAdding((open) => !open)}
+              >
+                <Trans>New chapter</Trans>
+              </Button>
             </Group>
+            {adding && file && (
+              <AddChapterForm
+                key={file.relativePath}
+                seriesId={seriesId}
+                file={file}
+                autoFocus
+                onAdded={(id) => {
+                  // Already linked to this file, so it joins the ticks as one that was there.
+                  setInitial((prev) => new Set(prev).add(id))
+                  setSelected((prev) => new Set(prev).add(id))
+                  setAdding(false)
+                }}
+              />
+            )}
             <ScrollArea.Autosize mah="min(400px, 45dvh)">
               <div className="modal-list">
                 {visible.map((c) => {
@@ -306,17 +419,23 @@ export function LinkFileToChaptersModal({
         )}
       </Stack>
       <ModalFooter
-        status={plural(selected.size, {
-          one: '# chapter selected',
-          other: '# chapters selected',
-        })}
+        status={
+          sorted.length === 0
+            ? undefined
+            : plural(selected.size, {
+                one: '# chapter selected',
+                other: '# chapters selected',
+              })
+        }
       >
         <Button variant="default" onClick={onClose} disabled={pending}>
           <Trans>Cancel</Trans>
         </Button>
-        <Button disabled={selected.size === 0 && removed.length === 0} loading={pending} onClick={() => void confirm()}>
-          {selected.size === 0 ? <Trans>Unlink</Trans> : <Trans>Link</Trans>}
-        </Button>
+        {sorted.length > 0 && (
+          <Button disabled={selected.size === 0 && removed.length === 0} loading={pending} onClick={() => void confirm()}>
+            {selected.size === 0 ? <Trans>Unlink</Trans> : <Trans>Link</Trans>}
+          </Button>
+        )}
       </ModalFooter>
     </Modal>
   )

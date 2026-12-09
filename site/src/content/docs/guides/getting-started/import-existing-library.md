@@ -47,7 +47,17 @@ says what found its match.
   files into that series, so the missing chapters fill in.
 - A folder for an archived series is a restore. Importing it brings the series back.
 
-If nothing matches, the folder says **No metadata match found.** Use **Find match** or skip it.
+If nothing matches, the folder says **No metadata match found.** Use **Find match**, skip it, or
+pick **Import without a match** in its match menu and type the series title. The series then takes
+its summary, credits and genres from the folder's ComicInfo.xml and its cover from the folder. Link
+it to MangaBaka later with **Link to MangaBaka** in the series page's **More actions** menu.
+
+### Chinese titles and file names
+
+Titles match whether they are written in Simplified or Traditional Chinese, so 名偵探柯南 finds
+名侦探柯南. A title that runs Chinese and Latin text together, like 死亡进化BIOMEGA, finds the series
+when MangaBaka lists the two parts as separate titles. File names like 第01卷, 第01话, 第十二话 and
+全一册 are read as volumes and chapters without turning on a language under **File name parsing**.
 
 ## Import
 
@@ -64,14 +74,16 @@ With 8 or more folders it opens on a summary, and a list you can filter with **W
 ![Import preview saying nothing has been changed yet, with one line per folder and the apothecary diaries folder open on its files, a file that stays unlinked and two files left out, and a ready and can't import summary at the bottom](../../../../assets/ui/import/preview.webp)
 
 The dialog says folders are renamed to the English title, but the real behaviour comes from
-**Settings → Library → Folder & file naming → Folders on import**:
+**Settings → Library → Naming → Folders on import**:
 
 - **Rename the folder**: it takes the series folder format. This is the default.
 - **Keep the name, new downloads elsewhere**: new downloads go in a folder named by the format.
 - **Keep the name for everything**: new downloads go in the original folder too.
 
 Comics that are not CBZ, such as RAR or zip archives or a folder of loose images, are converted to
-CBZ. Your originals stay where they are. PDFs are kept as they are and read in place.
+CBZ. Your originals stay where they are. PDFs are kept as they are and read in place. Large `.7z`,
+`.cb7`, `.rar` and `.cbr` archives are unpacked by the 7-Zip that ships with Maki, in a separate
+process, so a big solid archive does not hold its memory inside Maki once it is done.
 
 ## After the import
 

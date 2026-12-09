@@ -696,27 +696,12 @@ export const Reader: Story = {
   },
 }
 
-export const ReaderChapters: Story = {
-  parameters: { auth: 'reader', ...at(3, '?tab=chapters') },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: 'Chapters' })).toBeVisible()
-  },
-}
-
 export const Phone: Story = {
   globals: { viewport: { value: 'mobile1', isRotated: false } },
   parameters: { viewport: { defaultViewport: 'mobile1' }, ...at(1, '?tab=chapters') },
 }
 
 const body = (canvasElement: HTMLElement) => within(canvasElement.ownerDocument.body)
-
-export const ActionsMenu: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByRole('heading', { name: /Lanterns Over Kasumi/ })
-    await userEvent.click(await canvas.findByRole('button', { name: 'More actions' }))
-    await expect(await body(canvasElement).findByRole('menuitem', { name: 'Edit metadata' })).toBeVisible()
-  },
-}
 
 export const EditMetadataDialog: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using Maki.Core;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Images;
@@ -25,6 +26,9 @@ public sealed class WatermarkPages(
     /// <summary>WebP quality a cleaned page is encoded at: one more lossy generation, kept close to invisible.</summary>
     public const int Quality = 92;
 
+    /// <summary>WebP encoder effort for ephemeral cleaned pages: 2.3 to 2.9x faster than default 4.</summary>
+    public const int WebpEffort = 2;
+
     public readonly record struct Hit(int StampId, int X, int Y);
 
     /// <summary>One file's current hits; read once per request, so its version and its cleaning agree.</summary>
@@ -39,6 +43,7 @@ public sealed class WatermarkPages(
     private volatile bool _enabled;
     private volatile ConcurrentDictionary<int, FileHits> _files = new();
     private readonly ConcurrentDictionary<int, WatermarkTemplate?> _templates = new();
+    private readonly IdleStamp _served = new();
 
     public bool Enabled => _enabled;
 
@@ -107,6 +112,24 @@ public sealed class WatermarkPages(
     /// <summary>Drops cached templates, after the scan learned or replaced a series' stamps.</summary>
     public void ForgetTemplates() => _templates.Clear();
 
+    /// <summary>Templates loaded now, for tests.</summary>
+    internal int CachedTemplates => _templates.Count;
+
+    /// <summary>
+    /// Drops cached templates (about half a megabyte a stamp) once no page has been cleaned for
+    /// <paramref name="idleFor"/>; the next cleaned page reads its stamps again. True when it dropped any.
+    /// </summary>
+    public bool ForgetTemplatesIfIdle(TimeSpan idleFor)
+    {
+        if (_templates.IsEmpty || _served.Idle < idleFor)
+        {
+            return false;
+        }
+
+        _templates.Clear();
+        return true;
+    }
+
     private static FileHits? Parse(WatermarkScan row)
     {
         var pages = new Dictionary<int, List<Hit>>();
@@ -164,28 +187,23 @@ public sealed class WatermarkPages(
     /// <summary>As above, against hits read earlier in the same request.</summary>
     public async Task<Cleaned?> CleanAsync(FileHits file, int chapterFileId, int absIndex, byte[] page, CancellationToken ct)
     {
-        if (!file.Pages.TryGetValue(absIndex, out var hits))
+        var templates = await LoadTemplatesAsync(file, absIndex, ct);
+        if (templates is null)
         {
             return null;
         }
 
-        var templates = new List<(WatermarkTemplate Template, Hit Hit)>();
-        foreach (var hit in hits)
-        {
-            if (await TemplateAsync(hit.StampId, ct) is { } t)
-            {
-                templates.Add((t, hit));
-            }
-        }
-
-        if (templates.Count == 0)
+        // A page with transparency would lose it; the scan never marks one.
+        if (Raster.TryNonJxlShape(page) is not { Bands: 1 or 3 } shape)
         {
             return null;
         }
 
         try
         {
-            return await ImageWorkGate.RunAsync(() => Task.FromResult(Clean(page, templates)), ImageWorkGate.Weigh(page), ct);
+            return await ImageWorkGate.RunAsync(
+                () => Task.FromResult(CleanEncoded(page, templates)),
+                ImageWorkGate.Weigh(shape.Width, shape.Height), ct);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -194,36 +212,116 @@ public sealed class WatermarkPages(
         }
     }
 
-    private static Cleaned? Clean(byte[] page, List<(WatermarkTemplate Template, Hit Hit)> hits)
+    /// <summary>
+    /// The page decoded to an upright 3-band 8-bit sRGB <see cref="NativeRaster"/> with its stamps
+    /// taken out, or null when it has none, the switch is off, or it could not be cleaned (the caller
+    /// then decodes the source bytes as they are). Caller owns and must dispose the returned raster.
+    /// </summary>
+    public Task<NativeRaster?> CleanToNativeAsync(int chapterFileId, long fileSize, int absIndex, byte[] page, CancellationToken ct) =>
+        Current(chapterFileId, fileSize) is { } file ? CleanToNativeAsync(file, chapterFileId, absIndex, page, ct) : Task.FromResult<NativeRaster?>(null);
+
+    /// <summary>As above, against hits read earlier in the same request.</summary>
+    public async Task<NativeRaster?> CleanToNativeAsync(FileHits file, int chapterFileId, int absIndex, byte[] page, CancellationToken ct)
     {
-        // A page with transparency would lose it; the scan never marks one.
-        if (ImageCodec.DetectFormat(page) is null or ImageFormat.Jxl || ImageCodec.TryShape(page) is not { Bands: 1 or 3 })
+        var templates = await LoadTemplatesAsync(file, absIndex, ct);
+        if (templates is null)
         {
             return null;
         }
 
-        var raster = Raster.Decode(page, 3);
-        var changed = false;
-        foreach (var (t, h) in hits)
+        if (Raster.TryNonJxlShape(page) is not { Bands: 1 or 3 } shape)
         {
-            if (raster.Width == t.PageWidth)
+            return null;
+        }
+
+        try
+        {
+            return await ImageWorkGate.RunAsync(
+                () => Task.FromResult(CleanNative(page, templates, autoRotate: true)),
+                ImageWorkGate.Weigh(shape.Width, shape.Height), ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "Could not clean page {Page} of chapter file {File} to native raster", absIndex, chapterFileId);
+            return null;
+        }
+    }
+
+    private async Task<List<(WatermarkTemplate Template, Hit Hit)>?> LoadTemplatesAsync(FileHits file, int absIndex, CancellationToken ct)
+    {
+        if (!file.Pages.TryGetValue(absIndex, out var hits))
+        {
+            return null;
+        }
+
+        var templates = new List<(WatermarkTemplate Template, Hit Hit)>(hits.Length);
+        foreach (var hit in hits)
+        {
+            if (await TemplateAsync(hit.StampId, ct) is { } t)
             {
-                changed |= WatermarkRemover.Remove(raster.Pixels, raster.Width, raster.Height, t, h.X, h.Y);
+                templates.Add((t, hit));
             }
         }
 
-        if (!changed)
+        return templates.Count == 0 ? null : templates;
+    }
+
+    private static Cleaned? CleanEncoded(byte[] page, List<(WatermarkTemplate Template, Hit Hit)> hits)
+    {
+        using var raster = CleanNative(page, hits, autoRotate: false);
+        if (raster is null)
         {
             return null;
         }
 
         return Math.Max(raster.Width, raster.Height) > ImageCodec.MaxWebpEdge
-            ? new Cleaned(raster.EncodeJpeg(Quality), "image/jpeg")
-            : new Cleaned(raster.EncodeWebp(Quality), "image/webp");
+            ? new Cleaned(Raster.EncodeJpeg(raster, Quality), "image/jpeg")
+            : new Cleaned(Raster.EncodeWebp(raster, Quality, WebpEffort), "image/webp");
+    }
+
+    private static NativeRaster? CleanNative(byte[] page, List<(WatermarkTemplate Template, Hit Hit)> hits, bool autoRotate)
+    {
+        var raster = Raster.DecodeNative(page, out var orientation);
+        try
+        {
+            var changed = false;
+            foreach (var (t, h) in hits)
+            {
+                if (raster.Width == t.PageWidth)
+                {
+                    changed |= WatermarkRemover.Remove(raster.WritableSpan, raster.Width, raster.Height, t, h.X, h.Y);
+                }
+            }
+
+            if (!changed)
+            {
+                raster.Dispose();
+                return null;
+            }
+
+            if (autoRotate && orientation is >= 2 and <= 8)
+            {
+                var upright = Raster.ApplyOrientation(raster, orientation);
+                if (!ReferenceEquals(upright, raster))
+                {
+                    raster.Dispose();
+                    raster = upright;
+                }
+            }
+
+            var result = raster;
+            raster = null!;
+            return result;
+        }
+        finally
+        {
+            raster?.Dispose();
+        }
     }
 
     private async Task<WatermarkTemplate?> TemplateAsync(int stampId, CancellationToken ct)
     {
+        _served.Touch();
         if (_templates.TryGetValue(stampId, out var known))
         {
             return known;

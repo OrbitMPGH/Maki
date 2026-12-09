@@ -1,6 +1,7 @@
 ﻿using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Maki.Core.Text;
 
 namespace Maki.Core.Scrobbling;
 
@@ -19,7 +20,7 @@ public static partial class ScrobbleMatching
     [GeneratedRegex(@"^/manga/(\d+)", RegexOptions.IgnoreCase)]
     private static partial Regex MalPath();
 
-    [GeneratedRegex(@"^/(?:series/)?(\d+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^/(?:series/|manga/)?(\d+)(?:/|$)", RegexOptions.IgnoreCase)]
     private static partial Regex MangaBakaPath();
 
     // The base36 slug form, which may be all digits. Legacy "/series.html?id=" links never match.
@@ -94,9 +95,13 @@ public static partial class ScrobbleMatching
     [GeneratedRegex(@"\s+")]
     private static partial Regex Whitespace();
 
+    /// <summary>
+    /// Casefolds, strips Latin accents and punctuation, and writes Chinese in its Simplified form, so
+    /// 名偵探柯南 compares equal to 名侦探柯南.
+    /// </summary>
     public static string NormalizeTitle(string title)
     {
-        var t = StripLatinAccents(title).Normalize(NormalizationForm.FormKC).ToLowerInvariant();
+        var t = ChineseScript.ToSimplified(StripLatinAccents(title).Normalize(NormalizationForm.FormKC)).ToLowerInvariant();
         t = NonWord().Replace(t, " ");
         return Whitespace().Replace(t, " ").Trim();
     }

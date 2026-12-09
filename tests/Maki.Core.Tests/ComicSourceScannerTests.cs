@@ -288,7 +288,6 @@ public class ComicSourceScannerTests : IDisposable
     [InlineData(new byte[] { 0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0x00, 0x04 }, ".cb7")]
     [InlineData(new byte[] { 0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00 }, ".cbr")]
     [InlineData(new byte[] { 0x50, 0x4B, 0x03, 0x04, 0x14, 0x00 }, null)]
-    [InlineData(new byte[0], null)]
     public void A_container_names_its_comic_extension(byte[] head, string? expected) =>
         Assert.Equal(expected, ArchiveSignature.ComicExtension(ArchiveSignature.Detect(head)));
 

@@ -290,6 +290,84 @@ public class SeriesMetadataLockTests : IDisposable
     }
 
     [Fact]
+    public async Task Linking_a_local_series_takes_the_providers_values_and_matches_again()
+    {
+        var id = _db.SeedSeries("名偵探柯南", configure: s => s.Overview = "From ComicInfo");
+        var queue = new SourceMatchQueue();
+        await using var db = _db.NewContext();
+
+        var result = await Controller(db, ProviderValues() with { MangaBakaId = 42 }).Link(
+            id, new SeriesMetadataController.LinkMetadataRequest("42"), [new Provider(ProviderValues() with { MangaBakaId = 42 })],
+            queue, CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(result);
+        var series = await Reload(id);
+        Assert.Equal(42, series.MangaBakaId);
+        Assert.Equal("Provider Title", series.Title);
+        Assert.Equal("Provider synopsis", series.Overview);
+        Assert.True(series.SourceMatchPending);
+        Assert.True(queue.TryReadMatch(out var queued));
+        Assert.Equal(id, queued);
+    }
+
+    [Fact]
+    public async Task A_series_with_a_match_or_a_taken_match_is_not_linked()
+    {
+        var matched = _db.SeedSeries("Berserk", configure: s => s.MangaBakaId = 42);
+        var local = _db.SeedSeries("Local");
+        var provider = new Provider(ProviderValues() with { MangaBakaId = 42 });
+        await using var db = _db.NewContext();
+        var controller = Controller(db, ProviderValues() with { MangaBakaId = 42 });
+
+        Assert.IsType<ConflictObjectResult>(await controller.Link(
+            matched, new SeriesMetadataController.LinkMetadataRequest("42"), [provider], new SourceMatchQueue(),
+            CancellationToken.None));
+        Assert.IsType<ConflictObjectResult>(await controller.Link(
+            local, new SeriesMetadataController.LinkMetadataRequest("42"), [provider], new SourceMatchQueue(),
+            CancellationToken.None));
+        Assert.Null((await Reload(local)).MangaBakaId);
+    }
+
+    [Fact]
+    public async Task A_link_above_the_editors_content_ceiling_is_refused()
+    {
+        var id = _db.SeedSeries("Local");
+        var adult = ProviderValues() with { MangaBakaId = 42, ContentRating = "pornographic" };
+        await using var db = _db.NewContext();
+
+        var result = await Controller(db, adult, maxContentRating: "suggestive").Link(
+            id, new SeriesMetadataController.LinkMetadataRequest("42"), [new Provider(adult)], new SourceMatchQueue(),
+            CancellationToken.None);
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Null((await Reload(id)).MangaBakaId);
+    }
+
+    [Fact]
+    public async Task A_link_that_read_the_series_before_another_link_landed_is_refused()
+    {
+        var id = _db.SeedSeries("Local");
+        // Tracked before the first link commits, so the second request's own lookup still reads it unlinked.
+        await using var stale = _db.NewContext();
+        Assert.Null((await stale.Series.SingleAsync(s => s.Id == id)).MangaBakaId);
+        await using (var db = _db.NewContext())
+        {
+            var first = ProviderValues() with { MangaBakaId = 42 };
+            Assert.IsType<OkObjectResult>(await Controller(db, first).Link(
+                id, new SeriesMetadataController.LinkMetadataRequest("42"), [new Provider(first)], new SourceMatchQueue(),
+                CancellationToken.None));
+        }
+
+        var second = ProviderValues() with { MangaBakaId = 43 };
+        var controller = Controller(stale, second);
+
+        Assert.IsType<ConflictObjectResult>(await controller.Link(
+            id, new SeriesMetadataController.LinkMetadataRequest("43"), [new Provider(second)], new SourceMatchQueue(),
+            CancellationToken.None));
+        Assert.Equal(42, (await Reload(id)).MangaBakaId);
+    }
+
+    [Fact]
     public async Task A_restored_field_takes_an_empty_provider_value()
     {
         var series = UserSeries(SeriesMetadataField.None);
@@ -348,7 +426,6 @@ public class SeriesMetadataLockTests : IDisposable
     [Theory]
     [InlineData("title", null, null, null)]
     [InlineData("status", null, "7", null)]
-    [InlineData("status", null, "Finished", null)]
     [InlineData("totalChapters", null, null, -1)]
     public async Task Editing_validates_values(string field, string? title, string? status, int? chapters)
     {

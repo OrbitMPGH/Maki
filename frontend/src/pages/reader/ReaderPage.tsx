@@ -1,6 +1,9 @@
+import '../../styles/reader.css'
 import { Button, Center, Group, Stack, Switch, Text, VisuallyHidden } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { retryableLazy } from '../../lib/retryableLazy'
+import { LazyBoundary } from '../../components/LazyOverlay'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { IconCloudOff } from '../../lib/icons'
 import { api, ApiError, isOfflineUnavailable } from '../../api/client'
@@ -20,10 +23,14 @@ import {
   useToggleBookmark,
   type ReaderManifest,
 } from '../../api/reader'
-import NotesPanel from '../../components/notes/NotesPanel'
-import { NotesDropdown } from '../../components/notes/NotesDropdown'
 import { notesEscapeCloses } from '../../components/notes/notesEscape'
 import { usePhoneSheet } from '../../components/notes/phone'
+
+const LazyNotesPanel = retryableLazy(() => import('../../components/notes/NotesPanel'))
+const LazyNotesDropdown = retryableLazy(() =>
+  import('../../components/notes/NotesDropdown').then((m) => ({ default: m.NotesDropdown })),
+)
+const LazyAdaptiveDebugHud = retryableLazy(() => import('./AdaptiveDebugHud'))
 import ChapterBanner from './ChapterBanner'
 import ChapterEnd from './ChapterEnd'
 import NotesMargin from './NotesMargin'
@@ -41,7 +48,7 @@ import { serverModelFor, useServerEnhance, type AutoPages } from './useServerEnh
 import PagedView from './PagedView'
 import PageStrip from './PageStrip'
 import ReaderToolbar from './ReaderToolbar'
-import { OVERLAY_Z } from './ReaderSettings'
+import { OVERLAY_Z } from './overlayZ'
 import { probeWebtoon } from './pageShape'
 import { BACKGROUNDS, enhanceFor, toneFilter, useReaderPrefs, type ReaderPrefs } from './prefs'
 import { effectiveEnhanceMethod } from './enhanceMethods'
@@ -57,7 +64,10 @@ import { spreadIndexOf, usePageAspects, useSpreads } from './useSpreads'
 import { saveSeriesPageWidth, seriesPageWidth, sizedByPixels } from './pageWidth'
 import { serverChapterLabel } from '../../format'
 import { scrollBehavior } from '../../lib/scrollBehavior'
+import { reduceMotion } from '../../lib/a11yPrefs'
+import { DUR, pacedMs } from '../../lib/motion'
 import { useAutoScroll, useAutoScrollLevel } from './useAutoScroll'
+import { useLinger } from './useLinger'
 import ProgressRail from './ProgressRail'
 import {
   createStripTracker,
@@ -71,9 +81,9 @@ import {
 import { usePagedGestures } from './usePagedGestures'
 import { useStripZoom } from './useStripZoom'
 import { CREDITS_MIN_PAGES, clampToCut, clampToWindow, creditWindow, tailCut, type PageWindow } from './creditWindow'
+import { isInsideOverlay, overlayOpen } from './overlayKeys'
 import { stripTapActionAt, tapActionAt } from './tapZones'
 import TapZoneOverlay from './TapZoneOverlay'
-import AdaptiveDebugHud from './AdaptiveDebugHud'
 import { adaptiveDebug, anchorAtY, isAdaptiveDebugEnabled, type TurnTrigger } from './adaptiveDebug'
 
 const ZOOM_STEP = 0.25
@@ -237,14 +247,19 @@ export default function ReaderPage() {
   const [stripOpen, setStripOpen] = useState(false)
   const [zoom, setZoom] = useState(1)
   const zoomFocus = useRef<{ x: number; y: number } | null>(null)
+  const zoomAnimate = useRef(false)
   const [incognito, setIncognito] = useState(false)
   const [atEnd, setAtEnd] = useState(false)
+  const [endChapter, setEndChapter] = useState<number | null>(null)
   // The chapter this visit ran off the end of. Sticky, so "Stay here" and paging back cannot take
   // the completion back out of a write that has not gone out yet.
   const [finishedFor, setFinishedFor] = useState<number | null>(null)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [tapZonesShown, setTapZonesShown] = useState(false)
   const [notesOpen, setNotesOpen] = useState(false)
+  const [notesLoaded, setNotesLoaded] = useState(false)
+  if (notesOpen && !notesLoaded) setNotesLoaded(true)
+  const endMounted = useLinger(atEnd, reduceMotion() ? 0 : pacedMs(DUR.medium))
   const [surface, setSurface] = useState<HTMLDivElement | null>(null)
   const [autoScroll, setAutoScroll] = useState(false)
   const [autoScrollLevel, setAutoScrollLevel] = useAutoScrollLevel()
@@ -256,7 +271,7 @@ export default function ReaderPage() {
 
   const pageCount = manifest?.pageCount ?? 0
   const urls = usePageUrls(chapterId, pageCount, manifest?.pageVersion)
-  const thumbs = usePageUrls(chapterId, pageCount, manifest?.pageVersion, true)
+  const thumbs = usePageUrls(chapterId, pageCount, manifest?.pageVersion, true, stripOpen || chrome)
   const { wide, measure, pageWidth: pagedWidth, pageWidthSamples: pagedSamples } = usePageAspects(urls)
   const offline = useConnectivity() === 'offline'
 
@@ -375,10 +390,11 @@ export default function ReaderPage() {
   // A one-page chapter has no page before it, so the hold has to be sent as `completed: false`.
   const holdCompletion = heldBack && recordedTo >= pageCount - 1
 
-  const { data: bookmarks } = useBookmarks(chapterId)
+  const { data: bookmarks, isLoading: bookmarksLoading } = useBookmarks(chapterId)
   const toggleBookmark = useToggleBookmark(chapterId)
   // A toggle cannot be replayed safely, so bookmarks wait for the connection.
   const bookmarkOffline = offline
+  const bookmarkDisabled = bookmarkOffline || bookmarksLoading
   const bookmarkedPages = useMemo(
     () => new Set((bookmarks ?? []).map((b) => b.pageIndex)),
     [bookmarks],
@@ -424,8 +440,7 @@ export default function ReaderPage() {
         : level === 'auto'
           ? t`Enhance: Auto`
           : t`Enhance: Off`
-    notifications.hide('reader-enhance')
-    notifications.show({ id: 'reader-enhance', message, autoClose: 1500 })
+    notifications.update({ id: 'reader-enhance', message, autoClose: 1500 })
   }
   const enhanceMethod = effectiveEnhanceMethod(prefs, current?.enhanceServer?.default)
   const serverModel = current
@@ -506,7 +521,10 @@ export default function ReaderPage() {
   const enhancePhase = useEnhancePhase(server, onScreen)
 
   const tone = useMemo(() => toneFilter(prefs), [prefs])
-  useWakeLock(prefs.keepAwake)
+  // Paused whenever something sits over the page; the chrome hides itself after a few seconds, so a
+  // tap in the middle is a pause that lets go on its own.
+  const autoScrolling = autoScroll && mode === 'vertical' && !atEnd && !chrome && !shortcutsOpen && !notesOpen
+  useWakeLock(prefs.keepAwake, autoScrolling)
 
   const invalidateProgress = useCallback(
     (seriesId: number) => {
@@ -610,7 +628,7 @@ export default function ReaderPage() {
   // Lives here rather than inside the progress hook so a chapter change can hand its banked
   // seconds to the same flush that writes the position out.
   // On a phone the notes sheet covers the page, so nothing is being read while it is up.
-  const clock = useReadingClock(tracking, notesOpen && phoneSheet)
+  const clock = useReadingClock(tracking, notesOpen && phoneSheet, autoScrolling)
   const stripOffset = useStripOffset(stripTracker, mode === 'vertical' && tracking && !finished, chapterId, recordedTo, resumedAt)
   const { settle: settleProgress, rebase: rebaseProgress } = useReaderProgress(
     manifest?.chapterId,
@@ -696,6 +714,7 @@ export default function ReaderPage() {
     setResumedAt({ chapterId: manifest.chapterId, page: saved, offset })
     setStartedFor(fromStart ? manifest.chapterId : null)
     setZoom(1)
+    zoomAnimate.current = false
     setAtEnd(false)
     // A completion still in the queue rides along on this visit's own writes, as if finished here.
     setFinishedFor(queued.finished ? manifest.chapterId : null)
@@ -897,9 +916,26 @@ export default function ReaderPage() {
     ],
   )
 
-  const zoomIn = useCallback(() => setZoom((z) => Math.min(ZOOM_MAX, z + ZOOM_STEP)), [])
-  const zoomOut = useCallback(() => setZoom((z) => Math.max(1, z - ZOOM_STEP)), [])
-  const zoomReset = useCallback(() => setZoom(1), [])
+  const zoomIn = useCallback(() => {
+    setZoom((z) => {
+      const next = Math.min(ZOOM_MAX, z + ZOOM_STEP)
+      if (next !== z) zoomAnimate.current = true
+      return next
+    })
+  }, [])
+  const zoomOut = useCallback(() => {
+    setZoom((z) => {
+      const next = Math.max(1, z - ZOOM_STEP)
+      if (next !== z) zoomAnimate.current = true
+      return next
+    })
+  }, [])
+  const zoomReset = useCallback(() => {
+    setZoom((z) => {
+      if (z !== 1) zoomAnimate.current = true
+      return 1
+    })
+  }, [])
 
   // The end screen's own read of what comes next, so the forward key follows a chapter that landed after open.
   const { data: ending } = useReaderEnding(manifest?.seriesId, chapterId, atEnd)
@@ -908,6 +944,7 @@ export default function ReaderPage() {
   const reachEnd = useCallback(() => {
     lastTransitionRef.current = Date.now()
     setAtEnd(true)
+    if (manifest) setEndChapter(manifest.chapterId)
     if (manifest && tracking) setFinishedFor(manifest.chapterId)
   }, [manifest, tracking])
 
@@ -1175,13 +1212,14 @@ export default function ReaderPage() {
   }, [mode])
 
   // Switching layout starts unzoomed.
-  useEffect(() => setZoom(1), [mode])
+  useEffect(() => {
+    zoomAnimate.current = false
+    setZoom(1)
+  }, [mode])
 
-  // Paused whenever something sits over the page; the chrome hides itself after a few seconds, so a
-  // tap in the middle is a pause that lets go on its own.
   useAutoScroll(
     surface,
-    autoScroll && mode === 'vertical' && !atEnd && !chrome && !shortcutsOpen && !notesOpen,
+    autoScrolling,
     autoScrollLevel,
     continuousPastEnd,
   )
@@ -1236,6 +1274,9 @@ export default function ReaderPage() {
       }
       return
     }
+
+    // The reader's own settings panel keeps the page keys; any other overlay over the page takes them.
+    if (!target?.closest('.reader-settings') && (isInsideOverlay(event.target) || overlayOpen())) return
 
     if (combo === 'Escape') {
       if (!document.fullscreenElement && manifest) back.go()
@@ -1309,7 +1350,7 @@ export default function ReaderPage() {
         update({ direction: prefs.direction === 'rtl' ? 'ltr' : 'rtl' })
         break
       case 'reader.bookmark':
-        if (bookmarkOffline) break
+        if (bookmarkDisabled) break
         event.preventDefault()
         toggleBookmark.mutate(page)
         break
@@ -1368,11 +1409,16 @@ export default function ReaderPage() {
   }, [])
 
   usePagedGestures(surface, {
-    enabled: mode !== 'vertical',
+    enabled: mode !== 'vertical' && !atEnd,
     zoom,
     zoomMax: ZOOM_MAX,
     rtl: prefs.direction === 'rtl',
-    onZoom: setZoom,
+    canTurnBack: spreadIndex > 0 || (splitting && half === 1) || manifest?.previousChapterId != null,
+    canTurnForward: true,
+    onZoom: (next) => {
+      zoomAnimate.current = false
+      setZoom(next)
+    },
     onTurn: (forward) => (forward ? next() : previous()),
   })
   useStripZoom(surface, {
@@ -1472,7 +1518,11 @@ export default function ReaderPage() {
       pendingTap.current = null
       if (Math.hypot(clientX - first.x, clientY - first.y) <= DOUBLE_TAP_SLOP) {
         zoomFocus.current = { x: clientX, y: clientY }
-        setZoom((z) => (z === 1 ? DOUBLE_TAP_ZOOM : 1))
+        setZoom((z) => {
+          const next = z === 1 ? DOUBLE_TAP_ZOOM : 1
+          if (next !== z) zoomAnimate.current = true
+          return next
+        })
         return
       }
       tapRef.current(first.x, first.y, first.bounds)
@@ -1604,7 +1654,7 @@ export default function ReaderPage() {
         readingCounted={readingCounted}
         bookmarked={bookmarked}
         bookmarkedPages={bookmarkedPages}
-        bookmarkDisabled={bookmarkOffline}
+        bookmarkDisabled={bookmarkDisabled}
         onToggleBookmark={() => toggleBookmark.mutate(page)}
         noteCount={manifest.noteCount ?? 0}
         notesOpen={notesOpen}
@@ -1635,36 +1685,7 @@ export default function ReaderPage() {
         }}
       />
 
-      {atEnd ? (
-        <ChapterEnd
-          manifest={manifest}
-          readingCounted={readingCounted}
-          rtl={prefs.direction === 'rtl'}
-          onNext={(nextId) => void goToChapter(nextId, true)}
-          onStay={() => setAtEnd(false)}
-          onOpenNotes={() => setNotesOpen(true)}
-          ratingPrompt={
-            checkpoint?.checkpoint && (
-              <RatingCheckpointPrompt
-                checkpoint={checkpoint.checkpoint}
-                soFar={checkpoint.provisionalRating}
-                onRate={(value) =>
-                  setSoFar.mutate(
-                    { seriesId: manifest.seriesId, rating: value },
-                    {
-                      onSuccess: () => {
-                        const rating = formatRating(value)
-                        notifications.show({ color: 'var(--ok)', message: now`Rated ${rating}/10 so far` })
-                      },
-                    },
-                  )
-                }
-                onDismiss={() => dismissCheckpoint.mutate(manifest.seriesId)}
-              />
-            )
-          }
-        />
-      ) : (
+      {!atEnd && (
         <div
           ref={setSurface}
           className="reader-surface"
@@ -1720,6 +1741,7 @@ export default function ReaderPage() {
               direction={prefs.direction}
               zoom={zoom}
               zoomFocus={zoomFocus}
+              zoomAnimate={zoomAnimate}
               scale={pagedScale}
               tone={tone}
               label={serverChapterLabel(manifest.label)}
@@ -1739,6 +1761,39 @@ export default function ReaderPage() {
             />
           )}
         </div>
+      )}
+
+      {endMounted && endChapter === manifest.chapterId && (
+        <ChapterEnd
+          key={`end-${manifest.chapterId}`}
+          manifest={manifest}
+          readingCounted={readingCounted}
+          rtl={prefs.direction === 'rtl'}
+          leaving={!atEnd}
+          onNext={(nextId) => void goToChapter(nextId, true)}
+          onStay={() => setAtEnd(false)}
+          onOpenNotes={() => setNotesOpen(true)}
+          ratingPrompt={
+            checkpoint?.checkpoint && (
+              <RatingCheckpointPrompt
+                checkpoint={checkpoint.checkpoint}
+                soFar={checkpoint.provisionalRating}
+                onRate={(value) =>
+                  setSoFar.mutate(
+                    { seriesId: manifest.seriesId, rating: value },
+                    {
+                      onSuccess: () => {
+                        const rating = formatRating(value)
+                        notifications.show({ color: 'var(--ok)', message: now`Rated ${rating}/10 so far` })
+                      },
+                    },
+                  )
+                }
+                onDismiss={() => dismissCheckpoint.mutate(manifest.seriesId)}
+              />
+            )
+          }
+        />
       )}
       <ServerEnhanceStatus
         phase={enhancePhase}
@@ -1796,9 +1851,7 @@ export default function ReaderPage() {
         />
       )}
 
-      {shortcutsOpen && (
-        <ShortcutSheet rtl={prefs.direction === 'rtl'} onClose={() => setShortcutsOpen(false)} />
-      )}
+      <ShortcutSheet opened={shortcutsOpen} rtl={prefs.direction === 'rtl'} onClose={() => setShortcutsOpen(false)} />
 
       {!phoneSheet && prefs.notesBeside && !atEnd && (
         <NotesMargin
@@ -1818,33 +1871,44 @@ export default function ReaderPage() {
         />
       )}
 
-      {phoneSheet ? (
-        <NotesPanel
-          key={`notes-${manifest.chapterId}`}
-          opened={notesOpen}
-          onClose={closeNotes}
-          chapterLabel={serverChapterLabel(manifest.label)}
-          inReader
-          zIndex={OVERLAY_Z}
-          {...notesBody}
-        />
-      ) : (
-        <NotesDropdown
-          key={`notes-${manifest.chapterId}`}
-          opened={notesOpen}
-          onClose={closeNotes}
-          title={t`Notes, ${serverChapterLabel(manifest.label)}`}
-          zIndex={OVERLAY_Z}
-          headerExtra={
-            <Switch
-              size="xs"
-              label={t`Beside the page`}
-              checked={prefs.notesBeside}
-              onChange={(event) => edit({ notesBeside: event.currentTarget.checked })}
-            />
-          }
-          {...notesBody}
-        />
+      {notesLoaded && (
+        <LazyBoundary
+          onError={() => {
+            setNotesLoaded(false)
+            closeNotes()
+          }}
+        >
+          <Suspense fallback={null}>
+            {phoneSheet ? (
+              <LazyNotesPanel
+                key={`notes-${manifest.chapterId}`}
+                opened={notesOpen}
+                onClose={closeNotes}
+                chapterLabel={serverChapterLabel(manifest.label)}
+                inReader
+                zIndex={OVERLAY_Z}
+                {...notesBody}
+              />
+            ) : (
+              <LazyNotesDropdown
+                key={`notes-${manifest.chapterId}`}
+                opened={notesOpen}
+                onClose={closeNotes}
+                title={t`Notes, ${serverChapterLabel(manifest.label)}`}
+                zIndex={OVERLAY_Z}
+                headerExtra={
+                  <Switch
+                    size="xs"
+                    label={t`Beside the page`}
+                    checked={prefs.notesBeside}
+                    onChange={(event) => edit({ notesBeside: event.currentTarget.checked })}
+                  />
+                }
+                {...notesBody}
+              />
+            )}
+          </Suspense>
+        </LazyBoundary>
       )}
 
       {mode === 'vertical' && prefs.progressRail && !atEnd && (
@@ -1865,7 +1929,11 @@ export default function ReaderPage() {
       )}
 
       {!atEnd && <PageStatus pageNumber={pageNumber} pageCount={shownCount} />}
-      {mode === 'vertical' && !atEnd && <AdaptiveDebugHud />}
+      {mode === 'vertical' && !atEnd && isAdaptiveDebugEnabled() && (
+        <Suspense fallback={null}>
+          <LazyAdaptiveDebugHud />
+        </Suspense>
+      )}
     </div>
   )
 }

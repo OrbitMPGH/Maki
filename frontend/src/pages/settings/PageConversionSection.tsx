@@ -1,3 +1,4 @@
+import '../../styles/page-conversion.css'
 import { Button, Divider, Group, Select, Stack, Text } from '@mantine/core'
 import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle'
 import { IconPlayerPause, IconPlayerPlay, IconSettings } from '../../lib/icons'

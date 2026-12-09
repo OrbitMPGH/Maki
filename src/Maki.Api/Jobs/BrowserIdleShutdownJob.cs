@@ -57,7 +57,7 @@ public class BrowserIdleShutdownJob(
         {
             try
             {
-                closed |= await browser.ReleaseIfIdleAsync(idleFor);
+                closed |= await browser.ReleaseIfEvictedAsync() | await browser.ReleaseIfIdleAsync(idleFor);
             }
             catch (Exception ex)
             {

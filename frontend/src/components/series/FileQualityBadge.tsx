@@ -1,5 +1,6 @@
 import { Stack, Text } from '@mantine/core'
 import { IconLock } from '../../lib/icons'
+import { plural } from '@lingui/core/macro'
 import { msg } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -55,11 +56,22 @@ export function FileQualityBadge({ quality }: { quality: ChapterFileQualityDto |
       : tierLabel
   const formatLabel = imageFormat ? renderLabel(FORMAT_LABEL[imageFormat] ?? imageFormat.toUpperCase()) : null
 
+  const accessibleParts = [
+    group,
+    pageCount != null ? plural(pageCount, { one: '# page', other: '# pages' }) : null,
+    formatLabel ? t`Format: ${formatLabel}` : null,
+    score != null ? t`Score: ${score}` : null,
+    trusted ? t`Protected from upgrades` : null,
+    cutoffUnmet ? t`Below the series' upgrade cutoff` : null,
+    !measured ? t`Not measured yet` : null,
+  ].filter(Boolean)
+
   return (
     <HoverTooltip
       withArrow
       multiline
-      label={
+      accessibleLabel={accessibleParts.join(', ')}
+      label={() => (
         <Stack gap={2}>
           {group && (
             <Text size="xs" fw={600}>
@@ -97,7 +109,7 @@ export function FileQualityBadge({ quality }: { quality: ChapterFileQualityDto |
             </Text>
           )}
         </Stack>
-      }
+      )}
     >
       <LightBadge
         color={TIER_COLOR[tier]}

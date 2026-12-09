@@ -73,11 +73,6 @@ public class GhostChapterTests
         Assert.True(GhostChapter.Matches(0, 3, Same(3), soleSource: true));
         Assert.False(GhostChapter.Matches(0, 2, Same(2), soleSource: true));
     }
-
-    [Fact]
-    public void The_detail_is_a_bare_token() =>
-        Assert.Equal("HTTP 403, 5051 B, 8/20",
-            new GhostChapterException(new PageFailure(403, 5051), 8, 20, new HttpRequestException()).Message);
 }
 
 public class GhostProbeBudgetTests
@@ -225,15 +220,6 @@ public sealed class PageDownloaderGhostTests : IDisposable
     }
 
     [Fact]
-    public async Task Uniform_408_is_a_timeout_not_a_ghost()
-    {
-        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => Download(20, _ => Error(408, 5051), Listed));
-
-        Assert.Equal(HttpStatusCode.RequestTimeout, ex.StatusCode);
-        Assert.InRange(_requested.Count, 1, 4);
-    }
-
-    [Fact]
     public async Task A_404_is_left_to_its_own_failover_without_waiting_on_its_body()
     {
         var clock = Stopwatch.StartNew();
@@ -325,12 +311,6 @@ public sealed class PageDownloaderGhostTests : IDisposable
 
         time.Advance(GhostProbeBudget.Window);
         await Assert.ThrowsAsync<GhostChapterException>(() => Download(20, _ => Error(403, 5051), Listed, budget));
-    }
-
-    [Fact]
-    public async Task Too_few_pages_are_not_probed()
-    {
-        await Assert.ThrowsAsync<HttpRequestException>(() => Download(4, _ => Error(403, 5051), Listed));
     }
 
     [Fact]

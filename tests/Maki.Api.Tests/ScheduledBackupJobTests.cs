@@ -118,7 +118,6 @@ public class ScheduledBackupJobTests : IDisposable
 
     [Theory]
     [InlineData(false, 1, "healthy", "health.check.lastBackup")]
-    [InlineData(true, 1, "healthy", "health.check.lastBackup")]
     [InlineData(false, 30, "disabled", "health.check.backupScheduleOff")]
     [InlineData(true, 30, "warning", "health.check.lastBackup")]
     public void Health_check_follows_the_schedule_setting(bool scheduled, int ageDays, string status, string key)

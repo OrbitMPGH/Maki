@@ -104,7 +104,7 @@ export const readerPrefs: ReaderPrefs = {
   enhanceWholeChapter: false,
   autoSkipRecap: false,
   progressRail: false,
-  adaptiveScroll: false,
+  adaptiveScroll: true,
   tapLayout: 'sides',
   tapWidth: 33,
   tapInvert: false,
@@ -650,6 +650,7 @@ export const libraryDefaults: LibrarySettings = {
   writeCoverToFolder: false,
   seriesFolderFormat: '{Series TitleYear}',
   chapterFormat: '{Series Title} - c{Chapter:000}',
+  chapterTitleFormat: '',
   renameImportedFiles: true,
   newSeriesMonitorMode: 'Smart',
 }
@@ -667,13 +668,13 @@ export const nameParsing: NameParsingSettings = {
 }
 
 export const namingTokens: NamingToken[] = [
-  { token: '{Series Title}', category: 'Series', description: 'The series title.', example: 'Lanterns Over Kasumi' },
-  { token: '{Series TitleYear}', category: 'Series', description: 'The series title followed by its start year.', example: 'Lanterns Over Kasumi (2021)' },
-  { token: '{Series Author}', category: 'Series', description: 'The first listed author.', example: 'Aoi Mizuhara' },
-  { token: '{Chapter}', category: 'Chapter', description: 'The chapter number. Add a format such as :000 to pad it.', example: '12' },
-  { token: '{Volume}', category: 'Chapter', description: 'The volume number when known.', example: '3' },
-  { token: '{Chapter Title}', category: 'Chapter', description: 'The chapter title when the source has one.', example: 'The Valley Forgets' },
-  { token: '{Source}', category: 'Release', description: 'The source the chapter came from.', example: 'MangaDex' },
+  { token: '{Series Title}', category: 'Series', description: 'The series title.', example: 'Lanterns Over Kasumi', allowInDisplay: true, displayExample: 'Lanterns Over Kasumi' },
+  { token: '{Series TitleYear}', category: 'Series', description: 'The series title followed by its start year.', example: 'Lanterns Over Kasumi (2021)', allowInDisplay: true, displayExample: 'Lanterns Over Kasumi (2021)' },
+  { token: '{Series Author}', category: 'Series', description: 'The first listed author.', example: 'Aoi Mizuhara', allowInDisplay: true, displayExample: 'Aoi Mizuhara' },
+  { token: '{Chapter}', category: 'Chapter', description: 'The chapter number. Add a format such as :000 to pad it.', example: '12', allowInDisplay: true, displayExample: '12' },
+  { token: '{Volume}', category: 'Chapter', description: 'The volume number when known.', example: '3', allowInDisplay: true, displayExample: '3' },
+  { token: '{Chapter Title}', category: 'Chapter', description: 'The chapter title when the source has one.', example: 'The Valley Forgets', allowInDisplay: true, displayExample: 'The Valley Forgets' },
+  { token: '{Source}', category: 'Release', description: 'The source the chapter came from.', example: 'MangaDex', allowInDisplay: false, displayExample: null },
 ]
 
 export const dumpProgressIdle: DumpProgress = {

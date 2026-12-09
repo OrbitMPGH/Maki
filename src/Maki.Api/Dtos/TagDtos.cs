@@ -155,8 +155,8 @@ public record SaveAutoTagRuleRequest(
 public static class RuleConditionDtos
 {
     /// <summary>The submitted groups, or the flat list as one group when no groups were sent.</summary>
-    public static IEnumerable<IEnumerable<Maki.Core.Tags.AutoTagCondition>?>? Groups(
-        List<List<AutoTagConditionDto>>? groups, List<AutoTagConditionDto>? conditions) =>
+    public static IEnumerable<IEnumerable<Maki.Core.Tags.AutoTagCondition?>?>? Groups(
+        IReadOnlyList<IReadOnlyList<AutoTagConditionDto?>?>? groups, IReadOnlyList<AutoTagConditionDto?>? conditions) =>
         groups is not null
             ? groups.Select(g => g?.Select(Condition))
             : conditions is null ? null : [conditions.Select(Condition)];
@@ -166,5 +166,6 @@ public static class RuleConditionDtos
         groups.Select(g => (IReadOnlyList<AutoTagConditionDto>)g.Select(c => new AutoTagConditionDto(c.Field, c.Value)).ToList())
             .ToList();
 
-    private static Maki.Core.Tags.AutoTagCondition Condition(AutoTagConditionDto c) => new(c.Field, c.Value);
+    private static Maki.Core.Tags.AutoTagCondition? Condition(AutoTagConditionDto? c) =>
+        c is null ? null : new(c.Field, c.Value);
 }

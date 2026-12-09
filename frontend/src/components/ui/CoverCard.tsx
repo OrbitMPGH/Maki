@@ -14,6 +14,7 @@ import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { CoverCardMenu } from './CoverCardMenu'
 import { useCardProgress } from '../../lib/cardProgress'
+import { useImageReveal } from '../../lib/useImageReveal'
 
 /** What a library entry offers while the server is out of reach. */
 export type OfflineAvailability = 'saved' | 'unavailable'
@@ -40,6 +41,7 @@ export const CoverCard = memo(function CoverCard({
   onToggle,
   offline,
   menu = false,
+  eager = false,
 }: {
   series: SeriesDto
   selectMode: boolean
@@ -58,10 +60,13 @@ export const CoverCard = memo(function CoverCard({
   onToggle: (id: number, shiftKey?: boolean) => void
   /** The library grid's menu button. Hidden in select mode and offline, where its actions cannot run. */
   menu?: boolean
+  /** Hints the browser to load above-the-fold covers immediately with high priority. */
+  eager?: boolean
 }) {
   const renderLabel = useLabel()
   const { t } = useLingui()
   const progressMode = useCardProgress()
+  const coverReveal = useImageReveal(series.coverUrl, eager)
   const download = seriesDownloadStateVisual(series)
   const status = seriesStatusVisual(series.status)
   const statusLabel = renderLabel(status.label)
@@ -152,6 +157,7 @@ export const CoverCard = memo(function CoverCard({
       to={`/series/${series.id}`}
       className="cover-card"
       style={series.coverAccent ? ({ '--series-accent': series.coverAccent } as React.CSSProperties) : undefined}
+      data-series-id={series.id}
       data-selected={selected || undefined}
       data-offline={offline}
       role={selectMode ? 'checkbox' : undefined}
@@ -172,11 +178,13 @@ export const CoverCard = memo(function CoverCard({
       <div className="cover-poster">
         {series.coverUrl ? (
           <img
+            {...coverReveal}
             src={series.coverUrl}
             srcSet={coverSrcSet(series.coverUrl)}
             sizes={COVER_CARD_SIZES}
             alt=""
-            loading="lazy"
+            loading={eager ? 'eager' : 'lazy'}
+            fetchPriority={eager ? 'high' : undefined}
             decoding="async"
           />
         ) : (
@@ -184,7 +192,7 @@ export const CoverCard = memo(function CoverCard({
         )}
         <div className="cover-scrim" />
 
-        {selectMode && <span className="cover-check" data-checked={selected || undefined} aria-hidden />}
+        <span className="cover-check" data-visible={selectMode || undefined} data-checked={selected || undefined} aria-hidden />
 
         {/* Ahead of the corner marks in the DOM so the link's accessible name starts with the title. */}
         <div className="cover-meta">

@@ -80,8 +80,10 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }: {
   const [pending, setPending] = useState<Set<number>>(new Set())
 
   const { data: lab } = useFeedbackLab()
+  const [tabSwitched, setTabSwitched] = useState(false)
   useEffect(() => {
     if (opened) setTab(initialTab)
+    else setTabSwitched(false)
   }, [opened, initialTab])
   const { data: states } = useFeedbackStates(cursor, 'recent')
   const { data: overrides } = useSignalOverrides()
@@ -218,8 +220,14 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }: {
       title={<ModalHeading title={<Trans>Manage signals</Trans>} />}
     >
       <Tabs
+        className="tab-stage"
+        data-tab-switched={tabSwitched || undefined}
         value={tab}
-        onChange={(value) => setTab(value === 'anime' ? 'anime' : 'titles')}
+        onChange={(value) => {
+          const next = value === 'anime' ? 'anime' : 'titles'
+          if (next !== tab) setTabSwitched(true)
+          setTab(next)
+        }}
         variant="unstyled"
         classNames={{ list: 'series-tabs sub-tabs', tab: 'series-tab' }}
       >

@@ -137,22 +137,6 @@ public class ScrobbleServiceTests
     }
 
     [Fact]
-    public async Task NativePassAsync_PushesToMangaUpdatesFromTheSeriesSlug()
-    {
-        using var db = new TestDb();
-        var user = db.SeedUser("reader", MakiPermission.None);
-        var series = db.SeedSeries("Slugged", configure: s => s.MangaUpdatesId = "pb8uwds");
-        SeedReading(db, user, series, 12);
-
-        var tracker = new FakeScrobbleTracker { TrackerName = "mangaupdates" };
-
-        await BuildService(db, new FakeUserSettingsStore(db))
-            .NativePassAsync(user, [tracker], ownsKavita: false, CancellationToken.None);
-
-        Assert.Contains(tracker.Pushes, p => p.RemoteId == "pb8uwds" && p.Chapter == 12);
-    }
-
-    [Fact]
     public async Task NativePassAsync_SendsABatchTrackersWritesTogetherAndRecordsEachOutcome()
     {
         using var db = new TestDb();
@@ -184,7 +168,7 @@ public class ScrobbleServiceTests
     }
 
     [Fact]
-    public async Task NativePassAsync_StoresABackOffAsAKey_NotAsAComputedDuration()
+    public async Task NativePassAsync_LogsABatchTrackersBackOffOnceAsAKey_AndLeavesTheSeriesStateAlone()
     {
         using var db = new TestDb();
         var user = db.SeedUser("reader", MakiPermission.None);
@@ -193,16 +177,141 @@ public class ScrobbleServiceTests
 
         var tracker = new FakeBatchTracker { FailFor = "pb8uwdt", BackOff = true };
 
-        await BuildService(db, new FakeUserSettingsStore(db))
+        var counts = await BuildService(db, new FakeUserSettingsStore(db))
             .NativePassAsync(user, [tracker], ownsKavita: false, CancellationToken.None);
 
         using var read = db.NewContext();
-        var error = read.SeriesScrobbleStates.AsNoTracking().Single(x => x.SeriesId == bad).Error;
-        Assert.Equal(ScrobbleService.BackedOffErrorKey, error);
+        Assert.Empty(read.SeriesScrobbleStates.AsNoTracking().Where(x => x.SeriesId == bad));
+        var log = Assert.Single(read.ScrobbleLog.AsNoTracking().Where(l => l.UserId == user));
+        Assert.Equal(ScrobbleService.BackedOffErrorKey, log.MessageKey);
+        Assert.Equal(1, counts.Errors);
         Assert.Equal(
             "scrobble.error.backedOff(service=MangaUpdates)",
-            ScrobbleService.RenderError(error, "MangaUpdates", new TestLocalizer()));
+            ScrobbleService.RenderError(ScrobbleService.BackedOffErrorKey, "MangaUpdates", new TestLocalizer()));
         Assert.Equal("refused", ScrobbleService.RenderError("refused", "MangaUpdates", new TestLocalizer()));
+    }
+
+    [Fact]
+    public async Task NativePassAsync_DropsABackedOffTrackerForTheRestOfThePass()
+    {
+        using var db = new TestDb();
+        var user = db.SeedUser("reader", MakiPermission.None);
+        var seriesIds = new[] { 100, 200, 300 }
+            .Select(id => db.SeedSeries($"Series {id}", configure: s => s.MangaBakaId = id))
+            .ToList();
+        foreach (var id in seriesIds)
+        {
+            SeedReading(db, user, id, 5);
+        }
+
+        using (var seed = db.NewContext())
+        {
+            foreach (var id in seriesIds)
+            {
+                seed.SeriesScrobbleStates.Add(new SeriesScrobbleState
+                {
+                    UserId = user, SeriesId = id, Service = "mangabaka", Chapter = 3, Status = "reading",
+                    SyncedAt = DateTime.UtcNow,
+                });
+            }
+
+            seed.SaveChanges();
+        }
+
+        var tracker = new FakeScrobbleTracker
+        {
+            Throw = new TrackerBackOffException("blocked", DateTimeOffset.UtcNow.AddMinutes(30)),
+        };
+
+        var counts = await BuildService(db, new FakeUserSettingsStore(db))
+            .NativePassAsync(user, [tracker], ownsKavita: false, CancellationToken.None);
+
+        Assert.Equal(1, tracker.Reads);
+        Assert.Equal(1, counts.Errors);
+        using var read = db.NewContext();
+        var log = Assert.Single(read.ScrobbleLog.AsNoTracking().Where(l => l.UserId == user));
+        Assert.Equal(ScrobbleService.BackedOffErrorKey, log.MessageKey);
+        Assert.All(read.SeriesScrobbleStates.AsNoTracking().ToList(), state =>
+        {
+            Assert.Equal(3, state.Chapter);
+            Assert.Null(state.Error);
+        });
+    }
+
+    [Fact]
+    public async Task NativePassAsync_StopsAskingForAGoneEntryUntilTheSeriesIdChanges()
+    {
+        using var db = new TestDb();
+        var user = db.SeedUser("reader", MakiPermission.None);
+        var series = db.SeedSeries("Merged away", configure: s => s.MangaBakaId = 100);
+        SeedReading(db, user, series, 5);
+
+        var tracker = new FakeScrobbleTracker { Throw = new TrackerEntryNotFoundException("not found (404)") };
+        var service = BuildService(db, new FakeUserSettingsStore(db));
+
+        var first = await service.NativePassAsync(user, [tracker], ownsKavita: false, CancellationToken.None);
+        var second = await service.NativePassAsync(user, [tracker], ownsKavita: false, CancellationToken.None);
+
+        Assert.Equal(1, tracker.Reads);
+        Assert.Equal(1, first.Errors);
+        Assert.Equal(new ScrobbleService.PassCounts(0, 0, 0), second);
+        using (var read = db.NewContext())
+        {
+            var error = read.SeriesScrobbleStates.AsNoTracking().Single(x => x.SeriesId == series).Error;
+            Assert.Equal(
+                "scrobble.error.remoteGone(service=MangaBaka, remote=100)",
+                ScrobbleService.RenderError(error, "MangaBaka", new TestLocalizer()));
+            var log = Assert.Single(read.ScrobbleLog.AsNoTracking().Where(l => l.UserId == user));
+            Assert.Equal(ScrobbleService.RemoteGoneErrorKey, log.MessageKey);
+        }
+
+        using (var context = db.NewContext())
+        {
+            context.Series.Single(s => s.Id == series).MangaBakaId = 101;
+            context.SaveChanges();
+        }
+
+        var fixedTracker = new FakeScrobbleTracker();
+        await service.NativePassAsync(user, [fixedTracker], ownsKavita: false, CancellationToken.None);
+
+        Assert.Contains(fixedTracker.Pushes, p => p.RemoteId == "101" && p.Chapter == 5);
+        using var after = db.NewContext();
+        Assert.Null(after.SeriesScrobbleStates.AsNoTracking().Single(x => x.SeriesId == series).Error);
+    }
+
+    [Fact]
+    public async Task NativePassAsync_SkipsAnUpToDateSeriesAndATrackerWithReadingOff()
+    {
+        using var db = new TestDb();
+        var user = db.SeedUser("reader", MakiPermission.None);
+        var synced = db.SeedSeries("Synced", configure: s => { s.MangaBakaId = 100; s.MalId = 10; });
+        var behind = db.SeedSeries("Behind", configure: s => { s.MangaBakaId = 200; s.MalId = 20; });
+        SeedReading(db, user, synced, 5);
+        SeedReading(db, user, behind, 7);
+        using (var seed = db.NewContext())
+        {
+            seed.SeriesScrobbleStates.Add(new SeriesScrobbleState
+            {
+                UserId = user, SeriesId = synced, Service = "mangabaka", Chapter = 5, Status = "reading",
+                SyncedAt = DateTime.UtcNow,
+            });
+            seed.SaveChanges();
+        }
+
+        var userSettings = new FakeUserSettingsStore(db);
+        await userSettings.SetAsync(user, SettingKeys.ScrobbleReadingKey("mal"), "false");
+        var mangaBaka = new FakeScrobbleTracker();
+        var mal = new FakeScrobbleTracker { TrackerName = "mal" };
+
+        var counts = await BuildService(db, userSettings)
+            .NativePassAsync(user, [mangaBaka, mal], ownsKavita: false, CancellationToken.None);
+
+        Assert.Equal(new ScrobbleService.PassCounts(1, 1, 0), counts);
+        var push = Assert.Single(mangaBaka.Pushes);
+        Assert.Equal(("200", 7), (push.RemoteId, push.Chapter));
+        Assert.Equal(0, mal.Reads);
+        using var read = db.NewContext();
+        Assert.Equal(7, read.SeriesScrobbleStates.AsNoTracking().Single(x => x.SeriesId == behind).Chapter);
     }
 
     [Fact]
@@ -870,6 +979,8 @@ public class ScrobbleServiceTests
         public List<bool> KeptStatus { get; } = [];
         public RemoteEntry Entry { get; init; } = new();
         public string TrackerName { get; init; } = "mangabaka";
+        public Exception? Throw { get; init; }
+        public int Reads { get; private set; }
 
         public string Name => TrackerName;
         public string Label => "MangaBaka";
@@ -880,8 +991,11 @@ public class ScrobbleServiceTests
         public Task<string?> UsernameAsync(int userId, CancellationToken ct = default) =>
             Task.FromResult<string?>("fake");
 
-        public Task<RemoteEntry> GetEntryAsync(int userId, string remoteId, CancellationToken ct = default) =>
-            Task.FromResult(Entry);
+        public Task<RemoteEntry> GetEntryAsync(int userId, string remoteId, CancellationToken ct = default)
+        {
+            Reads++;
+            return Throw is null ? Task.FromResult(Entry) : Task.FromException<RemoteEntry>(Throw);
+        }
 
         public Task UpdateAsync(
             int userId, string remoteId, int chapter, int volume, ScrobbleStatus status,

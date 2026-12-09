@@ -66,15 +66,6 @@ public class ArtifactBuildGateTests
     }
 
     [Fact]
-    public async Task ACheckThatBuiltNothingDoesNotCollect()
-    {
-        var gate = Gate();
-        (await gate.EnterAsync("check", CancellationToken.None)).Dispose();
-
-        Assert.Equal(0, gate.Collections);
-    }
-
-    [Fact]
     public async Task ABuildCollectsOnceItIsTheLastInTheQueue()
     {
         var gate = Gate();

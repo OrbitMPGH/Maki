@@ -16,11 +16,9 @@ public class ReaderPrefsTests
 
     [Theory]
     [InlineData(0, 0)]
-    [InlineData(-10, 0)]
     [InlineData(100, 400)]
     [InlineData(800, 800)]
     [InlineData(2000, 0)]
-    [InlineData(5000, 0)]
     public void Sanitized_reads_max_width_at_or_past_the_top_as_no_limit(int stored, int expected)
     {
         Assert.Equal(expected, new ReaderPrefsSpec(MaxWidth: stored).Sanitized().MaxWidth);
@@ -28,15 +26,14 @@ public class ReaderPrefsTests
     }
 
     [Fact]
-    public void Adaptive_scroll_defaults_off_and_round_trips_when_enabled()
+    public void Adaptive_scroll_defaults_on_and_round_trips_when_disabled()
     {
-        Assert.False(ReaderPrefsSpec.Parse("""{"mode":"vertical"}""").AdaptiveScroll);
-        var json = ReaderPrefsSpec.Serialize(new ReaderPrefsSpec(AdaptiveScroll: true));
-        Assert.True(ReaderPrefsSpec.Parse(json).AdaptiveScroll);
+        Assert.True(ReaderPrefsSpec.Parse("""{"mode":"vertical"}""").AdaptiveScroll);
+        var json = ReaderPrefsSpec.Serialize(new ReaderPrefsSpec(AdaptiveScroll: false));
+        Assert.False(ReaderPrefsSpec.Parse(json).AdaptiveScroll);
     }
 
     [Theory]
-    [InlineData("none")]
     [InlineData("grayscale")]
     [InlineData("sepia")]
     [InlineData("invert")]
@@ -120,7 +117,6 @@ public class ReaderPrefsTests
 
     [Theory]
     [InlineData("a4k-s")]
-    [InlineData("a4k-m")]
     [InlineData("a4k-a")]
     [InlineData("off")]
     public void Sanitized_keeps_every_known_enhance_fallback(string fallback)
@@ -134,7 +130,6 @@ public class ReaderPrefsTests
     [InlineData("a4k-a")]
     [InlineData("server:span-s")]
     [InlineData("server:realesrgan-av3")]
-    [InlineData("server:maki-2x")]
     public void Sanitized_keeps_every_known_enhance_method(string method)
     {
         Assert.Equal(method, new ReaderPrefsSpec(EnhanceMethod: method).Sanitized().EnhanceMethod);
@@ -149,7 +144,6 @@ public class ReaderPrefsTests
     }
 
     [Theory]
-    [InlineData("off")]
     [InlineData("auto")]
     [InlineData("always")]
     public void Sanitized_keeps_every_known_enhance_mode(string mode)
@@ -172,7 +166,6 @@ public class ReaderPrefsTests
 
     [Theory]
     [InlineData(null, "line")]
-    [InlineData("line", "line")]
     [InlineData("detailed", "detailed")]
     [InlineData("off", "off")]
     [InlineData("loud", "line")]

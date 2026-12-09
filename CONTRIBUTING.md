@@ -41,6 +41,7 @@ Every pull request targets `dev`, including fixes for bugs in a released version
    cd frontend
    npx tsc -b
    npm run check:secure-context
+   npm run check:design-drift
    ```
 
 4. Open a pull request with **base branch `dev`**. The GitHub default base for pull requests is
@@ -80,7 +81,7 @@ Release PRs from `dev` to `main` are titled with the version alone (`v0.36.0`).
 
 The description follows [the PR template](.github/pull_request_template.md). PRs here are reviewed
 by AI agents, which read the description first and then the diff, so the template asks for what a
-reviewer without your context needs: the intent, where to start reading, which `.claude/rules`
+reviewer without your context needs: the intent, where to start reading, which `docs/agent-notes`
 files apply, what the change touches (migrations, files on disk, external API clients), and what
 you did and did not verify. `gh pr create` skips the template unless you pass it, so fill a copy
 and use `gh pr create --body-file`.

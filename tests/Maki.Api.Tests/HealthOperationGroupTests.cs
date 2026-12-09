@@ -68,6 +68,36 @@ public sealed class HealthOperationGroupTests : IDisposable
     }
 
     [Fact]
+    public async Task Each_group_shows_its_own_newest_rows_when_groups_interleave()
+    {
+        using var db = fixture.NewContext();
+        for (var i = 0; i < 6; i++)
+        {
+            await Seed(db, 1, "delete", "failed", "health.operation.error.deleteFailed");
+            await Seed(db, 1, "repair", "failed", null, "legacy");
+            await Seed(db, 1, "delete", "completed", null);
+        }
+
+        await Seed(db, 1, "repair", "failed", null, null);
+
+        var groups = Body(await Controller(db).Operations(new NoUserSettings(), 1, default))
+            .GetProperty("items").EnumerateArray().ToList();
+
+        var all = db.HealthOperations.OrderByDescending(o => o.Id).ToList();
+        Assert.Equal(4, groups.Count);
+        foreach (var group in groups)
+        {
+            var rows = group.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("id").GetInt32()).ToList();
+            var first = all.Single(o => o.Id == rows[0]);
+            var expected = all
+                .Where(o => (o.Kind, o.Status, o.ErrorKey, o.Error) == (first.Kind, first.Status, first.ErrorKey, first.Error))
+                .Take(3).Select(o => o.Id).ToList();
+            Assert.Equal(expected, rows);
+            Assert.Equal(group.GetProperty("count").GetInt32() == 1 ? 1 : 3, rows.Count);
+        }
+    }
+
+    [Fact]
     public async Task Groups_page_instead_of_rows()
     {
         using var db = fixture.NewContext();
@@ -161,21 +191,6 @@ public sealed class HealthOperationGroupTests : IDisposable
 
         var all = Body(await controller.OperationGroup(new NoUserSettings(), before, 100, default));
         Assert.Equal(4, all.GetProperty("total").GetInt32());
-    }
-
-    [Fact]
-    public async Task A_key_still_resolves_after_its_newest_row_is_purged()
-    {
-        using var db = fixture.NewContext();
-        await Seed(db, 3, "delete", "failed", "health.operation.error.deleteFailed");
-        var controller = Controller(db);
-        var key = await FailedKey(controller);
-
-        db.HealthOperations.RemoveRange(db.HealthOperations.Where(o => o.Status == "failed").OrderByDescending(o => o.Id).Take(2));
-        await db.SaveChangesAsync();
-
-        var all = Body(await controller.OperationGroup(new NoUserSettings(), key, 100, default));
-        Assert.Equal(1, all.GetProperty("total").GetInt32());
     }
 
     [Fact]

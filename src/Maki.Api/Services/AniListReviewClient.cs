@@ -31,6 +31,8 @@ public partial class AniListReviewClient(IHttpClientFactory httpClientFactory, I
 
     private readonly ReviewCache<string> _cache = new(TimeSpan.FromHours(12));
 
+    internal int DropExpired() => _cache.DropExpired();
+
     public async Task<IReadOnlyList<MangaReview>?> GetReviewsAsync(int? aniListId, int? malId, CancellationToken ct = default)
     {
         if (aniListId is null && malId is null)

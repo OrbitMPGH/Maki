@@ -1,0 +1,323 @@
+/* --- Health workspace ------------------------------------------------------ */
+/* Three short facts side by side rather than a label column. */
+.health-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--mantine-spacing-md);
+}
+
+/* Background work in progress: a live dot, what it is with its counts underneath, a link out. */
+.health-running-list {
+  margin-top: var(--mantine-spacing-md);
+}
+.health-running-row {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  gap: 4px 12px;
+  align-items: baseline;
+  padding: 9px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+/* One check: state, what it says, what you can do about it. Baseline-aligned so the badge sits on
+   the first line of a message that wraps, and hairline-separated rather than boxed - a panel of
+   forty bordered rows reads as noise. */
+.health-check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px max-content;
+  gap: 6px 14px;
+  align-items: baseline;
+  padding: 9px 0;
+  border-top: 1px solid var(--hairline);
+}
+.health-check > .status-dot {
+  justify-self: start;
+}
+.health-check-actions {
+  display: flex;
+  gap: 4px;
+  align-self: center;
+  justify-content: flex-end;
+}
+/* A check that needs a decision: its own panel, status as icon and word on the left, the action on
+   the right. No coloured edge; the icon and the word carry the state. */
+.health-attention {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) max-content;
+  gap: 6px 14px;
+  align-items: center;
+}
+.health-attention > .signal-status {
+  align-self: start;
+  padding-top: 2px;
+}
+.health-attention > .health-check-group-collapse,
+.health-attention > .health-source-series-collapse,
+.health-attention > .health-check-group-body,
+.health-attention > .health-source-series {
+  grid-column: 2 / -1;
+}
+.health-check > .health-source-series-collapse {
+  grid-column: 1 / -1;
+}
+.health-disclosure-chevron {
+  transition: transform var(--dur-medium) var(--ease);
+}
+.health-disclosure-chevron[data-open] {
+  transform: rotate(180deg);
+}
+:root[data-reduce-motion] .health-disclosure-chevron {
+  transition: none;
+}
+/* A collapsed type's own rows, opened under its summary: indented to the message column so they
+   read as the group's members, each keeping its Open and Acknowledge. */
+.health-check-group-body {
+  margin-left: 14px;
+  border-left: 1px solid var(--hairline);
+  padding-left: 14px;
+}
+.health-check-group-body .health-check {
+  grid-template-columns: minmax(0, 1fr) max-content;
+}
+.health-check-group-body .health-check > .status-dot {
+  display: none;
+}
+/* Sixty series behind one outage must not push the rest of the checks off the page. */
+.health-source-series {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--mantine-radius-sm);
+}
+/* An acknowledged check is kept, not hidden: the decision was "stop telling me", not "this is
+   fine", and the row has to stay findable for whoever reverses it. The dot and the quieter
+   message carry the state; dimming the whole row took its text and buttons under 4.5:1. */
+.health-check[data-acknowledged] .status-dot {
+  color: var(--ink-3);
+}
+.health-check[data-acknowledged] .status-dot::before {
+  opacity: 0.45;
+}
+
+/* The category heading is a label, not a title: it separates groups inside one panel and must not
+   compete with the panel's own heading. */
+.health-group-label {
+  margin-top: var(--mantine-spacing-md);
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+}
+.health-group:first-of-type .health-group-label {
+  margin-top: 0;
+}
+
+/* Review dialogs: the archive's facts on the left, the actions that change it on the right, so
+   "delete this permanently" is never the thing directly under the thing you were reading. */
+.health-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 1fr);
+  gap: var(--mantine-spacing-lg);
+  align-items: start;
+}
+/* A one-line path inside would otherwise size the column instead of truncating. */
+.health-review-column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  grid-auto-rows: max-content;
+  gap: var(--mantine-spacing-md);
+}
+
+/* The bulk bar takes the place of the filter row's own affordances while a selection is live: it
+   says how many rows an action will hit, immediately above the rows themselves. */
+.health-bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-sm);
+  background: var(--surface-2);
+}
+
+/* Identical copies: which one stays is read first, by the role label leading each row, and the
+   path second. The open file is the shaded row so "this one" never needs a second look. */
+.health-copies {
+  display: grid;
+  gap: var(--mantine-spacing-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.health-copy {
+  display: grid;
+  gap: 4px;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-control);
+}
+.health-copy[data-this] {
+  background: var(--surface-2);
+}
+.health-copy-head {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+}
+.health-copy-role {
+  font-size: var(--type-meta);
+  font-weight: 600;
+  padding: 0 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--neutral) 16%, transparent);
+}
+.health-copy-role[data-role='keep'] {
+  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+.health-copy-role[data-role='spare'] {
+  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+}
+.health-copy-actions {
+  margin-top: var(--mantine-spacing-md);
+}
+/* The inline confirmation sits where the button was, so the eye does not have to travel to a dialog. */
+.health-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-sm);
+  padding: var(--mantine-spacing-sm);
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--danger) 7%, transparent);
+}
+.health-confirm[data-tone='neutral'] {
+  border-color: var(--hairline);
+  background: var(--surface-2);
+}
+/* A filter's answers above the table, one row per thing to do, the action on the right. */
+.health-summary {
+  display: grid;
+  padding-block: 0;
+}
+.health-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-sm);
+  padding-block: var(--mantine-spacing-xs);
+}
+.health-summary-row + .health-summary-row {
+  border-top: 1px solid var(--hairline);
+}
+.health-summary-row[data-active] {
+  box-shadow: inset 3px 0 0 var(--brand);
+  padding-inline-start: var(--mantine-spacing-sm);
+}
+.health-summary-label {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+/* What a list row learned beyond its own findings: where a missing file went, what an unlinked one needs. */
+.health-row-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 4px;
+}
+.health-row-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mantine-font-family-monospace);
+}
+/* The other copies of a grouped Files row, under the kept one's path. */
+.health-copy-list {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.health-copy-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.health-copy-list .health-copy-role {
+  flex-shrink: 0;
+  padding: 0 6px;
+}
+.health-copy-link {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mantine-font-family-monospace);
+}
+
+/* Two archives, same rows, so "which of these is the better copy" is read down a column instead of
+   held in your head between two cards. Label column first, then this file, then the linked one. */
+.health-compare {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 7px var(--mantine-spacing-md);
+  align-items: baseline;
+}
+
+@media (max-width: 47.9375em) {
+  .health-compare {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+  /* The third cell wraps under its own label rather than off the edge. */
+  .health-compare > :nth-child(3n) {
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 61.9375em) {
+  .health-review {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 47.9375em) {
+  .health-check {
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+  .health-attention {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .health-check-actions,
+  .health-source-series,
+  .health-attention > .health-check-group-collapse,
+  .health-attention > .health-source-series-collapse,
+  .health-attention > .health-check-group-body,
+  .health-attention > .health-source-series {
+    grid-column: 1 / -1;
+  }
+  .health-check-actions {
+    justify-content: flex-start;
+  }
+  .health-check-group-body {
+    margin-left: 0;
+  }
+}

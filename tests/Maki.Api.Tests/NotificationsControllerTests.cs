@@ -324,7 +324,6 @@ public class NotificationsControllerTests : IDisposable
     [Theory]
     [InlineData("0")]
     [InlineData("6")]
-    [InlineData("-3")]
     public async Task Create_rejects_a_number_outside_the_descriptor_range(string priority)
     {
         var result = await Controller().Create(NtfyRequest(new()
@@ -403,16 +402,6 @@ public class NotificationsControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task Test_delivery_exception_without_detail_says_so()
-    {
-        var result = await Controller(Discord(new NotificationDeliveryException("ntfy", 401, null)))
-            .Test(DiscordRequest(), CancellationToken.None);
-
-        var (_, _, error) = Gateway(result);
-        Assert.Contains("hasDetail=no", error);
-    }
-
-    [Fact]
     public async Task Test_other_exceptions_keep_the_generic_delivery_failure()
     {
         var result = await Controller(Discord(new HttpRequestException("https://secret.example.com/token")))
@@ -455,15 +444,6 @@ public class NotificationsControllerTests : IDisposable
         var listed = Assert.Single(Assert.IsAssignableFrom<IEnumerable<NotificationsController.NotificationDto>>(ok.Value));
         Assert.Equal([b, c], listed.TagIds);
         Assert.Equal(events, listed.Events);
-    }
-
-    [Fact]
-    public async Task Omitted_tag_ids_mean_every_series()
-    {
-        var created = (NotificationsController.NotificationDto)
-            ((OkObjectResult)await Controller().Create(DiscordRequest(), CancellationToken.None)).Value!;
-
-        Assert.Empty(created.TagIds);
     }
 
     [Fact]

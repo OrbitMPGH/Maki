@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Maki.Api.Localization;
 using System.Text;
 using System.Text.Json;
@@ -279,7 +280,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
         if (kind == "duplicate") return await DuplicateGroups(query, scope, page, ct);
         if (kind == "unlinked") return await UnlinkedCases(query, page, fileCase, ct);
         var total = await query.CountAsync(ct);
-        var ids = await query.OrderBy(f => f.RelativePath).Skip((Math.Max(page, 1) - 1) * 30).Take(30).Select(f => f.Id).ToListAsync(ct);
+        var ids = await query.OrderBy(f => f.RelativePath).Skip(SkipFor(page, 30)).Take(30).Select(f => f.Id).ToListAsync(ct);
         var items = await Rows(ids, ct);
         if (kind != "missing") return Ok(new { total, items });
         return Ok(new { total, items, moves = await MissingSummary(query, ids, ct) });
@@ -365,7 +366,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
         var listed = (fileCase == null ? classified : classified.Where(c => c.Case == fileCase).ToList())
             .OrderBy(c => c.RelativePath, StringComparer.OrdinalIgnoreCase).ToList();
         var byId = classified.ToDictionary(c => c.Id);
-        var ids = listed.Skip((Math.Max(page, 1) - 1) * 30).Take(30).Select(c => c.Id).ToList();
+        var ids = listed.Skip(SkipFor(page, 30)).Take(30).Select(c => c.Id).ToList();
         return Ok(new
         {
             total = listed.Count,
@@ -395,7 +396,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
             .Select(g => inScope == null ? g : g.Where(c => inScope.Contains(c.Id)).ToList())
             .Where(g => g.Count > 0)
             .OrderBy(g => g[0].RelativePath, StringComparer.OrdinalIgnoreCase).ToList();
-        var shown = groups.Skip((Math.Max(page, 1) - 1) * 30).Take(30).ToList();
+        var shown = groups.Skip(SkipFor(page, 30)).Take(30).ToList();
         var leadIds = shown.Select(g => g[0].Id).ToArray();
         var leads = await db.HealthFiles.AsNoTracking().Where(f => leadIds.Contains(f.Id))
             .Select(f => new { f.Id, f.RelativePath, f.Version, f.RootFolderId, f.SeriesId, f.ChapterFileId, f.Size, f.ContentHash, f.Status, f.AnalyzedAt })
@@ -857,15 +858,43 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
             .GroupBy(o => new { o.Kind, o.Status, o.ErrorKey, o.ErrorParamsJson, o.Error })
             .Select(g => new { g.Key.Kind, g.Key.Status, g.Key.ErrorKey, g.Key.ErrorParamsJson, g.Key.Error, Count = g.Count(), Newest = g.Max(o => o.Id) })
             .OrderByDescending(g => g.Newest)
-            .Skip((Math.Max(1, page) - 1) * OperationGroupPage).Take(OperationGroupPage)
+            .Skip(SkipFor(page, OperationGroupPage)).Take(OperationGroupPage)
             .ToListAsync(ct);
 
-        var previews = new List<List<HealthOperation>>(groups.Count);
-        foreach (var g in groups)
+        // Each group's newest rows, picked from one newest-first read of the keys rather than one query per
+        // group, which stops as soon as every group on the page has its rows.
+        var kinds = groups.Select(g => g.Kind).Distinct().ToList();
+        // Each group takes as many rows as its count allowed when it was read, so one that grew meanwhile
+        // cannot end the read before another has its rows.
+        var picked = groups.ToDictionary(g => (g.Kind, g.Status, g.ErrorKey, g.ErrorParamsJson, g.Error),
+            g => (Quota: Math.Min(g.Count, OperationGroupPreview), Ids: new List<int>()));
+        var missing = picked.Values.Sum(p => p.Quota);
+        if (missing > 0)
         {
-            var key = OperationGroupKey.From(g.Kind, g.Status, g.ErrorKey, g.ErrorParamsJson, g.Error);
-            previews.Add(await (await key.ApplyAsync(Listed(), ct)).OrderByDescending(o => o.Id).Take(OperationGroupPreview).ToListAsync(ct));
+            await foreach (var o in Listed()
+                               .Where(o => kinds.Contains(o.Kind))
+                               .OrderByDescending(o => o.Id)
+                               .Select(o => new { o.Id, o.Kind, o.Status, o.ErrorKey, o.ErrorParamsJson, o.Error })
+                               .AsAsyncEnumerable().WithCancellation(ct))
+            {
+                if (picked.TryGetValue((o.Kind, o.Status, o.ErrorKey, o.ErrorParamsJson, o.Error), out var group) &&
+                    group.Ids.Count < group.Quota)
+                {
+                    group.Ids.Add(o.Id);
+                    if (--missing == 0)
+                    {
+                        break;
+                    }
+                }
+            }
         }
+
+        var wanted = picked.Values.SelectMany(p => p.Ids).ToList();
+        var rows = await db.HealthOperations.AsNoTracking().Where(o => wanted.Contains(o.Id)).ToDictionaryAsync(o => o.Id, ct);
+        var previews = groups
+            .Select(g => picked[(g.Kind, g.Status, g.ErrorKey, g.ErrorParamsJson, g.Error)].Ids
+                .Where(rows.ContainsKey).Select(id => rows[id]).ToList())
+            .ToList();
 
         var rendered = await RenderedOperationsAsync(previews.SelectMany(p => p).ToList(), userSettings, ct);
         var items = new List<object>(groups.Count);
@@ -1144,7 +1173,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
     [HttpGet("history")]
     public async Task<IActionResult> History([FromQuery] int page = 1, CancellationToken ct = default)
     {
-        var rows = await db.HealthHistory.AsNoTracking().OrderByDescending(h => h.Id).Skip((Math.Max(1, page) - 1) * 30).Take(30).ToListAsync(ct);
+        var rows = await db.HealthHistory.AsNoTracking().OrderByDescending(h => h.Id).Skip(SkipFor(page, 30)).Take(30).ToListAsync(ct);
         var checkOf = (string? json) => HealthMonitor.HealthParams(json).GetValueOrDefault("check") as string;
         var checkIds = rows.Where(r => r.Kind == "transition").Select(r => checkOf(r.ParamsJson)).OfType<string>().Distinct().ToList();
         var checks = await db.HealthChecks.AsNoTracking().Where(c => checkIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
@@ -1174,10 +1203,32 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
         }
     }
 
+    /// <summary>
+    /// Archives whose whole-file hash a preview already checked, by path, with the length and write time
+    /// they had then. Clicking through a volume's pages hashed all of it (hundreds of MB, often over SMB)
+    /// on every click; now only the first click does, and each page is still checked against its own
+    /// <see cref="PageFingerprint.RawHash"/> before it is served.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, (long Length, DateTime Written, string Hash)> VerifiedArchives =
+        new(StringComparer.Ordinal);
+
+    private const int MaxVerifiedArchives = 64;
+
     private async Task<IActionResult> VerifiedPreview(string path, string? hash, PageFingerprint page, CancellationToken ct)
     {
-        await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (hash == null || Convert.ToHexString(await SHA256.HashDataAsync(input, ct)) != hash) return this.Conflict(localizer, "error.health.previewContentChanged");
+        // The length and write time come off the handle that is hashed and read, so a replace racing this
+        // request cannot pair one file's stamp with another's hash.
+        var handle = System.IO.File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        await using var input = new FileStream(handle, FileAccess.Read);
+        if (hash == null) return this.Conflict(localizer, "error.health.previewContentChanged");
+        var key = Path.GetFullPath(path);
+        var stamp = (RandomAccess.GetLength(handle), System.IO.File.GetLastWriteTimeUtc(handle), hash);
+        if (!(VerifiedArchives.TryGetValue(key, out var known) && known == stamp))
+        {
+            if (Convert.ToHexString(await SHA256.HashDataAsync(input, ct)) != hash) return this.Conflict(localizer, "error.health.previewContentChanged");
+            if (VerifiedArchives.Count >= MaxVerifiedArchives) VerifiedArchives.Clear();
+            VerifiedArchives[key] = stamp;
+        }
 
         if (ComicFile.IsPdf(path))
         {
@@ -1216,6 +1267,9 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
     public async Task<IActionResult> Findings([FromQuery] int? fileId = null, [FromQuery] string? state = null, [FromQuery] int page = 1, CancellationToken ct = default)
     {
         var query = db.HealthFindings.Where(f => (fileId == null || f.FileId == fileId) && (state == null || f.State == state));
-        return Ok(new { total = await query.CountAsync(ct), items = await query.OrderByDescending(f => f.Id).Skip((Math.Max(1, page)-1)*30).Take(30).ToListAsync(ct) });
+        return Ok(new { total = await query.CountAsync(ct), items = await query.OrderByDescending(f => f.Id).Skip(SkipFor(page, 30)).Take(30).ToListAsync(ct) });
     }
+
+    private static int SkipFor(int page, int pageSize) =>
+        (Math.Clamp(page, 1, int.MaxValue / pageSize) - 1) * pageSize;
 }

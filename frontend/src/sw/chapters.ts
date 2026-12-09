@@ -49,11 +49,28 @@ async function manifest(event: FetchEvent): Promise<Response> {
   return offlineResponse()
 }
 
+/** The page URL with and without the `avif` flag, for pages saved before the reader asked with it. */
+function pageVariants(url: string): string[] {
+  const parsed = new URL(url)
+  const join = parsed.search ? '&' : '?'
+  if (!parsed.searchParams.has('avif')) return [url, `${url}${join}avif=nogrid`, `${url}${join}avif=none`]
+  parsed.searchParams.delete('avif')
+  return [url, parsed.toString()]
+}
+
+async function savedPage(cacheName: string, url: string): Promise<Response | undefined> {
+  for (const variant of pageVariants(url)) {
+    const saved = await matchIn(cacheName, variant)
+    if (saved) return saved
+  }
+  return undefined
+}
+
 /** Saved pages come from the device; anything else goes to the network and is not kept. */
 async function page(event: FetchEvent): Promise<Response> {
   const userId = await currentUser()
   if (userId !== null) {
-    const saved = await matchIn(cacheNames.chapters(userId), event.request.url)
+    const saved = await savedPage(cacheNames.chapters(userId), event.request.url)
     if (saved) return saved
   }
   return passThrough(event.request)
@@ -70,7 +87,7 @@ async function thumb(event: FetchEvent, url: URL): Promise<Response> {
   const userId = await currentUser()
   if (userId !== null) {
     const full = `${url.origin}${url.pathname.replace('/thumb/', '/page/')}${url.search}`
-    const saved = await matchIn(cacheNames.chapters(userId), full)
+    const saved = await savedPage(cacheNames.chapters(userId), full)
     if (saved) return markOffline(saved)
   }
   return offlineResponse()

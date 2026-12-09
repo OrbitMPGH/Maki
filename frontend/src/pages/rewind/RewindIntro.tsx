@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import '../../styles/stats.css'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ActionIcon } from '@mantine/core'
 import { IconPlayerPauseFilled, IconPlayerPlayFilled, IconX } from '../../lib/icons'
-import { AnimatePresence, motion } from 'motion/react'
 import { useReduceMotion } from '../../lib/a11yPrefs'
-import { CINEMATIC, DWELL, EASE, EASE_LOOP, paced } from '../../lib/motion'
+import { CINEMATIC, DWELL, EASE_CSS, EASE_LOOP_CSS, pacedMs } from '../../lib/motion'
 import { useLingui } from '@lingui/react/macro'
 import type { ActivityStats } from '../../api/hooks'
 import { buildSlides } from './slides'
 import { AuthBandShapes } from '../../components/auth/AuthFrame'
+import { smallCoverUrl } from '../../lib/coverSrcSet'
 
 const SLIDE_MS = DWELL.rewindSlide * 1000
 
@@ -131,52 +132,9 @@ export function RewindIntro({
       style={{ outline: 'none' }}
       onClick={onTap}
     >
-      <AnimatePresence>
-        {backdropKey !== 'none' && (
-          <motion.div
-            key={backdropKey}
-            className="rewind-stage"
-            aria-hidden
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: reduced ? 0 : paced(CINEMATIC.backdrop), ease: EASE }}
-          >
-            {slide.mosaic ? (
-              <div className="auth-band">
-                <motion.div
-                  className="rewind-wall"
-                  initial={reduced ? false : { y: 0 }}
-                  animate={reduced ? undefined : { y: -120 }}
-                  transition={{ duration: DWELL.rewindSlide + 2, ease: EASE_LOOP }}
-                >
-                  {slide.mosaic.length > 0 ? (
-                    <div className="auth-band-shapes rewind-wall-covers">
-                      {Array.from({ length: 60 }, (_, i) => (
-                        <img key={i} src={slide.mosaic![i % slide.mosaic!.length]} alt="" />
-                      ))}
-                    </div>
-                  ) : (
-                    <AuthBandShapes />
-                  )}
-                </motion.div>
-                <div className="auth-band-scrim" />
-              </div>
-            ) : (
-              <>
-                <motion.div
-                  className="rewind-backdrop"
-                  style={{ backgroundImage: `url("${slide.backdrop}")` }}
-                  initial={reduced ? false : { scale: 1.12 }}
-                  animate={{ scale: 1 }}
-                  transition={{ duration: DWELL.rewindSlide + 1, ease: EASE }}
-                />
-                <div className="rewind-scrim" />
-              </>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {backdropKey !== 'none' && (
+        <RewindStage key={backdropKey} reduced={reduced} mosaic={slide.mosaic} backdrop={slide.backdrop} />
+      )}
 
       <div className="rewind-progress" aria-hidden>
         {slides.map((s, i) => (
@@ -228,20 +186,121 @@ export function RewindIntro({
         </ActionIcon>
       </div>
 
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={slide.key}
-          className="rewind-slide"
-          data-wall={slide.mosaic ? true : undefined}
-          initial={reduced ? false : { opacity: 0, y: 40 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={reduced ? undefined : { opacity: 0, y: -40 }}
-          transition={{ duration: paced(CINEMATIC.enter), ease: EASE }}
-        >
-          {slide.node}
-        </motion.div>
-      </AnimatePresence>
+      <RewindSlideFrame key={slide.key} reduced={reduced} isWall={Boolean(slide.mosaic)}>
+        {slide.node}
+      </RewindSlideFrame>
     </div>,
     document.body,
+  )
+}
+
+function RewindStage({
+  reduced,
+  mosaic,
+  backdrop,
+}: {
+  reduced: boolean
+  mosaic?: string[]
+  backdrop?: string | null
+}) {
+  const stageRef = useRef<HTMLDivElement>(null)
+  const wallRef = useRef<HTMLDivElement>(null)
+  const backdropRef = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    if (reduced) return
+    const anims: Animation[] = []
+    const stage = stageRef.current
+    if (stage && typeof stage.animate === 'function') {
+      anims.push(
+        stage.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: pacedMs(CINEMATIC.backdrop),
+          easing: EASE_CSS,
+        }),
+      )
+    }
+    const wall = wallRef.current
+    if (wall && typeof wall.animate === 'function') {
+      anims.push(
+        wall.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-120px)' }], {
+          duration: (DWELL.rewindSlide + 2) * 1000,
+          easing: EASE_LOOP_CSS,
+          fill: 'forwards',
+        }),
+      )
+    }
+    const bg = backdropRef.current
+    if (bg && typeof bg.animate === 'function') {
+      anims.push(
+        bg.animate([{ transform: 'scale(1.12)' }, { transform: 'scale(1)' }], {
+          duration: (DWELL.rewindSlide + 1) * 1000,
+          easing: EASE_CSS,
+          fill: 'forwards',
+        }),
+      )
+    }
+    return () => {
+      for (const a of anims) a.cancel()
+    }
+  }, [reduced])
+
+  return (
+    <div ref={stageRef} className="rewind-stage" aria-hidden>
+      {mosaic ? (
+        <div className="auth-band">
+          <div ref={wallRef} className="rewind-wall">
+            {mosaic.length > 0 ? (
+              <div className="auth-band-shapes rewind-wall-covers">
+                {Array.from({ length: 60 }, (_, i) => (
+                  <img key={i} src={smallCoverUrl(mosaic[i % mosaic.length])} alt="" loading="lazy" decoding="async" />
+                ))}
+              </div>
+            ) : (
+              <AuthBandShapes />
+            )}
+          </div>
+          <div className="auth-band-scrim" />
+        </div>
+      ) : (
+        <>
+          <div
+            ref={backdropRef}
+            className="rewind-backdrop"
+            style={{ backgroundImage: `url("${smallCoverUrl(backdrop)}")` }}
+          />
+          <div className="rewind-scrim" />
+        </>
+      )}
+    </div>
+  )
+}
+
+function RewindSlideFrame({
+  reduced,
+  isWall,
+  children,
+}: {
+  reduced: boolean
+  isWall: boolean
+  children: React.ReactNode
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (reduced || !el || typeof el.animate !== 'function') return
+    const anim = el.animate(
+      [
+        { opacity: 0, transform: 'translateY(40px)' },
+        { opacity: 1, transform: 'translateY(0)' },
+      ],
+      { duration: pacedMs(CINEMATIC.enter), easing: EASE_CSS },
+    )
+    return () => anim.cancel()
+  }, [reduced])
+
+  return (
+    <div ref={ref} className="rewind-slide" data-wall={isWall || undefined}>
+      {children}
+    </div>
   )
 }

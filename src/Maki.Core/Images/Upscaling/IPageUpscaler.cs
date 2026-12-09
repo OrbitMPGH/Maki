@@ -26,7 +26,60 @@ public interface IPageUpscaler
 }
 
 /// <summary>A page decoded for upscaling: the pixels, or why the page cannot be upscaled.</summary>
-public sealed record DecodedPage(Raster? Source, string? SkipReason);
+public sealed record DecodedPage(Raster? Source, string? SkipReason) : IDisposable
+{
+    public DecodedPage(NativeRaster nativeSource) : this(null, null) => NativeSource = nativeSource;
+
+    public NativeRaster? NativeSource { get; }
+
+    public int? Width => NativeSource?.Width ?? Source?.Width;
+
+    public int? Height => NativeSource?.Height ?? Source?.Height;
+
+    public void Dispose() => NativeSource?.Dispose();
+}
+
+/// <summary>Read-only view over either a native or managed decoded source page for upscaling.</summary>
+public readonly struct UpscaleSource
+{
+    private readonly Raster? _managed;
+    private readonly NativeRaster? _native;
+
+    public UpscaleSource(Raster managed) => _managed = managed;
+
+    public UpscaleSource(NativeRaster native) => _native = native;
+
+    public static implicit operator UpscaleSource(Raster managed) => new(managed);
+
+    public static implicit operator UpscaleSource(NativeRaster native) => new(native);
+
+    public int Width => _native?.Width ?? _managed!.Width;
+    public int Height => _native?.Height ?? _managed!.Height;
+    public int Bands => _native?.Bands ?? _managed!.Bands;
+    public int Stride => _native?.Stride ?? _managed!.Stride;
+    public ReadOnlySpan<byte> Pixels => _native is not null ? _native.Span : _managed!.Pixels;
+    public NativeRaster? Native => _native;
+    public Raster? Managed => _managed;
+
+    public UpscaleColourRows CreateColourRows(int scale) =>
+        _native is not null
+            ? new UpscaleColourRows(_native, scale)
+            : new UpscaleColourRows(_managed!.Pixels, _managed.Width, _managed.Height, scale);
+
+    public void TakeColourInto(IntPtr output, long outputLength, int width, int height, int threads)
+    {
+        if (_native is not null)
+        {
+            UpscalePixels.TakeColourFrom(output, outputLength, width, height, _native.Pointer, _native.ByteLength,
+                _native.Width, _native.Height, threads);
+        }
+        else
+        {
+            UpscalePixels.TakeColourFrom(output, outputLength, width, height, _managed!.Pixels,
+                _managed.Width, _managed.Height, threads);
+        }
+    }
+}
 
 /// <summary>The engine a page's tiles started on, reported through <see cref="UpscaleRun.Started"/>.</summary>
 /// <param name="Engine">The engine's name, such as <c>OnnxCpu</c> or <c>OpenVinoGpu</c>.</param>

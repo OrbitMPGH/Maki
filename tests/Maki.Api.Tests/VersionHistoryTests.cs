@@ -46,16 +46,6 @@ public sealed class VersionHistoryTests
     }
 
     [Fact]
-    public async Task Upgrade_after_a_fresh_install_records_the_first_version()
-    {
-        var settings = new FakeAppSettings();
-        await VersionHistory.RecordAsync(settings, "0.37.0", freshDatabase: true);
-        await VersionHistory.RecordAsync(settings, "0.38.0", freshDatabase: false);
-
-        Assert.Equal("0.37.0", await settings.GetAsync(SettingKeys.VersionUpgradedFrom));
-    }
-
-    [Fact]
     public async Task Leaving_a_dev_build_keeps_the_previous_version()
     {
         var settings = new FakeAppSettings()

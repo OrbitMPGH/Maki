@@ -158,7 +158,12 @@ public static class PublicAddressGuard
     /// </summary>
     public static SocketsHttpHandler CreateHandler(Uri? proxy = null)
     {
-        var handler = new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All };
+        var handler = new SocketsHttpHandler
+        {
+            AutomaticDecompression = DecompressionMethods.All,
+            PooledConnectionLifetime = ProxyRoutingHandler.PooledConnectionLifetime,
+            EnableMultipleHttp2Connections = true,
+        };
         if (proxy is not null)
         {
             handler.Proxy = new WebProxy(proxy);

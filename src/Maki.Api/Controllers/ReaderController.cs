@@ -240,7 +240,13 @@ public class ReaderController(
 
         var (previous, next) = await reader.NeighboursAsync(slice.Chapter, ct);
         var saved = await reader.ProgressAsync(id, ct);
-        var resolved = await profiles.ResolveAsync(slice.Series.Id, ct);
+        var userState = await db.UserSeriesStates.AsNoTracking()
+            .OwnedByScopeUser(db)
+            .Where(s => s.SeriesId == slice.Series.Id)
+            .Select(s => new { s.ReaderPrefsJson, s.ReadingProfileId, s.ReaderPageWidth })
+            .FirstOrDefaultAsync(ct);
+        var resolved = await profiles.ResolveForAsync(
+            slice.Series.Type, userState?.ReaderPrefsJson, userState?.ReadingProfileId, ct);
 
         // How far through the series this chapter sits, for the reader's own read meter. Same pair
         // of numbers the series page draws, so the two can never disagree: downloaded chapters (plus
@@ -270,20 +276,14 @@ public class ReaderController(
             ending.WantedCount > 0 ? ending.WantedCount : ending.ChapterCount);
 
         var enhanceServer = await enhanceAvailability.GetAsync(ct);
-        var tier = await db.ChapterFiles.AsNoTracking()
-            .Where(f => f.Id == slice.ChapterFileId)
-            .Select(f => f.Tier)
-            .FirstOrDefaultAsync(ct);
+        var tier = slice.FileTier;
         // Drawn with the first paint, so the toolbar badge and the page markers need no second request.
-        var notePages = await db.ChapterNotes
+        var notePages = await db.ChapterNotes.AsNoTracking()
             .Where(n => n.ChapterId == id && n.ParentId == null && n.DeletedAt == null)
             .Select(n => n.PageIndex)
             .ToListAsync(ct);
         // A stored answer rides along, so the first paint is already trimmed and nothing waits for it.
-        var pageWidth = await db.UserSeriesStates.AsNoTracking()
-            .Where(s => s.SeriesId == slice.Series.Id)
-            .Select(s => s.ReaderPageWidth)
-            .FirstOrDefaultAsync(ct);
+        var pageWidth = userState?.ReaderPageWidth;
         var credits = resolved.Prefs.HideCredits && ReaderCreditsCache.Applies(slice)
             ? await creditStore.GetAsync(slice, ct)
             : null;
@@ -437,6 +437,9 @@ public class ReaderController(
             Response.Headers.Vary = "Accept";
         }
 
+        var avif = AvifPages.IsAvif(entry) ? AvifPages.SupportOf(Request) : AvifSupport.Full;
+        representation += AvifPages.ETagSuffix(avif);
+
         var absIndex = slice.StartPage + page;
         // Read once, so the version, the ETag and what is served agree if a scan lands mid-request.
         var marks = watermarks?.Current(slice.ChapterFileId, slice.ArchiveSize);
@@ -489,15 +492,32 @@ public class ReaderController(
 
         if (jpegXl && contentType != JpegXlPages.MediaType)
         {
-            var (bytes, type) = await JpegXlPages.TranscodeAsync(stream, ct);
-            if (type == JpegXlPages.MediaType)
+            var transcoded = await JpegXlPages.TranscodeAsync(stream, ct);
+            if (transcoded.Stored is { } stored)
             {
                 // The page did not convert, so this is not the WebP the ETag names; never let it be kept.
                 Response.Headers.CacheControl = "no-store";
-                return File(bytes, type);
+                return File(stored, transcoded.ContentType);
             }
 
-            return File(bytes, type, lastModified: null, entityTag: etag);
+            return File(transcoded.Bytes!, transcoded.ContentType, lastModified: null, entityTag: etag);
+        }
+
+        if (avif != AvifSupport.Full)
+        {
+            var served = await AvifPages.ServeAsync(stream, avif, ct);
+            if (!served.MatchesETag)
+            {
+                // The page did not convert, so this is not the page the ETag names; never let it be kept.
+                Response.Headers.CacheControl = "no-store";
+                return served.Stream is not null
+                    ? File(served.Stream, served.ContentType)
+                    : File(served.Bytes!, served.ContentType);
+            }
+
+            return served.Stream is not null
+                ? File(served.Stream, served.ContentType, lastModified: null, entityTag: etag)
+                : File(served.Bytes!, served.ContentType, lastModified: null, entityTag: etag);
         }
 
         return File(stream, contentType, lastModified: null, entityTag: etag);
@@ -717,10 +737,10 @@ public class ReaderController(
                 return Ok();
             }
 
-            byte[] bytes;
+            NativeByteBuffer raw;
             try
             {
-                bytes = await System.IO.File.ReadAllBytesAsync(cached, ct);
+                raw = await NativeByteBuffer.ReadFileAsync(cached, ct);
             }
             catch (IOException)
             {
@@ -729,26 +749,29 @@ public class ReaderController(
             }
 
             UpscaledImage converted;
-            try
+            using (raw)
             {
-                // A conversion peaks at about 7 bytes a pixel (49 MB for a 7.5 MP page), twice what the
-                // gate's pixel budget assumes.
-                var (width, height) = JpegXl.ReadSize(bytes);
-                converted = await ImageWorkGate.RunAsync(
-                    () => Task.FromResult(ImageCodec.TranscodeUpscaledJpegXl(bytes)), 2 * ImageWorkGate.Weigh(width, height), ct);
-            }
-            catch (JpegXlException ex)
-            {
-                // Dropped, or the reader would read the 404 as an eviction, ask again, find the same file
-                // cached and loop. Without it the page is made again.
-                logger.LogInformation(ex, "Dropped the unreadable upscaled page {Path}", cached);
-                cache.Discard(cached);
-                return NotFound();
-            }
-            catch (NetVips.VipsException ex)
-            {
-                logger.LogInformation(ex, "Converting the upscaled page {Path} to WebP failed", cached);
-                return StatusCode(StatusCodes.Status500InternalServerError);
+                try
+                {
+                    // A conversion peaks at about 7 bytes a pixel (49 MB for a 7.5 MP page), twice what the
+                    // gate's pixel budget assumes.
+                    var (width, height) = JpegXl.ReadSize(raw.Span);
+                    converted = await ImageWorkGate.RunAsync(
+                        () => Task.FromResult(ImageCodec.TranscodeUpscaledJpegXl(raw.Span)), 2 * ImageWorkGate.Weigh(width, height), ct);
+                }
+                catch (JpegXlException ex)
+                {
+                    // Dropped, or the reader would read the 404 as an eviction, ask again, find the same file
+                    // cached and loop. Without it the page is made again.
+                    logger.LogInformation(ex, "Dropped the unreadable upscaled page {Path}", cached);
+                    cache.Discard(cached);
+                    return NotFound();
+                }
+                catch (NetVips.VipsException ex)
+                {
+                    logger.LogInformation(ex, "Converting the upscaled page {Path} to WebP failed", cached);
+                    return StatusCode(StatusCodes.Status500InternalServerError);
+                }
             }
 
             PageCache.DropAfterScan(cached);
@@ -775,14 +798,25 @@ public class ReaderController(
             return NotFound();
         }
 
-        var cached = await thumbnails.GetOrRenderAsync(slice, page, ct);
+        var webp = MediaCoverController.AcceptsWebp(Request);
+        var etag = new Microsoft.Net.Http.Headers.EntityTagHeaderValue(
+            $"\"t-{slice.ChapterFileId}-{slice.ArchiveVersion}-{slice.StartPage + page}{(webp ? "-w" : "")}\"");
+        Response.Headers.Append(Microsoft.Net.Http.Headers.HeaderNames.Vary, Microsoft.Net.Http.Headers.HeaderNames.Accept);
+        if (Request.GetTypedHeaders().IfNoneMatch.Any(t => t.Equals(etag)))
+        {
+            SetPageCacheControl(slice);
+            Response.GetTypedHeaders().ETag = etag;
+            return StatusCode(StatusCodes.Status304NotModified);
+        }
+
+        var cached = await thumbnails.GetOrRenderAsync(slice, page, ct, webp);
         if (cached is null)
         {
             return NotFound();
         }
 
         SetPageCacheControl(slice);
-        return PhysicalFile(cached, "image/jpeg");
+        return PhysicalFile(cached, webp ? "image/webp" : "image/jpeg", lastModified: null, entityTag: etag);
     }
 
     /// <summary>
@@ -1204,13 +1238,15 @@ public class ReaderController(
             .FirstOrDefaultAsync(ct);
         if (inProgress is not null)
         {
-            return Ok(new { chapterId = inProgress.ChapterId, page = inProgress.PageIndex });
+            return Ok(new ContinuePointDto(inProgress.ChapterId, inProgress.PageIndex));
         }
 
         var next = await continueReading.NextForAsync(seriesId, ct);
 
         return next is null
             ? this.NotFoundMessage(localizer, "error.reader.nothingToRead")
-            : Ok(new { chapterId = next.ChapterId, page = 0 });
+            : Ok(new ContinuePointDto(next.ChapterId, 0));
     }
 }
+
+public sealed record ContinuePointDto(int ChapterId, int Page);

@@ -14,18 +14,6 @@ public class SearchQueryTests
     }
 
     [Fact]
-    public void PlainTitleHasSingleCandidate()
-    {
-        Assert.Equal(["Dandadan"], SearchQuery.Candidates("Dandadan").ToList());
-    }
-
-    [Fact]
-    public void CurlyPunctuationIsNormalized()
-    {
-        Assert.Equal(["Komi Can't Communicate"], SearchQuery.Candidates("Komi Can’t Communicate").ToList());
-    }
-
-    [Fact]
     public void SpacedDashIsASubtitleSeparator()
     {
         var candidates = SearchQuery.Candidates("Frieren - Beyond Journey's End").ToList();

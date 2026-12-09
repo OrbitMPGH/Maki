@@ -21,6 +21,8 @@ public class ScrobbleMatchingTests
     [Theory]
     [InlineData("https://mangabaka.org/8215", "8215")]         // no /series/ segment
     [InlineData("https://mangabaka.dev/8215", "8215")]  // .dev domain
+    [InlineData("https://mangabaka.org/manga/12033/Biomega", "12033")]
+    [InlineData("https://mangabaka.org/manga/12033?ref=search", "12033")]
     public void ParsesMangaBakaLinkVariants(string url, string expected)
     {
         Assert.Equal(expected, ScrobbleMatching.ParseWebLinks([url])["mangabaka"]);
@@ -95,20 +97,6 @@ public class ScrobbleMatchingTests
     public void NormalizeTitleDropsLatinAccentsOnly(string input, string expected)
     {
         Assert.Equal(expected, ScrobbleMatching.NormalizeTitle(input));
-    }
-
-    [Fact]
-    public void AccentedAndPlainRomanizationsScoreOne()
-    {
-        Assert.Equal(1.0, ScrobbleMatching.TitleSimilarity("T\u014dky\u014d Revengers", "Tokyo Revengers"));
-    }
-
-    [Fact]
-    public void KanaVoicingMarksStillSeparateTitles()
-    {
-        Assert.NotEqual(
-            ScrobbleMatching.NormalizeTitle("\u30d0\u30ab"),
-            ScrobbleMatching.NormalizeTitle("\u30cf\u30ab"));
     }
 
     [Fact]

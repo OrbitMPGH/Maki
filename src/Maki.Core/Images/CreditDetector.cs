@@ -74,6 +74,12 @@ public static class CreditDetector
 {
     public const int Width = RecapDetector.Width;
 
+    /// <summary>
+    /// <see cref="ShrinkThumb"/> counts each row's colour and white pixels in bytes, so a row can hold at
+    /// most 255 pixels. This stops compiling once <see cref="Width"/> no longer fits a byte.
+    /// </summary>
+    private const byte RowCountCeiling = Width;
+
     /// <summary>Bumped whenever a change to matching or settling could change an answer; stored answers below it are found again.</summary>
     public const int Version = 2;
 
@@ -316,39 +322,134 @@ public static class CreditDetector
     public static CreditPage Shrink(byte[] image)
     {
         using var thumb = ImageCodec.Thumbnail(image, Width, 10_000_000, Enums.Size.Both);
+        return ShrinkThumb(thumb);
+    }
+
+    /// <inheritdoc cref="Shrink(byte[])"/>
+    public static CreditPage Shrink(Stream image)
+    {
+        using var thumb = ImageCodec.ThumbnailLoaded(image, Width, 10_000_000, Enums.Size.Both);
+        try
+        {
+            var result = ShrinkThumb(thumb.Image);
+            thumb.ThrowIfReadFailed();
+            return result;
+        }
+        catch
+        {
+            thumb.ThrowIfReadFailed();
+            throw;
+        }
+    }
+
+    private static CreditPage ShrinkThumb(VipsImage thumb)
+    {
         using var srgb = thumb.Colourspace(Enums.Interpretation.Srgb);
         using var flat = srgb.HasAlpha() ? srgb.Flatten(background: [255, 255, 255]) : srgb.Copy();
         using var exact = flat.Width == Width ? flat.Copy() : flat.Resize((double)Width / flat.Width, vscale: 1.0);
         using var cast = exact.Cast(Enums.BandFormat.Uchar);
-        // Read twice below (grey and colour), and a thumbnail can only be read through once.
-        using var rgb = cast.CopyMemory();
-        using var grey = rgb.Colourspace(Enums.Interpretation.Bw);
-        using var band = grey.Bands > 1 ? grey.ExtractBand(0) : grey.Copy();
-        using var greyBytes = band.Cast(Enums.BandFormat.Uchar);
 
-        var height = rgb.Height;
-        var bands = rgb.Bands;
-        var pixels = rgb.WriteToMemory<byte>();
+        var height = cast.Height;
+        var bands = cast.Bands;
+        var pixels = cast.WriteToMemory<byte>();
         var colour = new byte[height];
         var white = new byte[height];
-        for (var y = 0; y < height; y++)
+        var hasChroma = false;
+
+        if (bands >= 3)
         {
-            for (var x = 0; x < Width; x++)
+            for (var y = 0; y < height; y++)
             {
-                var at = (y * Width + x) * bands;
-                int max = pixels[at], min = pixels[at];
-                for (var c = 1; c < Math.Min(bands, 3); c++)
+                var at = y * Width * bands;
+                byte rowColour = 0;
+                byte rowWhite = 0;
+                for (var x = 0; x < Width; x++, at += bands)
                 {
-                    max = Math.Max(max, pixels[at + c]);
-                    min = Math.Min(min, pixels[at + c]);
+                    int r = pixels[at], g = pixels[at + 1], b = pixels[at + 2];
+                    if (r == g && g == b)
+                    {
+                        if (r > WhiteFloor)
+                        {
+                            rowWhite++;
+                        }
+                    }
+                    else
+                    {
+                        hasChroma = true;
+                        var max = Math.Max(r, Math.Max(g, b));
+                        var min = Math.Min(r, Math.Min(g, b));
+                        if (max - min > ColourSpread)
+                        {
+                            rowColour++;
+                        }
+
+                        if (min > WhiteFloor)
+                        {
+                            rowWhite++;
+                        }
+                    }
                 }
 
-                colour[y] += (byte)(max - min > ColourSpread ? 1 : 0);
-                white[y] += (byte)(min > WhiteFloor ? 1 : 0);
+                colour[y] = rowColour;
+                white[y] = rowWhite;
+            }
+        }
+        else
+        {
+            hasChroma = true;
+            for (var y = 0; y < height; y++)
+            {
+                var at = y * Width * bands;
+                byte rowColour = 0;
+                byte rowWhite = 0;
+                for (var x = 0; x < Width; x++, at += bands)
+                {
+                    int max = pixels[at], min = pixels[at];
+                    for (var c = 1; c < bands; c++)
+                    {
+                        max = Math.Max(max, pixels[at + c]);
+                        min = Math.Min(min, pixels[at + c]);
+                    }
+
+                    if (max - min > ColourSpread)
+                    {
+                        rowColour++;
+                    }
+
+                    if (min > WhiteFloor)
+                    {
+                        rowWhite++;
+                    }
+                }
+
+                colour[y] = rowColour;
+                white[y] = rowWhite;
             }
         }
 
-        return new CreditPage(new GreyPage(greyBytes.WriteToMemory<byte>(), greyBytes.Height), colour, white);
+        byte[] grey;
+        if (hasChroma)
+        {
+            // Keep colour-to-grey conversion bit-identical to libvips Colourspace(Bw) so stored StripVersion 1
+            // strips, bank entries and notice fingerprints match across installs and versions.
+            using var fromMem = VipsImage.NewFromMemory(pixels, Width, height, bands, Enums.BandFormat.Uchar);
+            using var tagged = fromMem.Copy(interpretation: Enums.Interpretation.Srgb);
+            using var bw = tagged.Colourspace(Enums.Interpretation.Bw);
+            using var band = bw.Bands > 1 ? bw.ExtractBand(0) : bw.Copy();
+            using var greyImg = band.Format == Enums.BandFormat.Uchar ? band.Copy() : band.Cast(Enums.BandFormat.Uchar);
+            grey = greyImg.WriteToMemory<byte>();
+        }
+        else
+        {
+            // Every pixel is neutral, so its grey level is any one channel.
+            grey = new byte[height * Width];
+            for (int i = 0, at = 0; i < grey.Length; i++, at += bands)
+            {
+                grey[i] = pixels[at];
+            }
+        }
+
+        return new CreditPage(new GreyPage(grey, height), colour, white);
     }
 
     /// <summary>

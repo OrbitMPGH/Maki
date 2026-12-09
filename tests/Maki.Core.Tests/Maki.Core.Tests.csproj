@@ -28,4 +28,16 @@
 
   <Import Project="..\..\distribution\libjxl\LibJxl.targets" />
 
+  <PropertyGroup>
+    <_SevenZipArch>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)</_SevenZipArch>
+    <_SevenZipRid Condition="'$(_SevenZipArch)' == 'X64' And $([MSBuild]::IsOSPlatform('Windows'))">win-x64</_SevenZipRid>
+    <_SevenZipRid Condition="'$(_SevenZipArch)' == 'X64' And $([MSBuild]::IsOSPlatform('Linux'))">linux-x64</_SevenZipRid>
+    <_SevenZipRid Condition="'$(_SevenZipArch)' == 'Arm64' And $([MSBuild]::IsOSPlatform('Linux'))">linux-arm64</_SevenZipRid>
+    <_SevenZipDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '.artifacts', '7zip', '$(_SevenZipRid)'))</_SevenZipDir>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(_SevenZipRid)' != '' And Exists('$(_SevenZipDir)')">
+    <None Include="$(_SevenZipDir)**" Link="7zip\%(RecursiveDir)%(Filename)%(Extension)" Visible="false"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

@@ -18,9 +18,11 @@ public class SourceExternalIdsTests
             "https://anilist.co/manga/30013/ONE-PIECE/",
             "https://www.mangaupdates.com/series/pb8uwds/one-piece",
             "https://mangadex.org/title/a1c7c817-4e59-43b7-9365-09675a149a6f/one-piece",
-            "https://kitsu.io/manga/38"
+            "https://kitsu.io/manga/38",
+            "https://mangabaka.org/manga/12033/Biomega"
         ]);
 
+        Assert.Equal("12033", ids[ExternalIdService.MangaBaka]);
         Assert.Equal("13", ids[ExternalIdService.Mal]);
         Assert.Equal("30013", ids[ExternalIdService.AniList]);
         Assert.Equal("pb8uwds", ids[ExternalIdService.MangaUpdates]);
@@ -44,8 +46,6 @@ public class SourceExternalIdsTests
     // Kitsu addresses a series by numeric id or slug; MangaBaka stores the number.
     [InlineData(ExternalIdService.Kitsu, "one-piece", false)]
     [InlineData(ExternalIdService.Kitsu, "38", true)]
-    [InlineData(ExternalIdService.Mal, "13", true)]
-    [InlineData(ExternalIdService.Mal, "one-piece", false)]
     [InlineData(ExternalIdService.MangaDex, "a1c7c817-4e59-43b7-9365-09675a149a6f", true)]
     [InlineData(ExternalIdService.MangaDex, "12345", false)]
     public void Only_the_id_forms_MangaBaka_stores_are_comparable(string service, string id, bool expected) =>

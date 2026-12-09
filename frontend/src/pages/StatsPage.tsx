@@ -1,3 +1,4 @@
+import '../styles/stats.css'
 import { useMemo, useState, type ComponentType } from 'react'
 import { Button, Select } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -6,12 +7,14 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import '@mantine/charts/styles.css'
 import { IconPlayerPlay } from '../lib/icons'
 import { useActivityStats, useActivityYears } from '../api/hooks'
+import { useStatsInsights } from '../api/stats'
 import { useUsers } from '../api/auth'
 import { useAuth } from '../auth/AuthProvider'
 import { PageHeader } from '../components/ui/PageHeader'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { useLabel } from '../i18n-context'
-import { RewindIntro } from './rewind/RewindIntro'
+import { LazyOverlay } from '../components/LazyOverlay'
+import { retryableLazy } from '../lib/retryableLazy'
 import { RangeControl } from './stats/RangeControl'
 import { StatsRail } from './stats/StatsRail'
 import { StatsSection } from './stats/StatsSection'
@@ -30,6 +33,10 @@ import ReadingSection from './stats/sections/ReadingSection'
 import RhythmSection from './stats/sections/RhythmSection'
 import TasteSection from './stats/sections/TasteSection'
 import type { StatsSectionProps } from './stats/sections/types'
+
+const LazyRewindIntro = retryableLazy(() =>
+  import('./rewind/RewindIntro').then((m) => ({ default: m.RewindIntro })),
+)
 
 const SECTION_COMPONENTS: Record<StatsSectionKey, ComponentType<StatsSectionProps>> = {
   reading: ReadingSection,
@@ -81,32 +88,68 @@ export default function StatsPage() {
   const [introOpen, setIntroOpen] = useState(false)
   const rewindYear = preset === 'year' ? year : currentYear
   const rewindRange = useMemo(() => calendarRange(rewindYear, null), [rewindYear])
-  const { data: rewindStats } = useActivityStats(rewindRange.from, rewindRange.to, viewUserId)
+  const {
+    data: rewindStats,
+    isFetching: rewindLoading,
+    isError: rewindError,
+    refetch: refetchRewind,
+  } = useActivityStats(
+    rewindRange.from,
+    rewindRange.to,
+    viewUserId,
+    introOpen || (preset === 'year' && month === null),
+  )
+
+  const rewindVisible = introOpen && !rewindError && Boolean(rewindStats)
 
   const canPlayRewind =
-    rewindStats !== undefined &&
-    (rewindStats.totals.chaptersRead > 0 ||
-      rewindStats.totals.volumesRead > 0 ||
-      rewindStats.totals.readingSeconds > 0 ||
-      rewindStats.totals.chaptersDownloaded > 0 ||
-      rewindStats.totals.seriesAdded > 0 ||
-      rewindStats.totals.seriesRemoved > 0)
+    years !== undefined
+      ? years.includes(rewindYear)
+      : rewindStats !== undefined &&
+        (rewindStats.totals.chaptersRead > 0 ||
+          rewindStats.totals.volumesRead > 0 ||
+          rewindStats.totals.readingSeconds > 0 ||
+          rewindStats.totals.chaptersDownloaded > 0 ||
+          rewindStats.totals.seriesAdded > 0 ||
+          rewindStats.totals.seriesRemoved > 0)
+
+  // Subscribe to the active window's queries (deduplicated with Reading/Rhythm/Taste sections) so
+  // switching ranges dims stale data smoothly instead of looking frozen until the new payload lands.
+  const activityQuery = useActivityStats(range.from, range.to, viewUserId)
+  const insightsQuery = useStatsInsights(
+    range.from,
+    range.to,
+    viewUserId,
+    !!activityQuery.data?.readTrackingAvailable,
+  )
+  const rangeStale = activityQuery.isPlaceholderData || insightsQuery.isPlaceholderData
 
   const sectionProps: StatsSectionProps = { userId: viewUserId, range, previous, preset, windowLabel }
   const scopes: Partial<Record<StatsSectionKey, string>> = {
     habits: t`All time`,
     library: t`Whole library`,
   }
+  const windowedSections = new Set<StatsSectionKey>(['reading', 'rhythm', 'taste'])
 
   return (
     <SurfaceFrame width="full" pageStyle="editorial">
-      {introOpen && rewindStats && (
-        <RewindIntro
-          stats={rewindStats}
-          label={String(rewindYear)}
-          onClose={() => setIntroOpen(false)}
-        />
-      )}
+      <LazyOverlay
+        open={Boolean(rewindVisible && rewindStats)}
+        onFailed={() => {
+          LazyRewindIntro.reset()
+          setIntroOpen(false)
+        }}
+      >
+        {() =>
+          rewindVisible && rewindStats ? (
+            <LazyRewindIntro
+              stats={rewindStats}
+              label={String(rewindYear)}
+              onClose={() => setIntroOpen(false)}
+            />
+          ) : null
+        }
+      </LazyOverlay>
 
       <PageHeader
         title={<Trans>Stats</Trans>}
@@ -129,8 +172,12 @@ export default function StatsPage() {
             {viewUserId === undefined && (
               <Button
                 leftSection={<IconPlayerPlay size={16} />}
-                onClick={() => setIntroOpen(true)}
+                onClick={() => {
+                  if (rewindError) void refetchRewind()
+                  setIntroOpen(true)
+                }}
                 disabled={!canPlayRewind}
+                loading={introOpen && rewindLoading && !rewindStats}
                 title={t`Play the ${rewindYear} retrospective`}
               >
                 <Trans>Play Rewind</Trans>
@@ -151,6 +198,7 @@ export default function StatsPage() {
             onMonthChange={setMonth}
             yearOptions={yearOptions}
             size="xs"
+            pending={rangeStale}
           />
         }
       />
@@ -165,6 +213,7 @@ export default function StatsPage() {
               icon={s.icon}
               title={renderLabel(s.label)}
               scope={scopes[s.key]}
+              stale={rangeStale && windowedSections.has(s.key)}
             >
               <Section {...sectionProps} />
             </StatsSection>

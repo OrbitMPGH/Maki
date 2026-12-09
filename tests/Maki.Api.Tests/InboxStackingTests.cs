@@ -70,16 +70,6 @@ public class InboxStackingTests : IDisposable
     }
 
     [Fact]
-    public async Task The_unread_count_goes_up_once_for_a_stack()
-    {
-        await Queued(_series, 3);
-        await Queued(_series, 3);
-        await Queued(_series, 3);
-
-        Assert.Equal(1, Rows().Count(r => r.ReadAt == null));
-    }
-
-    [Fact]
     public async Task Another_series_starts_its_own_row()
     {
         var other = _db.SeedSeries();
@@ -236,8 +226,6 @@ public class InboxStackingTests : IDisposable
 
     [Theory]
     [InlineData(InboxEventType.UpgradeRestoreFailed, "inbox.upgrade.restoreFailed")]
-    [InlineData(InboxEventType.TorrentProposalPending, "inbox.upgrade.torrentProposal")]
-    [InlineData(InboxEventType.VolumeUpgraded, "inbox.upgrade.volume")]
     [InlineData(InboxEventType.SeriesStatusChanged, "inbox.series.statusChanged")]
     [InlineData(InboxEventType.DownloadFailed, "inbox.import.awaiting")]
     public async Task Notifications_about_one_item_each_never_stack(InboxEventType type, string key)

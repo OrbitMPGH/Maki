@@ -19,6 +19,7 @@ public class IdleUnloadJobTests
         { "artifact", ArtifactIdleUnloadJob.Resolve },
         { "embedder", EmbedderIdleUnloadJob.Resolve },
         { "vector", ArtifactIdleUnloadJob.ResolveVector },
+        { "core", ArtifactIdleUnloadJob.ResolveCore },
         { "browser", BrowserIdleShutdownJob.Resolve },
         { "ef-query-cache", Maki.Data.EfQueryCache.ResolveMinutes },
     };
@@ -120,13 +121,6 @@ public class IdleUnloadJobTests
         Assert.Equal(0, EmbedderIdleUnloadJob.Resolve("0"));
         Assert.Equal(0, BrowserIdleShutdownJob.Resolve("0"));
         Assert.Equal(0, ArtifactIdleUnloadJob.ResolveVector("0"));
-    }
-
-    /// <summary>One minute, matching the job's one-minute tick, so a browser goes one to two minutes after its last call.</summary>
-    [Fact]
-    public void Browsers_close_after_one_idle_minute_unless_overridden()
-    {
-        Assert.Equal(1, BrowserIdleShutdownJob.Resolve(null));
-        Assert.Equal(3, BrowserIdleShutdownJob.Resolve("3"));
+        Assert.Equal(0, ArtifactIdleUnloadJob.ResolveCore("0"));
     }
 }

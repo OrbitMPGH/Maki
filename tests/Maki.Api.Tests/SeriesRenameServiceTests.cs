@@ -320,6 +320,65 @@ public class SeriesRenameServiceTests : IDisposable
             db.ChapterFiles.Single(f => f.SeriesId == id).RelativePath);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Rename_refuses_while_the_root_is_unreachable(bool emptyMountPoint)
+    {
+        var id = SeedSeries("Berserk", "Berserk", chapters: (24m, 3, "en"));
+        Directory.Delete(_root, recursive: true);
+        if (emptyMountPoint)
+        {
+            Directory.CreateDirectory(_root);
+        }
+
+        var result = await Service().RenameAsync(id, CancellationToken.None);
+
+        Assert.False(result.Applied);
+        Assert.Equal("error.series.rootUnavailable", result.ErrorCode);
+        using var db = _db.NewContext();
+        Assert.Equal("Berserk", db.Series.Single(s => s.Id == id).FolderName);
+        Assert.StartsWith("Berserk" + Path.DirectorySeparatorChar, db.ChapterFiles.Single(f => f.SeriesId == id).RelativePath);
+    }
+
+    [Fact]
+    public async Task Rename_many_reports_an_unreachable_root_per_series()
+    {
+        var offline = SeedSeries("Berserk", "Berserk", chapters: (24m, 3, "en"));
+        using (var db = _db.NewContext())
+        {
+            db.RootFolders.Single(r => r.Id == db.Series.Single(s => s.Id == offline).RootFolderId).Path =
+                Path.Combine(_root, "unmounted");
+            db.SaveChanges();
+        }
+
+        var online = SeedSeries("Vagabond", "Vagabond", chapters: (1m, 1, "en"));
+
+        var results = await Service().RenameManyAsync([offline, online], CancellationToken.None);
+
+        Assert.Equal("error.series.rootUnavailable", results[0].ErrorCode);
+        Assert.True(results[1].Applied);
+    }
+
+    [Fact]
+    public async Task A_missing_series_folder_repoints_only_the_files_found_under_the_new_one()
+    {
+        var id = SeedSeries("Berserk", "Berserk", chapters: [(24m, 3, "en"), (25m, 3, "en")]);
+        Directory.CreateDirectory(Path.Combine(_root, "Berserk (1989)"));
+        File.Move(Path.Combine(_root, "Berserk", "Berserk Vol.3 Ch.24.cbz"),
+            Path.Combine(_root, "Berserk (1989)", "Berserk Vol.3 Ch.24.cbz"));
+        Directory.Delete(Path.Combine(_root, "Berserk"), recursive: true);
+
+        var result = await Service().RenameAsync(id, CancellationToken.None);
+
+        Assert.True(result.Applied);
+        Assert.Contains(result.Warnings, w => w.Contains("error.seriesRename.fileFailed"));
+        using var db = _db.NewContext();
+        var paths = db.ChapterFiles.Where(f => f.SeriesId == id).Select(f => f.RelativePath).ToList();
+        Assert.Contains(Path.Combine("Berserk (1989)", "Berserk Vol.3 Ch.24.cbz"), paths);
+        Assert.Contains(Path.Combine("Berserk", "Berserk Vol.3 Ch.25.cbz"), paths);
+    }
+
     /// <summary>
     /// The folder moves first, so a file that is then skipped is under the new folder at its old
     /// name. Its row has to say so, or it names a folder that no longer exists.
@@ -423,21 +482,6 @@ public class SeriesRenameServiceTests : IDisposable
 
         Assert.True(applied.Applied);
         Assert.True(File.Exists(Path.Combine(_root, "Berserk (1989)", "Berserk 024.cbz")));
-    }
-
-    [Fact]
-    public async Task Folder_only_rename_repoints_files_it_did_not_have_to_touch()
-    {
-        var id = SeedSeries("Berserk", "Berserk", chapters: (24m, 3, "en"));
-
-        var result = await Service().RenameAsync(id, CancellationToken.None);
-
-        Assert.True(result.Applied);
-        Assert.Empty(result.Warnings);
-
-        using var db = _db.NewContext();
-        Assert.Equal(Path.Combine("Berserk (1989)", "Berserk Vol.3 Ch.24.cbz"),
-            db.ChapterFiles.Single(f => f.SeriesId == id).RelativePath);
     }
 
     /// <summary>

@@ -524,7 +524,6 @@ export function ImportPlanModal({
       title={
         <ModalHeading
           title={t`Import preview`}
-          description={<Trans>Nothing has been changed yet.</Trans>}
         />
       }
       size={MODAL_SIZE.wide}

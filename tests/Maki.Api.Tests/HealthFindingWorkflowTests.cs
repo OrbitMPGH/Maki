@@ -202,6 +202,22 @@ public sealed class HealthFindingWorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task A_series_scan_relinks_only_that_series_missing_files()
+    {
+        using var db = fixture.NewContext();
+        var lib = await SeedLinked(db);
+        var moved = await MoveFolder(db, lib, "Series (2024)");
+        var other = new Series { Title = "Other", SortTitle = "other", FolderName = "Other", RootFolderId = lib.Root.Id };
+        db.Series.Add(other); await db.SaveChangesAsync();
+
+        Assert.Equal(0, await Operations(db).RelinkFoundMovesAsync(lib.Root.Id, default, other.Id));
+        Assert.Equal(lib.File.RelativePath, db.ChapterFiles.AsNoTracking().Single().RelativePath);
+
+        Assert.Equal(1, await Operations(db).RelinkFoundMovesAsync(lib.Root.Id, default, lib.Series.Id));
+        Assert.Equal(moved.RelativePath, db.ChapterFiles.AsNoTracking().Single().RelativePath);
+    }
+
+    [Fact]
     public async Task A_scan_leaves_a_name_only_match_for_a_reviewer()
     {
         using var db = fixture.NewContext();

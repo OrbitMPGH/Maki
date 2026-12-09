@@ -12,9 +12,13 @@ const COVER_CAP = 3000
  */
 const READ_ALLOWLIST: RegExp[] = [
   /^auth\/me$/,
+  /^bootstrap$/,
+  /^library\/bundle$/,
   /^series$/,
   /^series\/lookup$/,
   /^series\/\d+$/,
+  /^series\/\d+\/page$/,
+  /^series\/\d+\/chapter-summary$/,
   /^series\/\d+\/files\/summary$/,
   /^chapter$/,
   /^reader\/used$/,
@@ -51,7 +55,7 @@ export async function networkFirst(
   event: FetchEvent,
   cacheName: ((userId: number) => string) | null,
   accept: (res: Response) => boolean = isJson,
-  onLive?: (res: Response) => Promise<void>,
+  onLive?: (res: Response, since: number) => Promise<boolean>,
 ): Promise<Response> {
   const { request } = event
   const before = await currentUser()
@@ -59,11 +63,19 @@ export async function networkFirst(
   const res = await tryFetch(request)
   if (res && !isUnreachable(res)) {
     noteStatus(res, since)
-    if (onLive) await onLive(res)
+    if (onLive) {
+      const accepted = await onLive(res, since)
+      // A response sent under one account must not land in the cache of whoever signed in meanwhile.
+      // `auth/me` is the exception: it is what says who that is, unless it was already stale.
+      const userId = await currentUser()
+      if (cacheName && userId !== null && (userId === before || accepted) && res.status === 200 && accept(res)) {
+        event.waitUntil(store(cacheName(userId), request.url, res.clone(), DATA_CAP))
+      }
+      return res
+    }
     // A response sent under one account must not land in the cache of whoever signed in meanwhile.
-    // `auth/me` is the exception: it is what says who that is.
     const userId = await currentUser()
-    const sameUser = userId === before || onLive !== undefined
+    const sameUser = userId === before
     if (cacheName && userId !== null && sameUser && res.status === 200 && accept(res)) {
       event.waitUntil(store(cacheName(userId), request.url, res.clone(), DATA_CAP))
     }
@@ -77,15 +89,21 @@ export async function networkFirst(
   return offlineResponse()
 }
 
-/** A live `auth/me` also tells the worker who is signed in, in case the page's message was lost. */
-async function learnUser(res: Response): Promise<void> {
-  if (res.status !== 200 || !isJson(res)) return
+/** A live `auth/me` or `bootstrap` also tells the worker who is signed in, in case the page's message was lost. */
+async function learnUser(res: Response, since: number): Promise<boolean> {
+  if (res.status !== 200 || !isJson(res) || since !== userGeneration()) return false
   try {
-    const me = (await res.clone().json()) as { id?: unknown }
-    if (typeof me.id === 'number') await setUser(me.id)
+    const body = (await res.clone().json()) as { id?: unknown; me?: { id?: unknown } | null }
+    if (since !== userGeneration()) return false
+    const id = typeof body.id === 'number' ? body.id : typeof body.me?.id === 'number' ? body.me.id : null
+    if (id !== null) {
+      await setUser(id)
+      return true
+    }
   } catch {
     // Not the shape expected; the page's own message still sets it.
   }
+  return false
 }
 
 /** Covers carry `?v=`, so the full URL is a safe cache key. */
@@ -122,7 +140,7 @@ export async function passThrough(request: Request): Promise<Response> {
 export function dataRoute(event: FetchEvent, url: URL): Promise<Response> | undefined {
   const path = apiPath(url)
   if (path === null) return undefined
-  if (path === 'auth/me') return networkFirst(event, cacheNames.data, isJson, learnUser)
+  if (path === 'auth/me' || path === 'bootstrap') return networkFirst(event, cacheNames.data, isJson, learnUser)
   if (path.startsWith('mediacover/')) return cover(event)
   if (READ_ALLOWLIST.some((re) => re.test(path))) return networkFirst(event, cacheNames.data)
   return passThrough(event.request)

@@ -609,7 +609,7 @@ export interface UndoConversionResult {
   reasons: string[]
 }
 
-const seriesConversionKey = (seriesId: number) => [...key, 'series', seriesId]
+export const seriesConversionKey = (seriesId: number) => [...key, 'series', seriesId]
 
 /** What a series' converted files can go back to. Only the admin who may undo it asks. */
 export function useSeriesConversion(seriesId: number, enabled = true) {

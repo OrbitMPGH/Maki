@@ -26,7 +26,7 @@ export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Finish rate')).toBeVisible()
     await expect(await canvas.findByText('Where you stop')).toBeVisible()
-    await expect(await canvas.findByText('Savoured')).toBeVisible()
+    await expect(await canvas.findByText('Slowest pace')).toBeVisible()
     await expect(await canvas.findByText('Backlog')).toBeVisible()
     await expect(await canvas.findByText('Median')).toBeVisible()
   },

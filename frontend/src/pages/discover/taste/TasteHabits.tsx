@@ -15,6 +15,7 @@ import type {
 } from '../../../api/hooks'
 import { Panel } from '../../../components/ui/Panel'
 import { formatDecimal, formatNumber, formatPercent, formatReadingTime } from '../../../format'
+import { smallCoverUrl } from '../../../lib/coverSrcSet'
 
 /** Closest two pinned covers may sit, in px, before the later one moves over. */
 const PIN_GAP = 36
@@ -58,7 +59,7 @@ function LengthBars({ length, finishedCount }: { length: LengthSweetSpot; finish
       ].map((row) => (
         <div key={row.key} className="taste-length-row" data-kind={row.key}>
           <span className="taste-length-label">
-            <row.icon size={14} aria-hidden />
+            <row.icon size={16} aria-hidden />
             {row.label}
           </span>
           <span className="taste-length-track" aria-hidden>
@@ -125,7 +126,7 @@ function StopCurve({
         <Button
           variant="default"
           size="compact-sm"
-          leftSection={<IconBook size={14} />}
+          leftSection={<IconBook size={16} />}
           onClick={() => onFilters({ statuses: ['completed'], maxChapters: cutoff })}
         >
           {behaviour.length ? <Trans>Finished, under {cutoffText} chapters</Trans> : <Trans>Short, finished series</Trans>}
@@ -176,7 +177,7 @@ function StopCurve({
                   aria-label={t`${title}, stopped ${stopped} in`}
                 >
                   <span className="taste-cover taste-stops-cover">
-                    {item.coverUrl && <img src={item.coverUrl} alt="" loading="lazy" decoding="async" />}
+                    {item.coverUrl && <img src={smallCoverUrl(item.coverUrl)} alt="" loading="lazy" decoding="async" />}
                   </span>
                   <span className="tnum">{stopped}</span>
                 </Link>
@@ -205,14 +206,14 @@ function CoverTrio({ title, icon: TrioIcon, items }: { title: string; icon: type
   return (
     <div className="taste-trio">
       <Text size="sm" fw={600} className="taste-trio-title">
-        <TrioIcon size={15} aria-hidden />
+        <TrioIcon size={16} aria-hidden />
         {title}
       </Text>
       <div className="taste-trio-covers">
         {items.map((item) => (
           <Link key={item.seriesId} to={`/series/${item.seriesId}`} className="taste-trio-item" title={item.title}>
             <span className="taste-cover">
-              {item.coverUrl && <img src={item.coverUrl} alt="" loading="lazy" decoding="async" />}
+              {item.coverUrl && <img src={smallCoverUrl(item.coverUrl)} alt="" loading="lazy" decoding="async" />}
             </span>
             <span className="tnum">{formatReadingTime(item.measure)}</span>
             <VisuallyHidden>{item.title}</VisuallyHidden>
@@ -383,7 +384,7 @@ function BingeRow({ example, longest }: { example: BingeHabit['examples'][number
   return (
     <Link to={`/series/${example.seriesId}`} className="taste-binge-row">
       <span className="taste-cover taste-binge-cover" aria-hidden>
-        {example.coverUrl && <img src={example.coverUrl} alt="" loading="lazy" decoding="async" />}
+        {example.coverUrl && <img src={smallCoverUrl(example.coverUrl)} alt="" loading="lazy" decoding="async" />}
       </span>
       <span className="taste-binge-title">{example.title}</span>
       <span className="taste-binge-summary tnum">{summary}</span>
@@ -431,7 +432,7 @@ function Binge({ binge, onFilters }: { binge: BingeHabit; onFilters: (filters: R
         <Button
           variant="default"
           size="compact-sm"
-          leftSection={<IconBook size={14} />}
+          leftSection={<IconBook size={16} />}
           mt="md"
           onClick={() => onFilters({ statuses: [binger ? 'completed' : 'releasing'] })}
         >

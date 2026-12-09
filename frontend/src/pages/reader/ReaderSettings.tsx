@@ -1,3 +1,4 @@
+import '../../styles/reader.css'
 import {
   ActionIcon,
   Button,
@@ -41,6 +42,7 @@ import { Fragment, useEffect, useState, type ComponentProps, type ReactNode } fr
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type { PrefsSource, ReaderManifest } from '../../api/reader'
 import type { ReadingProfile } from '../../api/readingProfiles'
+import { reduceMotion } from '../../lib/a11yPrefs'
 import { wakeLockSupported } from '../../lib/wakeLock'
 import { useLabel } from '../../i18n-context'
 import { DrillPanes } from '../../components/ui/DrillPanes'
@@ -75,12 +77,8 @@ import TapZoneSettings from './TapZoneSettings'
 import { TAP_LAYOUTS } from './tapZones'
 import { formatList } from '../../lib/listFormat'
 
-/**
- * The reader renders above Mantine's popover layer, so anything that portals to <body> has to
- * be lifted past it explicitly, otherwise it paints underneath the page and looks like the
- * control simply doesn't work.
- */
-export const OVERLAY_Z = 500
+import { OVERLAY_Z } from './overlayZ'
+export { OVERLAY_Z }
 
 // Inside the popover, a portalled list counts as outside it: the first touch on the list closed
 // both, so it could never be scrolled. Rendered in place, fixed so the popover does not clip it.
@@ -212,6 +210,15 @@ export default function ReaderSettings({
   const pages = useDrillPages<View>('main', PARENTS)
   const { page: view, open, back, backRef } = pages
   const [profileMenu, setProfileMenu] = useState(false)
+  // Mounting a Mantine Popover already open skips its enter transition; defer by one frame when
+  // lazy-mounted in the open state so the first open animates the same as every open after.
+  const [readyToOpen, setReadyToOpen] = useState(() => !opened || reduceMotion())
+  useEffect(() => {
+    if (readyToOpen) return
+    const frame = requestAnimationFrame(() => setReadyToOpen(true))
+    return () => cancelAnimationFrame(frame)
+  }, [readyToOpen])
+  const popoverOpened = opened && readyToOpen
 
   // Reset as the popover opens, not as it closes, so its closing fade doesn't show a page sliding.
   const [wasOpened, setWasOpened] = useState(opened)
@@ -432,7 +439,7 @@ export default function ReaderSettings({
       withArrow
       shadow="md"
       zIndex={OVERLAY_Z}
-      opened={opened}
+      opened={popoverOpened}
       onChange={onOpenedChange}
       closeOnEscape={false}
     >

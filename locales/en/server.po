@@ -155,7 +155,7 @@ msgstr "Setup has already been completed"
 
 #. One message for every login failure on purpose — unknown user, wrong password, disabled
 #. account, oidconly refusal, and lockout all answer with this same key. Distinguishing them would
-#. let an attacker enumerate valid usernames; see .claude/rules/auth.md.
+#. let an attacker enumerate valid usernames.
 #: src/Maki.Api/Controllers/AuthController.cs
 msgid "error.auth.signInFailed"
 msgstr "Invalid username or password"
@@ -247,6 +247,30 @@ msgstr "Chapter is already queued"
 #: src/Maki.Api/Controllers/ChapterController.cs
 msgid "error.chapter.differentSeries"
 msgstr "Chapters belong to different series"
+
+#: src/Maki.Api/Controllers/ChapterController.cs
+msgid "error.chapter.numberTaken"
+msgstr "{label} is already a chapter of this series"
+
+#: src/Maki.Api/Controllers/ChapterController.cs
+msgid "error.chapter.cannotMerge"
+msgstr "{label} is already a chapter, and the two can't be merged while both have reading progress or one is downloading"
+
+#: src/Maki.Api/Controllers/ChapterController.cs
+msgid "error.chapter.numberInvalid"
+msgstr "A chapter number can't be negative"
+
+#: src/Maki.Api/Controllers/ChapterController.cs
+msgid "error.chapter.volumeInvalid"
+msgstr "A volume number can't be negative"
+
+#: src/Maki.Api/Controllers/ChapterController.cs
+msgid "error.chapter.oneShotNeedsTitle"
+msgstr "A chapter with no number or volume needs a title"
+
+#: src/Maki.Api/Controllers/ChapterController.cs
+msgid "error.chapter.nothingToChange"
+msgstr "Choose a shift or a volume to change"
 
 #. The cause is in the server log.
 #: src/Maki.Api/Controllers/ChapterController.cs
@@ -916,6 +940,10 @@ msgstr "Undoing this import removes a series. That needs the Delete series permi
 msgid "error.libraryImport.undoSeriesGone"
 msgstr "The series was removed from the library since the import, so there is nothing to undo"
 
+#: src/Maki.Api/Controllers/SeriesMetadataController.cs
+msgid "error.metadata.alreadyLinked"
+msgstr "This series already has a MangaBaka match"
+
 #: src/Maki.Api/Controllers/MediaCoverController.cs
 msgid "error.metadata.coverInvalid"
 msgstr "That file is not an image Maki can use. Upload a JPEG, PNG, GIF or WebP no larger than {pixels} pixels on either side."
@@ -939,6 +967,10 @@ msgstr "Unknown status."
 #: src/Maki.Api/Controllers/SeriesMetadataController.cs
 msgid "error.metadata.invalidYear"
 msgstr "The year must be between {minYear} and {maxYear}."
+
+#: src/Maki.Api/Controllers/SeriesMetadataController.cs
+msgid "error.metadata.linkTaken"
+msgstr "Another series in the library already has this MangaBaka match"
 
 #: src/Maki.Api/Controllers/SeriesMetadataController.cs
 msgid "error.metadata.resetAboveRatingLimit"
@@ -1161,6 +1193,10 @@ msgstr "This browser's push subscription is not valid"
 #: src/Maki.Api/Controllers/PushController.cs
 msgid "error.push.noSubscription"
 msgstr "No device has push notifications turned on for this account"
+
+#: src/Maki.Api/Controllers/QueueController.cs
+msgid "error.queue.importInProgress"
+msgstr "This download is being imported. Try again once the import finishes."
 
 #: src/Maki.Api/Controllers/QueueController.cs
 msgid "error.queue.noChapterToResolve"
@@ -1583,20 +1619,6 @@ msgstr "expected a numeric id or a series URL for that service"
 msgid "error.scrobble.malNotConfigured"
 msgstr "Set the MyAnimeList client id/secret in Settings first"
 
-#: src/Maki.Api/Controllers/ScrobbleController.cs
-msgid "error.scrobble.oauthCancelled"
-msgstr "OAuth was cancelled or returned no code"
-
-#. Original English used an em dash ("... expired — retry the connection"); replaced with a comma per house style.
-#: src/Maki.Api/Controllers/ScrobbleController.cs
-msgid "error.scrobble.oauthStateMismatch"
-msgstr "OAuth state mismatch or session expired, retry the connection"
-
-#. The OAuth callback reached a browser signed in to a different Maki account (or none) than the one that started the connection.
-#: src/Maki.Api/Controllers/ScrobbleController.cs
-msgid "error.scrobble.oauthUserMismatch"
-msgstr "This connection was started from another account. Sign in as that account and connect again"
-
 #. Reused for every "no such tracker/service name" case on the scrobble endpoints (Match, SetPreferences, StartRatingImport, AuthStart, the OAuth callback, Disconnect).
 #: src/Maki.Api/Controllers/ScrobbleController.cs
 msgid "error.scrobble.unknownService"
@@ -1774,6 +1796,7 @@ msgid "error.series.rootFolderNotFound"
 msgstr "Root folder not found"
 
 #: src/Maki.Api/Controllers/SeriesController.cs
+#: src/Maki.Api/Services/SeriesRenameService.cs
 msgid "error.series.rootUnavailable"
 msgstr "The series' root folder could not be read, so nothing was changed. Check that it is mounted, then rescan."
 
@@ -2655,14 +2678,28 @@ msgid "error.naming.braceInsideToken"
 msgstr "Format has a \"{\" inside a token"
 
 #: src/Maki.Core/Naming/NamingFormatter.cs
+msgid "error.naming.controlCharacters"
+msgstr "Format must be a single line"
+
+#: src/Maki.Core/Naming/NamingFormatter.cs
 msgid "error.naming.doubleDot"
 msgstr "Format cannot contain \"..\""
+
+#. {block} is the offending optional block as the caller wrote it, markers included, e.g. "<{Chapter Title}|>".
+#: src/Maki.Core/Naming/NamingFormatter.cs
+msgid "error.naming.emptyAlternative"
+msgstr "{block} has an empty alternative"
 
 #. The library settings save's field label for a bad chapter format, used as {field} in
 #. error.naming.formatInvalid.
 #: src/Maki.Api/Controllers/SettingsController.cs
 msgid "error.naming.fieldChapterFormat"
 msgstr "Chapter format"
+
+#. Same, for the chapter display title format.
+#: src/Maki.Api/Controllers/SettingsController.cs
+msgid "error.naming.fieldChapterTitleFormat"
+msgstr "Chapter title format"
 
 #. Same, for the series folder format.
 #: src/Maki.Api/Controllers/SettingsController.cs
@@ -2679,6 +2716,15 @@ msgstr "Format cannot be empty"
 #: src/Maki.Api/Controllers/SettingsController.cs
 msgid "error.naming.formatInvalid"
 msgstr "{field}: {reason}"
+
+#. {max} is the maximum character count allowed for a display format.
+#: src/Maki.Core/Naming/NamingFormatter.cs
+msgid "error.naming.formatTooLong"
+msgstr "Format must be at most {max} characters"
+
+#: src/Maki.Core/Naming/NamingFormatter.cs
+msgid "error.naming.needsChapterToken"
+msgstr "Format needs at least one chapter token (number, volume, VolChap, or title)"
 
 #. "<" and ">" are the literal optional block markers in a naming format; keep them as is.
 #: src/Maki.Core/Naming/NamingFormatter.cs
@@ -2707,6 +2753,11 @@ msgstr "Padding for {token} must be zeroes, e.g. {example}"
 #: src/Maki.Core/Naming/NamingFormatter.cs
 msgid "error.naming.pathSeparators"
 msgstr "Format cannot contain path separators. Names are a single folder or file deep."
+
+#. {token} is a valid token name that cannot be used in the chapter display title format.
+#: src/Maki.Core/Naming/NamingFormatter.cs
+msgid "error.naming.tokenNotAllowedInDisplay"
+msgstr "{token} cannot be used in a chapter title format"
 
 #: src/Maki.Core/Naming/NamingFormatter.cs
 msgid "error.naming.unknownToken"
@@ -3352,6 +3403,35 @@ msgstr "Upgrade left a chapter without its file"
 msgid "inbox.upgrade.restoreFailed.body"
 msgstr ""
 "{series}: chapter {chapter} could not be replaced or put back. The original file is at {trashPath}"
+
+#: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+msgid "inbox.upgrade.restoreFailedGone.title"
+msgstr "Upgrade left a chapter without its file"
+
+#. Admins only. The original file could not be put back, and its copy in the trash is gone too.
+#: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+msgid "inbox.upgrade.restoreFailedGone.body"
+msgstr "{series}: chapter {chapter} could not be replaced or put back, and the original is no longer in the trash"
+
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.restoreFailed.title"
+msgstr "Page conversion left a file changed"
+
+#. Admins only. {file} and {trashPath} are paths inside the root folder, shown as they are. The original
+#. file is still in the trash and has to be moved back by hand. The file is not converted again until then.
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.restoreFailed.body"
+msgstr "{series}: {file} could not be replaced with its converted copy or put back. The original file is at {trashPath}"
+
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.restoreFailedGone.title"
+msgstr "Page conversion left a file changed"
+
+#. Admins only. {file} is a path inside the root folder, shown as it is. The original could not be put back,
+#. and its copy in the trash is gone too.
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.restoreFailedGone.body"
+msgstr "{series}: {file} could not be replaced with its converted copy or put back, and the original is no longer in the trash"
 
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
 msgid "inbox.upgrade.batch.title"
@@ -4104,7 +4184,7 @@ msgstr "Recently added"
 
 #: src/Maki.Api/Services/OpdsCatalogService.cs
 msgid "opds.recent.description"
-msgstr "Chapters that arrived in the library most recently."
+msgstr "Latest chapters."
 
 #. {query} is what the reader typed. Shown as the title of a results feed.
 #: src/Maki.Api/Services/OpdsCatalogService.cs
@@ -4161,6 +4241,11 @@ msgstr "Could not match this series: {detail}"
 #: src/Maki.Api/Services/ScrobbleService.cs
 msgid "scrobble.error.backedOff"
 msgstr "{service} is rate limiting or blocking requests, so syncing to it is paused."
+
+#. {service} is the tracker's name. {remote} is the tracker's own id for the entry, which has since been deleted or merged there.
+#: src/Maki.Api/Services/ScrobbleService.cs
+msgid "scrobble.error.remoteGone"
+msgstr "{service} has no entry {remote} any more. Syncing this series to it stops until the series is matched to another entry."
 
 #. {remote} is the tracker's own id for the entry, which has since been deleted or merged there.
 #: src/Maki.Api/Services/ScrobbleService.cs
@@ -5229,10 +5314,6 @@ msgstr "Popular manhwa"
 #: src/Maki.Api/Services/ReaderCohortRailService.cs
 msgid "discover.rail.readerCohorts"
 msgstr "Readers like you also finished"
-
-#: src/Maki.Api/Services/ReaderCohortRailService.cs
-msgid "discover.rail.readerCohortsSubtitle"
-msgstr "From readers whose finished series look like yours."
 
 #: src/Maki.Api/Services/RecentActivityRailService.cs
 msgid "discover.rail.recentActivity"

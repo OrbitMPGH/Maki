@@ -16,6 +16,7 @@ import { PanelTitle } from '../../../components/ui/PanelTitle'
 import { GENRE_LABELS } from '../../../components/CatalogueFilters'
 import { useLabel } from '../../../i18n-context'
 import { formatFixedDecimal, formatNumber, formatPercent } from '../../../format'
+import { smallCoverUrl } from '../../../lib/coverSrcSet'
 
 /**
  * A facet only counts as reached for from here. Between roughly 1 and this a facet is proportional,
@@ -223,7 +224,7 @@ function HowDeep({ popularity }: { popularity: TastePopularity }) {
           variant="subtle"
           size="compact-xs"
           color="var(--ink-2)"
-          rightSection={<IconChevronRight size={14} />}
+          rightSection={<IconChevronRight size={16} />}
         >
           <Trans>Obscurity dial in Recommended</Trans>
         </Button>
@@ -270,7 +271,7 @@ function HowDeep({ popularity }: { popularity: TastePopularity }) {
               return (
                 <Link key={cut.seriesId} to={`/series/${cut.seriesId}`} className="taste-deep-cut">
                   <span className="taste-cover" aria-hidden>
-                    {cut.coverUrl && <img src={cut.coverUrl} alt="" loading="lazy" decoding="async" />}
+                    {cut.coverUrl && <img src={smallCoverUrl(cut.coverUrl)} alt="" loading="lazy" decoding="async" />}
                   </span>
                   <span className="taste-deep-cut-text">
                     <span className="taste-deep-cut-title">{cut.title}</span>
@@ -329,7 +330,7 @@ function RarelyOpened({ facets }: { facets: TasteUnderFacet[] }) {
               <div className="taste-under-covers">
                 {facet.examples.map((ex) => (
                   <Link key={ex.seriesId} to={`/series/${ex.seriesId}`} className="taste-cover" title={ex.title} aria-label={ex.title}>
-                    {ex.coverUrl && <img src={ex.coverUrl} alt="" loading="lazy" decoding="async" />}
+                    {ex.coverUrl && <img src={smallCoverUrl(ex.coverUrl)} alt="" loading="lazy" decoding="async" />}
                   </Link>
                 ))}
                 {more > 0 && <span className="taste-under-more tnum">+{formatNumber(more)}</span>}

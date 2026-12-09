@@ -3,25 +3,33 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { build, type Plugin } from 'vite'
 
-const SHELL_FILES = ['index.html', 'manifest.webmanifest', 'theme-init.js', 'favicon.svg']
-const ASSET = /\.(?:js|css|woff2?|ttf|otf)$/
-const CATALOG = /^catalog-.*\.js$/
-// The Readable font loads only for people who turn it on; the asset cache keeps it once fetched.
-const OPTIONAL = /^atkinson-hyperlegible-/
+const SHELL_FILES = ['index.html', 'manifest.webmanifest', 'favicon.svg']
+const OFFLINE_ROUTE =
+  /[\\/]src[\\/](?:pages[\\/](?:(?:HomePage|LibraryPage|SeriesDetailPage)|reader[\\/](?:ReaderPage|ReaderSettings))|components[\\/](?:SeriesFilesSection|notes[\\/](?:NotesPanel|NotesDropdown)|library[\\/](?:LibraryTable|LibraryFilterPanel)))\.tsx$/
+const CORE_LATIN_FONT = /^(?:onest|bricolage-grotesque)-latin-wght-normal-[^.]+\.woff2$/
 
 function list(dir: string): string[] {
   if (!existsSync(dir)) return []
   return readdirSync(dir).filter((name) => statSync(path.join(dir, name)).isFile())
 }
 
+function htmlAssets(html: string): string[] {
+  const found: string[] = []
+  for (const match of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)) {
+    found.push(match[1])
+  }
+  return found
+}
+
 /**
  * Builds `sw.js` once the app bundle is on disk, so the precache list names the files this build
- * actually emitted. The nested build takes none of the parent's plugins: the worker has no React,
- * no Lingui and nothing to precompress until `precompress()` runs after it.
+ * actually emitted. Only the shell and offline-reading routes are precached upfront; other routes,
+ * locales, and non-latin font subsets cache on first visit and stay in `assets` until the next build.
  */
 export function serviceWorker(): Plugin {
   let root = ''
   let outDir = ''
+  const offlineAssets = new Set<string>()
   return {
     name: 'maki:service-worker',
     apply: 'build',
@@ -29,16 +37,57 @@ export function serviceWorker(): Plugin {
       root = config.root
       outDir = path.resolve(config.root, config.build.outDir)
     },
+    generateBundle(_options, bundle) {
+      offlineAssets.clear()
+      const chunks = new Map<string, { imports: string[]; css: string[] }>()
+      const queue: string[] = []
+      for (const item of Object.values(bundle)) {
+        if (item.type !== 'chunk') continue
+        const meta = (item as { viteMetadata?: { importedCss?: Set<string> } }).viteMetadata
+        chunks.set(item.fileName, {
+          imports: item.imports,
+          css: meta?.importedCss ? [...meta.importedCss] : [],
+        })
+        if (item.isEntry || (item.facadeModuleId && OFFLINE_ROUTE.test(item.facadeModuleId))) {
+          queue.push(item.fileName)
+        }
+      }
+      const visited = new Set<string>()
+      while (queue.length > 0) {
+        const file = queue.pop()!
+        if (visited.has(file)) continue
+        visited.add(file)
+        offlineAssets.add(`/${file}`)
+        const info = chunks.get(file)
+        if (!info) continue
+        for (const css of info.css) offlineAssets.add(`/${css}`)
+        for (const dep of info.imports) {
+          if (!visited.has(dep)) queue.push(dep)
+        }
+      }
+    },
     async closeBundle() {
       const assets = list(path.join(outDir, 'assets'))
-      const precache = [
+      const assetSet = new Set(assets.map((name) => `/assets/${name}`))
+      const indexPath = path.join(outDir, 'index.html')
+      const precacheSet = new Set<string>([
         ...SHELL_FILES.filter((name) => existsSync(path.join(outDir, name))).map((name) => `/${name}`),
         ...list(path.join(outDir, 'icons'))
           .filter((name) => name.endsWith('.png'))
           .map((name) => `/icons/${name}`),
-        ...assets.filter((name) => ASSET.test(name) && !CATALOG.test(name) && !OPTIONAL.test(name)).map((name) => `/assets/${name}`),
-      ].sort()
-      const catalogs = assets.filter((name) => CATALOG.test(name)).map((name) => `/assets/${name}`)
+        ...assets.filter((name) => CORE_LATIN_FONT.test(name)).map((name) => `/assets/${name}`),
+      ])
+      if (existsSync(indexPath)) {
+        for (const url of htmlAssets(readFileSync(indexPath, 'utf8'))) {
+          if (assetSet.has(url)) precacheSet.add(url)
+        }
+      }
+      for (const url of offlineAssets) {
+        if (assetSet.has(url)) precacheSet.add(url)
+      }
+
+      const precache = [...precacheSet].sort()
+      const allAssets = [...assetSet].sort()
 
       // Hashed names change with their content; index.html and the public files do not, so their
       // bytes go into the id too.
@@ -57,7 +106,7 @@ export function serviceWorker(): Plugin {
         publicDir: false,
         define: {
           __PRECACHE__: JSON.stringify(precache),
-          __CATALOGS__: JSON.stringify(catalogs),
+          __ASSETS__: JSON.stringify(allAssets),
           __BUILD_ID__: JSON.stringify(buildId),
         },
         build: {

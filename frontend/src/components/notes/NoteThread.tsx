@@ -168,6 +168,7 @@ export default function NoteThread({
             loginName={loginName}
             pending={busy}
             disabled={readOnly}
+            autoFocus
             error={error}
             submitLabel={t`Save`}
             onSubmit={saveEdit(n)}
@@ -258,6 +259,7 @@ export default function NoteThread({
               variant="reply"
               pending={busy}
               disabled={readOnly}
+              autoFocus
               onSubmit={(values) =>
                 run(
                   () => actions.reply(note.id, values.body),

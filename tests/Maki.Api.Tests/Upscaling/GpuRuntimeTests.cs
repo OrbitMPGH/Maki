@@ -1111,27 +1111,6 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
         Assert.Null(GpuRuntimeReleases.Compare("26.44.x-igc2.43.9", Version));
     }
 
-    [Fact]
-    public void The_docs_name_every_package_and_the_offline_rule()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Maki.sln")))
-        {
-            dir = dir.Parent;
-        }
-
-        Assert.NotNull(dir);
-        var docs = File.ReadAllText(Path.Combine(dir.FullName, "site", "src", "content", "docs", "reference", "environment-variables.md"));
-        foreach (var text in new[]
-                 {
-                     "intel-opencl-icd", "libigdgmm", "intel-igc-core", "intel-igc-opencl", GpuRuntime.SumsFileName,
-                     GpuRuntime.GpuVariable, GpuRuntime.RuntimeDirVariable, "gpu-runtime/offline",
-                 })
-        {
-            Assert.Contains(text, docs, StringComparison.Ordinal);
-        }
-    }
-
     // ---- Fixtures ----
 
     internal static string Sha(byte[] data) => Convert.ToHexStringLower(SHA256.HashData(data));

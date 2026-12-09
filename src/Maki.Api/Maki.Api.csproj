@@ -69,6 +69,46 @@
            Text="MakiOpenVino=true but $(OpenVinoDir) is missing or incomplete. Run distribution/openvino/fetch.sh or fetch.ps1 first." />
   </Target>
 
+  <!--
+    7-Zip for native 7z and RAR archive repacking (SevenZipExtractor). distribution/7zip/fetch.sh or
+    fetch.ps1 puts the pinned binaries in .artifacts/7zip/<rid>, and from there they go to 7zip/ in
+    the build output whenever present. Publish output gets them with -p:MakiSevenZip=true, which the
+    native build scripts pass and which fails the publish without the folder. MakiSevenZipBundled
+    records in the assembly that the build ships 7zip/, so the self-test requires it; the Docker image
+    copies 7zip/ from its own sevenzip stage and passes MakiSevenZipBundled=true directly.
+  -->
+  <PropertyGroup>
+    <SevenZipHostArch>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)</SevenZipHostArch>
+    <SevenZipRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</SevenZipRid>
+    <SevenZipRid Condition="'$(SevenZipRid)' == '' And '$(SevenZipHostArch)' == 'X64' And $([MSBuild]::IsOSPlatform('Windows'))">win-x64</SevenZipRid>
+    <SevenZipRid Condition="'$(SevenZipRid)' == '' And '$(SevenZipHostArch)' == 'X64' And $([MSBuild]::IsOSPlatform('Linux'))">linux-x64</SevenZipRid>
+    <SevenZipRid Condition="'$(SevenZipRid)' == '' And '$(SevenZipHostArch)' == 'Arm64' And $([MSBuild]::IsOSPlatform('Linux'))">linux-arm64</SevenZipRid>
+    <SevenZipDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '.artifacts', '7zip', '$(SevenZipRid)'))</SevenZipDir>
+    <MakiSevenZipBundled Condition="'$(MakiSevenZip)' == 'true'">true</MakiSevenZipBundled>
+    <SevenZipPublish>Never</SevenZipPublish>
+    <SevenZipPublish Condition="'$(MakiSevenZip)' == 'true'">PreserveNewest</SevenZipPublish>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(SevenZipRid)' != '' And Exists('$(SevenZipDir)')">
+    <None Include="$(SevenZipDir)**" Link="7zip\%(RecursiveDir)%(Filename)%(Extension)" Visible="false"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="$(SevenZipPublish)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(MakiSevenZipBundled)' == 'true'">
+    <AssemblyMetadata Include="MakiSevenZipBundled" Value="true" />
+  </ItemGroup>
+
+  <Target Name="RequireSevenZipForPublish" BeforeTargets="PrepareForPublish" Condition="'$(MakiSevenZip)' == 'true'">
+    <Error Condition="'$(SevenZipRid)' != 'win-x64' And '$(SevenZipRid)' != 'linux-x64' And '$(SevenZipRid)' != 'linux-arm64'"
+           Text="MakiSevenZip=true needs a win-x64, linux-x64 or linux-arm64 publish, not '$(SevenZipRid)'." />
+    <Error Condition="!Exists('$(SevenZipDir)License.txt') Or !Exists('$(SevenZipDir)LGPL-2.1.txt')"
+           Text="MakiSevenZip=true but $(SevenZipDir) is missing licence files. Run distribution/7zip/fetch.sh or fetch.ps1 first." />
+    <Error Condition="'$(SevenZipRid)' == 'win-x64' And (!Exists('$(SevenZipDir)7z.exe') Or !Exists('$(SevenZipDir)7z.dll'))"
+           Text="MakiSevenZip=true but $(SevenZipDir) is missing 7z.exe or 7z.dll. Run distribution/7zip/fetch.ps1 first." />
+    <Error Condition="('$(SevenZipRid)' == 'linux-x64' Or '$(SevenZipRid)' == 'linux-arm64') And !Exists('$(SevenZipDir)7zzs')"
+           Text="MakiSevenZip=true but $(SevenZipDir) is missing 7zzs. Run distribution/7zip/fetch.sh first." />
+  </Target>
+
   <ItemGroup>
     <ProjectReference Include="..\Maki.Core\Maki.Core.csproj" />
     <ProjectReference Include="..\Maki.Data\Maki.Data.csproj" />

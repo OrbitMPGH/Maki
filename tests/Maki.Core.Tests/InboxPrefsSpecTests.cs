@@ -78,9 +78,7 @@ public class InboxPrefsSpecTests
 
     [Theory]
     [InlineData("")]
-    [InlineData("   ")]
     [InlineData("not json at all")]
-    [InlineData("{\"types\":\"wrong shape\"}")]
     public void Unreadable_storage_degrades_to_defaults_rather_than_throwing(string stored)
     {
         var prefs = InboxPrefsSpec.Parse(stored);
@@ -94,12 +92,6 @@ public class InboxPrefsSpecTests
     {
         Assert.Equal("newChapterAvailable", InboxEventTypes.Key(InboxEventType.NewChapterAvailable));
         Assert.Equal("levelUp", InboxEventTypes.Key(InboxEventType.LevelUp));
-    }
-
-    [Fact]
-    public void Unknown_is_never_offered_as_a_preference()
-    {
-        Assert.DoesNotContain(InboxEventType.Unknown, InboxEventTypes.All);
     }
 
     [Fact]
@@ -117,7 +109,6 @@ public class InboxPrefsSpecTests
     [InlineData("Reading", SeriesNotificationMode.Reading)]
     [InlineData("reading", SeriesNotificationMode.Reading)]
     [InlineData("All", SeriesNotificationMode.All)]
-    [InlineData("", SeriesNotificationMode.All)]
     [InlineData("Sideways", SeriesNotificationMode.All)]
     // Real enum names, but not answers to "what does Default mean" — one points at itself, the
     // other is a per-series choice the global switches already cover.

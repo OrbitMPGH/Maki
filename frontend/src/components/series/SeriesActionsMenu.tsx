@@ -16,6 +16,7 @@ import {
   IconFolderSymlink,
   IconInfoCircle,
   IconEye,
+  IconLink,
   IconPencil,
   IconPhoto,
   IconPhotoCog,
@@ -138,9 +139,11 @@ export function SeriesActionsMenu({
                                       onRefreshChapters,
                                       onRefreshMetadata,
                                       onEditMetadata,
+                                      onLinkMetadata,
                                       onRescan,
                                       onMove,
                                       onRename,
+                                      onUpdateComicInfo,
                                       onSetMonitor,
                                       onSetIncognito,
                                       onSetNotify,
@@ -193,9 +196,12 @@ export function SeriesActionsMenu({
     onRefreshChapters: () => void
     onRefreshMetadata: () => void
     onEditMetadata: () => void
+    /** Set for a series with no MangaBaka match; opens the search that links one, in place of the metadata refresh. */
+    onLinkMetadata?: () => void
     onRescan: () => void
     onMove: () => void
     onRename: () => void
+    onUpdateComicInfo?: () => void
     onSetMonitor: (mode: string) => void
     onSetIncognito: (mode: string) => void
     onSetNotify: (mode: string) => void
@@ -498,18 +504,25 @@ export function SeriesActionsMenu({
                                 >
                                     <Trans>Refresh chapters</Trans>
                                 </Menu.Item>
-                                <Menu.Item
-                                    leftSection={<IconPhoto size={16} />}
-                                    rightSection={refreshingMetadata ? workingDot : undefined}
-                                    aria-busy={refreshingMetadata || undefined}
-                                    disabled={refreshingMetadata}
-                                    onClick={onRefreshMetadata}
-                                >
-                                    <Trans>Refresh metadata and poster</Trans>
-                                </Menu.Item>
+                                {!onLinkMetadata && (
+                                    <Menu.Item
+                                        leftSection={<IconPhoto size={16} />}
+                                        rightSection={refreshingMetadata ? workingDot : undefined}
+                                        aria-busy={refreshingMetadata || undefined}
+                                        disabled={refreshingMetadata}
+                                        onClick={onRefreshMetadata}
+                                    >
+                                        <Trans>Refresh metadata and poster</Trans>
+                                    </Menu.Item>
+                                )}
                                 <Menu.Item leftSection={<IconPencil size={16} />} onClick={onEditMetadata}>
                                     <Trans>Edit metadata</Trans>
                                 </Menu.Item>
+                                {onLinkMetadata && (
+                                    <Menu.Item leftSection={<IconLink size={16} />} onClick={onLinkMetadata}>
+                                        <Trans>Link to MangaBaka</Trans>
+                                    </Menu.Item>
+                                )}
                                 <Menu.Divider />
                             </>
                         )}
@@ -571,6 +584,11 @@ export function SeriesActionsMenu({
                                 <Menu.Item leftSection={<IconFileText size={16} />} onClick={onRename}>
                                     <Trans>Rename files</Trans>
                                 </Menu.Item>
+                                {onUpdateComicInfo && (
+                                    <Menu.Item leftSection={<IconFileText size={16} />} onClick={onUpdateComicInfo}>
+                                        <Trans>Update ComicInfo</Trans>
+                                    </Menu.Item>
+                                )}
                             </>
                         )}
                         {canEdit && (canCleanUpReadFiles || canSetPageConversion) && <Menu.Divider />}

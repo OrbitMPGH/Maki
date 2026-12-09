@@ -141,7 +141,6 @@ function RuleList({
         <EmptyState
           compact
           title={t`No rules yet`}
-          description={t`For example, send every manhwa and manhua to a webtoon folder.`}
         />
       ) : (
         list.map((rule, index) => {
@@ -165,7 +164,7 @@ function RuleList({
                     {position}
                   </Badge>
                   <VisuallyHidden>{t`Rule ${position}`}</VisuallyHidden>
-                  <IconFolder size={14} aria-hidden />
+                  <IconFolder size={16} aria-hidden />
                   <MonoValue value={pathOf(rule.rootFolderId)} copy />
                 </Group>
                 <Text size="xs" c="var(--ink-3)">

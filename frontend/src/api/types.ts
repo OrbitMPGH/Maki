@@ -434,6 +434,8 @@ export interface ChapterDto {
   fileDeleteDueAt: string | null
   /** When the last enabled source that listed this chapter stopped listing it. Null while one does, or if none ever did. */
   delistedAt: string | null
+  /** When the user last set this chapter's number, volume or title by hand. Sync leaves those alone from then on. */
+  editedAt: string | null
   filePath: string | null
   /**
    * Where the file came from: a registered source's name, the literal "import" for a file brought
@@ -583,6 +585,8 @@ export interface QueueSummaryDto {
   active: number
   awaitingImport: number
   failed: number
+  /** Rows parked until a source lifts early access. Absent from servers older than the field. */
+  waiting?: number
 }
 
 /** Failed queue rows sharing a failure key and a source. `reasonKey` is null when the reason is another program's own text. */

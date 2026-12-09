@@ -101,7 +101,12 @@ public static class PageLayouts
     public static List<PageSection> Merge(
         IReadOnlyList<PageSection>? stored, PageLayoutDefinition def, IReadOnlyList<int> railIds)
     {
-        var sections = stored ?? [];
+        IReadOnlyList<PageSection> sections = stored is null
+            ? []
+            : stored
+                .Where(s => s?.Key is not null)
+                .Select(s => s.Panels is null ? s : s with { Panels = s.Panels.Where(p => p?.Key is not null).ToList() })
+                .ToList();
         if (def.Upgrade is { } upgrade)
         {
             sections = upgrade(sections);

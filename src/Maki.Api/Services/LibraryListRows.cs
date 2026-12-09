@@ -18,13 +18,103 @@ namespace Maki.Api.Services;
 /// </summary>
 internal static class LibraryListRows
 {
+    private const int OverviewMaxChars = 240;
+
+    private sealed record SeriesListRow(
+        int Id,
+        string Title,
+        string SortTitle,
+        string? OriginalTitle,
+        List<LocalizedTitle> AltTitles,
+        SeriesStatus Status,
+        string? Type,
+        string? Overview,
+        int? Year,
+        List<string> Genres,
+        List<string> Tags,
+        string? ContentRating,
+        NewChapterMonitorMode MonitorNewItems,
+        int RootFolderId,
+        string FolderName,
+        string? CoverPath,
+        DateTime? LastMetadataRefresh,
+        int? TotalChapters,
+        string? AuthorStory,
+        string? AuthorArt,
+        string? Publisher,
+        int? MangaBakaId,
+        string? NumberingClash,
+        DateTime Added,
+        bool HasAnime,
+        bool SourceMatchPending,
+        PendingImportLink PendingImportLink,
+        IncognitoMode Incognito,
+        int? UpgradeProfileId,
+        DateTime? ArchivedAt,
+        int? ArchivedByUserId,
+        ReadFileCleanup ReadFileCleanup,
+        PageConversionOverride PageConversion,
+        SeriesMetadataField LockedFields,
+        DateTime? LastUpgradeScanUtc,
+        int? LastUpgradeScanProbed,
+        int? LastUpgradeScanQueued,
+        int? LastUpgradeScanChecked,
+        string? LastUpgradeScanSkipsJson,
+        DateTime? NextCheckAt,
+        DateTime? LastCheckAt);
+
     /// <param name="ids">The series to build, or null for every series the caller can see.</param>
     public static async Task<List<SeriesDto>> BuildAsync(
         MakiDbContext db, SourceAvailability sourceAvailability, MangaBakaLocalStore mangaBakaStore,
         IAppSettings appSettings, string? titleLanguage, ILogger logger, int[]? ids, CancellationToken ct,
         CoverAccentCache? accents = null)
     {
-        var series = await ForSeries(db.Series.AsNoTracking(), ids, s => s.Id).OrderBy(s => s.SortTitle).ToListAsync(ct);
+        var series = await ForSeries(db.Series.AsNoTracking(), ids, s => s.Id)
+            .OrderBy(s => s.SortTitle)
+            .Select(s => new SeriesListRow(
+                s.Id,
+                s.Title,
+                s.SortTitle,
+                s.OriginalTitle,
+                s.AltTitles,
+                s.Status,
+                s.Type,
+                s.Overview == null ? null : s.Overview.Substring(0, OverviewMaxChars + 1),
+                s.Year,
+                s.Genres,
+                s.Tags,
+                s.ContentRating,
+                s.MonitorNewItems,
+                s.RootFolderId,
+                s.FolderName,
+                s.CoverPath,
+                s.LastMetadataRefresh,
+                s.TotalChapters,
+                s.AuthorStory,
+                s.AuthorArt,
+                s.Publisher,
+                s.MangaBakaId,
+                s.NumberingClash,
+                s.Added,
+                s.HasAnime,
+                s.SourceMatchPending,
+                s.PendingImportLink,
+                s.Incognito,
+                s.UpgradeProfileId,
+                s.ArchivedAt,
+                s.ArchivedByUserId,
+                s.ReadFileCleanup,
+                s.PageConversion,
+                s.LockedFields,
+                s.LastUpgradeScanUtc,
+                s.LastUpgradeScanProbed,
+                s.LastUpgradeScanQueued,
+                s.LastUpgradeScanChecked,
+                s.LastUpgradeScanSkipsJson,
+                s.NextCheckAt,
+                s.LastCheckAt))
+            .ToListAsync(ct);
+        var communityRatingsTask = CommunityRatingsAsync(mangaBakaStore, logger, series, ct);
         var chapterCounts = await ChapterTalliesAsync(ForSeries(db.Chapters, ids, c => c.SeriesId), ReadCounts.Read(db), ct);
 
         // Active download work per series, so cards can show "queued"/"downloading" at a glance.
@@ -53,14 +143,14 @@ internal static class LibraryListRows
         // rows, so a shared library shows each reader their own score and their own notification
         // mode with no per-series lookup. Unfiltered on Rating now that a row can exist for the
         // mode alone: filtering on it would report every muted-but-unrated series as Default.
-        var userStates = await ForSeries(db.UserSeriesStates, ids, x => x.SeriesId)
+        var userStates = await ForSeries(db.UserSeriesStates.OwnedByScopeUser(db), ids, x => x.SeriesId)
             .Select(x => new
             {
                 x.SeriesId, x.Rating, x.ProvisionalRating, x.ProvisionalAtChapter, x.NotificationMode, x.Status,
                 x.StatusAuto,
             })
             .ToDictionaryAsync(x => x.SeriesId, x => x, ct);
-        var finishedIds = (await ForSeries(db.ReadingStates, ids, r => r.SeriesId)
+        var finishedIds = (await ForSeries(db.ReadingStates.OwnedByScopeUser(db), ids, r => r.SeriesId)
             .Where(r => r.Finished)
             .Select(r => r.SeriesId)
             .ToListAsync(ct)).ToHashSet();
@@ -75,43 +165,61 @@ internal static class LibraryListRows
             .GroupBy(m => m.SeriesId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        // Grouped in SQL to one row per (series, source) before crossing the wire. The ChapterFile
-        // query filter already scopes this to visible series, so no explicit Series check here.
-        var fileSourcesBySeries = (await ForSeries(db.ChapterFiles, ids, f => f.SeriesId)
-                .Where(f => f.SourceName != "")
-                .GroupBy(f => new { f.SeriesId, f.SourceName })
-                .Select(g => g.Key)
-                .ToListAsync(ct))
-            .GroupBy(f => f.SeriesId)
-            .ToDictionary(g => g.Key, g => g.Select(f => f.SourceName).Order().ToList());
+        // One grouped scan of ChapterFiles produces both distinct source names and per-series
+        // size / newest-file totals. The query filter scopes it to visible series.
+        var fileRollups = await ForSeries(db.ChapterFiles.AsNoTracking(), ids, f => f.SeriesId)
+            .GroupBy(f => new { f.SeriesId, f.SourceName })
+            .Select(g => new
+            {
+                g.Key.SeriesId,
+                g.Key.SourceName,
+                LastAdded = g.Max(f => f.DateAdded),
+                Bytes = g.Sum(f => f.Size),
+            })
+            .ToListAsync(ct);
+        var fileSourcesBySeries = new Dictionary<int, List<string>>();
+        var fileStatsBySeries = new Dictionary<int, (DateTime LastAdded, long Bytes)>();
+        foreach (var row in fileRollups)
+        {
+            if (!string.IsNullOrEmpty(row.SourceName))
+            {
+                if (!fileSourcesBySeries.TryGetValue(row.SeriesId, out var list))
+                {
+                    list = [];
+                    fileSourcesBySeries[row.SeriesId] = list;
+                }
 
-        // One grouped read each. Only genuine reads date a series: watched ticks, bulk mark-reads
+                list.Add(row.SourceName);
+            }
+
+            if (fileStatsBySeries.TryGetValue(row.SeriesId, out var stats))
+            {
+                fileStatsBySeries[row.SeriesId] = (
+                    row.LastAdded > stats.LastAdded ? row.LastAdded : stats.LastAdded,
+                    stats.Bytes + row.Bytes);
+            }
+            else
+            {
+                fileStatsBySeries[row.SeriesId] = (row.LastAdded, row.Bytes);
+            }
+        }
+
+        foreach (var list in fileSourcesBySeries.Values)
+        {
+            list.Sort();
+        }
+
+        // One grouped read. Only genuine reads date a series: watched ticks, bulk mark-reads
         // and Kavita syncs say nothing about when anyone read, mark-unread tombstones are the
         // opposite of a read, and a fully incognito series keeps no reading history. The series
         // join also keeps the aggregate to series the caller can see.
-        var lastReadBySeries = await ForSeries(db.ChapterProgress, ids, p => p.SeriesId)
+        var lastReadBySeries = await ForSeries(db.ChapterProgress.AsNoTracking(), ids, p => p.SeriesId)
             .Where(p => !p.Watched && !p.BulkMarked && p.UnreadAt == null)
             .Where(p => db.Series.Any(s => s.Id == p.SeriesId && s.Incognito != IncognitoMode.Full))
             .OwnedByScopeUser(db)
             .GroupBy(p => p.SeriesId)
             .Select(g => new { SeriesId = g.Key, At = g.Max(p => p.UpdatedAt) })
             .ToDictionaryAsync(x => x.SeriesId, x => x.At, ct);
-
-        var lastDownloadBySeries = await ForSeries(db.ChapterFiles, ids, f => f.SeriesId)
-            .GroupBy(f => f.SeriesId)
-            .Select(g => new { SeriesId = g.Key, At = g.Max(f => f.DateAdded) })
-            .ToDictionaryAsync(x => x.SeriesId, x => x.At, ct);
-
-        var latestReleaseBySeries = await ForSeries(db.Chapters, ids, c => c.SeriesId)
-            .Where(c => c.ReleaseDate != null)
-            .GroupBy(c => c.SeriesId)
-            .Select(g => new { SeriesId = g.Key, At = g.Max(c => c.ReleaseDate) })
-            .ToDictionaryAsync(x => x.SeriesId, x => x.At, ct);
-
-        var sizeBySeries = await ForSeries(db.ChapterFiles, ids, f => f.SeriesId)
-            .GroupBy(f => f.SeriesId)
-            .Select(g => new { SeriesId = g.Key, Bytes = g.Sum(f => f.Size) })
-            .ToDictionaryAsync(x => x.SeriesId, x => x.Bytes, ct);
 
         // The same set the monitored refresh picks from, so the table's "Next check" never names a
         // time for a series the job will pass over.
@@ -121,7 +229,7 @@ internal static class LibraryListRows
 
         var newChapterCounts = await NewChapterCountsAsync(db, ids, ct);
 
-        var communityRatings = await CommunityRatingsAsync(mangaBakaStore, logger, series, ct);
+        var communityRatings = await communityRatingsTask;
 
         return [.. series.Select(s =>
         {
@@ -133,20 +241,68 @@ internal static class LibraryListRows
             int? readCount = readCounts.TryGetValue(s.Id, out var read) ? read : null;
             var mappings = mappingsBySeries.GetValueOrDefault(s.Id) ?? [];
             var userState = userStates.GetValueOrDefault(s.Id);
+            var hasFileStats = fileStatsBySeries.TryGetValue(s.Id, out var fileStats);
             var progress = ProgressTotals(counts, readCount);
-            return SeriesDto.FromEntity(
-                s, counts?.Wanted ?? 0, counts?.WithFile ?? 0, counts?.Known ?? 0,
-                queue?.Queued ?? 0, queue?.Downloading ?? 0, readCount,
+            return new SeriesDto(
+                s.Id,
+                s.Title,
+                SeriesDto.DisplayTitleFor(s.Title, s.OriginalTitle, s.AltTitles, titleLanguage),
+                s.SortTitle,
+                s.OriginalTitle,
+                AltTitles: null,
+                s.Status.ToString(),
+                s.Type,
+                TruncateOverview(s.Overview, OverviewMaxChars),
+                s.Year,
+                s.Genres,
+                s.Tags,
+                s.ContentRating,
                 tagIdsBySeries.GetValueOrDefault(s.Id) ?? [],
+                s.MonitorNewItems != NewChapterMonitorMode.None,
+                s.MonitorNewItems.ToString(),
+                s.RootFolderId,
+                s.FolderName,
+                RootFolderPath: null,
+                SeriesDto.CoverUrlFor(s.Id, s.CoverPath, s.LastMetadataRefresh),
+                s.TotalChapters,
+                TotalVolumes: null,
+                s.AuthorStory,
+                s.AuthorArt,
+                s.Publisher,
                 userState?.Rating,
-                notificationMode: userState?.NotificationMode ?? SeriesNotificationMode.Default,
-                titleLanguage: titleLanguage) with
+                s.MangaBakaId,
+                AniListId: null,
+                MalId: null,
+                KitsuId: null,
+                Links: null,
+                s.NumberingClash,
+                s.Added,
+                counts?.Wanted ?? 0,
+                counts?.WithFile ?? 0,
+                counts?.Known ?? 0,
+                queue?.Queued ?? 0,
+                queue?.Downloading ?? 0,
+                s.HasAnime,
+                AnimeName: null,
+                AnimeStart: null,
+                AnimeEnd: null,
+                readCount,
+                s.SourceMatchPending,
+                s.PendingImportLink != PendingImportLink.None,
+                s.Incognito.ToString(),
+                (userState?.NotificationMode ?? SeriesNotificationMode.Default).ToString())
             {
-                // The list is the heaviest response there is; nothing that reads it needs the links
-                // or the alt titles' languages, which the detail endpoint still sends.
-                AltTitles = null,
+                UpgradeProfileId = s.UpgradeProfileId,
+                ArchivedAt = s.ArchivedAt,
+                ArchivedByUserId = s.ArchivedByUserId,
+                ReadFileCleanup = s.ReadFileCleanup.ToString(),
+                PageConversion = s.PageConversion.ToString(),
+                LockedFields = SeriesDto.LockedFieldNames(s.LockedFields),
+                LastUpgradeScan = s.LastUpgradeScanUtc is { } at
+                    ? new LastUpgradeScanDto(at, s.LastUpgradeScanProbed ?? 0, s.LastUpgradeScanQueued ?? 0,
+                        s.LastUpgradeScanChecked, LastUpgradeScanDto.ParseSkips(s.LastUpgradeScanSkipsJson))
+                    : null,
                 AltTitleNames = [.. s.AltTitles.Select(t => t.Title)],
-                Links = null,
                 RemovedChapterCount = counts?.Removed ?? 0,
                 ProgressTotal = progress.Total,
                 ProgressHave = progress.Have,
@@ -170,14 +326,14 @@ internal static class LibraryListRows
                 ],
                 FileSources = fileSourcesBySeries.GetValueOrDefault(s.Id) ?? [],
                 LastReadAt = lastReadBySeries.TryGetValue(s.Id, out var lastRead) ? lastRead : null,
-                LastDownloadedAt = lastDownloadBySeries.TryGetValue(s.Id, out var lastDownload) ? lastDownload : null,
+                LastDownloadedAt = hasFileStats ? fileStats.LastAdded : null,
                 NewChapterCount = newChapterCounts.GetValueOrDefault(s.Id),
                 CoverAccent = accents?.CachedAccentFor(s.Id),
-                LatestChapterAt = latestReleaseBySeries.GetValueOrDefault(s.Id),
+                LatestChapterAt = counts?.LatestReleaseAt,
                 CommunityRating = s.MangaBakaId is int bakaId && communityRatings.TryGetValue(bakaId, out var score)
                     ? Math.Round(score / 10.0, 1)
                     : null,
-                SizeOnDisk = sizeBySeries.TryGetValue(s.Id, out var bytes) ? bytes : null,
+                SizeOnDisk = hasFileStats ? fileStats.Bytes : null,
                 // A series that is due (no plan yet) carries a time already past, so the client reads
                 // it as due and two builds of the same row stay equal.
                 NextCheckAt = refreshable.Contains(s.Id) ? s.NextCheckAt ?? s.LastCheckAt ?? s.Added : null,
@@ -206,7 +362,7 @@ internal static class LibraryListRows
     /// library has to load without it.
     /// </summary>
     private static async Task<IReadOnlyDictionary<long, double>> CommunityRatingsAsync(
-        MangaBakaLocalStore mangaBakaStore, ILogger logger, List<Series> series, CancellationToken ct)
+        MangaBakaLocalStore mangaBakaStore, ILogger logger, List<SeriesListRow> series, CancellationToken ct)
     {
         var ids = series.Where(s => s.MangaBakaId != null).Select(s => (long)s.MangaBakaId!.Value).ToHashSet();
         if (ids.Count == 0 || !await mangaBakaStore.IsAvailableAsync(ct))
@@ -269,6 +425,7 @@ internal static class LibraryListRows
                 select c.Id)
             .ToListAsync(ct)).Distinct().ToArray();
         var reads = (await db.ChapterProgress.AsNoTracking()
+                .OwnedByScopeUser(db)
                 .Where(p => p.Completed && EF.Parameter(deciders).Contains(p.ChapterId))
                 .Join(db.Chapters, p => p.ChapterId, c => c.Id,
                     (p, c) => new { ProgressSeriesId = p.SeriesId, c.Id, c.SeriesId, c.Number, c.Volume })
@@ -372,7 +529,7 @@ internal static class LibraryListRows
     internal sealed record ChapterTallies(
         int SeriesId, int Wanted, int WithFile, int Known, int Removed, int Specials, int SpecialsHad, double? HighestMain,
         double? HighestKeptMain = null, int SwitchedOff = 0, int SwitchedOffSpecials = 0, double? HighestSpecial = null,
-        int UnwantedHad = 0);
+        int UnwantedHad = 0, DateTime? LatestReleaseAt = null);
 
     /// <summary>
     /// The chapter counts every series surface reports, keyed by series id. The list and detail
@@ -421,7 +578,10 @@ internal static class LibraryListRows
                     .Max(c => (double?)(long)c.Number!.Value),
                 g.Count(c => !c.Wanted && c.ChapterFileId == null && c.FileRemovedAt == null),
                 g.Count(c => !c.Wanted && c.ChapterFileId == null && c.FileRemovedAt == null &&
-                             c.Number != null && c.Number != (decimal)(long)c.Number)))
+                             c.Number != null && c.Number != (decimal)(long)c.Number),
+                null,
+                0,
+                g.Max(c => c.ReleaseDate)))
             .ToDictionaryAsync(x => x.SeriesId, ct);
 
         // Read apart and grouped here: Number is a decimal stored as REAL, which SQLite can't aggregate.
@@ -507,6 +667,22 @@ internal static class LibraryListRows
 
     internal static async Task<bool> UnmonitorSpecialsAsync(IAppSettings appSettings, CancellationToken ct) =>
         await appSettings.GetAsync(SettingKeys.MonitoringUnmonitorSpecials, ct) == "true";
+
+    private static string? TruncateOverview(string? overview, int maxChars)
+    {
+        if (string.IsNullOrEmpty(overview) || overview.Length <= maxChars)
+        {
+            return overview;
+        }
+
+        var cut = overview.LastIndexOf(' ', maxChars);
+        if (cut < maxChars / 2)
+        {
+            cut = maxChars;
+        }
+
+        return string.Concat(overview.AsSpan(0, cut).TrimEnd(), "…");
+    }
 
     /// <summary>
     /// Per series, how many of its downloaded chapters are read — a straight count of completed

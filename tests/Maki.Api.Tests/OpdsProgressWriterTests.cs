@@ -113,19 +113,6 @@ public sealed class OpdsProgressWriterTests : IDisposable
     }
 
     [Fact]
-    public async Task A_lone_last_page_prefetch_writes_no_progress()
-    {
-        var userId = _db.SeedUser("reader");
-        var chapterId = SeedChapter();
-        var writer = Writer();
-
-        writer.Enqueue(userId, true, chapterId, page: Pages - 1, pageCount: Pages);
-        await writer.FlushAsync(default);
-
-        Assert.Null(Progress(chapterId));
-    }
-
-    [Fact]
     public async Task Repeated_last_page_prefetches_never_complete_the_chapter()
     {
         var userId = _db.SeedUser("reader");
@@ -197,6 +184,51 @@ public sealed class OpdsProgressWriterTests : IDisposable
         Assert.True(row.Watched);
     }
 
+    [Fact]
+    public async Task A_lone_last_page_prefetch_keeps_a_chapter_marked_unread_unread()
+    {
+        var userId = _db.SeedUser("reader");
+        var chapterId = SeedChapter();
+        SeedUnreadMark(userId, chapterId);
+
+        var writer = Writer();
+        writer.Enqueue(userId, true, chapterId, page: Pages - 1, pageCount: Pages);
+        await writer.FlushAsync(default);
+
+        var row = Progress(chapterId)!;
+        Assert.False(row.Completed);
+        Assert.NotNull(row.UnreadAt);
+    }
+
+    [Fact]
+    public async Task Reading_a_chapter_marked_unread_from_the_start_completes_it_again()
+    {
+        var userId = _db.SeedUser("reader");
+        var chapterId = SeedChapter();
+        SeedUnreadMark(userId, chapterId);
+
+        var writer = Writer();
+        writer.Enqueue(userId, true, chapterId, page: 0, pageCount: Pages);
+        await writer.FlushAsync(default);
+        writer.Enqueue(userId, true, chapterId, page: Pages - 1, pageCount: Pages);
+        await writer.FlushAsync(default);
+
+        Assert.True(Progress(chapterId)!.Completed);
+    }
+
+    private void SeedUnreadMark(int userId, int chapterId)
+    {
+        var now = DateTime.UtcNow;
+        using var db = _db.NewContext(userId);
+        db.ChapterProgress.Add(new ChapterProgress
+        {
+            UserId = userId, SeriesId = SeriesOf(chapterId), ChapterId = chapterId,
+            Completed = false, Watched = false, PageIndex = 0, UnreadAt = now,
+            StartedAt = now, UpdatedAt = now,
+        });
+        db.SaveChanges();
+    }
+
     private int SeriesOf(int chapterId)
     {
         using var db = _db.NewContext();
@@ -212,6 +244,123 @@ public sealed class OpdsProgressWriterTests : IDisposable
 
         writer.Enqueue(userId, true, chapterId, page: 0, pageCount: Pages);
         writer.Enqueue(userId, true, chapterId, page: Pages - 1, pageCount: Pages);
+        await writer.FlushAsync(default);
+
+        Assert.True(Progress(chapterId)!.Completed);
+    }
+
+    [Fact]
+    public async Task Two_last_page_prefetches_folded_together_do_not_complete_an_untouched_chapter()
+    {
+        var userId = _db.SeedUser("reader");
+        var chapterId = SeedChapter();
+        var writer = Writer();
+
+        writer.Enqueue(userId, true, chapterId, page: Pages - 1, pageCount: Pages);
+        writer.Enqueue(userId, true, chapterId, page: Pages - 1, pageCount: Pages);
+        await writer.FlushAsync(default);
+
+        Assert.Null(Progress(chapterId));
+    }
+
+    [Fact]
+    public async Task Two_last_page_prefetches_folded_together_keep_a_chapter_marked_unread_unread()
+    {
+        var userId = _db.SeedUser("reader");
+        var chapterId = SeedChapter();
+        SeedUnreadMark(userId, chapterId);
+        var writer = Writer();
+
+        writer.Enqueue(userId, true, chapterId, page: Pages - 1, pageCount: Pages);
+        writer.Enqueue(userId, true, chapterId, page: Pages - 1, pageCount: Pages);
+        await writer.FlushAsync(default);
+
+        var row = Progress(chapterId)!;
+        Assert.False(row.Completed);
+        Assert.NotNull(row.UnreadAt);
+    }
+
+    [Fact]
+    public async Task Two_last_page_prefetches_folded_together_keep_a_watched_chapter_watched()
+    {
+        var userId = _db.SeedUser("reader");
+        var chapterId = SeedChapter();
+        using (var db = _db.NewContext(userId))
+        {
+            db.ChapterProgress.Add(new ChapterProgress
+            {
+                UserId = userId, SeriesId = SeriesOf(chapterId), ChapterId = chapterId,
+                Completed = true, Watched = true, StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+            });
+            db.SaveChanges();
+        }
+
+        var writer = Writer();
+        writer.Enqueue(userId, true, chapterId, page: Pages - 1, pageCount: Pages);
+        writer.Enqueue(userId, true, chapterId, page: Pages - 1, pageCount: Pages);
+        await writer.FlushAsync(default);
+
+        Assert.True(Progress(chapterId)!.Watched);
+    }
+
+    [Fact]
+    public async Task A_last_page_folded_after_an_earlier_page_completes_a_chapter_marked_unread()
+    {
+        var userId = _db.SeedUser("reader");
+        var chapterId = SeedChapter();
+        SeedUnreadMark(userId, chapterId);
+        var writer = Writer();
+
+        writer.Enqueue(userId, true, chapterId, page: Pages - 1, pageCount: Pages);
+        writer.Enqueue(userId, true, chapterId, page: 0, pageCount: Pages);
+        writer.Enqueue(userId, true, chapterId, page: Pages - 1, pageCount: Pages);
+        await writer.FlushAsync(default);
+
+        Assert.True(Progress(chapterId)!.Completed);
+    }
+
+    [Fact]
+    public async Task An_earlier_page_folded_after_a_last_page_prefetch_is_still_saved()
+    {
+        var userId = _db.SeedUser("reader");
+        var chapterId = SeedChapter();
+        var writer = Writer();
+
+        writer.Enqueue(userId, true, chapterId, page: Pages - 1, pageCount: Pages);
+        writer.Enqueue(userId, true, chapterId, page: 1, pageCount: Pages);
+        await writer.FlushAsync(default);
+
+        var row = Progress(chapterId)!;
+        Assert.Equal(1, row.PageIndex);
+        Assert.False(row.Completed);
+    }
+
+    [Fact]
+    public async Task An_earlier_page_folded_after_a_last_page_prefetch_is_saved_on_a_chapter_marked_unread()
+    {
+        var userId = _db.SeedUser("reader");
+        var chapterId = SeedChapter();
+        SeedUnreadMark(userId, chapterId);
+        var writer = Writer();
+
+        writer.Enqueue(userId, true, chapterId, page: Pages - 1, pageCount: Pages);
+        writer.Enqueue(userId, true, chapterId, page: 2, pageCount: Pages);
+        await writer.FlushAsync(default);
+
+        var row = Progress(chapterId)!;
+        Assert.Equal(2, row.PageIndex);
+        Assert.False(row.Completed);
+    }
+
+    [Fact]
+    public async Task Two_fetches_of_a_one_page_chapter_folded_together_complete_it()
+    {
+        var userId = _db.SeedUser("reader");
+        var chapterId = SeedChapter("Single", pages: 1);
+        var writer = Writer();
+
+        writer.Enqueue(userId, true, chapterId, page: 0, pageCount: 1);
+        writer.Enqueue(userId, true, chapterId, page: 0, pageCount: 1);
         await writer.FlushAsync(default);
 
         Assert.True(Progress(chapterId)!.Completed);

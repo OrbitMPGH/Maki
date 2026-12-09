@@ -182,4 +182,69 @@ public class NamingSettingsTests : IDisposable
         Assert.Equal(NamingDefaults.ChapterFormat,
             await new NamingService(_settings).ChapterFormatAsync());
     }
+
+    [Fact]
+    public async Task Chapter_title_format_defaults_to_blank_round_trips_and_clears_back_to_automatic()
+    {
+        var initial = Body(await Controller().GetLibrary(CancellationToken.None));
+        Assert.Equal(string.Empty, initial.ChapterTitleFormat);
+
+        await Controller().SetLibrary(
+            Payload() with { ChapterTitleFormat = "<{Chapter Title}|Chapter {Chapter Number}>" },
+            CancellationToken.None);
+        var saved = Body(await Controller().GetLibrary(CancellationToken.None));
+        Assert.Equal("<{Chapter Title}|Chapter {Chapter Number}>", saved.ChapterTitleFormat);
+
+        // Omitting the field keeps the stored format untouched.
+        var unchanged = Body(await Controller().SetLibrary(Payload(), CancellationToken.None));
+        Assert.Equal("<{Chapter Title}|Chapter {Chapter Number}>", unchanged.ChapterTitleFormat);
+
+        // Sending empty string resets back to Automatic.
+        var cleared = Body(await Controller().SetLibrary(
+            Payload() with { ChapterTitleFormat = "" }, CancellationToken.None));
+        Assert.Equal(string.Empty, cleared.ChapterTitleFormat);
+        Assert.Null(await new NamingService(_settings).ChapterTitleFormatAsync());
+    }
+
+    [Theory]
+    [InlineData("{Series Title}")]
+    [InlineData("Chapter {Chapter Number} [{Chapter Group}]")]
+    [InlineData("<{Chapter Title}|>")]
+    public async Task Invalid_chapter_title_format_is_refused(string badFormat)
+    {
+        var result = await Controller().SetLibrary(
+            Payload() with { ChapterTitleFormat = badFormat }, CancellationToken.None);
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Null(await _settings.GetAsync(SettingKeys.LibraryChapterTitleFormat));
+    }
+
+    [Fact]
+    public async Task Preview_renders_titled_untitled_and_oneshot_chapter_titles()
+    {
+        var result = await Controller().PreviewNaming(
+            new SettingsController.NamingPreviewRequest(
+                null, null, "<Volume {Chapter Volume}, >Chapter {Chapter Number}<: {Chapter Title}>"),
+            CancellationToken.None);
+
+        var preview = Assert.IsType<SettingsController.NamingPreviewResponse>(
+            Assert.IsType<OkObjectResult>(result).Value);
+
+        Assert.Empty(preview.ChapterTitleErrors!);
+        Assert.Equal("Volume 3, Chapter 24: The Chapter Title", preview.ChapterTitleTitled);
+        Assert.Equal("Chapter 24", preview.ChapterTitleUntitled);
+        Assert.Equal("The One-Shot", preview.ChapterTitleOneShot);
+    }
+
+    [Fact]
+    public void Token_list_marks_display_allowed_tokens_and_unsanitized_examples()
+    {
+        var result = Assert.IsType<OkObjectResult>(Controller().GetNamingTokens());
+        var tokens = Assert.IsAssignableFrom<IEnumerable<SettingsController.NamingTokenDto>>(result.Value).ToList();
+
+        Assert.Contains(tokens, t => t.Token == "{Chapter Number}" && t.AllowInDisplay);
+        Assert.Contains(tokens, t => t.Token == "{Series Title}" && t.AllowInDisplay && t.DisplayExample == "The Series Title's!");
+        Assert.Contains(tokens, t => t.Token == "{Chapter Group}" && !t.AllowInDisplay);
+        Assert.Contains(tokens, t => t.Token == "{MalId}" && !t.AllowInDisplay);
+    }
 }

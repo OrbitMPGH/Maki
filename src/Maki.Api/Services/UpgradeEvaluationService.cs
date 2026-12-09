@@ -168,8 +168,8 @@ public class UpgradeEvaluationService(
 
     public async Task<CutoffUnmetPageDto> CutoffUnmetAsync(int? seriesId, int page, int pageSize, CancellationToken ct)
     {
-        page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+        page = Math.Clamp(page, 1, int.MaxValue / pageSize);
         var rows = await EvaluateAsync(seriesId, ct);
         var ordered = rows
             .OrderBy(r => r.SortTitle, StringComparer.OrdinalIgnoreCase)

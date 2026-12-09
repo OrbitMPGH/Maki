@@ -192,6 +192,71 @@ const WIZARD_NEXT = [{ click: { css: '.mantine-Modal-content button', text: 'Nex
 // They hide again after four seconds unless the pointer rests on one, hence the hover.
 const SHOW_READER_BARS = [{ waitFor: '.reader-bar-bottom' }, { wait: 1200 }, { tap: [0.5, 0.5] }, { wait: 600, settle: 0 }, { hover: '.reader-bar-top' }]
 
+// The Discover series card for SSS-Class Revival Hunter, hopped twice through Where next so the
+// trail has three stops.
+const DISCOVER_MODAL = { css: '.mantine-Modal-content:has(.discover-modal-root)' }
+const WHERE_NEXT_HOP = (nth) => [
+  { click: 'Where next' },
+  { waitFor: '.where-next-rail .discover-card-action' },
+  { wait: 1500 },
+  { click: { css: '.where-next-rail .discover-card-action', nth } },
+  { wait: 2500 },
+]
+const WHERE_NEXT = {
+  path: '/discover?open=1451',
+  steps: [{ waitFor: '.discover-modal-root' }, { wait: 1500 }, ...WHERE_NEXT_HOP(1), ...WHERE_NEXT_HOP(2)],
+}
+const OPEN_TRAIL = [{ click: { css: '.trail-grow-count' } }, { wait: 1200 }]
+
+// The Genres and tags filter with one tag picked at Defining.
+const TAG = 'Found Family'
+const OPEN_TAGS = [{ click: 'Genres' }, { waitFor: 'input[placeholder="Search tags"]' }, { wait: 600 }]
+const TAG_FILTER = {
+  path: '/discover/recommended',
+  steps: [
+    ...OPEN_TAGS,
+    { type: TAG, into: 'input[placeholder="Search tags"]' },
+    { wait: 1500 },
+    { click: { label: `Include ${TAG}` } },
+    { wait: 1200 },
+    { click: { css: 'label', text: 'Defining' } },
+    { wait: 1500 },
+  ],
+}
+const BROWSE_TAGS = [
+  ...OPEN_TAGS,
+  { click: { label: 'Browse tags' } },
+  { waitFor: '.mantine-Menu-dropdown' },
+  { click: { css: '[role=menuitem]', text: 'Browse tags to include' } },
+  { waitFor: '.tag-browser-tile' },
+  { wait: 1200 },
+]
+
+// Chapter selection on Frieren's Chapters tab; rows are indexes into the visible table
+// (Ch. 1, 2, 2.1, 2.2, 3, ...), so 4 to 7 are Ch. 3 to 6.
+const SCROLL_TO_CHAPTERS = { eval: () => { const h = [...document.querySelectorAll('h2, h3')].find((e) => e.textContent.trim().startsWith('Chapters')); if (h) window.scrollTo(0, h.getBoundingClientRect().top + scrollY - 90) } }
+const SELECT_CHAPTERS = (rows) => [
+  SCROLL_TO_CHAPTERS,
+  { click: { css: 'main button', text: 'Select' } },
+  { wait: 600 },
+  ...rows.map((nth) => ({ click: { css: 'main tbody tr td:nth-child(2)', nth }, settle: 300 })),
+  SCROLL_TO_CHAPTERS,
+]
+const CHAPTER_MENU = (item) => [{ click: { css: 'main button', text: 'More' } }, { waitFor: '.mantine-Menu-dropdown' }, { click: { css: '[role=menuitem]', text: item } }, { waitFor: '.mantine-Modal-content' }, { wait: 800 }]
+const RENUMBER = {
+  path: frierenChapters,
+  steps: [
+    ...SELECT_CHAPTERS([4, 5, 6, 7]),
+    ...CHAPTER_MENU('Renumber'),
+    { type: '201', into: '[role=dialog] input' },
+    { click: { css: '[role=dialog] label', text: 'Set the volume' } },
+    { wait: 500 },
+    { eval: () => [...document.querySelectorAll('[role=dialog] input:not([type=checkbox])')].at(-1)?.focus() },
+    { key: '2' },
+    { wait: 800 },
+  ],
+}
+
 export const SHOTS = [
   // Whole pages, desktop
   { name: 'pages/home', path: '/home', capture: 'full' },
@@ -728,6 +793,56 @@ export const SHOTS = [
     steps: [...SHOW_READER_BARS, { click: { label: 'Reader settings' } }, { waitFor: '.reader-settings' }, { wait: 800 }],
     note: 'Faked: Continuous, Fit width, 900 px cap',
   },
+
+  // v0.40.0 surfaces
+  {
+    name: 'discover/where-next',
+    path: WHERE_NEXT.path,
+    steps: [...WHERE_NEXT.steps.slice(0, 2), { click: 'Where next' }, { waitFor: '.where-next-rail .discover-card-action' }, { wait: 2000 }],
+    capture: DISCOVER_MODAL,
+    pad: 0,
+  },
+  { name: 'discover/where-next-trail', ...WHERE_NEXT, steps: [...WHERE_NEXT.steps, ...OPEN_TRAIL], capture: { css: '.trail-grow' }, note: 'Two hops from SSS-Class Revival Hunter' },
+  { name: 'discover/tag-levels', ...TAG_FILTER, capture: { css: '.mantine-Popover-dropdown' }, pad: 0 },
+  {
+    name: 'discover/tag-page',
+    ...TAG_FILTER,
+    steps: [...TAG_FILTER.steps, { click: { label: `More options for ${TAG}` } }, { waitFor: '.term-page-title' }, { wait: 900 }],
+    capture: { css: '.mantine-Popover-dropdown' },
+    pad: 0,
+  },
+  { name: 'discover/browse-tags', path: '/discover/recommended', steps: BROWSE_TAGS, capture: { css: '.mantine-Modal-content' }, pad: 0 },
+  {
+    name: 'discover/browse-tags-group',
+    path: '/discover/recommended',
+    steps: [...BROWSE_TAGS, { click: { css: '[role=dialog] .tag-browser-tile' } }, { wait: 1200 }],
+    capture: { css: '.mantine-Modal-content' },
+    pad: 0,
+  },
+  {
+    name: 'discover/glossary',
+    path: '/discover?open=3954',
+    steps: [
+      { waitFor: '.discover-modal-root' },
+      { wait: 1500 },
+      { eval: () => document.querySelector('[role=dialog] .gloss-word')?.scrollIntoView({ block: 'center' }) },
+      { wait: 600 },
+      { hover: '[role=dialog] .gloss-word' },
+      { wait: 1200 },
+    ],
+  },
+  { name: 'chapters/renumber', ...RENUMBER, capture: { css: '.mantine-Modal-content' }, pad: 0 },
+  { name: 'chapters/edit-chapter', path: frierenChapters, steps: [...SELECT_CHAPTERS([4]), ...CHAPTER_MENU('Edit chapter')], capture: { css: '.mantine-Modal-content' }, pad: 0 },
+  {
+    name: 'settings/chapter-title-format',
+    path: '/settings?s=naming',
+    steps: [{ wait: 1500 }, { type: '<Vol. {Chapter Volume} >Ch. {Chapter Number}< - {Chapter Title}>', into: '#setting-chapter-title-format input' }, { wait: 1500 }],
+    capture: { css: '#setting-naming' },
+  },
+
+  // Whole screens for the v0.40.0 release notes
+  { name: 'release/where-next', ...WHERE_NEXT, steps: [...WHERE_NEXT.steps, ...OPEN_TRAIL], note: 'Two hops from SSS-Class Revival Hunter, trail open' },
+  { name: 'release/renumber', ...RENUMBER },
 
   // Screen-height versions of tall pages, for the feature overviews
   { name: 'discover/taste-top', path: '/discover/taste' },

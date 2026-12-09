@@ -1,14 +1,16 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { IconIntersect } from '../lib/icons'
 import { useLingui } from '@lingui/react/macro'
 import {
+  recommendationStub,
   useRootFolders,
+  useSeriesDetail,
   useSeriesIdLookup,
   useSeriesSimilar,
   useUiSettings,
   type RecommendationItem,
 } from '../api/hooks'
-import { DiscoverDetailModal } from './discover/DiscoverDetailModal'
+import { LazyDiscoverDetailModal } from './discover/LazyDiscoverDetailModal'
 import { EngineRailRow } from './ui/DiscoverRail'
 import { SERIES_SOURCE } from '../api/shortlist'
 import { SectionHeader } from './ui/SectionHeader'
@@ -34,6 +36,21 @@ export function SimilarSeriesSection({ seriesId }: { seriesId: number }) {
   const seriesIdFor = useSeriesIdLookup()
   const [detailItem, setDetailItem] = useState<RecommendationItem | null>(null)
   const { t } = useLingui()
+  // This series is the first stop of any trail started from the rail, so the modal can show it and
+  // close back to this page when it is picked.
+  const { data: series } = useSeriesDetail(seriesId)
+  const origin = useMemo<RecommendationItem | null>(
+    () =>
+      series?.mangaBakaId
+        ? {
+            ...recommendationStub(String(series.mangaBakaId)),
+            title: series.displayTitle,
+            coverUrl: series.coverUrl,
+            thumbUrl: series.coverUrl,
+          }
+        : null,
+    [series?.mangaBakaId, series?.displayTitle, series?.coverUrl],
+  )
 
   if (!enabled || !similar || similar.length === 0) return null
 
@@ -42,13 +59,14 @@ export function SimilarSeriesSection({ seriesId }: { seriesId: number }) {
       <SectionHeader icon={IconIntersect} title={t`More like this`} />
       <EngineRailRow items={similar} seriesIdFor={seriesIdFor} onOpen={setDetailItem} savedFrom={SERIES_SOURCE} />
 
-      <DiscoverDetailModal
+      <LazyDiscoverDetailModal
         item={detailItem}
         feedbackContext={{ surface: 'similar' }}
         inLibrarySeriesId={detailItem ? seriesIdFor(detailItem) : null}
         rootFolders={rootFolders}
         onClose={() => setDetailItem(null)}
         savedFrom={SERIES_SOURCE}
+        trailOrigin={origin}
       />
     </>
   )

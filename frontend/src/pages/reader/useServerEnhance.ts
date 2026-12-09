@@ -333,11 +333,15 @@ export function useWarmServerPages(server: ServerEnhance | null, pages: number[]
       if (warmed.has(key) || chapterId === undefined || !model || pageVersion === undefined) continue
       const image = new Image()
       warmed.set(key, image)
-      void serverEnhancedUrl(chapterId, page, model, pageVersion).then((url) => {
-        if (warmed.get(key) !== image) return
-        image.src = url
-        image.decode().catch(() => {})
-      })
+      void serverEnhancedUrl(chapterId, page, model, pageVersion)
+        .then((url) => {
+          if (warmed.get(key) !== image) return
+          image.src = url
+          image.decode().catch(() => {})
+        })
+        .catch(() => {
+          if (warmed.get(key) === image) warmed.delete(key)
+        })
     }
   }, [warmed, chapterId, model, pageVersion, ready])
 

@@ -140,9 +140,13 @@ async function load(userId: number | null): Promise<void> {
   if (userId !== snapshot.userId) {
     cancelAll()
     warmedSeries.clear()
+    // Clear the previous account's snapshot synchronously before the async IDB read.
+    publish({ userId, records: new Map(), progress: new Map() })
   }
   if (userId === null || !pwaSupported()) {
-    publish({ userId, records: new Map(), progress: new Map() })
+    if (snapshot.userId !== userId || snapshot.records.size > 0 || snapshot.progress.size > 0) {
+      publish({ userId, records: new Map(), progress: new Map() })
+    }
     return
   }
   try {
@@ -255,6 +259,7 @@ function isInterrupted(error: unknown): boolean {
   return (
     error instanceof TypeError ||
     error instanceof UnauthorizedError ||
+    (error instanceof ApiError && error.status === 401) ||
     isOfflineUnavailable(error) ||
     getConnectivity() === 'offline'
   )

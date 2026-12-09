@@ -99,6 +99,32 @@ public class ScoreStandingsTests : IDisposable
     }
 
     [Fact]
+    public async Task Only_the_warm_build_drops_the_dump_from_the_page_cache()
+    {
+        SeedManga(15);
+        var dropped = new List<string>();
+        var onDemand = new ScoreStandings(new MangaBakaDumpOptions(_db.Path, Path.GetTempPath()), 3)
+        {
+            DropCache = dropped.Add,
+        };
+
+        await onDemand.GetAsync("manga", 75);
+        await onDemand.GetSharesAsync();
+        await onDemand.WarmAsync();
+        Assert.Empty(dropped);
+
+        var warmed = new ScoreStandings(new MangaBakaDumpOptions(_db.Path, Path.GetTempPath()), 3)
+        {
+            DropCache = dropped.Add,
+        };
+        await warmed.WarmAsync();
+        await warmed.WarmAsync();
+        await warmed.GetAsync("manga", 75);
+
+        Assert.Equal([_db.Path], dropped);
+    }
+
+    [Fact]
     public async Task A_replaced_dump_is_read_again()
     {
         SeedManga(15);
@@ -112,5 +138,89 @@ public class ScoreStandingsTests : IDisposable
 
         File.SetLastWriteTimeUtc(_db.Path, DateTime.UtcNow.AddMinutes(1));
         Assert.Equal(6, (await standings.GetAsync("manga", 75))!.GroupSize);
+    }
+
+    [Fact]
+    public async Task Prefetch_warms_without_dropping_page_cache_coalesces_and_handles_ties_and_custom_types()
+    {
+        // Five rows with identical rank 1 so keep = ceil(5 * 0.2) = 1 must stably pick the first inserted row (rating 95).
+        _db.AddSeries(1, "Tie 1", type: "custom-web", rating: 95, popularityType: 1);
+        _db.AddSeries(2, "Tie 2", type: "custom-web", rating: 55, popularityType: 1);
+        _db.AddSeries(3, "Tie 3", type: "custom-web", rating: 55, popularityType: 1);
+        _db.AddSeries(4, "Tie 4", type: "custom-web", rating: 55, popularityType: 1);
+        _db.AddSeries(5, "Tie 5", type: "custom-web", rating: 55, popularityType: 1);
+
+        var dropped = new List<string>();
+        var builds = 0;
+        using var releaseBuild = new ManualResetEventSlim(false);
+        using var buildEntered = new ManualResetEventSlim(false);
+        var standings = new ScoreStandings(new MangaBakaDumpOptions(_db.Path, Path.GetTempPath()), minGroupSize: 1)
+        {
+            DropCache = dropped.Add,
+            OnBuildLockAcquiredForTest = () =>
+            {
+                Interlocked.Increment(ref builds);
+                buildEntered.Set();
+                releaseBuild.Wait(TimeSpan.FromSeconds(5));
+            },
+        };
+
+        standings.Prefetch();
+        Assert.True(buildEntered.Wait(TimeSpan.FromSeconds(5)));
+        var firstTask = standings.PrefetchTaskForTest;
+        // Concurrent prefetches must coalesce instead of queuing extra background tasks.
+        standings.Prefetch();
+        standings.Prefetch();
+        Assert.Same(firstTask, standings.PrefetchTaskForTest);
+
+        releaseBuild.Set();
+        await firstTask;
+
+        // Snapshot is already built by Prefetch, so GetAsync returns without building again.
+        var standing = await standings.GetAsync("custom-web", 95);
+
+        Assert.Equal(1, Volatile.Read(ref builds));
+        Assert.NotNull(standing);
+        Assert.Equal("custom-web", standing.Group);
+        Assert.Equal(1, standing.GroupSize);
+        Assert.Equal(0, standing.Percentile, 6);
+        Assert.Equal([0, 0, 0, 0, 0, 0, 0, 0, 0, 1], standing.Histogram);
+        Assert.Empty(dropped);
+    }
+
+    [Fact]
+    public async Task Prefetch_under_sqlite_lock_respects_busy_timeout_and_releases_build_lock_for_detail()
+    {
+        SeedManga(15);
+
+        using var lockEntered = new ManualResetEventSlim(false);
+        var standings = new ScoreStandings(new MangaBakaDumpOptions(_db.Path, Path.GetTempPath()), minGroupSize: 3)
+        {
+            BusyTimeoutMs = 100,
+            OnBuildLockAcquiredForTest = () => lockEntered.Set(),
+        };
+
+        using var writer = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_db.Path};Pooling=False");
+        writer.Open();
+        using (var tx = writer.BeginTransaction())
+        {
+            using (var cmd = writer.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = "UPDATE series SET title = title WHERE id = 1";
+                cmd.ExecuteNonQuery();
+            }
+
+            standings.Prefetch();
+            Assert.True(lockEntered.Wait(TimeSpan.FromSeconds(5)));
+            // Prefetch fails within BusyTimeoutMs (~100 ms) rather than blocking for 10 minutes.
+            await standings.PrefetchTaskForTest.WaitAsync(TimeSpan.FromSeconds(5));
+            tx.Rollback();
+        }
+
+        // Subsequent detail lookup acquires the released lock and builds cleanly.
+        var standing = await standings.GetAsync("manga", 75);
+        Assert.NotNull(standing);
+        Assert.Equal(3, standing.GroupSize);
     }
 }

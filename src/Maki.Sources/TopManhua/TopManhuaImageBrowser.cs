@@ -1,7 +1,5 @@
 using System.Collections.Concurrent;
-using Maki.Core;
 using Maki.Core.Http;
-using Maki.Core.Http.Proxy;
 using Maki.Sources.Common;
 using Microsoft.Extensions.Logging;
 using PuppeteerSharp;
@@ -37,6 +35,8 @@ public sealed class TopManhuaImageBrowser(
     private const int MaxCaptureTimeoutMs = 180_000;
     private const int ImageBatchSize = 4;
     private const int MaxBodiesInFlight = 2;
+    internal const int ViewportWidth = 1280;
+    internal const int ViewportHeight = 900;
     private static readonly TimeSpan StaleStagingAge = TimeSpan.FromHours(1);
     private static readonly ConcurrentDictionary<string, byte> ActiveStagingDirs = new(StringComparer.OrdinalIgnoreCase);
 
@@ -79,84 +79,28 @@ public sealed class TopManhuaImageBrowser(
         }
     }
 
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private IBrowser? _browser;
-    private IBrowserContext? _context;
-    private BrowserProfile? _profile;
+    private readonly LeasedBrowserSession _session = new(
+        "TopManhua",
+        SourceName,
+        Host,
+        $"{BaseUrl}/",
+        fetcher,
+        launcher,
+        logger,
+        _ => Task.FromResult<IEnumerable<string>?>(null),
+        ProfileFor);
 
-    /// <summary>The route the current context was made with, and the clearance it holds was earned through.</summary>
-    private ProxyRoute _route = ProxyRoute.Direct;
-    private readonly IdleStamp _idle = new();
+    public string BrowserName => _session.BrowserName;
 
-    public string BrowserName => "TopManhua";
-
-    public bool IsRunning => _browser is not null;
+    public bool IsRunning => _session.IsRunning;
 
     /// <summary>
-    /// Closes the browser once nothing has scraped for
+    /// Closes the browser session once nothing has scraped for
     /// <paramref name="idleFor"/>. See <see cref="IIdleBrowser"/> for what that is worth.
     /// </summary>
-    public async Task<bool> ReleaseIfIdleAsync(TimeSpan idleFor)
-    {
-        if (_browser is null || (idleFor > TimeSpan.Zero && _idle.Idle < idleFor))
-        {
-            return false;
-        }
+    public Task<bool> ReleaseIfIdleAsync(TimeSpan idleFor) => _session.ReleaseIfIdleAsync(idleFor);
 
-        // Zero timeout on purpose. The gate is held for the whole of a scrape, so failing to take
-        // it means one is running and this is not an idle browser after all; there is nothing to
-        // wait for, the next pass will find it idle.
-        if (!await _gate.WaitAsync(0))
-        {
-            return false;
-        }
-
-        try
-        {
-            if (_browser is null || (idleFor > TimeSpan.Zero && _idle.Idle < idleFor))
-            {
-                return false;
-            }
-
-            var idle = _idle.Idle;
-            await ShutdownAsync();
-            if (idleFor > TimeSpan.Zero)
-            {
-                logger.LogInformation(
-                    "Closed the TopManhua browser after {Minutes:F0} idle minute(s); it relaunches on next use",
-                    idle.TotalMinutes);
-            }
-            else
-            {
-                logger.LogInformation("Closed the TopManhua browser; it relaunches on next use");
-            }
-
-            return true;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
-    /// <summary>Closes the context, then the browser process tree.</summary>
-    private async Task ShutdownAsync()
-    {
-        var context = _context;
-        var browser = _browser;
-        _context = null;
-        _browser = null;
-        _profile = null;
-
-        try
-        {
-            await BrowserSupport.CloseQuietlyAsync(context);
-        }
-        finally
-        {
-            await launcher.CloseAsync(browser);
-        }
-    }
+    public Task<bool> ReleaseIfEvictedAsync() => _session.ReleaseIfEvictedAsync();
 
     /// <summary>
     /// Navigates to <paramref name="chapterUrl"/>, loads lazy-loaded reading-content images in small
@@ -164,64 +108,11 @@ public sealed class TopManhuaImageBrowser(
     /// and stages captured bytes to temp files keyed by URL. A URL missing from the result simply never
     /// loaded in time; the caller falls back to a plain fetch for those rather than failing the whole chapter.
     /// </summary>
-    public async Task<StagedImages> FetchImagesAsync(
+    public Task<StagedImages> FetchImagesAsync(
         string chapterUrl, IReadOnlyList<string> imageUrls, CancellationToken ct)
     {
         SweepStaleStagingDirs(_stagingRoot);
-        await _gate.WaitAsync(ct);
-        _idle.Touch();
-        try
-        {
-            for (var attempt = 0; ; attempt++)
-            {
-                var (context, profile) = await EnsureContextAsync(ct);
-                IPage? opened = null;
-                try
-                {
-                    opened = await context.NewPageAsync();
-                    await BrowserSupport.PreparePageAsync(opened, profile);
-                }
-                catch (Exception ex)
-                {
-                    await BrowserSupport.CloseQuietlyAsync(opened);
-                    if (attempt > 0 || ex is not PuppeteerException)
-                    {
-                        throw;
-                    }
-
-                    logger.LogWarning("TopManhua browser could not open a page; relaunching it");
-                    await ShutdownAsync();
-                    continue;
-                }
-
-                var page = opened;
-
-                try
-                {
-                    return await CancellableBrowserCall.RunAsync(
-                        () => BrowserSupport.CloseQuietlyAsync(page), () => CaptureAsync(page, chapterUrl, imageUrls, ct), ct);
-                }
-                catch (NavigationException ex) when (BrowserSupport.ProxyFailure(ex, _route, SourceName) is { } proxyFailure)
-                {
-                    throw proxyFailure;
-                }
-                catch (ChallengeException) when (attempt == 0)
-                {
-                    logger.LogInformation("TopManhua browser hit a challenge; re-solving clearance and retrying");
-                    fetcher.InvalidateSession(Host, _route);
-                    await ResetContextAsync();
-                }
-                finally
-                {
-                    await BrowserSupport.CloseQuietlyAsync(page);
-                    _idle.Touch();
-                }
-            }
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        return _session.RunAsync(page => CaptureAsync(page, chapterUrl, imageUrls, ct), ct);
     }
 
     private async Task<StagedImages> CaptureAsync(
@@ -402,6 +293,28 @@ public sealed class TopManhuaImageBrowser(
 
     internal sealed record ActivationBatch(string[] Urls, int Remaining);
 
+    internal const string ActivateImagesScript =
+        """
+        (needed) => {
+            const imgs = document.querySelectorAll('.reading-content img[data-src]');
+            const urls = [];
+            for (const img of imgs) {
+                if (urls.length >= needed) break;
+                const url = (img.dataset.src || '').trim();
+                img.removeAttribute('data-src');
+                if (!url) continue;
+                img.dataset.makiUrl = url;
+                // Override native loading="lazy" so offscreen images fetch immediately even with a 900px viewport.
+                img.removeAttribute('loading');
+                img.loading = 'eager';
+                img.src = url;
+                urls.push(url);
+            }
+            const remaining = document.querySelectorAll('.reading-content img[data-src]').length;
+            return { urls, remaining };
+        }
+        """;
+
     private static async Task NavigateAndCaptureAsync(
         IPage page, string chapterUrl, HashSet<string> wanted,
         ConcurrentDictionary<string, string> captured, ConcurrentDictionary<string, byte> failed,
@@ -428,25 +341,7 @@ public sealed class TopManhuaImageBrowser(
             failed,
             async needed =>
             {
-                var result = await page.EvaluateFunctionAsync<ActivationBatch>(
-                    """
-                    (needed) => {
-                        const imgs = document.querySelectorAll('.reading-content img[data-src]');
-                        const urls = [];
-                        for (const img of imgs) {
-                            if (urls.length >= needed) break;
-                            const url = (img.dataset.src || '').trim();
-                            img.removeAttribute('data-src');
-                            if (!url) continue;
-                            img.dataset.makiUrl = url;
-                            img.src = url;
-                            urls.push(url);
-                        }
-                        const remaining = document.querySelectorAll('.reading-content img[data-src]').length;
-                        return { urls, remaining };
-                    }
-                    """,
-                    needed);
+                var result = await page.EvaluateFunctionAsync<ActivationBatch>(ActivateImagesScript, needed);
                 return result ?? new ActivationBatch([], 0);
             },
             urls => page.EvaluateFunctionAsync(
@@ -630,38 +525,14 @@ public sealed class TopManhuaImageBrowser(
         }
     }
 
-    private async Task<(IBrowserContext Context, BrowserProfile Profile)> EnsureContextAsync(CancellationToken ct)
-    {
-        if (_browser is { IsConnected: false })
-        {
-            logger.LogWarning("The TopManhua browser process is gone; relaunching it");
-            await ShutdownAsync();
-        }
-
-        var route = await fetcher.RouteForAsync(SourceName, ct);
-        if (_context != null && _profile != null)
-        {
-            if (route.Equals(_route))
-            {
-                return (_context, _profile);
-            }
-
-            logger.LogInformation("TopManhua's proxy setting changed; starting a new browser context");
-            await ResetContextAsync();
-        }
-
-        var session = await fetcher.GetBrowserSessionAsync($"{BaseUrl}/", route, ct);
-
-        _browser ??= await launcher.LaunchAsync(ct: ct);
-
-        var context = await _browser.CreateBrowserContextAsync(BrowserSupport.ContextOptions(route));
-        _route = route;
-        await context.SetCookieAsync(BrowserSupport.SessionCookies(session.Cookies, Host));
-
-        _profile = new BrowserProfile(
+    // Lazy images are activated in JS batches and removed from the DOM as they settle, so a
+    // taller viewport only enlarges Blink's compositor and raster tile cache. 1280x900 also
+    // matches landscapePrimary orientation and MangaFire's desktop viewport.
+    private static BrowserProfile ProfileFor(ChallengeAwareFetcher.BrowserSession session) =>
+        new(
             session.UserAgent,
-            1280,
-            2400,
+            ViewportWidth,
+            ViewportHeight,
             // The headless shell advertises itself in the client hints ("HeadlessChrome") even
             // though the UA header is overridden; restate them so they agree with the UA
             // FlareSolverr earned the clearance cookie with (see MangaFireBrowser for the same fix).
@@ -673,18 +544,6 @@ public sealed class TopManhuaImageBrowser(
                        (request.IsNavigationRequest && request.Frame?.ParentFrame is not null) ||
                        BrowserSupport.IsUnneeded(request.Url));
 
-        _context = context;
-        return (_context, _profile);
-    }
-
-    private async Task ResetContextAsync()
-    {
-        var context = _context;
-        _context = null;
-        _profile = null;
-        await BrowserSupport.CloseQuietlyAsync(context);
-    }
-
     private static readonly string[] BlockedTitleContains = ["Attention Required"];
     private static readonly string[] BlockedContentContains =
         ["you have been blocked", "used Cloudflare to restrict access"];
@@ -692,9 +551,5 @@ public sealed class TopManhuaImageBrowser(
     private static Task<PageVerdict> ClassifyAsync(IPage page) =>
         CloudflareChallengeDetection.ClassifyAsync(page, BlockedTitleContains, BlockedContentContains);
 
-    public async ValueTask DisposeAsync()
-    {
-        await ShutdownAsync();
-        _gate.Dispose();
-    }
+    public ValueTask DisposeAsync() => _session.DisposeAsync();
 }

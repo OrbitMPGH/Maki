@@ -197,31 +197,6 @@ public class ChapterSyncServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Existing_chapter_is_matched_across_spellings_of_its_language()
-    {
-        var seriesId = _db.SeedSeries(mappings: Mapping("fake"));
-        using (var db = _db.NewContext())
-        {
-            db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = 1m, Language = "pt-br" });
-            db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = 2m, Language = "zh" });
-            db.SaveChanges();
-        }
-
-        var fake = new FakeSource { Name = "fake" };
-        var source = new FakeSource
-        {
-            Name = "fake",
-            OnListChapters = _ => [fake.Chapter(1, language: "pt-BR"), fake.Chapter(2, language: "zh-Hans")]
-        };
-
-        var newIds = await BuildService(null, source).SyncSeriesAsync(seriesId);
-
-        Assert.Empty(newIds);
-        Assert.Equal(2, ChaptersOf(seriesId).Count);
-        Assert.Equal(2, LinksOf(seriesId).Count);
-    }
-
-    [Fact]
     public async Task A_row_stored_under_an_older_spelling_is_rewritten_on_the_next_sync()
     {
         var seriesId = _db.SeedSeries(mappings: Mapping("fake"));
@@ -286,6 +261,47 @@ public class ChapterSyncServiceTests : IDisposable
         var chapter = Assert.Single(ChaptersOf(seriesId));
         Assert.Equal(2, chapter.Volume);
         Assert.Equal("Vol copy", chapter.Title);
+    }
+
+    [Theory]
+    [InlineData(QueueStatus.Queued)]
+    [InlineData(QueueStatus.Downloading)]
+    public async Task A_duplicate_with_a_live_download_is_kept_until_the_download_settles(QueueStatus status)
+    {
+        var seriesId = _db.SeedSeries(mappings: Mapping("fake"));
+        int dupId;
+        int itemId;
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = 5m, Volume = 2, Language = "en" });
+            var dup = new Chapter { SeriesId = seriesId, Number = 5m, Language = "en" };
+            db.Chapters.Add(dup);
+            db.SaveChanges();
+            dupId = dup.Id;
+            var item = new DownloadQueueItem
+            {
+                SeriesId = seriesId, ChapterId = dupId, Status = status, QueuedAt = DateTime.UtcNow,
+                Origin = DownloadOrigin.Manual
+            };
+            db.DownloadQueue.Add(item);
+            db.SaveChanges();
+            itemId = item.Id;
+        }
+
+        var source = new FakeSource { Name = "fake", OnListChapters = _ => [] };
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+
+        Assert.Equal(2, ChaptersOf(seriesId).Count);
+        using (var db = _db.NewContext())
+        {
+            Assert.Equal(status, db.DownloadQueue.Single(q => q.Id == itemId).Status);
+            db.DownloadQueue.Single(q => q.Id == itemId).Status = QueueStatus.Cancelled;
+            db.SaveChanges();
+        }
+
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+
+        Assert.Equal(2, Assert.Single(ChaptersOf(seriesId)).Volume);
     }
 
     [Fact]

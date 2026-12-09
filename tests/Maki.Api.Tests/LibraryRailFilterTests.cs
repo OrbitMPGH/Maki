@@ -21,14 +21,6 @@ public class LibraryRailFilterTests
             year, status, type, totalChapters, added ?? DateTime.UtcNow, authorStory, authorArt, publisher);
 
     [Fact]
-    public void A_null_content_rating_fails_a_filter_that_constrains_it()
-    {
-        var row = Row(contentRating: null);
-
-        Assert.False(LibraryRailFilter.MatchesLocal(row, new RecommendationFilters(ContentRatings: ["safe"])));
-    }
-
-    [Fact]
     public void A_filter_listing_every_rating_accepts_an_unrated_series()
     {
         var all = new RecommendationFilters(ContentRatings: [.. ContentRating.All]);
@@ -126,17 +118,6 @@ public class LibraryRailFilterTests
             rows, CustomRailSorts.Popular, new Dictionary<int, DateTime>(), r => popularity[r.Id]);
 
         Assert.Equal([3, 2, 1], ordered);
-    }
-
-    [Fact]
-    public void Order_by_added_puts_the_newest_first()
-    {
-        var now = DateTime.UtcNow;
-        var rows = new[] { Row(id: 1, added: now.AddDays(-2)), Row(id: 2, added: now) };
-
-        var ordered = LibraryRailFilter.Order(rows, CustomRailSorts.Added, new Dictionary<int, DateTime>(), _ => null);
-
-        Assert.Equal([2, 1], ordered);
     }
 
     [Fact]

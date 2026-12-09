@@ -1,11 +1,15 @@
+import '../../styles/reader.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { Button, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { reduceMotion } from '../../lib/a11yPrefs'
+import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
 import { cropRegion, FULL_REGION, isFull, partOf, type PagePart, type Region } from './pageShape'
 import EnhancedPage from './EnhancedPage'
 import { heldPageUrl, holdPage } from './pageBlobs'
 import { isSoftPage } from '../../lib/enhance/softness'
 import { useCompareKey } from './compareHold'
+import { useLinger } from './useLinger'
 import {
   EnhanceScope,
   enhanceKey,
@@ -75,6 +79,7 @@ function RegionPage({
   page,
   server,
   standby,
+  reveal,
 }: {
   src: string
   url: string
@@ -90,6 +95,7 @@ function RegionPage({
   page: number
   server: ServerEnhance | null
   standby: boolean
+  reveal: boolean
 }) {
   const [box, setBox] = useState<HTMLDivElement | null>(null)
   const [covered, setCovered] = useState(false)
@@ -111,6 +117,7 @@ function RegionPage({
       ref={setBox}
       className="reader-region"
       data-fit={fit}
+      data-reveal={reveal || undefined}
       style={{ ...(standby ? STANDBY : undefined), '--reader-page-ratio': ratio } as React.CSSProperties}
     >
       <canvas
@@ -180,6 +187,7 @@ function PagedPage({
   onLoaded,
   standby,
   onReady,
+  revealOnReady,
 }: {
   src: string
   alt: string
@@ -194,10 +202,14 @@ function PagedPage({
   onLoaded: (image: HTMLImageElement) => void
   standby: boolean
   onReady: (src: string) => void
+  revealOnReady: boolean
 }) {
   const [state, setState] = useState<PageState>('loading')
   const [attempt, setAttempt] = useState(0)
   const [image, setImage] = useState<HTMLImageElement | null>(null)
+  // Remember if this page ever showed a loading skeleton (or opened the chapter), so it cross-fades
+  // in cleanly rather than hard-popping, while preloaded standby turns stay instantaneous.
+  const [shouldReveal, setShouldReveal] = useState(() => revealOnReady)
   // Chosen once: switching a mounted image to the held copy later would load it a second time.
   const [held] = useState(() => heldPageUrl(src))
   const url = attempt === 0 ? (held ?? src) : `${src}${src.includes('?') ? '&' : '?'}retry=${attempt}`
@@ -226,6 +238,24 @@ function PagedPage({
     [markReady],
   )
 
+  const loading = state === 'loading' && !standby
+  // Wait one frame before showing or lingering the skeleton so a cached image resolved in `setRef`
+  // during commit never flashes or lingers a placeholder.
+  const [skeletonArmed, setSkeletonArmed] = useState(false)
+  useEffect(() => {
+    if (!loading) {
+      setSkeletonArmed(false)
+      return
+    }
+    const frame = requestAnimationFrame(() => {
+      setSkeletonArmed(true)
+      setShouldReveal(true)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [loading])
+  const showSkeleton = loading && skeletonArmed
+  const skeletonMounted = useLinger(showSkeleton, reduceMotion() ? 0 : pacedMs(DUR.medium))
+
   const ready = state === 'ready' && image !== null
   const natural = ready ? { width: image.naturalWidth, height: image.naturalHeight } : null
   const wide = natural !== null && natural.width > natural.height
@@ -235,9 +265,12 @@ function PagedPage({
   const shaped = natural !== null && (enhance !== null || rotate !== 0 || !isFull(region))
 
   const visible = state === 'ready' && !shaped
+  const reveal = !standby && shouldReveal && state === 'ready'
   return (
     <>
-      {state === 'loading' && !standby && <div className="reader-page-skeleton" aria-hidden />}
+      {skeletonMounted && !standby && (
+        <div className="reader-page-skeleton" data-leaving={!showSkeleton || undefined} aria-hidden />
+      )}
       {state === 'failed' && !standby && (
         <Stack align="center" gap="xs" onClick={(event) => event.stopPropagation()}>
           <Text c="var(--ink-3)" size="sm">
@@ -260,6 +293,7 @@ function PagedPage({
         ref={setRef}
         src={url}
         data-no-cover-fallback
+        data-reveal={reveal || undefined}
         alt={alt}
         className={className}
         style={
@@ -294,6 +328,7 @@ function PagedPage({
           page={page}
           server={server}
           standby={standby}
+          reveal={reveal}
         />
       )}
     </>
@@ -311,6 +346,7 @@ export default function PagedView({
   direction,
   zoom,
   zoomFocus,
+  zoomAnimate,
   scale,
   tone,
   label,
@@ -332,6 +368,8 @@ export default function PagedView({
   zoom: number
   /** Client point a double tap zoomed on; consumed by the next zoom change. */
   zoomFocus?: MutableRefObject<{ x: number; y: number } | null>
+  /** True when the next zoom change came from a discrete control (double-tap, button, key) rather than pinch. */
+  zoomAnimate?: MutableRefObject<boolean>
   /** Percent scale on top of the '1:1' fit; ignored for the other fits. */
   scale: number
   /** CSS filter for the page images (dim and colour), from `toneFilter`. */
@@ -519,12 +557,44 @@ export default function PagedView({
     if (scroller) scroller.scrollLeft = rtlRef.current ? scroller.scrollWidth : 0
   }, [])
   const leadSrc = shown.urls[shown.spread[0]]
+  const [revealedUrls, setRevealedUrls] = useState<string[] | null>(null)
+  const initialReveal = revealedUrls !== shown.urls
+  useEffect(() => {
+    setRevealedUrls(shown.urls)
+  }, [shown.urls])
+
   useLayoutEffect(() => {
-    const scroller = root.current?.parentElement
+    const content = root.current
+    const scroller = content?.parentElement
     if (scroller) scroller.scrollTop = 0
     pinRight.current = rtlRef.current
     toStart()
-  }, [leadSrc, shown.half, toStart])
+    // If this page swap came from a horizontal swipe commit, glide the incoming page in cleanly.
+    const rawDir = scroller?.dataset.swipeDir
+    if (scroller && content && rawDir) {
+      delete scroller.dataset.swipeDir
+      for (const anim of content.getAnimations?.() ?? []) anim.cancel()
+      content.style.translate = ''
+      content.style.opacity = ''
+      const dir = Number(rawDir)
+      if (!reduceMotion() && dir && typeof content.animate === 'function') {
+        const anim = content.animate(
+          [
+            { translate: `${-dir * 36}px 0`, opacity: 0.78 },
+            { translate: '0px 0', opacity: 1 },
+          ],
+          { duration: pacedMs(DUR.medium), easing: EASE_CSS },
+        )
+        const done = () => {
+          delete scroller.dataset.swiping
+        }
+        anim.addEventListener('finish', done, { once: true })
+        anim.addEventListener('cancel', done, { once: true })
+      } else {
+        delete scroller.dataset.swiping
+      }
+    }
+  }, [leadSrc, shown.key, shown.half, toStart])
 
   useEffect(() => {
     const scroller = root.current?.parentElement
@@ -548,12 +618,22 @@ export default function PagedView({
   // Scrolling can only reach the right and bottom of a transformed box, so the zoom grows from the
   // top-left corner and the scroll position is moved to keep the viewport centre where it was.
   const lastZoom = useRef(zoom)
+  const zoomAnim = useRef<Animation | null>(null)
   useLayoutEffect(() => {
-    const scroller = root.current?.parentElement
+    const content = root.current
+    const scroller = content?.parentElement
     const previous = lastZoom.current
     lastZoom.current = zoom
-    if (!scroller || previous === zoom) return
+    const shouldAnimate = zoomAnimate?.current ?? false
+    if (zoomAnimate) zoomAnimate.current = false
+    if (!scroller || !content || previous === zoom) return
     pinRight.current = false
+    if (zoomAnim.current) {
+      zoomAnim.current.cancel()
+      zoomAnim.current = null
+    }
+    const prevLeft = scroller.scrollLeft
+    const prevTop = scroller.scrollTop
     const focus = zoomFocus?.current ?? null
     if (zoomFocus) zoomFocus.current = null
     const ratio = zoom / previous
@@ -561,13 +641,31 @@ export default function PagedView({
       const box = scroller.getBoundingClientRect()
       const x = focus.x - box.left
       const y = focus.y - box.top
-      scroller.scrollLeft = (scroller.scrollLeft + x) * ratio - x
-      scroller.scrollTop = (scroller.scrollTop + y) * ratio - y
-      return
+      scroller.scrollLeft = (prevLeft + x) * ratio - x
+      scroller.scrollTop = (prevTop + y) * ratio - y
+    } else {
+      const centre = scroller.clientWidth / 2
+      scroller.scrollLeft = (prevLeft + centre) * ratio - centre
     }
-    const centre = scroller.clientWidth / 2
-    scroller.scrollLeft = (scroller.scrollLeft + centre) * ratio - centre
-  }, [zoom, zoomFocus])
+    // FLIP animate discrete zoom changes without mutating style.transform or clamping target scroll.
+    if (shouldAnimate && !reduceMotion() && typeof content.animate === 'function') {
+      const dx = scroller.scrollLeft - prevLeft
+      const dy = scroller.scrollTop - prevTop
+      const anim = content.animate(
+        [
+          { transform: `translate(${dx}px, ${dy}px) scale(${previous})` },
+          { transform: `translate(0px, 0px) scale(${zoom})` },
+        ],
+        { duration: pacedMs(DUR.medium), easing: EASE_CSS },
+      )
+      zoomAnim.current = anim
+      const clear = () => {
+        if (zoomAnim.current === anim) zoomAnim.current = null
+      }
+      anim.addEventListener('finish', clear, { once: true })
+      anim.addEventListener('cancel', clear, { once: true })
+    }
+  }, [zoom, zoomFocus, zoomAnimate])
 
   return (
     <div
@@ -597,6 +695,7 @@ export default function PagedView({
             onLoaded={(image) => onMeasure(page, image)}
             standby={standby}
             onReady={onReady}
+            revealOnReady={!standby && initialReveal}
           />
         )
       })}

@@ -67,7 +67,7 @@ export function Callout({
       {actions && <div className="callout-actions">{actions}</div>}
       {closeLabel && onClose && (
         <ActionIcon variant="subtle" color="var(--ink-3)" size="sm" aria-label={closeLabel} onClick={onClose}>
-          <IconX size={14} />
+          <IconX size={16} />
         </ActionIcon>
       )}
     </div>

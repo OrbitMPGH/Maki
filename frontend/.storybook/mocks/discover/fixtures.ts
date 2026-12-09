@@ -1,3 +1,4 @@
+import type { HopLens, RabbitHole } from '../../../src/api/rabbitHole'
 import { READER_COHORT_FEED } from '../../../src/api/hooks'
 import type {
   BehaviourSeries,
@@ -204,7 +205,6 @@ export const cohortRail: DiscoverRail = rail(
   READER_COHORT_FEED,
   cohortItems,
   {
-    subtitle: 'Finished by readers whose libraries overlap yours',
     groups: [
       {
         key: 3,
@@ -426,7 +426,15 @@ export const tagOptions: TagOption[] = [
   { name: 'Seaside', path: 'Locations', count: 150, hasSubtags: false },
   { name: 'Coming of Age', path: 'Themes', count: 1200, hasSubtags: false },
   { name: 'Mecha', path: 'Themes', count: 330, hasSubtags: false },
+  { name: 'Romance', path: 'Themes', count: 19715, hasSubtags: false },
+  { name: 'Magical Girl', path: 'Themes > Magic', count: 294, hasSubtags: false },
+  { name: 'Magic School', path: 'Themes > Magic', count: 187, hasSubtags: false },
+  { name: 'Gore', path: 'Content', count: 412, hasSubtags: false },
 ]
+
+/** Per-level counts for the tag page: any mention, defining or core, core. */
+export const tagLevels = (name: string) =>
+  name.toLowerCase() === 'romance' ? { any: 19715, defining: 13657, core: 8 } : { any: 581, defining: 332, core: 148 }
 
 export const hiddenContent: HiddenContent = {
   terms: [
@@ -978,3 +986,31 @@ export const creatorWorks = (): RecommendationItem[] => [
 ]
 
 export { SEEDS as seedTitles }
+
+/**
+ * "Where next" for one series: each lane takes catalogue items in turn, skipping the series itself
+ * and anything named as visited, and the mixed row draws one from each lane.
+ */
+export function rabbitHoleFor(id: string, visited: readonly string[] = []): RabbitHole {
+  const skip = new Set([id, ...visited])
+  const pool = Array.from({ length: 24 }, (_, n) => catalogueItem(n)).filter(
+    (item, i, all) => !skip.has(item.providerId) && all.findIndex((o) => o.providerId === item.providerId) === i,
+  )
+  const lanes: HopLens[] = ['feel', 'votes', 'finished', 'deeper', 'author']
+  const laneItems = lanes.map((lens, l) => ({
+    lens,
+    items: pool
+      .filter((_, i) => (i + l) % 2 === 0)
+      .slice(0, 6)
+      .map((item) => ({ ...item, matchedGenres: [], matchedTags: item.matchedTags.slice(0, 1) })),
+  }))
+  const order: HopLens[] = ['votes', 'feel', 'finished', 'feel', 'deeper', 'votes', 'author']
+  const used = new Set<string>()
+  const mixed = order.flatMap((lens) => {
+    const item = laneItems.find((l) => l.lens === lens)?.items.find((i) => !used.has(i.providerId))
+    if (!item) return []
+    used.add(item.providerId)
+    return [{ lens, item }]
+  })
+  return { lanes: laneItems.filter((l) => l.items.length > 0), mixed, author: 'Mio Tachibana' }
+}

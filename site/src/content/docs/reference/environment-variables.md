@@ -15,9 +15,10 @@ In the timer and cache variables below, a value that is not a whole number or is
 | `PGID` | `1000` | Group ID Maki runs as. |
 | `MAKI_RUNTIME` | `docker` in the image | `docker` or `desktop`. Any other value is treated as unset. Unset: Docker if `/.dockerenv` exists, otherwise a bare start. The update check reports Docker as `IsDocker`. |
 | `MAKI_CONFIG_DIR` | `/config` in the image | Folder for the database, logs, covers, caches and `config.json`. Unset: `/config` if it exists, otherwise `%APPDATA%\Maki` on Windows. The Windows app sets it to `%LOCALAPPDATA%\Maki`. See [Ports, paths and files on disk](/Maki/reference/ports-and-paths/). |
+| `MAKI_ALLOCATOR` | `jemalloc` on x86_64, `glibc` on arm64 | Docker image only. The native memory allocator for Maki and its .NET helper processes. The headless browser keeps the system one. `glibc` goes back to the system allocator used before 0.40.0, and `jemalloc` turns jemalloc on for arm64. Any other value falls back to `glibc` with a warning in the log. `MALLOC_CONF` overrides jemalloc's tuning. |
 | `MAKI_DESKTOP_UPDATE_FEED` | GitHub releases | Folder or URL holding `vpk pack` output, read by the Windows app instead of GitHub releases. Use it to test an update before it is published. |
 
-`MAKI_DESKTOP_SERVER` and `MAKI_DESKTOP_PARENT` are for development and internal use, so they are not listed here.
+`MAKI_DESKTOP_SERVER`, `MAKI_DESKTOP_PARENT`, `MAKI_SHARED_DUMP_DIR`, `MAKI_REQUIRE_7ZIP` and `MAKI_REQUIRE_OPENVINO` are for development, CI and internal use, so they are not listed here.
 
 ## Sign-in
 
@@ -38,6 +39,16 @@ In the timer and cache variables below, a value that is not a whole number or is
 | `MAKI_SNAPSHOT_MMAP` | On | The search vectors, catalogue indexes and co-read graph are read in place from their snapshot files instead of being copied into memory, so the OS can drop those pages under pressure. `0` copies them into memory instead, for a filesystem where memory-mapped files misbehave. |
 | `MAKI_EMBED_MMAP` | On | The search model's weights are read from a memory-mapped copy of the model (about 110 MB in the config folder, written on the first search by meaning) instead of being copied into memory, which saves about 100 MB while the model is loaded. Applies to the CPU provider. `0` turns it off, for a filesystem where memory-mapped files misbehave. |
 | `MAKI_BROWSER_IDLE_MINUTES` | `1` | Minutes idle before the headless browser used by some sources shuts down. `0` keeps it running. |
+| `MAKI_CORE_IDLE_MINUTES` | `2` | Minutes with no requests and no background work before Maki closes idle database connections and hands freed memory back to the OS. Never shorter than `MAKI_ARTIFACT_IDLE_MINUTES`. `0` turns it off, and so does `0` for `MAKI_ARTIFACT_IDLE_MINUTES`. |
+| `MAKI_POST_STARTUP_TRIM` | On | Linux only. Once the server is up and has been quiet for a few seconds, Maki hands the memory startup used back to the OS once. `0` skips it. It is also skipped when `MAKI_CORE_IDLE_MINUTES` or `MAKI_ARTIFACT_IDLE_MINUTES` is `0`. |
+| `MAKI_EF_QUERY_CACHE_MINUTES` | `20` | Minutes a compiled database query is kept after its last use. A dropped query takes a few milliseconds to compile again. `0` keeps every query for as long as Maki runs. |
+
+## Archive imports
+
+| Variable | Default | What it does |
+|---|---|---|
+| `MAKI_NATIVE_REPACK` | On | Large `.7z`, `.cb7`, `.rar` and `.cbr` archives are unpacked by the 7-Zip that ships with Maki, in a separate process. `0` or `false` unpacks them inside Maki instead, which is slower and holds more memory. |
+| `MAKI_7ZIP_PATH` | The bundled 7-Zip | Path to a 7-Zip executable to use instead of the bundled one. It must be 7-Zip 26.06 or newer. Maki never runs a 7-Zip it finds on the `PATH`. |
 
 ## Server upscaling
 

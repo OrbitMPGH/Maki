@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { errorText } from '../../api/errorText'
 import { ActionIcon, Button, Group, Menu, Text, Tooltip } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
@@ -49,14 +50,46 @@ export function RecommendationFeedbackMenu({
   const franchise = useMutateFranchiseFeedback()
   const undo = useUndoFeedback()
   const queryClient = useQueryClient()
+  const [queuedSentiment, setQueuedSentiment] = useState<'none' | 'liked' | 'disliked' | null>(null)
+  const queuedActionRef = useRef<'like' | 'dislike' | 'clear-sentiment' | null>(null)
+  const inFlightRef = useRef(false)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      queuedActionRef.current = null
+    }
+  }, [])
+  useEffect(() => {
+    queuedActionRef.current = null
+    setQueuedSentiment(null)
+  }, [id])
+
   if (!Number.isSafeInteger(id) || id <= 0) return null
 
-  const sentiment = state?.sentiment ?? 'none'
+  const sentiment = queuedSentiment ?? state?.sentiment ?? 'none'
   const suppression = state?.suppression ?? 'none'
   const suppressed = suppression === 'hidden' || suppression === 'dismissed'
   const exposed = (state?.exposure.length ?? 0) > 0
 
+  function queueOrSubmitThumb(target: 'like' | 'dislike') {
+    const nextAction =
+      (target === 'like' && sentiment === 'liked') || (target === 'dislike' && sentiment === 'disliked')
+        ? 'clear-sentiment'
+        : target
+    if (inFlightRef.current) {
+      queuedActionRef.current = nextAction
+      setQueuedSentiment(nextAction === 'like' ? 'liked' : nextAction === 'dislike' ? 'disliked' : 'none')
+      return
+    }
+    void submit(nextAction)
+  }
+
   async function submit(action: string, medium?: string, retry?: Command) {
+    if (!retry && (inFlightRef.current || franchise.isPending || undo.isPending)) return
+    inFlightRef.current = true
     // Falling back to 0 is what a title with no feedback yet needs. If the state query failed rather
     // than 404'd, a wrong guess here comes back as a 409 carrying the real state, which is a better
     // outcome than the disabled button this used to render.
@@ -65,15 +98,23 @@ export function RecommendationFeedbackMenu({
       id, action, medium, expectedRevision: latest?.revision ?? 0,
       clientMutationId: randomUUID(),
     }
+    let nextRevision: number | null = null
     try {
       const result = await mutation.mutateAsync(command)
-      // The server drops the title from the shortlist on a hide or thumbs down, and Undo below
-      // does not put it back, so the toast says so.
-      const leftShortlist = result.shortlistRemoved ? ` ${t`It also left your shortlist.`}` : ''
+      nextRevision = result.state.revision
+      // If the reader already queued a follow-up thumb click while this request was in flight,
+      // skip the intermediate toast and send the latest intent against the fresh revision.
+      if (mountedRef.current && queuedActionRef.current) {
+        return
+      }
       // Previously a no-op returned silently, so pressing Hide on an already-hidden title looked
       // like a dead button. Say that nothing changed instead.
       if (!result.changed) {
-        notifications.show({ message: t`No change: this title was already in that state.` + leftShortlist })
+        notifications.show({
+          message: result.shortlistRemoved
+            ? t`No change: this title was already in that state. It also left your shortlist.`
+            : t`No change: this title was already in that state.`,
+        })
         return
       }
       const eventId = result.eventId
@@ -88,7 +129,7 @@ export function RecommendationFeedbackMenu({
       }
       const toast = notifications.show({
         message: <Group gap="xs" wrap="wrap">
-          <Text size="sm">{describe(result.feedbackEffect, result.queueEffect) + leftShortlist}</Text>
+          <Text size="sm">{describe(result.feedbackEffect, result.queueEffect, result.shortlistRemoved)}</Text>
           {offerOpinion && <>
             <Button size="xs" variant="subtle" leftSection={<IconThumbUp size={16} />} onClick={() => opinion('like')}>
               <Trans>Liked it</Trans>
@@ -111,6 +152,8 @@ export function RecommendationFeedbackMenu({
         withAction: true,
       })
     } catch (error) {
+      queuedActionRef.current = null
+      if (mountedRef.current) setQueuedSentiment(null)
       const reason = errorText(error)
       // A conflict means the revision was stale, so a retry has to start again from the current one.
       const stale = error instanceof ApiError && error.status === 409
@@ -122,6 +165,27 @@ export function RecommendationFeedbackMenu({
           </Button>
         </Group>,
       })
+    } finally {
+      inFlightRef.current = false
+      const pending = queuedActionRef.current
+      if (pending && nextRevision !== null && mountedRef.current) {
+        queuedActionRef.current = null
+        setQueuedSentiment(null)
+        const currentSentiment =
+          queryClient.getQueryData<FeedbackState | null>(['feedback-state', id])?.sentiment ?? 'none'
+        const desiredSentiment = pending === 'like' ? 'liked' : pending === 'dislike' ? 'disliked' : 'none'
+        if (currentSentiment !== desiredSentiment) {
+          void submit(pending, undefined, {
+            id,
+            action: pending,
+            expectedRevision: nextRevision,
+            clientMutationId: randomUUID(),
+          })
+        }
+      } else if (mountedRef.current) {
+        queuedActionRef.current = null
+        setQueuedSentiment(null)
+      }
     }
   }
 
@@ -155,7 +219,7 @@ export function RecommendationFeedbackMenu({
     }
   }
 
-  const busy = mutation.isPending || franchise.isPending || undo.isPending || isLoading
+  const nonThumbBusy = franchise.isPending || undo.isPending
   const idle = compact ? 'subtle' : 'default'
   const iconSize = compact ? 'md' : 'lg'
 
@@ -165,8 +229,8 @@ export function RecommendationFeedbackMenu({
         <ActionIcon
           size={iconSize} variant={sentiment === 'liked' ? 'filled' : idle} color="var(--ok)"
           c={sentiment === 'liked' ? 'var(--ok-on)' : undefined}
-          loading={busy} aria-pressed={sentiment === 'liked'} aria-label={t`Thumbs up`}
-          onClick={() => void submit(sentiment === 'liked' ? 'clear-sentiment' : 'like')}
+          disabled={isLoading || nonThumbBusy} aria-pressed={sentiment === 'liked'} aria-label={t`Thumbs up`}
+          onClick={() => queueOrSubmitThumb('like')}
         >
           <IconThumbUp size={18} />
         </ActionIcon>
@@ -175,8 +239,8 @@ export function RecommendationFeedbackMenu({
         <ActionIcon
           size={iconSize} variant={sentiment === 'disliked' ? 'filled' : idle} color="var(--danger)"
           c={sentiment === 'disliked' ? 'var(--danger-on)' : undefined}
-          loading={busy} aria-pressed={sentiment === 'disliked'} aria-label={t`Thumbs down`}
-          onClick={() => void submit(sentiment === 'disliked' ? 'clear-sentiment' : 'dislike')}
+          disabled={isLoading || nonThumbBusy} aria-pressed={sentiment === 'disliked'} aria-label={t`Thumbs down`}
+          onClick={() => queueOrSubmitThumb('dislike')}
         >
           <IconThumbDown size={18} />
         </ActionIcon>
@@ -230,21 +294,36 @@ export function RecommendationFeedbackMenu({
 
 function useDescribe() {
   const { t } = useLingui()
-  return (feedbackEffect: string, queueEffect: string): string => {
+  return (feedbackEffect: string, queueEffect: string, shortlistRemoved: boolean): string => {
     switch (feedbackEffect) {
       case 'positive-title':
-        return t`Thumbs up. This title now steers your recommendations, and it will not be recommended back to you.`
+        return shortlistRemoved
+          ? t`Thumbs up. This title now steers your recommendations, and it will not be recommended back to you. It also left your shortlist.`
+          : t`Thumbs up. This title now steers your recommendations, and it will not be recommended back to you.`
       case 'negative-taste':
-        return t`Thumbs down. This title is out, and titles closer to it than to what you kept rank lower.`
+        return shortlistRemoved
+          ? t`Thumbs down. This title is out, and titles closer to it than to what you kept rank lower. It also left your shortlist.`
+          : t`Thumbs down. This title is out, and titles closer to it than to what you kept rank lower.`
       case 'negative-title':
-        return t`Removed from recommendations. Only this title: its genres and author are unaffected.`
+        return shortlistRemoved
+          ? t`Removed from recommendations. Only this title: its genres and author are unaffected. It also left your shortlist.`
+          : t`Removed from recommendations. Only this title: its genres and author are unaffected.`
       case 'temporary':
-        return t`Dismissed for 30 days. It comes back on its own.`
+        return shortlistRemoved
+          ? t`Dismissed for 30 days. It comes back on its own. It also left your shortlist.`
+          : t`Dismissed for 30 days. It comes back on its own.`
       case 'neutral-exposure':
-        return t`Marked as already read or seen. Your taste profile was not changed.`
+        return shortlistRemoved
+          ? t`Marked as already read or seen. Your taste profile was not changed. It also left your shortlist.`
+          : t`Marked as already read or seen. Your taste profile was not changed.`
       default:
-        return queueEffect === 'suppressed'
-          ? t`Updated. This title stays out of recommendations.`
+        if (queueEffect === 'suppressed') {
+          return shortlistRemoved
+            ? t`Updated. This title stays out of recommendations. It also left your shortlist.`
+            : t`Updated. This title stays out of recommendations.`
+        }
+        return shortlistRemoved
+          ? t`Updated. This title can appear in recommendations again. It also left your shortlist.`
           : t`Updated. This title can appear in recommendations again.`
     }
   }

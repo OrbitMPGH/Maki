@@ -1,3 +1,4 @@
+import '../../styles/reader.css'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -10,6 +11,7 @@ import { scrollBehavior } from '../../lib/scrollBehavior'
 import { useCompareKey } from './compareHold'
 import { EnhanceScope, presetFor, useEnhanceEngine, type PageEnhance, type StretchedReport } from './enhanceRuntime'
 import { FULL_REGION } from './pageShape'
+import { heldPageUrl } from './pageBlobs'
 import type { ServerEnhance } from './useServerEnhance'
 import { anchorStripAt, measureStrip, resolveStripAnchor, seekStrip } from './stripMeasure'
 import type { StripTracker } from './stripPosition'
@@ -132,6 +134,12 @@ const LEAVING_GIVE_UP_MS = 8000
 const WHEEL_GESTURE_GAP_MS = 250
 const WHEEL_LINE_PX = 40
 
+// Long continuous chapters release decoded bitmap memory for pages far offscreen while keeping the
+// exact `<img>` DOM node and its measured aspect ratio in place so scroll geometry never jumps.
+const WINDOW_MIN_PAGES = 40
+const WINDOW_RADIUS = 20
+const EMPTY_IMG = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>'
+
 interface StripPageProps {
   index: number
   /** The page's index in the chapter, which names its server upscale. */
@@ -144,6 +152,8 @@ interface StripPageProps {
   shaped: boolean
   tone: string | undefined
   eager: boolean
+  /** True when a far-offscreen page in a long strip can release its decoded bitmap once measured. */
+  parkable: boolean
   /** Set only for pages in the eager window while Enhance is on. */
   enhance: PageEnhance | null
   /** Set with `enhance` while a server method is in use. */
@@ -152,6 +162,8 @@ interface StripPageProps {
   priority: number
   register: (index: number, element: HTMLImageElement | null) => void
   onSettled: (index: number, element: HTMLImageElement) => void
+  /** Reuse blobs preloaded by `useWarmChapter` when opening at the start of a chapter. */
+  useHeld: boolean
   /** The share of this page, from its bottom, left out: set on the strip's last page only, else 0. */
   cut: number
 }
@@ -170,21 +182,38 @@ const StripPage = memo(function StripPage({
   shaped,
   tone,
   eager,
+  parkable,
   enhance,
   server,
   priority,
   register,
   onSettled,
+  useHeld,
   cut,
 }: StripPageProps) {
   const { t } = useLingui()
   const image = useRef<HTMLImageElement | null>(null)
   const [failed, setFailed] = useState(false)
   const [loaded, setLoaded] = useState<HTMLImageElement | null>(null)
+  const [measured, setMeasured] = useState<{ w: number; h: number } | null>(null)
   const [covered, setCovered] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  // Pick up pages preloaded by `useWarmChapter` when opening at the start of a chapter so
+  // Continuous mode reuses held blobs instead of fetching them a second time. Mid-chapter switches
+  // from Paged mode skip held blobs so pages below don't resolve out of order before earlier pages.
+  const [held, setHeld] = useState(() => (useHeld ? heldPageUrl(src) : undefined))
   const pageNumber = chapterPage + 1
-  const url = attempt === 0 ? src : `${src}${src.includes('?') ? '&' : '?'}retry=${attempt}`
+  const url = attempt === 0 ? (held ?? src) : `${src}${src.includes('?') ? '&' : '?'}retry=${attempt}`
+  const parked = parkable && shaped && measured !== null && !failed && !enhance && cut <= 0
+  // Clear `loaded` while parked so unparking keeps the measured `aspectRatio` until the real
+  // page image finishes reloading, preventing any frame where the empty SVG placeholder collapses.
+  // Also drop any held blob URL when parking so a later unpark never points at a revoked blob.
+  useEffect(() => {
+    if (parked) {
+      setLoaded(null)
+      setHeld(undefined)
+    }
+  }, [parked])
 
   const setRef = useCallback(
     (element: HTMLImageElement | null) => {
@@ -230,7 +259,7 @@ const StripPage = memo(function StripPage({
         ref={setRef}
         data-page={index}
         data-no-cover-fallback
-        src={url}
+        src={parked ? EMPTY_IMG : url}
         alt={alt}
         // Stays painted under the enhanced page: Firefox snaps a canvas's edges on its own, worst
         // while scrolling, and a seam that opens between two pages then shows this page, not the background.
@@ -240,6 +269,7 @@ const StripPage = memo(function StripPage({
           ...(fit === 'original' && scale !== 100 && !shaped ? { zoom: scale / 100 } : undefined),
           ...(tone ? { filter: tone } : undefined),
           ...(failed ? { display: 'none' } : undefined),
+          ...((parked || !loaded) && measured ? { aspectRatio: `${measured.w} / ${measured.h}` } : undefined),
         }}
         // A window around the current page rather than the whole prefix: resuming at page 300
         // of a webtoon strip would otherwise fetch and decode 300 pages at once. Only the
@@ -249,10 +279,25 @@ const StripPage = memo(function StripPage({
         decoding="async"
         draggable={false}
         onLoad={(event) => {
-          setLoaded(event.currentTarget)
-          onSettled(index, event.currentTarget)
+          if (parked) return
+          const el = event.currentTarget
+          if (el.naturalWidth > 0 && el.naturalHeight > 0) {
+            setMeasured((prev) =>
+              prev && prev.w === el.naturalWidth && prev.h === el.naturalHeight
+                ? prev
+                : { w: el.naturalWidth, h: el.naturalHeight },
+            )
+          }
+          setLoaded(el)
+          onSettled(index, el)
         }}
         onError={(event) => {
+          if (parked) return
+          // If an LRU-evicted held blob URL failed, fall back to the real page URL before failing.
+          if (attempt === 0 && held) {
+            setHeld(undefined)
+            return
+          }
           setFailed(true)
           onSettled(index, event.currentTarget)
         }}
@@ -473,7 +518,11 @@ export default function ContinuousView({
   // the first page the estimate is usually exact. Until then the CSS placeholder holds the room.
   // Fit height and 1:1 also draw every page at the median width, so a chapter whose slices come in
   // several widths still reads as one column; a chapter of one page size looks as it did.
-  const samples = useRef<{ widths: number[]; aspects: number[] }>({ widths: [], aspects: [] })
+  const samples = useRef<{ widths: number[]; aspects: number[]; seen: Set<number> }>({
+    widths: [],
+    aspects: [],
+    seen: new Set(),
+  })
   const [shape, setShape] = useState<PageShape | null>(null)
   const pageWidthRef = useRef(onPageWidth)
   pageWidthRef.current = onPageWidth
@@ -507,7 +556,7 @@ export default function ContinuousView({
     setOpening(false)
     setPulling(false)
     setMeter(0)
-    samples.current = { widths: [], aspects: [] }
+    samples.current = { widths: [], aspects: [], seen: new Set() }
     setShape(null)
   }, [urls, setMeter])
 
@@ -586,7 +635,8 @@ export default function ContinuousView({
 
   const onPageSettled = useCallback((index: number, element: HTMLImageElement) => {
     element.dataset.loaded = 'true'
-    if (element.naturalWidth > 0 && element.naturalHeight > 0) {
+    if (element.naturalWidth > 0 && element.naturalHeight > 0 && !samples.current.seen.has(index)) {
+      samples.current.seen.add(index)
       const { widths, aspects } = samples.current
       widths.push(element.naturalWidth)
       aspects.push(element.naturalHeight / element.naturalWidth)
@@ -654,13 +704,18 @@ export default function ContinuousView({
   // collapsed and the sentinel sits in view at the top, so it only counts once nothing that could
   // still move it is waiting for its size. Lazy pages that were skipped over stay unrequested, so
   // only images at or below the viewport top are waited on.
+  // Tracks whether the bottom sentinel is within 600px of the scroller viewport so wheel and touch
+  // listeners mid-chapter never force a synchronous `scrollHeight` layout read.
+  const nearEndRef = useRef(false)
+  const nearEndObservedRef = useRef(false)
   useEffect(() => {
     if (urls.length === 0 || !sentinel.current) return
     const target = sentinel.current
+    const scroller = container.current?.parentElement ?? null
     reportEnd.current = () => {
-      const scroller = container.current?.parentElement
-      if (!scroller) return
-      const view = scroller.getBoundingClientRect()
+      const host = container.current?.parentElement
+      if (!host) return
+      const view = host.getBoundingClientRect()
       const end = target.getBoundingClientRect()
       if (end.bottom <= view.top || end.top >= view.bottom) return
       const pending = pages.current
@@ -668,10 +723,23 @@ export default function ContinuousView({
         .some((element) => element && !element.complete && element.getBoundingClientRect().bottom >= view.top)
       if (!pending) onPageChange(urls.length - 1)
     }
-    const observer = new IntersectionObserver(() => reportEnd.current(), { threshold: 0 })
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.target === target) {
+            nearEndObservedRef.current = true
+            nearEndRef.current = entry.isIntersecting
+          }
+        }
+        reportEnd.current()
+      },
+      { root: scroller, rootMargin: '0px 0px 600px 0px', threshold: 0 },
+    )
     observer.observe(target)
     return () => {
       observer.disconnect()
+      nearEndObservedRef.current = false
+      nearEndRef.current = false
       reportEnd.current = () => {}
     }
   }, [urls, onPageChange])
@@ -725,7 +793,19 @@ export default function ContinuousView({
     if (!scroller) return
 
     const fromBottom = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
-    const atBottom = () => fromBottom() < BOTTOM_EPSILON
+    let lastCheckedScrollTop = scroller.scrollTop
+    const atBottom = () => {
+      const top = scroller.scrollTop
+      const jumped = Math.abs(top - lastCheckedScrollTop) >= 350
+      lastCheckedScrollTop = top
+      if (!nearEndRef.current) {
+        if (nearEndObservedRef.current && !jumped) return false
+        const remaining = fromBottom()
+        if (remaining < 600) nearEndRef.current = true
+        return remaining < BOTTOM_EPSILON
+      }
+      return fromBottom() < BOTTOM_EPSILON
+    }
     // A page at the end still loading will move the bottom when it lands (a credits image is rarely
     // the size the placeholder guessed), so the meter waits for it rather than fill and then reset.
     // Pages skipped above the viewport do not count: scroll anchoring keeps them from moving it.
@@ -794,6 +874,7 @@ export default function ContinuousView({
     // A second finger turns the gesture into a pinch, which must never fill the meter.
     let multiTouch = false
     let pullFrom: number | null = null
+    let isPulling = false
     const touchDistance = () => Math.max(PAST_END_TOUCH_MIN, scroller.clientHeight * PAST_END_TOUCH_SHARE)
 
     const onWheel = (event: WheelEvent) => {
@@ -825,7 +906,10 @@ export default function ContinuousView({
       const y = event.touches[0]?.clientY
       pullFrom = y != null && !multiTouch && atBottom() && settled() ? y : null
       if (multiTouch && progress.current !== 0) decay()
-      setPulling(true)
+      if (pullFrom !== null && !isPulling) {
+        isPulling = true
+        setPulling(true)
+      }
     }
     const onTouchMove = (event: TouchEvent) => {
       touchSeenAt = performance.now()
@@ -844,7 +928,13 @@ export default function ContinuousView({
         return
       }
       // Picks up a fill held while the strip grew from where it was.
-      pullFrom ??= y + progress.current * touchDistance()
+      if (pullFrom === null) {
+        pullFrom = y + progress.current * touchDistance()
+        if (!isPulling) {
+          isPulling = true
+          setPulling(true)
+        }
+      }
       const pull = pullFrom - y
       if (pull <= 0) {
         if (progress.current !== 0) decay()
@@ -859,7 +949,10 @@ export default function ContinuousView({
       touchEndedAt = performance.now()
       pullFrom = null
       if (leaving.current) return
-      setPulling(false)
+      if (isPulling) {
+        isPulling = false
+        setPulling(false)
+      }
       if (full) fire()
       else if (progress.current !== 0) decay()
     }
@@ -895,6 +988,12 @@ export default function ContinuousView({
     }
   }, [urls, setMeter])
 
+  const startState = useRef<{ urls: string[]; atStart: boolean } | null>(null)
+  if (startState.current?.urls !== urls) {
+    startState.current = { urls, atStart: page === first }
+  }
+  const openedAtStart = startState.current.atStart
+
   return (
     <>
       <div
@@ -926,11 +1025,13 @@ export default function ContinuousView({
             shaped={shape !== null}
             tone={tone}
             eager={isEager(index)}
+            parkable={urls.length > WINDOW_MIN_PAGES && index !== urls.length - 1 && Math.abs(index - page) > WINDOW_RADIUS}
             enhance={pageEnhance && inRange.has(index) ? pageEnhance : null}
             server={pageEnhance && inRange.has(index) ? server : null}
             priority={pageEnhance && inRange.has(index) ? (index >= page ? (index - page) * 2 : (page - index) * 2 + 1) : 0}
             register={registerPage}
             onSettled={onPageSettled}
+            useHeld={openedAtStart}
             cut={index === urls.length - 1 ? lastCut : 0}
           />
         ))}

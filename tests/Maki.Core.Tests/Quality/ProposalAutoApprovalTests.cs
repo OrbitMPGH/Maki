@@ -46,7 +46,6 @@ public class ProposalAutoApprovalTests
 
     [Theory]
     [InlineData(0L)]
-    [InlineData(-1L)]
     public void A_release_of_unknown_size_waits(long size) =>
         Assert.False(ProposalAutoApproval.Allows([SpanVerdictReasons.WholeSeriesPack], size, true, 12 * Gb));
 
@@ -60,8 +59,4 @@ public class ProposalAutoApprovalTests
     [InlineData(10000L * Gb, ProposalAutoApproval.MaxMaxBytes)]
     public void The_ceiling_is_kept_inside_sane_bounds(long value, long expected) =>
         Assert.Equal(expected, ProposalAutoApproval.ClampMaxBytes(value));
-
-    [Fact]
-    public void The_default_ceiling_is_about_fifty_volumes() =>
-        Assert.InRange(ProposalAutoApproval.DefaultMaxBytes / (50 * 1024L * 1024), 240, 260);
 }

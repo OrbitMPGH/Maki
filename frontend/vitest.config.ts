@@ -13,7 +13,7 @@ export default defineConfig((env) =>
     // Lazily imported pages pull these in mid-run; Vite then optimizes them and reloads the test
     // ("Vite unexpectedly reloaded a test"), which on a cold cache (CI) fails whatever was running.
     optimizeDeps: {
-      include: ['@mantine/charts', 'recharts', 'motion/react', 'qrcode', '@microsoft/signalr', 'idb', 'msw', 'msw/browser'],
+      include: ['@mantine/charts', 'recharts', 'qrcode', '@microsoft/signalr', 'idb', 'msw', 'msw/browser'],
     },
     test: {
       // Each worker is a Chromium instance loading the whole app; the default (up to 12 on a big
@@ -44,6 +44,20 @@ export default defineConfig((env) =>
               headless: true,
               // Vitest defaults to a 414px phone viewport, which would test every page's mobile
               // layout. Stories that want a phone set `parameters.viewport` themselves.
+              viewport: { width: 1280, height: 800 },
+              instances: [{ browser: 'chromium' }],
+            },
+          },
+        },
+        {
+          extends: true,
+          test: {
+            name: 'unit',
+            include: ['src/**/*.test.{ts,tsx}'],
+            browser: {
+              enabled: true,
+              provider: playwright({ contextOptions: { reducedMotion: 'reduce' } }),
+              headless: true,
               viewport: { width: 1280, height: 800 },
               instances: [{ browser: 'chromium' }],
             },

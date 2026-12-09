@@ -37,23 +37,39 @@ public sealed class CoverAccentCacheTests : IDisposable
     }
 
     [Fact]
-    public void NoCoverHasNoColour() => Assert.Null(_accents.CachedAccentFor(41));
-
-    [Fact]
-    public async Task FirstAskQueuesAndALaterAskHasTheColour()
+    public async Task TheBackgroundPassDropsEachPosterItReadAndALookupKeepsIt()
     {
         WriteRedCover(7);
+        WriteRedCover(8);
+        var dropped = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var accents = new CoverAccentCache(_covers, NullLogger<CoverAccentCache>.Instance) { DropCache = dropped.Enqueue };
 
-        Assert.Null(_accents.CachedAccentFor(7));
+        Assert.NotNull(accents.AccentFor(8));
+        Assert.Empty(dropped);
 
-        string? hex = null;
-        for (var i = 0; i < 100 && hex is null; i++)
+        Assert.Null(accents.CachedAccentFor(7));
+        for (var i = 0; i < 100 && accents.CachedAccentFor(7) is null; i++)
         {
             await Task.Delay(50);
-            hex = _accents.CachedAccentFor(7);
         }
 
-        Assert.NotNull(hex);
-        Assert.Equal(_accents.AccentFor(7), hex);
+        Assert.NotNull(accents.CachedAccentFor(7));
+        Assert.Equal([_covers.CoverPathFor(7)], dropped);
+        Assert.NotNull(accents.CachedAccentFor(8));
+        Assert.Equal([_covers.CoverPathFor(7)], dropped);
+    }
+
+    [Fact]
+    public void DeleteCover_evicts_cached_accent()
+    {
+        WriteRedCover(19);
+        var first = _accents.AccentFor(19);
+        Assert.NotNull(first);
+        Assert.Equal(first, _accents.CachedAccentFor(19));
+
+        _covers.DeleteCover(19);
+
+        Assert.Null(_accents.CachedAccentFor(19));
+        Assert.Null(_accents.AccentFor(19));
     }
 }

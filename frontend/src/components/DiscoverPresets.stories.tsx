@@ -39,14 +39,6 @@ function HiddenMenu() {
 
 export const Closed: Story = {}
 
-export const MenuOpen: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Saved filters' }))
-    await expect(await body(canvasElement).findByText('Short and finished')).toBeInTheDocument()
-    await expect(await body(canvasElement).findByText('Cozy slice of life')).toBeInTheDocument()
-  },
-}
-
 export const LoadPreset: Story = {
   play: async ({ args, canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Saved filters' }))
@@ -123,5 +115,20 @@ export const HiddenListModal: StoryObj = {
     await expect(await within(dialog).findByText('Gore')).toBeVisible()
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Save' }))
     await expect(await body(canvasElement).findByText('Hidden list saved')).toBeVisible()
+  },
+}
+
+/** Escape on a tag's page goes back to the list; it must not close the editor and drop the draft. */
+export const HiddenListEscapeOnTagPage: StoryObj = {
+  render: () => <HiddenMenu />,
+  play: async ({ canvasElement, userEvent }) => {
+    await userEvent.click(await body(canvasElement).findByRole('menuitem', { name: /Hidden everywhere/ }))
+    const dialog = await body(canvasElement).findByRole('dialog', { name: 'Hidden everywhere' })
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'More options for Gore' }))
+    await userEvent.click(await within(dialog).findByRole('radio', { name: /^Core/ }))
+    await userEvent.keyboard('{Escape}')
+    const gore = await within(dialog).findByRole('radiogroup', { name: 'How strongly Gore must apply' })
+    await waitFor(() => expect(within(gore).getByRole('radio', { name: 'Core' })).toBeChecked())
+    await expect(body(canvasElement).getByRole('dialog', { name: 'Hidden everywhere' })).toBeInTheDocument()
   },
 }

@@ -22,9 +22,6 @@ public record ParsedReleaseFile(decimal? Number, int? Volume, int? VolumeEnd)
     /// empty so the positional constructor keeps working for callers that don't care about tags.
     /// </summary>
     public IReadOnlyList<string> Tags { get; init; } = [];
-
-    /// <summary>Last chapter of a range like "c049.1-057"; null for a single chapter.</summary>
-    public decimal? NumberEnd { get; init; }
 }
 
 /// <summary>
@@ -40,7 +37,7 @@ public static partial class ReleaseNameParser
     [GeneratedRegex(@"\s*[\(\[【][^\)\]】]*[\)\]】]")]
     internal static partial Regex TagGroups();
 
-    [GeneratedRegex(@"-([\p{L}\p{N}]+)$")]
+    [GeneratedRegex(@"-([\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*)$")]
     private static partial Regex SceneSuffix();
 
     // Words that follow a hyphen in a title ("My_Series_Ch.001-Special") rather than naming a group.
@@ -173,21 +170,50 @@ public static partial class ReleaseNameParser
         if (!IsSceneStyle(name)) return null;
 
         var suffix = SceneSuffix().Match(TagGroups().Replace(name, string.Empty).Trim());
-        if (!suffix.Success || !suffix.Groups[1].Value.Any(char.IsLetter) || NotAGroup.Contains(suffix.Groups[1].Value))
+        if (!suffix.Success)
         {
             return null;
         }
 
-        return ReleaseTags.Group([suffix.Groups[1].Value]);
+        // The group is the last run of segments that could be part of a name: "v01-02-Danke-Empire" gives
+        // "Danke-Empire", while "v01-Part-2-GROUP" gives "GROUP", since a number, marker or noise word
+        // ends whatever title words came before it. A single letter counts as a name part ("A-Team").
+        var segments = suffix.Groups[1].Value.Split('-');
+        static bool Noise(string seg) =>
+            !seg.Any(char.IsLetter) || NotAGroup.Contains(seg) || (seg.Length > 1 && ReleaseTags.Group([seg]) is null);
+        var end = segments.Length;
+        while (end > 0 && Noise(segments[end - 1]))
+        {
+            end--;
+        }
+
+        var start = end;
+        while (start > 0 && !Noise(segments[start - 1]))
+        {
+            start--;
+        }
+
+        if (start >= end)
+        {
+            return null;
+        }
+
+        var candidate = string.Join('-', segments[start..end]);
+        if (!candidate.Any(char.IsLetter) || NotAGroup.Contains(candidate))
+        {
+            return null;
+        }
+
+        return ReleaseTags.Group([candidate]);
     }
 
     /// <summary>First and last number of a <see cref="ChapterPattern"/> match; End is null unless it is a real, ascending range.</summary>
     /// <remarks>Null when the digits overflow, so a nonsense run reads as no marker rather than throwing.</remarks>
     internal static (decimal Start, decimal? End)? ChapterRange(Match match)
     {
-        if (TryDecimal(match.Groups[1].Value) is not { } start) return null;
+        if (MarkerDecimal(match.Groups[1].Value) is not { } start) return null;
         if (!match.Groups[2].Success) return (start, null);
-        var end = TryDecimal(match.Groups[2].Value);
+        var end = MarkerDecimal(match.Groups[2].Value);
         return end > start ? (start, end) : (start, null);
     }
 
@@ -195,8 +221,8 @@ public static partial class ReleaseNameParser
     /// <remarks>Null when the digits overflow, so a nonsense run reads as no marker rather than throwing.</remarks>
     internal static (int Start, int? End)? VolumeRange(Match match)
     {
-        if (TryInt(match.Groups[1].Value) is not { } start) return null;
-        var end = match.Groups[2].Success ? TryInt(match.Groups[2].Value) : null;
+        if (MarkerInt(match.Groups[1].Value) is not { } start) return null;
+        var end = match.Groups[2].Success ? MarkerInt(match.Groups[2].Value) : null;
         if (end > start && end < MinYearLikeVolume && end - start <= MaxVolumeSpan) return (start, end);
         if (match.Groups["all"].Success && !match.Groups[2].Success && start > 1 && start - 1 <= MaxVolumeSpan)
         {
@@ -215,17 +241,22 @@ public static partial class ReleaseNameParser
     private static int? TryInt(string digits) =>
         int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : null;
 
+    /// <summary>A marker's number: digits, or a CJK numeral the suffix patterns let through.</summary>
+    private static int? MarkerInt(string text) => TryInt(text) ?? CjkNumeral.Parse(text);
+
+    private static decimal? MarkerDecimal(string text) => TryDecimal(text) ?? CjkNumeral.Parse(text);
+
     private static ParsedReleaseFile ParseCleanedName(string stripped, NameParsingProfile profile)
     {
         // Explicit chapter marker wins ("Chapter 0001", "Ch. 10.5").
         var chapter = profile.ChapterMatches(stripped).FirstOrDefault();
-        if (chapter is not null && ChapterRange(chapter) is var (number, numberEnd))
+        if (chapter is not null && ChapterRange(chapter) is var (number, _))
         {
             var volumeForChapter = profile.VolumeMatches(stripped).FirstOrDefault();
             return new ParsedReleaseFile(
                 number,
-                volumeForChapter is not null ? TryInt(volumeForChapter.Groups[1].Value) : null,
-                null) { NumberEnd = numberEnd };
+                volumeForChapter is not null ? MarkerInt(volumeForChapter.Groups[1].Value) : null,
+                null);
         }
 
         // Volume marker ("v01", "v01-02", "Vol. 3").

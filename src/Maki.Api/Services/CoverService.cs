@@ -18,74 +18,159 @@ public class CoverService(
 
     internal const long MaxDownloadBytes = 20 * 1024 * 1024;
 
-    /// <summary>Reads the body into a buffer sized from Content-Length when known, refusing anything over <paramref name="cap"/>.</summary>
-    internal static async Task<byte[]> ReadCappedAsync(Stream stream, long? contentLength, long cap, CancellationToken ct)
+    /// <summary>Copies the body into a pooled stream positioned at 0, refusing anything over <paramref name="cap"/>.</summary>
+    internal static async Task<MemoryStream> CopyCappedAsync(Stream stream, long? contentLength, long cap, CancellationToken ct)
     {
         if (contentLength > cap)
         {
             throw new InvalidDataException($"Cover is {contentLength} bytes, over the {cap} byte limit");
         }
 
-        using var buffer = new MemoryStream(contentLength is > 0 ? (int)contentLength.Value : 0);
-        var chunk = new byte[81920];
-        int read;
-        while ((read = await stream.ReadAsync(chunk, ct)) > 0)
-        {
-            if (buffer.Length + read > cap)
-            {
-                throw new InvalidDataException($"Cover is over the {cap} byte limit");
-            }
-
-            buffer.Write(chunk, 0, read);
-        }
-
-        return buffer.ToArray();
+        return await PooledStreams.CopyCappedAsync(stream, cap, "cover-download", ct, expectedLength: contentLength)
+            ?? throw new InvalidDataException($"Cover is over the {cap} byte limit");
     }
 
     public string CoverPathFor(int seriesId) => Path.Combine(paths.MediaCoverDir, seriesId.ToString(), "cover.jpg");
 
     public string SmallCoverPathFor(int seriesId) => Path.Combine(paths.MediaCoverDir, seriesId.ToString(), "cover-sm.jpg");
 
+    public string WebpCoverPathFor(int seriesId) => Path.Combine(paths.MediaCoverDir, seriesId.ToString(), "cover.webp");
+
+    public string SmallWebpCoverPathFor(int seriesId) => Path.Combine(paths.MediaCoverDir, seriesId.ToString(), "cover-sm.webp");
+
+    public Task<string?> EnsureWebpCoverAsync(int seriesId, CancellationToken ct = default) =>
+        EnsureDerivedPosterAsync(seriesId, WebpCoverPathFor(seriesId),
+            bytes => ImageCodec.WebpThumbnail(bytes, PosterWidth, 82, enlarge: false), "webp cover", ct);
+
+    public Task<string?> EnsureSmallWebpCoverAsync(int seriesId, CancellationToken ct = default) =>
+        EnsureDerivedPosterAsync(seriesId, SmallWebpCoverPathFor(seriesId),
+            bytes => ImageCodec.WebpThumbnail(bytes, SmallPosterWidth, 80, enlarge: false), "small webp cover", ct);
+
     /// <summary>
     /// The 240 px poster for grid cards. Written beside cover.jpg whenever that is stored; a library
     /// that predates it gets the file made here on first request, and a cover.jpg newer than it
     /// remakes it. Null when the series has no poster.
     /// </summary>
-    public async Task<string?> EnsureSmallCoverAsync(int seriesId, CancellationToken ct = default)
+    public Task<string?> EnsureSmallCoverAsync(int seriesId, CancellationToken ct = default) =>
+        EnsureDerivedPosterAsync(seriesId, SmallCoverPathFor(seriesId), SmallPoster, "small cover", ct);
+
+    private sealed class InflightDerived
+    {
+        public readonly CancellationTokenSource Cts = new();
+        public int Waiters;
+        public bool Done;
+        public Task<string?> Task = null!;
+    }
+
+    private readonly object _inflightLock = new();
+    private readonly Dictionary<string, InflightDerived> _inflightDerived = new(StringComparer.Ordinal);
+
+    private async Task<string?> EnsureDerivedPosterAsync(
+        int seriesId, string target, Func<byte[], byte[]> render, string label, CancellationToken ct)
     {
         var cover = CoverPathFor(seriesId);
-        var small = SmallCoverPathFor(seriesId);
-        if (!File.Exists(cover))
+        var coverInfo = new FileInfo(cover);
+        if (!coverInfo.Exists)
         {
             return null;
         }
 
-        if (File.Exists(small) && File.GetLastWriteTimeUtc(small) >= File.GetLastWriteTimeUtc(cover))
+        var targetInfo = new FileInfo(target);
+        if (targetInfo.Exists && targetInfo.LastWriteTimeUtc >= coverInfo.LastWriteTimeUtc)
         {
-            return small;
+            return target;
+        }
+
+        InflightDerived entry;
+        lock (_inflightLock)
+        {
+            if (_inflightDerived.TryGetValue(target, out var existing) && !existing.Done && !existing.Cts.IsCancellationRequested)
+            {
+                existing.Waiters++;
+                entry = existing;
+            }
+            else
+            {
+                entry = new InflightDerived { Waiters = 1 };
+                _inflightDerived[target] = entry;
+                entry.Task = RenderDerivedPosterAsync(target, entry, seriesId, cover, render, label);
+            }
         }
 
         try
         {
-            var stamp = File.GetLastWriteTimeUtc(cover);
-            var bytes = await File.ReadAllBytesAsync(cover, ct);
+            return await entry.Task.WaitAsync(ct);
+        }
+        finally
+        {
+            lock (_inflightLock)
+            {
+                if (--entry.Waiters == 0 && !entry.Done)
+                {
+                    if (_inflightDerived.TryGetValue(target, out var current) && ReferenceEquals(current, entry))
+                    {
+                        _inflightDerived.Remove(target);
+                    }
+
+                    entry.Cts.Cancel();
+                }
+            }
+        }
+    }
+
+    private async Task<string?> RenderDerivedPosterAsync(
+        string target, InflightDerived entry, int seriesId, string cover, Func<byte[], byte[]> render, string label)
+    {
+        try
+        {
+            var token = entry.Cts.Token;
+            var coverInfo = new FileInfo(cover);
+            if (!coverInfo.Exists)
+            {
+                return null;
+            }
+
+            var targetInfo = new FileInfo(target);
+            if (targetInfo.Exists && targetInfo.LastWriteTimeUtc >= coverInfo.LastWriteTimeUtc)
+            {
+                return target;
+            }
+
+            var stamp = coverInfo.LastWriteTimeUtc;
+            var bytes = await File.ReadAllBytesAsync(cover, token);
             var poster = await ImageWorkGate.RunAsync(
-                () => Task.FromResult(SmallPoster(bytes)), ImageWorkGate.Weigh(bytes), ct);
+                () => Task.FromResult(render(bytes)), ImageWorkGate.Weigh(bytes), token);
             lock (PosterLock(seriesId))
             {
-                // A store that replaced cover.jpg meanwhile wrote its own small poster, and this one is older.
                 if (File.GetLastWriteTimeUtc(cover) == stamp)
                 {
-                    WriteSmallPoster(seriesId, poster);
+                    WriteAtomicFile(target, poster);
                 }
             }
 
-            return File.Exists(small) ? small : null;
+            return File.Exists(target) ? target : null;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException)
         {
-            logger.LogWarning(ex, "Could not make the small cover for series {SeriesId}", seriesId);
             return null;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not make the {Label} for series {SeriesId}", label, seriesId);
+            return null;
+        }
+        finally
+        {
+            lock (_inflightLock)
+            {
+                entry.Done = true;
+                if (_inflightDerived.TryGetValue(target, out var current) && ReferenceEquals(current, entry))
+                {
+                    _inflightDerived.Remove(target);
+                }
+            }
+
+            entry.Cts.Dispose();
         }
     }
 
@@ -100,9 +185,8 @@ public class CoverService(
     private static byte[] SmallPoster(byte[] source) =>
         ImageCodec.JpegThumbnail(source, SmallPosterWidth, 85, enlarge: false);
 
-    private void WriteSmallPoster(int seriesId, byte[] poster)
+    private static void WriteAtomicFile(string target, byte[] poster)
     {
-        var target = SmallCoverPathFor(seriesId);
         var temp = $"{target}.{Guid.NewGuid():N}.tmp";
         try
         {
@@ -130,10 +214,13 @@ public class CoverService(
     /// file on disk belongs to the series that still exists. Leaving the folder behind means the
     /// new series serves the deleted one's cover until its own download happens to overwrite it.
     /// </summary>
+    internal event Action<int>? CoverDeleted;
+
     public void DeleteCover(int seriesId)
     {
         var dir = Path.GetDirectoryName(CoverPathFor(seriesId))!;
         CoverVersionCache.Remove(CoverPathFor(seriesId));
+        CoverDeleted?.Invoke(seriesId);
         try
         {
             if (Directory.Exists(dir))
@@ -172,9 +259,9 @@ public class CoverService(
             using var response = await client.GetAsync(coverUrl, HttpCompletionOption.ResponseHeadersRead, ct);
             response.EnsureSuccessStatusCode();
             await using var stream = await response.Content.ReadAsStreamAsync(ct);
-            var bytes = await ReadCappedAsync(stream, response.Content.Headers.ContentLength, MaxDownloadBytes, ct);
+            using var buffered = await CopyCappedAsync(stream, response.Content.Headers.ContentLength, MaxDownloadBytes, ct);
             return await ImageWorkGate.RunAsync(
-                () => Task.FromResult(SavePoster(seriesId, bytes)), ImageWorkGate.Weigh(bytes), ct);
+                () => Task.FromResult(SavePoster(seriesId, buffered)), ImageWorkGate.Weigh(buffered), ct);
         }
         catch (Exception ex)
         {
@@ -190,25 +277,25 @@ public class CoverService(
     /// does both for every poster), so a phone photo's EXIF location never reaches the poster other
     /// users can fetch.
     /// </summary>
-    public Task<string> StoreUploadedCoverAsync(int seriesId, Stream content, CancellationToken ct = default) =>
-        ImageWorkGate.RunAsync(async () =>
-        {
-            return SavePoster(seriesId, await PooledStreams.ReadAllBytesAsync(content, "cover-upload", ct));
-        }, ct);
+    /// <remarks>
+    /// Takes a <see cref="MemoryStream"/> because the decode reads it synchronously inside the image gate;
+    /// a request body read there would block a gate permit on the network.
+    /// </remarks>
+    public Task<string> StoreUploadedCoverAsync(int seriesId, MemoryStream content, CancellationToken ct = default) =>
+        ImageWorkGate.RunAsync(() => Task.FromResult(SavePoster(seriesId, content)), ct);
 
     /// <summary>The first frame of an animation, shrunk to <see cref="PosterWidth"/> when wider and never enlarged.</summary>
-    private string SavePoster(int seriesId, byte[] source)
+    private string SavePoster(int seriesId, Stream source)
     {
-        var poster = ImageCodec.JpegThumbnail(source, PosterWidth, 90, enlarge: false);
-        byte[]? small = null;
-        try
-        {
-            small = SmallPoster(source);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex, "Could not make the small cover for series {SeriesId}", seriesId);
-        }
+        var posters = ImageCodec.RenderPosters(
+            source,
+            PosterWidth, jpegQuality: 90, webpQuality: 82,
+            SmallPosterWidth, smallJpegQuality: 85, smallWebpQuality: 80,
+            ex => logger.LogWarning(ex, "Could not make derived covers for series {SeriesId}", seriesId));
+        var poster = posters.Jpeg;
+        var small = posters.SmallJpeg;
+        var posterWebp = posters.Webp;
+        var smallWebp = posters.SmallWebp;
 
         var target = CoverPathFor(seriesId);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -242,20 +329,29 @@ public class CoverService(
                 throw;
             }
 
-            if (small is not null)
-            {
-                try
-                {
-                    WriteSmallPoster(seriesId, small);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    logger.LogWarning(ex, "Could not write the small cover for series {SeriesId}", seriesId);
-                }
-            }
+            TryWriteDerived(seriesId, SmallCoverPathFor(seriesId), small, "small cover");
+            TryWriteDerived(seriesId, WebpCoverPathFor(seriesId), posterWebp, "webp cover");
+            TryWriteDerived(seriesId, SmallWebpCoverPathFor(seriesId), smallWebp, "small webp cover");
         }
 
         return target;
+    }
+
+    private void TryWriteDerived(int seriesId, string path, byte[]? bytes, string label)
+    {
+        if (bytes is null)
+        {
+            return;
+        }
+
+        try
+        {
+            WriteAtomicFile(path, bytes);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Could not write the {Label} for series {SeriesId}", label, seriesId);
+        }
     }
 
     /// <summary>

@@ -150,14 +150,63 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
             }
         }
 
-        _published[sourceSeriesId] = published.Count > 0 ? [.. published] : null;
+        SetPublished(sourceSeriesId, published.Count > 0 ? [.. published] : null);
         return chapters;
     }
 
-    private readonly ConcurrentDictionary<string, IReadOnlyList<decimal>?> _published = new();
+    internal const int MaxPublishedEntries = 512;
+
+    private readonly Lock _publishedLock = new();
+    private readonly Dictionary<string, (IReadOnlyList<decimal>? Numbers, LinkedListNode<string> Node)> _published = new(StringComparer.Ordinal);
+    private readonly LinkedList<string> _publishedOrder = [];
+
+    internal int PublishedCount
+    {
+        get { lock (_publishedLock) return _published.Count; }
+    }
+
+    internal void SetPublished(string sourceSeriesId, IReadOnlyList<decimal>? numbers)
+    {
+        lock (_publishedLock)
+        {
+            if (_published.TryGetValue(sourceSeriesId, out var existing))
+            {
+                _publishedOrder.Remove(existing.Node);
+                _publishedOrder.AddFirst(existing.Node);
+                _published[sourceSeriesId] = (numbers, existing.Node);
+                return;
+            }
+
+            while (_published.Count >= MaxPublishedEntries && _publishedOrder.Last is { } oldest)
+            {
+                _publishedOrder.RemoveLast();
+                _published.Remove(oldest.Value);
+            }
+
+            var node = _publishedOrder.AddFirst(sourceSeriesId);
+            _published[sourceSeriesId] = (numbers, node);
+        }
+    }
 
     public IReadOnlyList<decimal>? PublisherNumbers(string sourceSeriesId) =>
-        _published.TryGetValue(sourceSeriesId, out var numbers) ? numbers : null;
+        TryGetPublisherNumbers(sourceSeriesId, out var numbers) ? numbers : null;
+
+    public bool TryGetPublisherNumbers(string sourceSeriesId, out IReadOnlyList<decimal>? numbers)
+    {
+        lock (_publishedLock)
+        {
+            if (!_published.TryGetValue(sourceSeriesId, out var entry))
+            {
+                numbers = null;
+                return false;
+            }
+
+            _publishedOrder.Remove(entry.Node);
+            _publishedOrder.AddFirst(entry.Node);
+            numbers = entry.Numbers;
+            return true;
+        }
+    }
 
     private static bool IsOfficial(MdChapter chapter) =>
         chapter.Relationships.Any(r => r.Type == "scanlation_group" && r.Attributes?.Official == true);
@@ -171,10 +220,24 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
     /// edition can split volumes differently (an omnibus numbers them lower), and that is the
     /// check that catches it.
     /// </summary>
+    public Task<IReadOnlyDictionary<decimal, int>> GetChapterVolumesAsync(
+        string sourceSeriesId, CancellationToken ct = default) =>
+        GetChapterVolumesAsync(sourceSeriesId, null, ct);
+
+    /// <inheritdoc cref="GetChapterVolumesAsync(string, CancellationToken)"/>
+    /// <remarks>
+    /// When English already maps every number in <paramref name="needed"/>, the feed of all languages is not
+    /// walked: it only fills numbers English leaves out, so it cannot change the answer for those.
+    /// </remarks>
     public async Task<IReadOnlyDictionary<decimal, int>> GetChapterVolumesAsync(
-        string sourceSeriesId, CancellationToken ct = default)
+        string sourceSeriesId, IReadOnlyCollection<decimal>? needed, CancellationToken ct = default)
     {
         var english = await WalkVolumesAsync(sourceSeriesId, "&translatedLanguage[]=en", ct);
+        if (english.Count > 0 && needed is not null && needed.All(english.ContainsKey))
+        {
+            return english;
+        }
+
         var every = await WalkVolumesAsync(sourceSeriesId, string.Empty, ct);
         if (english.Count == 0)
         {

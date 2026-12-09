@@ -81,7 +81,16 @@ public class PageConversionWorker(
 
     private const int BatchSize = 20;
 
+    /// <summary>The pause after a file that was encoded, so a pass leaves room for readers and downloads.</summary>
     internal TimeSpan DelayBetweenFiles { get; set; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>
+    /// Whether the file took any encoding: converted, or left as it was after the probe or a full rewrite.
+    /// A file the plan skipped, a hardlinked one or one that was not there took nothing to rest from, and a
+    /// pass over a library already converted spent 250 ms on each.
+    /// </summary>
+    internal static bool Encoded(FileConversion result) =>
+        result.Status == FileConversionStatus.Converted || result.Outcome is not null;
 
     // Static so a download or import can wake the worker without holding a reference to it.
     private static readonly SemaphoreSlim Wake = new(0, 1);
@@ -429,7 +438,7 @@ public class PageConversionWorker(
                         return true;
                     }
 
-                    if (DelayBetweenFiles > TimeSpan.Zero)
+                    if (DelayBetweenFiles > TimeSpan.Zero && Encoded(result))
                     {
                         await Task.Delay(DelayBetweenFiles, ct);
                     }
@@ -544,7 +553,7 @@ public class PageConversionWorker(
                     settled++;
                 }
 
-                if (DelayBetweenFiles > TimeSpan.Zero)
+                if (DelayBetweenFiles > TimeSpan.Zero && Encoded(result))
                 {
                     await Task.Delay(DelayBetweenFiles, ct);
                 }

@@ -24,6 +24,10 @@ namespace Maki.Metadata.MangaBaka;
 /// visibly fails to keep up. At x250 the same page is ~44 MB and stays cached. Null only when the
 /// dump has no cover at all, in which case the card falls back to <see cref="CoverUrl"/>.
 /// </param>
+/// <param name="ThumbHash">
+/// The dump's ThumbHash of the cover (`cover_raw_thumbhash`, base64, ~28 bytes), which the card
+/// decodes into a blurred placeholder while the image loads.
+/// </param>
 /// <param name="CoRecommended">
 /// Readers recommended this one for something in the seed library — the co-recommendation graph
 /// vouched for it (<see cref="RecoGraph.RecoGraphScorer"/>), from submitted "if you liked X, try Y"
@@ -86,34 +90,38 @@ namespace Maki.Metadata.MangaBaka;
 public record MangaBakaRecommendation(
     string ProviderId,
     string Title,
-    string? CoverUrl,
-    int? Year,
-    string? Description,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CoverUrl,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Year,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Description,
     SeriesStatus Status,
-    double? Rating,
-    int? TotalChapters,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Rating,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TotalChapters,
     IReadOnlyList<string> MatchedGenres,
     IReadOnlyList<string> MatchedTags,
-    bool AuthorMatch,
-    string? RelationKind,
-    string? RelatedToTitle,
-    string? BecauseOfTitle = null,
-    string? ThumbUrl = null,
-    string? ThumbUrlHiDpi = null,
-    bool CoRecommended = false,
-    bool CoRead = false,
-    bool TasteMatch = false,
-    int? FranchiseId = null,
-    string? CoReadWithTitle = null,
-    string? RelatedToId = null,
-    string? BecauseOfId = null,
-    string? CoReadWithId = null,
-    string? RelatedToThumbUrl = null,
-    string? BecauseOfThumbUrl = null,
-    string? CoReadWithThumbUrl = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AuthorMatch,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RelationKind,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RelatedToTitle,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BecauseOfTitle = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ThumbUrl = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ThumbUrlHiDpi = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CoRecommended = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CoRead = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TasteMatch = false,
+    [property: JsonIgnore] int? FranchiseId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CoReadWithTitle = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RelatedToId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BecauseOfId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CoReadWithId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RelatedToThumbUrl = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BecauseOfThumbUrl = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CoReadWithThumbUrl = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ThumbHash = null,
     [property: JsonIgnore] IReadOnlyList<ReasonSeed>? FeelSeeds = null,
     [property: JsonIgnore] IReadOnlyList<ReasonSeed>? CoReadSeeds = null)
 {
+    private const string ImgProxyX1 = "https://cdn.mangabaka.dev/imgproxy/plain/x250@1/";
+    private const string ImgProxyX2 = "https://cdn.mangabaka.dev/imgproxy/plain/x250@2/";
+
     /// <summary>
     /// Set on a pick the side-taste top-up inserted (<c>ShelfLanes</c>): how many leading slots a later
     /// re-order must not move it into, so the top-up never reaches the top of the page.
@@ -126,7 +134,34 @@ public record MangaBakaRecommendation(
     /// moved over the last month. The feed orders on the week's ratio, so this is the figure shown,
     /// not the one ranked on.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? Climb { get; init; }
+
+    /// <summary>
+    /// Strips fields a rail/grid card never renders: descriptions (except on hero/lead cards),
+    /// redundant <see cref="CoverUrl"/> when <see cref="ThumbUrl"/> is present, and
+    /// <see cref="ThumbUrlHiDpi"/> when the client can derive it straight from <see cref="ThumbUrl"/>.
+    /// </summary>
+    public MangaBakaRecommendation SlimForWire(bool keepDescription = false)
+    {
+        var dropHiDpi = ThumbUrl is not null && ThumbUrlHiDpi is not null &&
+            ThumbUrl.StartsWith(ImgProxyX1, StringComparison.Ordinal) &&
+            ThumbUrlHiDpi.StartsWith(ImgProxyX2, StringComparison.Ordinal) &&
+            ThumbUrl.AsSpan(ImgProxyX1.Length).SequenceEqual(ThumbUrlHiDpi.AsSpan(ImgProxyX2.Length));
+        var dropCover = ThumbUrl is not null && CoverUrl is not null;
+        var dropDesc = !keepDescription && Description is not null;
+        if (!dropHiDpi && !dropCover && !dropDesc)
+        {
+            return this;
+        }
+
+        return this with
+        {
+            CoverUrl = dropCover ? null : CoverUrl,
+            Description = dropDesc ? null : Description,
+            ThumbUrlHiDpi = dropHiDpi ? null : ThumbUrlHiDpi,
+        };
+    }
 }
 
 /// <summary>One of the reader's series a pick's reason can name.</summary>

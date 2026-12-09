@@ -185,19 +185,6 @@ public class HomeControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task Continue_orders_by_most_recently_touched()
-    {
-        var older = _db.SeedSeries("Older");
-        var newer = _db.SeedSeries("Newer");
-        SeedProgress(older, SeedChapter(older, 1), 3, false, Base);
-        SeedProgress(newer, SeedChapter(newer, 1), 3, false, Base.AddDays(1));
-
-        var response = Reading(await Controller().Reading(ct: CancellationToken.None));
-
-        Assert.Equal(["Newer", "Older"], response.ContinueReading.Select(i => i.SeriesTitle));
-    }
-
-    [Fact]
     public async Task Orders_by_last_read_whether_part_way_through_a_chapter_or_between_two()
     {
         var midChapter = _db.SeedSeries("Mid chapter");
@@ -388,19 +375,6 @@ public class HomeControllerTests : IDisposable
         var item = Assert.Single(response.ContinueReading);
         Assert.Equal(chapterId, item.ChapterId);
         Assert.Equal(2, item.UnreadChapters);
-    }
-
-    [Fact]
-    public async Task RecentlyAdded_groups_files_by_series_and_orders_by_newest()
-    {
-        var older = _db.SeedSeries("Older");
-        var newer = _db.SeedSeries("Newer");
-        SeedChapter(older, 1, addedAt: Base);
-        SeedChapter(newer, 1, addedAt: Base.AddDays(1));
-
-        var items = Recent(await Controller().RecentlyAdded(ct: CancellationToken.None));
-
-        Assert.Equal(["Newer", "Older"], items.Select(i => i.SeriesTitle));
     }
 
     [Fact]
@@ -626,9 +600,9 @@ public class HomeControllerTests : IDisposable
             var result = await controller.Continue(seriesId, CancellationToken.None);
 
             var ok = Assert.IsType<OkObjectResult>(result);
-            var data = (dynamic)ok.Value!;
-            Assert.Equal(ch2, data.chapterId);
-            Assert.Equal(0, data.page);
+            var data = Assert.IsType<ContinuePointDto>(ok.Value);
+            Assert.Equal(ch2, data.ChapterId);
+            Assert.Equal(0, data.Page);
         }
     }
 

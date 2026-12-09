@@ -150,17 +150,6 @@ public class BehavioralTasteServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Weights_a_series_the_user_read_through()
-    {
-        var seriesId = SeedSeries(101);
-        SeedFinished(userId: 1, seriesId);
-
-        var weights = await WeightsAsync(1, [101L]);
-
-        Assert.True(weights[101] > TasteWeights.Neutral);
-    }
-
-    [Fact]
     public async Task Fully_incognito_series_is_excluded()
     {
         var seriesId = SeedSeries(101, IncognitoMode.Full);

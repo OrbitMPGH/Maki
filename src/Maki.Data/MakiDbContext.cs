@@ -335,13 +335,50 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
     {
         optionsBuilder.AddInterceptors(SqlitePragmaInterceptor.Instance);
         var core = optionsBuilder.Options.FindExtension<CoreOptionsExtension>();
-        if (core?.MemoryCache is null
-            && core?.InternalServiceProvider is null
-            && optionsBuilder.Options.Extensions.Any(e =>
-                e.Info.IsDatabaseProvider && e.GetType().Name.Contains("Sqlite", StringComparison.Ordinal)))
+        if (core?.InternalServiceProvider is null)
         {
-            optionsBuilder.UseMemoryCache(EfQueryCache.Shared);
+            if (!HasReplacedModelCacheKeyFactory(core))
+            {
+                optionsBuilder.ReplaceService<IModelCacheKeyFactory, MakiModelCacheKeyFactory>();
+            }
+
+            if (core?.MemoryCache is null && HasSqliteProvider(optionsBuilder.Options))
+            {
+                optionsBuilder.UseMemoryCache(EfQueryCache.Shared);
+            }
         }
+    }
+
+    private static bool HasReplacedModelCacheKeyFactory(CoreOptionsExtension? core)
+    {
+        if (core?.ReplacedServices is null)
+        {
+            return false;
+        }
+
+        foreach (var (serviceType, _) in core.ReplacedServices.Keys)
+        {
+            if (serviceType == typeof(IModelCacheKeyFactory))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasSqliteProvider(IDbContextOptions options)
+    {
+        foreach (var extension in options.Extensions)
+        {
+            if (extension.Info.IsDatabaseProvider
+                && extension.GetType().Name.Contains("Sqlite", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private sealed class UtcDateTimeConverter() : ValueConverter<DateTime, DateTime>(
@@ -598,7 +635,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
                 j =>
                 {
                     j.ToTable("SeriesTags");
-                    j.HasQueryFilter(t => _scope.Unrestricted || Series.Any(s => s.Id == t.SeriesId));
+                    j.HasQueryFilter(t => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == t.SeriesId));
                 });
 
             // Library access, enforced once here instead of at each of the dozens of places that
@@ -672,6 +709,12 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         // an EXISTS over Series rather than by repeating the root-folder join, so they inherit the
         // series filter above and the two can never drift apart.
         //
+        // An all-folders scope skips the EXISTS the same way the series filter skips its own: every
+        // series is visible then, and each row below has an enforced, cascading foreign key to its
+        // series, so the subquery could only ever answer yes, one primary-key probe per row read.
+        // SourceQualitySample and SourceFailure reach Series only through their mapping, so they keep
+        // the plain form.
+        //
         // Every entity on the required end of a relationship to Series needs one, and not for
         // tidiness: without it EF warns at model build that the required navigation may be filtered
         // out, and, far worse, the child table is left unfiltered. A chapter, its file, its source
@@ -679,7 +722,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         // granted, which is the whole access model bypassed one join short of the door.
         modelBuilder.Entity<Chapter>(e =>
         {
-            e.HasQueryFilter(c => _scope.Unrestricted || Series.Any(s => s.Id == c.SeriesId));
+            e.HasQueryFilter(c => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == c.SeriesId));
 
             // SQLite can't ORDER BY decimal (stored as TEXT); store as REAL instead.
             // Chapter numbers have at most 3 decimal places, well within double precision.
@@ -692,7 +735,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
 
         modelBuilder.Entity<ChapterFile>(e =>
         {
-            e.HasQueryFilter(f => _scope.Unrestricted || Series.Any(s => s.Id == f.SeriesId));
+            e.HasQueryFilter(f => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == f.SeriesId));
 
             // Also serves every plain SeriesId lookup, and the library list's GROUP BY SeriesId, SourceName.
             e.HasIndex(f => new { f.SeriesId, f.SourceName });
@@ -718,7 +761,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
 
         modelBuilder.Entity<KoreaderDocument>(e =>
         {
-            e.HasQueryFilter(d => _scope.Unrestricted || ChapterFiles.Any(f => f.Id == d.ChapterFileId));
+            e.HasQueryFilter(d => _scope.Unrestricted || _scope.AllRootFolders || ChapterFiles.Any(f => f.Id == d.ChapterFileId));
             e.Property(d => d.Digest).HasMaxLength(32);
             e.Property(d => d.FileVersion).HasMaxLength(64);
             e.HasIndex(d => d.Digest);
@@ -728,14 +771,14 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
 
         modelBuilder.Entity<SourceMapping>(e =>
         {
-            e.HasQueryFilter(m => _scope.Unrestricted || Series.Any(s => s.Id == m.SeriesId));
+            e.HasQueryFilter(m => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == m.SeriesId));
 
             e.HasIndex(m => new { m.SeriesId, m.SourceName }).IsUnique();
         });
 
         modelBuilder.Entity<SourceNearMiss>(e =>
         {
-            e.HasQueryFilter(m => _scope.Unrestricted || Series.Any(s => s.Id == m.SeriesId));
+            e.HasQueryFilter(m => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == m.SeriesId));
             e.HasOne<Series>().WithMany().HasForeignKey(m => m.SeriesId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(m => new { m.SeriesId, m.SourceName, m.SourceSeriesId }).IsUnique();
         });
@@ -754,6 +797,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             // over Series with the chapter inside it scans every series per link row.
             e.HasQueryFilter(l =>
                 _scope.Unrestricted ||
+                _scope.AllRootFolders ||
                 Chapters.Any(c => c.Id == l.ChapterId));
         });
 
@@ -762,7 +806,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             // REAL like Chapter.Number, which it is compared against.
             e.Property(f => f.Floor).HasConversion<double>();
             e.Ignore(f => f.Parts);
-            e.HasQueryFilter(f => _scope.Unrestricted || Series.Any(s => s.Id == f.SeriesId));
+            e.HasQueryFilter(f => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == f.SeriesId));
             e.HasIndex(f => new { f.SourceMappingId, f.Language, f.Floor }).IsUnique();
             e.HasIndex(f => f.SeriesId);
             e.HasOne<Series>().WithMany().HasForeignKey(f => f.SeriesId).OnDelete(DeleteBehavior.Cascade);
@@ -771,7 +815,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
 
         modelBuilder.Entity<DownloadQueueItem>(e =>
         {
-            e.HasQueryFilter(q => _scope.Unrestricted || Series.Any(s => s.Id == q.SeriesId));
+            e.HasQueryFilter(q => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == q.SeriesId));
 
             e.HasIndex(q => q.Status);
 
@@ -818,7 +862,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
 
         modelBuilder.Entity<UpgradeAttempt>(e =>
         {
-            e.HasQueryFilter(a => _scope.Unrestricted || Series.Any(s => s.Id == a.SeriesId));
+            e.HasQueryFilter(a => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == a.SeriesId));
             e.HasIndex(a => new { a.ChapterId, a.SourceMappingId, a.SourceChapterId, a.ProfileId, a.ProfileVersion }).IsUnique();
             e.HasIndex(a => a.SeriesId);
             e.HasOne<Chapter>().WithMany().HasForeignKey(a => a.ChapterId).OnDelete(DeleteBehavior.Cascade);
@@ -828,7 +872,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
 
         modelBuilder.Entity<UpgradeHistory>(e =>
         {
-            e.HasQueryFilter(h => _scope.Unrestricted || Series.Any(s => s.Id == h.SeriesId));
+            e.HasQueryFilter(h => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == h.SeriesId));
             e.HasIndex(h => new { h.SeriesId, h.CreatedAtUtc });
             e.HasIndex(h => h.ChapterFileId);
             e.HasIndex(h => h.GroupId);
@@ -840,7 +884,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
 
         modelBuilder.Entity<PageConversionHistory>(e =>
         {
-            e.HasQueryFilter(h => _scope.Unrestricted || Series.Any(s => s.Id == h.SeriesId));
+            e.HasQueryFilter(h => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == h.SeriesId));
             e.HasIndex(h => new { h.SeriesId, h.UndoneAtUtc });
             e.HasOne<Series>().WithMany().HasForeignKey(h => h.SeriesId).OnDelete(DeleteBehavior.Cascade);
             // No FK to ChapterFile or Chapter: the original in the trash outlives both, and the purge
@@ -849,7 +893,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
 
         modelBuilder.Entity<SeriesMetadataChange>(e =>
         {
-            e.HasQueryFilter(c => _scope.Unrestricted || Series.Any(s => s.Id == c.SeriesId));
+            e.HasQueryFilter(c => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == c.SeriesId));
             e.HasIndex(c => new { c.SeriesId, c.ChangedAtUtc });
             e.HasOne<Series>().WithMany().HasForeignKey(c => c.SeriesId).OnDelete(DeleteBehavior.Cascade);
             // The history outlives the account that made an edit; it then reads as an unknown user.
@@ -859,7 +903,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         modelBuilder.Entity<ChapterCredits>(e =>
         {
             e.HasKey(c => c.ChapterId);
-            e.HasQueryFilter(c => _scope.Unrestricted || Series.Any(s => s.Id == c.SeriesId));
+            e.HasQueryFilter(c => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == c.SeriesId));
             e.HasIndex(c => c.SeriesId);
             e.Property(c => c.EdgeKey).HasMaxLength(32);
             e.Property(c => c.ReferencesKey).HasMaxLength(32);
@@ -869,7 +913,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
 
         modelBuilder.Entity<WatermarkStamp>(e =>
         {
-            e.HasQueryFilter(w => _scope.Unrestricted || Series.Any(s => s.Id == w.SeriesId));
+            e.HasQueryFilter(w => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == w.SeriesId));
             e.HasIndex(w => w.SeriesId);
             e.HasOne<Series>().WithMany().HasForeignKey(w => w.SeriesId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -877,7 +921,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         modelBuilder.Entity<WatermarkScan>(e =>
         {
             e.HasKey(w => w.ChapterFileId);
-            e.HasQueryFilter(w => _scope.Unrestricted || Series.Any(s => s.Id == w.SeriesId));
+            e.HasQueryFilter(w => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == w.SeriesId));
             e.HasIndex(w => w.SeriesId);
             e.HasOne<ChapterFile>().WithOne().HasForeignKey<WatermarkScan>(w => w.ChapterFileId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Series>().WithMany().HasForeignKey(w => w.SeriesId).OnDelete(DeleteBehavior.Cascade);
@@ -886,7 +930,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         modelBuilder.Entity<WatermarkLearning>(e =>
         {
             e.HasKey(w => w.SeriesId);
-            e.HasQueryFilter(w => _scope.Unrestricted || Series.Any(s => s.Id == w.SeriesId));
+            e.HasQueryFilter(w => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == w.SeriesId));
             e.HasOne<Series>().WithOne().HasForeignKey<WatermarkLearning>(w => w.SeriesId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -894,7 +938,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         {
             e.ToTable("CreditBank");
             // The search reads it whole with filters off; never served to a reader as rows.
-            e.HasQueryFilter(b => _scope.Unrestricted || Series.Any(s => s.Id == b.SeriesId));
+            e.HasQueryFilter(b => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == b.SeriesId));
             e.HasOne<Series>().WithMany().HasForeignKey(b => b.SeriesId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Chapter>().WithMany().HasForeignKey(b => b.SourceChapterId).OnDelete(DeleteBehavior.SetNull);
         });
@@ -916,7 +960,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
 
         modelBuilder.Entity<ChapterCreditNotice>(e =>
         {
-            e.HasQueryFilter(c => _scope.Unrestricted || Series.Any(s => s.Id == c.SeriesId));
+            e.HasQueryFilter(c => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == c.SeriesId));
             e.HasIndex(c => c.ChapterId);
             e.HasIndex(c => c.NoticeId);
             e.HasOne<Chapter>().WithMany().HasForeignKey(c => c.ChapterId).OnDelete(DeleteBehavior.Cascade);
@@ -938,7 +982,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
 
         modelBuilder.Entity<TorrentProposal>(e =>
         {
-            e.HasQueryFilter(p => _scope.Unrestricted || Series.Any(s => s.Id == p.SeriesId));
+            e.HasQueryFilter(p => _scope.Unrestricted || _scope.AllRootFolders || Series.Any(s => s.Id == p.SeriesId));
             e.HasIndex(p => new { p.SeriesId, p.Status });
             e.HasIndex(p => new { p.SeriesId, p.ReleaseGuid }).IsUnique();
             e.HasOne<Series>().WithMany().HasForeignKey(p => p.SeriesId).OnDelete(DeleteBehavior.Cascade);
@@ -1143,7 +1187,7 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
 
             // Mine, or shared on a series I can see. Admins get no bypass: private means private.
             e.HasQueryFilter(n => _scope.Unrestricted ||
-                (Series.Any(s => s.Id == n.SeriesId) &&
+                ((_scope.AllRootFolders || Series.Any(s => s.Id == n.SeriesId)) &&
                  (n.AuthorId == _scope.UserId || n.Visibility == NoteVisibility.Shared)));
         });
 

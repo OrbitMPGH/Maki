@@ -140,7 +140,7 @@ export function LibraryTableHeader({
           <button type="button" className="library-table-sort" data-active={active || undefined} onClick={() => onSort(value)}>
             <span>{label}</span>
             {active &&
-              (sortDir === 'asc' ? <IconSortAscending size={14} aria-hidden /> : <IconSortDescending size={14} aria-hidden />)}
+              (sortDir === 'asc' ? <IconSortAscending size={16} aria-hidden /> : <IconSortDescending size={16} aria-hidden />)}
           </button>
         ) : (
           <span>{label}</span>
@@ -348,6 +348,7 @@ export const LibraryTableRow = memo(function LibraryTableRow({
     <div
       role="row"
       className="library-table-row"
+      data-series-id={series.id}
       data-selected={selected || undefined}
       data-offline={offline}
       onClick={(e) => {
@@ -358,7 +359,7 @@ export const LibraryTableRow = memo(function LibraryTableRow({
     >
       {selectMode && (
         <div role="cell" className="library-table-td">
-          <span className="row-check library-table-check" data-checked={selected || undefined} aria-hidden />
+          <span className="row-check library-table-check" data-visible data-checked={selected || undefined} aria-hidden />
         </div>
       )}
       <div role="cell" className="library-table-td library-table-title-cell">

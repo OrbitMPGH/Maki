@@ -7,6 +7,7 @@ import { IconBook, IconCircleCheck, IconClockPause } from '../../../lib/icons'
 import type { TasteShelfPick } from '../../../api/hooks'
 import { Panel } from '../../../components/ui/Panel'
 import { formatNumber } from '../../../format'
+import { coverSrcSet, smallCoverUrl } from '../../../lib/coverSrcSet'
 
 /** The library card's poster, scrim and title, as the theme stage draws its own series. */
 function ShelfCover({ pick }: { pick: TasteShelfPick }) {
@@ -14,7 +15,7 @@ function ShelfCover({ pick }: { pick: TasteShelfPick }) {
     <Link to={`/series/${pick.seriesId}`} className="cover-card">
       <div className="cover-poster">
         {pick.coverUrl ? (
-          <img src={pick.coverUrl} alt="" loading="lazy" decoding="async" />
+          <img src={smallCoverUrl(pick.coverUrl)} srcSet={coverSrcSet(pick.coverUrl)} sizes="180px" alt="" loading="lazy" decoding="async" />
         ) : (
           <div className="cover-placeholder" aria-hidden>
             {pick.title}
@@ -56,7 +57,7 @@ function State({ pick }: { pick: TasteShelfPick }) {
     const at = pick.resumeAt === null ? null : formatNumber(pick.resumeAt)
     return (
       <span className="taste-shelf-state" data-tone="waiting">
-        <IconClockPause size={14} aria-hidden />
+        <IconClockPause size={16} aria-hidden />
         {at === null ? <Trans>On hold</Trans> : <Trans>On hold at ch. {at}</Trans>}
       </span>
     )
@@ -64,7 +65,7 @@ function State({ pick }: { pick: TasteShelfPick }) {
   if (!pick.ready) return null
   return (
     <span className="taste-shelf-state" data-tone="ready">
-      <IconCircleCheck size={14} aria-hidden />
+      <IconCircleCheck size={16} aria-hidden />
       <Trans>Ready to read</Trans>
     </span>
   )

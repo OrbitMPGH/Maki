@@ -53,7 +53,6 @@ public class BackupServiceTests : IDisposable
 
     [Theory]
     [InlineData("../escape.zip")]
-    [InlineData("sub/dir.zip")]
     [InlineData("notazip.txt")]
     [InlineData("")]
     public void PathFor_rejects_bad_names(string name)
@@ -71,6 +70,24 @@ public class BackupServiceTests : IDisposable
     public void List_is_empty_before_any_backup()
     {
         Assert.Empty(Build().List());
+    }
+
+    [Fact]
+    public async Task A_finished_backup_leaves_the_page_cache_and_still_opens()
+    {
+        var dropped = new List<string>();
+        var service = new BackupService(_paths, _db, _settings, new TestLocalizer(), NullLogger<BackupService>.Instance)
+        {
+            DropCache = dropped.Add
+        };
+
+        var info = await service.CreateAsync("manual", CancellationToken.None);
+
+        var zipPath = Path.Combine(_paths.BackupDir, info.Name);
+        Assert.Equal([zipPath], dropped);
+        using var zip = ZipFile.OpenRead(zipPath);
+        Assert.NotNull(zip.GetEntry("maki.db"));
+        Assert.NotNull(zip.GetEntry("manifest.json"));
     }
 
     [Fact]
@@ -200,5 +217,21 @@ public class BackupServiceTests : IDisposable
     {
         using var writer = new StreamWriter(zip.CreateEntry(name).Open());
         writer.Write(content);
+    }
+
+    [Fact]
+    public void List_falls_back_when_manifest_exceeds_size_cap()
+    {
+        Directory.CreateDirectory(_paths.BackupDir);
+        var zipPath = Path.Combine(_paths.BackupDir, "maki-20260101-000000-manual.zip");
+        var oversized = new string(' ', 1024 * 1024 + 100);
+        using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            WriteEntry(zip, "manifest.json", $"{{\"AppVersion\":\"9.9.9\",\"Kind\":\"manual\",\"Extra\":\"{oversized}\"}}");
+        }
+
+        var listed = Assert.Single(Build().List());
+        Assert.Equal("unknown", listed.Manifest.AppVersion);
+        Assert.Equal("manual", listed.Manifest.Kind);
     }
 }

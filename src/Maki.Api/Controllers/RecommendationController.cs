@@ -3,10 +3,13 @@ using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Recommendations;
 using Maki.Core.Security;
+using Maki.Data;
 using Maki.Metadata.Catalogue;
 using Maki.Metadata.Embedding;
 using Maki.Metadata.MangaBaka;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Maki.Api.Controllers;
 
@@ -33,7 +36,8 @@ public class RecommendationController(
     CustomRailService customRails,
     SeriesReviewService seriesReviews,
     AnimeResumeService animeResume,
-    ScoreStandings scoreStandings) : ControllerBase
+    ScoreStandings scoreStandings,
+    VectorIndexCache vectorIndex) : ControllerBase
 {
     [HttpPost]
     public async Task<IActionResult> Get([FromBody] RecommendationRequest? request, CancellationToken ct)
@@ -46,9 +50,14 @@ public class RecommendationController(
             // Relations skip the catalogue filters on purpose (a sequel is shown whatever the panel
             // says), but a never-show list is not a panel setting.
             var isHidden = await hidden.PredicateAsync(result.Related, ct);
-            return Ok(isHidden is null
-                ? result
-                : result with { Related = HiddenContentService.Without(result.Related, isHidden) });
+            var filteredRelated = isHidden is null
+                ? result.Related
+                : HiddenContentService.Without(result.Related, isHidden);
+            return Ok(result with
+            {
+                Similar = result.Similar.Select((item, i) => item.SlimForWire(keepDescription: i < 4)).ToList(),
+                Related = filteredRelated.Select(item => item.SlimForWire()).ToList(),
+            });
         }
         catch (LocalCatalogueUnavailableException ex)
         {
@@ -141,7 +150,8 @@ public class RecommendationController(
     /// only for an admin.
     /// </summary>
     [HttpGet("discover")]
-    public async Task<IActionResult> Discover([FromQuery] bool refresh, CancellationToken ct)
+    public async Task<IActionResult> Discover(
+        [FromQuery] bool refresh, [FromQuery] string? rail = null, CancellationToken ct = default)
     {
         try
         {
@@ -149,8 +159,14 @@ public class RecommendationController(
             var rails = await discover.GetFeedsAsync(
                 SharedRefresh(refresh), currentUser.MaxContentRating, ct,
                 RailDepth(suppressed, await hidden.HasTermsAsync(ct)));
+            if (!string.IsNullOrWhiteSpace(rail))
+            {
+                rails = rails.Where(r => string.Equals(r.Key, rail, StringComparison.OrdinalIgnoreCase)).ToList();
+            }
+
             var isHidden = await hidden.PredicateAsync(rails.SelectMany(r => r.Items), ct);
-            return Ok(LocalizeRails(FilterRails(rails, suppressed, isHidden)));
+            return Ok(SlimRails(LocalizeRails(FilterRails(rails, suppressed, isHidden)),
+                keepDescriptionsFor: r => r.Key == "trending" ? DiscoverService.TrendingLeadDescriptions : 0));
         }
         catch (LocalCatalogueUnavailableException ex)
         {
@@ -166,8 +182,9 @@ public class RecommendationController(
         {
             var rails = await sideInterests.GetAsync(currentUser, refresh, ct);
             var isHidden = await hidden.PredicateAsync(rails.SelectMany(r => r.Items), ct);
-            return Ok(LocalizeRails(
-                rails.Select(r => r with { Items = HiddenContentService.Without(r.Items, isHidden) }).ToList()));
+            return Ok(SlimRails(LocalizeRails(
+                rails.Select(r => r with { Items = HiddenContentService.Without(r.Items, isHidden) }).ToList()),
+                keepDescriptionsFor: _ => 6));
         }
         catch (LocalCatalogueUnavailableException)
         {
@@ -194,10 +211,10 @@ public class RecommendationController(
             var rail = await recentActivity.GetAsync(currentUser, refresh, ct);
             return Ok(rail is null
                 ? null
-                : LocalizeRail(rail with
+                : SlimRail(LocalizeRail(rail with
                 {
                     Items = HiddenContentService.Without(rail.Items, await hidden.PredicateAsync(rail.Items, ct))
-                }));
+                }), keepDescriptions: 6));
         }
         catch (LocalCatalogueUnavailableException)
         {
@@ -207,7 +224,8 @@ public class RecommendationController(
 
     /// <summary>One "Popular in {genre}" rail per genre for the Discover Genres tab. Cached.</summary>
     [HttpGet("discover/genres")]
-    public async Task<IActionResult> DiscoverGenres([FromQuery] bool refresh, CancellationToken ct)
+    public async Task<IActionResult> DiscoverGenres(
+        [FromQuery] bool refresh, [FromQuery] int limit = 0, CancellationToken ct = default)
     {
         try
         {
@@ -216,12 +234,162 @@ public class RecommendationController(
                 SharedRefresh(refresh), currentUser.MaxContentRating, ct,
                 RailDepth(suppressed, await hidden.HasTermsAsync(ct)));
             var isHidden = await hidden.PredicateAsync(rails.SelectMany(r => r.Items), ct);
-            return Ok(LocalizeRails(FilterRails(rails, suppressed, isHidden)));
+            var localized = LocalizeRails(FilterRails(rails, suppressed, isHidden));
+            var capped = limit > 0
+                ? localized.Select(r => r with { Items = r.Items.Take(limit).ToList() }).ToList()
+                : localized;
+            return Ok(capped.Select((r, idx) => SlimRail(
+                r, keepDescriptions: idx < DiscoverService.GenreLeadRails ? DiscoverService.GenreLeadDescriptions : 0)).ToList());
         }
         catch (LocalCatalogueUnavailableException ex)
         {
             return this.Fail(localizer, ex.Key);
         }
+    }
+
+    /// <summary>
+    /// Aggregates Discover Browse tab rails in one request, executing independent rails concurrently
+    /// and resolving the Start here lead pick's detail payload alongside them.
+    /// </summary>
+    [HttpGet("discover/browse")]
+    public async Task<IActionResult> DiscoverBrowse(
+        [FromServices] IServiceScopeFactory scopeFactory,
+        [FromServices] IRequestLocale requestLocale,
+        [FromServices] IHostApplicationLifetime hostLifetime,
+        [FromQuery] bool refresh = false,
+        CancellationToken ct = default)
+    {
+        if (!await store.IsAvailableAsync(ct))
+        {
+            return this.Fail(localizer, "error.recommendation.localDbUnavailable");
+        }
+
+        var locale = requestLocale.Locale;
+        var layoutJson = await userSettings.GetAsync(SettingKeys.UiDiscoverSections, ct);
+        var followingJson = await userSettings.GetAsync(SettingKeys.DiscoverFollowing, ct);
+        var layout = DiscoverLayoutSpec.Parse(layoutJson, []);
+        var sections = layout.Sections ?? [];
+        bool On(string key) => sections.FirstOrDefault(s => s.Key == key)?.Enabled ?? false;
+
+        var needRecent = On(DiscoverSections.RecentActivity) || On(DiscoverSections.Hero);
+        var needSide = On(DiscoverSections.SideInterests) || On(DiscoverSections.Hero);
+        var needCohort = On(DiscoverSections.Cohort) || On(DiscoverSections.Hero);
+        var needDiscover = On(DiscoverSections.Trending) || On(DiscoverSections.Catalogue) || On(DiscoverSections.Hero);
+        var needGenres = On(DiscoverSections.Genres) || On(DiscoverSections.Hero);
+        var needFollowing = On(DiscoverSections.Following);
+        var followingSpec = needFollowing ? FollowedCreatorsSpec.Parse(followingJson) : null;
+        var genreCt = refresh ? ct : hostLifetime.ApplicationStopping;
+
+        if (On(DiscoverSections.Hero))
+        {
+            // Overlap cold ScoreStandings build with the rail fan-out so Detail(leadId) does not
+            // pay a sequential browse-table scan after Task.WhenAll completes.
+            scoreStandings.Prefetch(hostLifetime.ApplicationStopping);
+        }
+
+        var recentTask = needRecent
+            ? ScopedBundleRunner.RunAsync<RecommendationController>(
+                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.DiscoverRecent(refresh, ct), ct)
+            : Task.FromResult<object?>(null);
+        var sideTask = needSide
+            ? ScopedBundleRunner.RunAsync<RecommendationController>(
+                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.DiscoverSideInterests(refresh, ct), ct)
+            : Task.FromResult<object?>(null);
+        var cohortTask = needCohort
+            ? ScopedBundleRunner.RunAsync<RecommendationController>(
+                scopeFactory, HttpContext, currentUser, locale,
+                (c, _) => c.DiscoverCohort(null, ct), ct)
+            : Task.FromResult<object?>(null);
+        var railsTask = needDiscover
+            ? ScopedBundleRunner.RunAsync<RecommendationController>(
+                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Discover(refresh, null, ct), ct)
+            : Task.FromResult<object?>(null);
+        var genresTask = needGenres
+            ? ScopedBundleRunner.RunAsync<RecommendationController>(
+                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.DiscoverGenres(refresh, 0, genreCt), genreCt)
+            : Task.FromResult<object?>(null);
+        var followingFeedTask = followingSpec is { IsEmpty: false }
+            ? ScopedBundleRunner.RunAsync<RecommendationController>(
+                scopeFactory, HttpContext, currentUser, locale,
+                (c, _) => c.DiscoverFeed(
+                    new DiscoverFeedRequest(
+                        Feed: "Popular",
+                        Filters: new RecommendationFilters(Credits: followingSpec.Creators),
+                        Limit: 40,
+                        Sort: BrowseSort.Newest,
+                        ExcludeInteracted: true,
+                        ReleasedWithinMonths: 12),
+                    ct),
+                ct)
+            : Task.FromResult<object?>(null);
+
+        var shortlistIds = await ScopedBundleRunner.RunInlineAsync<ShortlistController>(HttpContext, (c, _) => c.Ids(ct));
+
+        var lanes = await Task.WhenAll(
+            ScopedBundleRunner.OrNullAsync(recentTask, HttpContext, "recent", ct),
+            ScopedBundleRunner.OrNullAsync(sideTask, HttpContext, "sideInterests", ct),
+            ScopedBundleRunner.OrNullAsync(cohortTask, HttpContext, "cohort", ct),
+            ScopedBundleRunner.OrNullAsync(railsTask, HttpContext, "rails", ct),
+            ScopedBundleRunner.OrNullAsync(followingFeedTask, HttpContext, "followingFeed", ct));
+        var (recent, sideInterests, cohort, rails, followingFeed) = (lanes[0], lanes[1], lanes[2], lanes[3], lanes[4]);
+
+        object? genresResult;
+        if (refresh)
+        {
+            genresResult = await ScopedBundleRunner.OrNullAsync(genresTask, HttpContext, "genres", ct);
+        }
+        else
+        {
+            if (!genresTask.IsCompleted)
+            {
+                await Task.WhenAny(genresTask, Task.Delay(HomeController.SlowSectionBudget, ct));
+                ct.ThrowIfCancellationRequested();
+            }
+
+            if (genresTask.IsCompletedSuccessfully)
+            {
+                genresResult = genresTask.Result;
+            }
+            else
+            {
+                ScopedBundleRunner.ObserveFaults(genresTask);
+                genresResult = null;
+            }
+        }
+
+        // Preload detail for the Start here lead pick so DiscoverHero renders complete in one hop.
+        object? leadDetail = null;
+        string? leadProviderId = null;
+        if (On(DiscoverSections.Hero))
+        {
+            var leadItem = (recent as DiscoverRail)?.Items.FirstOrDefault()
+                ?? (cohort as DiscoverRail)?.Items.FirstOrDefault()
+                ?? (sideInterests as IReadOnlyList<DiscoverRail>)?.SelectMany(r => r.Items).FirstOrDefault()
+                ?? (genresResult as IReadOnlyList<DiscoverRail>)?.FirstOrDefault(r => !string.IsNullOrEmpty(r.Genre) && r.Items.Count >= 3)?.Items.FirstOrDefault()
+                ?? (rails as IReadOnlyList<DiscoverRail>)?.FirstOrDefault(r => r.Feed == "Trending")?.Items.FirstOrDefault();
+            if (leadItem is not null && long.TryParse(leadItem.ProviderId, out var leadId))
+            {
+                leadProviderId = leadItem.ProviderId;
+                leadDetail = ScopedBundleRunner.UnwrapResult(await Detail(leadId, ct));
+            }
+        }
+
+        return Ok(new
+        {
+            // A failed lane reads as not included, so the page asks for it on its own.
+            recentIncluded = needRecent && recentTask.IsCompletedSuccessfully,
+            recent,
+            sideInterests,
+            cohortIncluded = needCohort && cohortTask.IsCompletedSuccessfully,
+            cohort,
+            rails,
+            genres = genresResult,
+            following = followingSpec,
+            followingFeed,
+            shortlistIds,
+            leadProviderId,
+            leadDetail,
+        });
     }
 
     /// <summary>
@@ -235,7 +403,8 @@ public class RecommendationController(
         {
             var clamped = await ScopeAsync(request.Filters, ct);
             var exclude = await customRails.ExclusionsAsync(request.ExcludeOwned, request.ExcludeInteracted, ct);
-            return Ok(await discover.GetFeedAsync(request with { Filters = clamped }, ct, exclude));
+            var feed = await discover.GetFeedAsync(request with { Filters = clamped }, ct, exclude);
+            return Ok(feed.Select(item => item.SlimForWire()).ToList());
         }
         catch (LocalCatalogueUnavailableException ex)
         {
@@ -259,6 +428,7 @@ public class RecommendationController(
         {
             var clamped = await ScopeAsync(request.Filters, ct);
             var response = await discover.SearchAsync(request with { Filters = clamped }, ct);
+            response = response with { Items = response.Items.Select(item => item.SlimForWire()).ToList() };
             return Ok(response.Mode == DiscoverSearchRequest.TitleEngine && !request.WantsTitleOnly
                 ? response with { Fallback = semanticState.FallbackReason() }
                 : response);
@@ -287,7 +457,9 @@ public class RecommendationController(
             var clamped = await ScopeAsync(request.Filters, ct);
 
             var profile = await discover.GetCreatorAsync(request with { Filters = clamped }, ct, currentUser.MaxContentRating);
-            return profile is null ? this.NotFoundMessage(localizer, "error.recommendation.creatorNotFound") : Ok(profile);
+            return profile is null
+                ? this.NotFoundMessage(localizer, "error.recommendation.creatorNotFound")
+                : Ok(profile with { Items = profile.Items.Select(item => item.SlimForWire()).ToList() });
         }
         catch (LocalCatalogueUnavailableException ex)
         {
@@ -403,6 +575,34 @@ public class RecommendationController(
     /// <param name="HasSubtags">Whether the "include subtags" option would change anything.</param>
     public record TagOption(string Name, string Path, long Count, bool HasSubtags);
 
+    /// <summary>
+    /// How many catalogue series carry one tag at each filter level (any, defining or core, core),
+    /// for the tag page in the filter panel. Counted within the caller's content ceiling and
+    /// never-show list, like the panel's match count. <c>counts</c> is null while the index is
+    /// built from scratch (no wait on a full scan), when there is none, or for an unknown tag.
+    /// </summary>
+    [HttpGet("tags/levels")]
+    public async Task<IActionResult> TagLevels(
+        [FromQuery] string? name = null, [FromQuery] bool subtags = false, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(name) || vectorIndex.IsBuildingFromScratch)
+        {
+            return Ok(new TagLevelsResponse(null));
+        }
+
+        var index = await vectorIndex.GetAsync(ct);
+        if (index is null)
+        {
+            return Ok(new TagLevelsResponse(null));
+        }
+
+        var within = index.Plan(await ScopeAsync(null, ct));
+        var counts = index.LevelCounts(new CatalogueTerm(CatalogueRules.Tag, name!.Trim(), subtags), within);
+        return Ok(new TagLevelsResponse(counts));
+    }
+
+    public record TagLevelsResponse(TermLevelCounts? Counts);
+
     private static string ParentPath(string namePath)
     {
         var cut = namePath.LastIndexOf(" > ", StringComparison.Ordinal);
@@ -493,7 +693,7 @@ public class RecommendationController(
 
         var limit = Math.Clamp(request?.Limit ?? 40, 1, 120);
         var rail = await readerCohortRail.GetAsync(currentUser, filters, limit, ct, request?.Cohort);
-        return Ok(rail is null ? null : LocalizeRail(rail));
+        return Ok(rail is null ? null : SlimRail(LocalizeRail(rail), keepDescriptions: 6));
     }
 
     /// <param name="Cohort">Draw from this one cohort of the reader's, for a group's "See all".</param>
@@ -546,6 +746,33 @@ public class RecommendationController(
     private IReadOnlyList<DiscoverRail> LocalizeRails(IReadOnlyList<DiscoverRail> rails) =>
         rails.Select(LocalizeRail).ToList();
 
+    private static DiscoverRail SlimRail(DiscoverRail rail, int keepDescriptions = 0)
+    {
+        var items = rail.Items;
+        List<MangaBakaRecommendation>? copy = null;
+        for (var i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            var slim = item.SlimForWire(keepDescription: i < keepDescriptions);
+            if (!ReferenceEquals(slim, item) && copy is null)
+            {
+                copy = new List<MangaBakaRecommendation>(items.Count);
+                for (var j = 0; j < i; j++)
+                {
+                    copy.Add(items[j]);
+                }
+            }
+
+            copy?.Add(slim);
+        }
+
+        return copy is null ? rail : rail with { Items = copy };
+    }
+
+    private static IReadOnlyList<DiscoverRail> SlimRails(
+        IReadOnlyList<DiscoverRail> rails, Func<DiscoverRail, int>? keepDescriptionsFor = null) =>
+        rails.Select(r => SlimRail(r, keepDescriptionsFor?.Invoke(r) ?? 0)).ToList();
+
     /// <summary>
     /// The viewer's suppression over a shared rail. Returns a new list every time: the cached rail
     /// is one object handed to every reader, and filtering it in place would hide one reader's
@@ -594,12 +821,19 @@ public class RecommendationController(
         // the hint is the caller's alone, so mixing them at the query would put a user in a path
         // that has no business knowing about one. Same split MangaBakaRecommendation's "why" flags
         // already use, which the recommender fills rather than the store.
+        // Only animeResume touches the controller's scoped DbContext; readerCohorts creates its
+        // own scope and scoreStandings reads only the dump, so all three run concurrently.
+        var hintTask = readerCohorts.GetHintAsync(currentUser, id, ct);
+        var resumeTask = animeResume.ForCatalogueAsync(
+            id, detail.AnimeStart, detail.AnimeEnd, detail.TotalChapters, ct);
+        var standingTask = scoreStandings.GetAsync(detail.Type, detail.Rating, ct);
+        await Task.WhenAll(hintTask, resumeTask, standingTask);
+
         return Ok(detail with
         {
-            ReaderHint = await readerCohorts.GetHintAsync(currentUser, id, ct),
-            AnimeResume = await animeResume.ForCatalogueAsync(
-                id, detail.AnimeStart, detail.AnimeEnd, detail.TotalChapters, ct),
-            ScoreStanding = await scoreStandings.GetAsync(detail.Type, detail.Rating, ct),
+            ReaderHint = hintTask.Result,
+            AnimeResume = resumeTask.Result,
+            ScoreStanding = standingTask.Result,
         });
     }
 

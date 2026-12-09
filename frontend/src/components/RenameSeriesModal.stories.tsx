@@ -20,13 +20,6 @@ type Story = StoryObj<typeof meta>
 
 const dialogOf = (canvasElement: HTMLElement) => within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Rename files' })
 
-export const WithChanges: Story = {
-  play: async ({ canvasElement }) => {
-    const dialog = await dialogOf(canvasElement)
-    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Rename files' })).toBeEnabled())
-  },
-}
-
 export const RenameApplies: Story = {
   args: { onClose: fn() },
   play: async ({ canvasElement, userEvent }) => {

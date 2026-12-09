@@ -1,11 +1,14 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { randomUUID } from '../../lib/uuid'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Badge, Button, Group, SegmentedControl, Stack, Switch, Text, Tooltip } from '@mantine/core'
 import { notifications } from '../../lib/toast'
-import { IconArrowRight, IconClock, IconEye, IconEyeOff, IconFolder, IconPlus, IconRanking } from '../../lib/icons'
+import { IconArrowRight, IconCheck, IconClock, IconEye, IconEyeOff, IconFolder, IconPlus, IconRanking } from '../../lib/icons'
+import { reduceMotion } from '../../lib/a11yPrefs'
+import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
+import { rememberCoverFlight } from '../../lib/pageTransition'
 import {
   useAddSeries,
   useLibrarySettings,
@@ -59,6 +62,8 @@ export function DiscoverLibraryRail({
   addedFrom,
   barSlot,
   onDeepChange,
+  posterRef,
+  barPosterRef,
 }: {
   item: RecommendationItem
   /** Undefined until the detail request lands; only the content rating is read from it. */
@@ -72,6 +77,10 @@ export function DiscoverLibraryRail({
   barSlot?: HTMLElement | null
   /** True while a page below the first is open, when the card hangs over the body below the band. */
   onDeepChange?: (deep: boolean) => void
+  /** The modal's hero poster, measured before closing so cover flight starts from the modal art. */
+  posterRef?: RefObject<HTMLImageElement | null>
+  /** The sticky collapsed bar's mini poster, used when the hero poster has scrolled out of view. */
+  barPosterRef?: RefObject<HTMLImageElement | null>
 }) {
   const { t } = useLingui()
   const renderLabel = useLabel()
@@ -122,8 +131,14 @@ export function DiscoverLibraryRail({
    * covers the gap until it refetches.
    */
   const [addedSeriesId, setAddedSeriesId] = useState<number | null>(null)
+  /** Holds a brief "Added" confirmation beat on the button before smoothly collapsing to "In your library". */
+  const [confirmingAdd, setConfirmingAdd] = useState(false)
+  const confirmTimerRef = useRef<number | undefined>(undefined)
+  const prevHeightRef = useRef<number | null>(null)
   /** The archived copy an add ran into; the series list refetches, then the panel offers Restore. */
   const [archivedSeriesId, setArchivedSeriesId] = useState<number | null>(null)
+
+  useEffect(() => () => window.clearTimeout(confirmTimerRef.current), [])
 
   useEffect(() => {
     if (rootFolders && rootFolders.length > 0 && !rootFolderId) {
@@ -151,6 +166,7 @@ export function DiscoverLibraryRail({
   }, [ratingRule, incognitoPinned])
 
   const seriesId = inLibrarySeriesId ?? addedSeriesId ?? archivedSeriesId
+  const showOwned = seriesId != null && !confirmingAdd
   const archived = useIsArchivedSeries(seriesId)
   const shownMonitorMode = monitorMode ?? librarySettings?.newSeriesMonitorMode ?? 'All'
   const myRequest = latestRequestFor(
@@ -161,15 +177,19 @@ export function DiscoverLibraryRail({
   const title = detail?.title ?? item.title
   const animeResume = detail?.animeResume ?? null
 
-  const goToLibrary = () => {
+  const goToLibrary = (fromBar = false) => {
     if (seriesId != null) {
+      const coverEl = fromBar
+        ? (barPosterRef?.current ?? posterRef?.current ?? null)
+        : (posterRef?.current ?? barPosterRef?.current ?? null)
+      rememberCoverFlight(seriesId, coverEl)
       onClose()
       navigate(`/series/${seriesId}`)
     }
   }
 
   const add = () => {
-    if (!rootFolderId) return
+    if (!rootFolderId || confirmingAdd || addSeries.isPending) return
     addMutationId.current ??= randomUUID()
     addSeries.mutate(
       {
@@ -185,9 +205,19 @@ export function DiscoverLibraryRail({
       {
         onSuccess: (series) => {
           // Deliberately stay put: adding used to jump straight to the series page, throwing away
-          // the Discover filters the user had set up and making a second add a round trip. The
-          // button becomes "Go to series" instead, so leaving is their choice.
+          // the Discover filters the user had set up and making a second add a round trip. Show a
+          // brief "Added" beat, then settle smoothly into "In your library" / "Go to series".
           setAddedSeriesId(series.id)
+          if (reduceMotion()) {
+            setConfirmingAdd(false)
+          } else {
+            setConfirmingAdd(true)
+            window.clearTimeout(confirmTimerRef.current)
+            confirmTimerRef.current = window.setTimeout(() => {
+              prevHeightRef.current = panelRef.current?.offsetHeight ?? null
+              setConfirmingAdd(false)
+            }, 650)
+          }
           if (animeResume && markAnimeWatched) applyAnimeResume.mutate({ seriesId: series.id })
 
           // The series was created either way, so this stays a success, but a failed folder has to
@@ -242,9 +272,48 @@ export function DiscoverLibraryRail({
 
   const pages = useDrillPages<AddPage>('main', ADD_PARENTS)
   const panelRef = useRef<HTMLDivElement>(null)
+  const ownedContentRef = useRef<HTMLDivElement>(null)
   const deep = pages.depth > 0
   const pageBack = useEffectEvent(() => pages.back())
   const pageReset = useEffectEvent(() => pages.reset())
+
+  // Smoothly collapse the 3-row add panel into the shorter "In your library" card after the beat.
+  useLayoutEffect(() => {
+    if (!showOwned || prevHeightRef.current == null) return
+    const fromHeight = prevHeightRef.current
+    prevHeightRef.current = null
+    const panel = panelRef.current
+    if (!panel || reduceMotion() || !panel.animate) return
+    const toHeight = panel.offsetHeight
+    const duration = pacedMs(DUR.slide)
+    const anims: Animation[] = []
+    if (Math.abs(fromHeight - toHeight) > 2) {
+      panel.style.overflow = 'hidden'
+      const hAnim = panel.animate([{ height: `${fromHeight}px` }, { height: `${toHeight}px` }], {
+        duration,
+        easing: EASE_CSS,
+      })
+      const clearOverflow = () => panel.style.removeProperty('overflow')
+      hAnim.finished.then(clearOverflow, clearOverflow)
+      anims.push(hAnim)
+    }
+    const content = ownedContentRef.current
+    if (content?.animate) {
+      anims.push(
+        content.animate(
+          [
+            { opacity: 0, transform: 'translateY(4px)' },
+            { opacity: 1, transform: 'none' },
+          ],
+          { duration: pacedMs(DUR.medium), easing: EASE_CSS },
+        ),
+      )
+    }
+    return () => {
+      for (const a of anims) a.cancel()
+      panel.style.removeProperty('overflow')
+    }
+  }, [showOwned])
 
   // Layout, not passive: the modal has to know before the card starts growing, or it takes the first
   // frame of the new page's height for the band's.
@@ -280,9 +349,20 @@ export function DiscoverLibraryRail({
 
   // The bar repeats only a one-press action. A request needs its form, so it stays up in the card.
   const barAction =
-    seriesId != null ? (
-      <Button size="sm" variant="light" rightSection={<IconArrowRight size={16} />} onClick={goToLibrary}>
+    showOwned ? (
+      <Button size="sm" variant="light" rightSection={<IconArrowRight size={16} />} onClick={() => goToLibrary(true)}>
         {addedSeriesId != null ? <Trans>Go to series</Trans> : <Trans>View in library</Trans>}
+      </Button>
+    ) : confirmingAdd ? (
+      <Button
+        className="discover-bar-add"
+        size="sm"
+        color="var(--ok)"
+        c="var(--ok-on)"
+        leftSection={<IconCheck size={16} />}
+        onClick={add}
+      >
+        <Trans>Added</Trans>
       </Button>
     ) : canAdd && rootFolders !== undefined && rootFolders.length > 0 ? (
       <Button
@@ -300,7 +380,7 @@ export function DiscoverLibraryRail({
   return (
     <div className="discover-add-panel" ref={panelRef}>
       {barSlot && barAction && createPortal(barAction, barSlot)}
-      {seriesId != null && archived ? (
+      {showOwned && archived ? (
         <>
           <Group gap="sm" justify="space-between" wrap="nowrap">
             <PanelTitle order={2}>
@@ -316,14 +396,14 @@ export function DiscoverLibraryRail({
               fullWidth
               variant="default"
               rightSection={<IconArrowRight size={16} />}
-              onClick={goToLibrary}
+              onClick={() => goToLibrary(false)}
             >
               <Trans>View series</Trans>
             </Button>
           </Stack>
         </>
-      ) : seriesId != null ? (
-        <>
+      ) : showOwned ? (
+        <div ref={ownedContentRef}>
           <PanelTitle order={2}>
             <Trans>In your library</Trans>
           </PanelTitle>
@@ -332,11 +412,11 @@ export function DiscoverLibraryRail({
             fullWidth
             variant="light"
             rightSection={<IconArrowRight size={16} />}
-            onClick={goToLibrary}
+            onClick={() => goToLibrary(false)}
           >
             {addedSeriesId != null ? <Trans>Go to series</Trans> : <Trans>View in library</Trans>}
           </Button>
-        </>
+        </div>
       ) : canAdd && !can('Admin') && rootFolders !== undefined && rootFolders.length === 0 ? (
         // AddSeries lets someone create a series, but only into a root folder they were granted
         // under Settings, Users. With no grant there is nothing to point the add at. Say so rather
@@ -505,12 +585,14 @@ export function DiscoverLibraryRail({
             fullWidth
             mt="sm"
             size="md"
-            leftSection={<IconPlus size={18} />}
+            color={confirmingAdd ? 'var(--ok)' : undefined}
+            c={confirmingAdd ? 'var(--ok-on)' : undefined}
+            leftSection={confirmingAdd ? <IconCheck size={18} /> : <IconPlus size={18} />}
             onClick={add}
             loading={addSeries.isPending}
             disabled={!rootFolderId}
           >
-            <Trans>Add to library</Trans>
+            {confirmingAdd ? <Trans>Added</Trans> : <Trans>Add to library</Trans>}
           </Button>
         </Stack>
       ) : myRequest && (myRequest.status === 'Pending' || myRequest.status === 'Processing') ? (

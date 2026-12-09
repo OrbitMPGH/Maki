@@ -1,11 +1,18 @@
 using Maki.Api.Dtos;
+using Maki.Api.Localization;
 using Maki.Api.Services;
+using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Reading;
+using Maki.Core.Recommendations;
+using Maki.Core.Security;
 using Maki.Data;
 using Maki.Data.Identity;
+using Maki.Metadata.Catalogue;
+using Maki.Metadata.MangaBaka;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Maki.Api.Controllers;
 
@@ -117,12 +124,17 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             .Select(p => new { p.SeriesId, p.ChapterId, p.Completed, p.UnreadAt, p.PageIndex, p.PageCount, p.UpdatedAt })
             .ToListAsync(ct);
 
-        // On hold and Dropped stay off until a read moves the series back to Reading.
-        var shelved = (await db.UserSeriesStates
-                .AsNoTracking()
-                .Where(s => s.Status == ReadingStatus.OnHold || s.Status == ReadingStatus.Dropped)
-                .Select(s => s.SeriesId)
-                .ToListAsync(ct))
+        // On hold, Dropped and hidden-from-home rows in one pass over UserSeriesStates.
+        var stateRows = await db.UserSeriesStates
+            .AsNoTracking()
+            .OwnedByScopeUser(db)
+            .Where(s => s.Status == ReadingStatus.OnHold || s.Status == ReadingStatus.Dropped || s.HiddenFromHomeAt != null)
+            .Select(s => new { s.SeriesId, s.Status, s.HiddenFromHomeAt })
+            .ToListAsync(ct);
+
+        var shelved = stateRows
+            .Where(s => s.Status == ReadingStatus.OnHold || s.Status == ReadingStatus.Dropped)
+            .Select(s => s.SeriesId)
             .ToHashSet();
         if (shelved.Count > 0)
         {
@@ -131,10 +143,9 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
 
         // A removed series stays off the list until any of its progress rows moves past the
         // removal. The scan is newest-first, so its first row per series is that series' latest.
-        var hiddenAt = await db.UserSeriesStates
-            .AsNoTracking()
+        var hiddenAt = stateRows
             .Where(s => s.HiddenFromHomeAt != null)
-            .ToDictionaryAsync(s => s.SeriesId, s => s.HiddenFromHomeAt!.Value, ct);
+            .ToDictionary(s => s.SeriesId, s => s.HiddenFromHomeAt!.Value);
         if (hiddenAt.Count > 0)
         {
             var lastTouched = recent
@@ -466,6 +477,161 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
     {
         await animeResume.RestoreToRailAsync(mangaBakaId, ct);
         return NoContent();
+    }
+
+    /// <summary>
+    /// Maximum extra time <see cref="Bundle"/> waits for cold below-the-fold catalogue sections
+    /// (Popular, Recommended, Following) once the fast local sections finish. Warm caches answer
+    /// in a few milliseconds and stay in the bundle; cold startup builds keep warming in the
+    /// background while Continue Reading paints immediately.
+    /// </summary>
+    internal static readonly TimeSpan SlowSectionBudget = TimeSpan.FromMilliseconds(150);
+
+    /// <summary>
+    /// Aggregates all enabled Home sections in one request, executing independent sections concurrently
+    /// while skipping every section disabled in the caller's Home layout.
+    /// </summary>
+    [HttpGet("bundle")]
+    public async Task<IActionResult> Bundle(
+        [FromServices] IServiceScopeFactory scopeFactory,
+        [FromServices] ICurrentUser currentUser,
+        [FromServices] IRequestLocale requestLocale,
+        [FromServices] IUserSettings userSettings,
+        [FromServices] MangaBakaLocalStore mangaBakaStore,
+        [FromServices] IHostApplicationLifetime hostLifetime,
+        CancellationToken ct)
+    {
+        var locale = requestLocale.Locale;
+        var layoutJson = await userSettings.GetAsync(SettingKeys.UiHomeSections, ct);
+        var layout = HomeLayoutSpec.Parse(layoutJson);
+        if (!layout.Enabled)
+        {
+            return Ok(new
+            {
+                reading = (object?)null,
+                recentlyAdded = (object?)null,
+                fromAnime = (object?)null,
+                popular = (object?)null,
+                recommended = (object?)null,
+                heatmap = (object?)null,
+                following = (object?)null,
+                followingFeed = (object?)null,
+                shortlistIds = (object?)null,
+            });
+        }
+
+        var hasLibrary = await db.Series.Active().AnyAsync(ct);
+        if (!hasLibrary)
+        {
+            return Ok(new
+            {
+                reading = (object?)null,
+                recentlyAdded = (object?)null,
+                fromAnime = (object?)null,
+                popular = (object?)null,
+                recommended = (object?)null,
+                heatmap = (object?)null,
+                following = (object?)null,
+                followingFeed = (object?)null,
+                shortlistIds = (object?)null,
+            });
+        }
+
+        var followingJson = await userSettings.GetAsync(SettingKeys.DiscoverFollowing, ct);
+        var sections = layout.Sections ?? [];
+        bool On(string key) => sections.FirstOrDefault(s => s.Key == key)?.Enabled ?? false;
+        var continueSection = sections.FirstOrDefault(s => s.Key == HomeSections.ContinueReading);
+        var continueOn = continueSection?.Enabled ?? false;
+        var glanceOn = continueOn && (continueSection?.Options?.TryGetValue(HomeHeroOptions.Glance, out var g) == true
+            ? g
+            : HomeHeroOptions.ContinueDefaults[HomeHeroOptions.Glance]);
+        var dumpPresent = await mangaBakaStore.IsAvailableAsync(ct);
+
+        var followingSpec = dumpPresent && On(HomeSections.Following)
+            ? FollowedCreatorsSpec.Parse(followingJson)
+            : null;
+
+        // Cold catalogue/recommendation lanes use ApplicationStopping rather than request cancellation
+        // so returning early on the soft deadline leaves them warming the shared caches for the
+        // client's immediate follow-up requests to coalesce onto.
+        var bgCt = hostLifetime.ApplicationStopping;
+
+        var recentTask = On(HomeSections.RecentlyAdded)
+            ? ScopedBundleRunner.RunAsync<HomeController>(
+                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.RecentlyAdded(MaxRailItems, ct), ct)
+            : Task.FromResult<object?>(null);
+        var fromAnimeTask = On(HomeSections.FromAnime)
+            ? ScopedBundleRunner.RunAsync<HomeController>(
+                scopeFactory, HttpContext, currentUser, locale,
+                (c, s) => c.FromAnime(s.GetRequiredService<AnimeResumeService>(), AnimeResumeService.RailLimit, ct), ct)
+            : Task.FromResult<object?>(null);
+        var popularTask = dumpPresent && On(HomeSections.Popular)
+            ? ScopedBundleRunner.RunAsync<RecommendationController>(
+                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Discover(false, "popular", bgCt), bgCt)
+            : Task.FromResult<object?>(null);
+        var recommendedTask = dumpPresent && On(HomeSections.Recommended)
+            ? ScopedBundleRunner.RunAsync<RecommendationController>(
+                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Get(new RecommendationRequest(), bgCt), bgCt)
+            : Task.FromResult<object?>(null);
+        var followingFeedTask = dumpPresent && followingSpec is { IsEmpty: false }
+            ? ScopedBundleRunner.RunAsync<RecommendationController>(
+                scopeFactory, HttpContext, currentUser, locale,
+                (c, _) => c.DiscoverFeed(
+                    new DiscoverFeedRequest(
+                        Feed: "Popular",
+                        Filters: new RecommendationFilters(Credits: followingSpec.Creators),
+                        Limit: 20,
+                        Sort: BrowseSort.Newest,
+                        ExcludeInteracted: true,
+                        ReleasedWithinMonths: 12),
+                    bgCt),
+                bgCt)
+            : Task.FromResult<object?>(null);
+
+        var reading = continueOn ? ScopedBundleRunner.UnwrapResult(await Reading(MaxRailItems, ct)) : null;
+        var heatmap = glanceOn
+            ? await ScopedBundleRunner.RunInlineAsync<ProgressController>(HttpContext, (c, _) => c.Heatmap(null, 42, ct))
+            : null;
+        var shortlistIds = dumpPresent && (On(HomeSections.Popular) || On(HomeSections.Recommended) || On(HomeSections.Following) || On(HomeSections.FromAnime))
+            ? await ScopedBundleRunner.RunInlineAsync<ShortlistController>(HttpContext, (c, _) => c.Ids(ct))
+            : null;
+
+        var recentlyAdded = await ScopedBundleRunner.OrNullAsync(recentTask, HttpContext, "recentlyAdded", ct);
+        var fromAnime = await ScopedBundleRunner.OrNullAsync(fromAnimeTask, HttpContext, "fromAnime", ct);
+
+        Task<object?>[] slowTasks = [popularTask, recommendedTask, followingFeedTask];
+        var pendingSlow = slowTasks.Where(t => !t.IsCompleted).ToArray();
+        if (pendingSlow.Length > 0)
+        {
+            var allSlow = Task.WhenAll(pendingSlow);
+            await Task.WhenAny(allSlow, Task.Delay(SlowSectionBudget, ct));
+            ct.ThrowIfCancellationRequested();
+            ScopedBundleRunner.ObserveFaults(allSlow);
+        }
+
+        static object? CompletedOrNull(Task<object?> task)
+        {
+            if (task.IsCompletedSuccessfully)
+            {
+                return task.Result;
+            }
+
+            ScopedBundleRunner.ObserveFaults(task);
+            return null;
+        }
+
+        return Ok(new
+        {
+            reading,
+            recentlyAdded,
+            fromAnime,
+            popular = CompletedOrNull(popularTask),
+            recommended = CompletedOrNull(recommendedTask),
+            heatmap,
+            following = followingSpec,
+            followingFeed = CompletedOrNull(followingFeedTask),
+            shortlistIds,
+        });
     }
 
     /// <summary>Labels for a set of chapter ids, in one query.</summary>

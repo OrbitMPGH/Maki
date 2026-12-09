@@ -1,6 +1,7 @@
 using Maki.Api.Services;
 using Maki.Metadata.ReaderCohorts;
 using Xunit;
+using static System.FormattableString;
 
 namespace Maki.Api.Tests;
 
@@ -370,22 +371,54 @@ public class ReaderCohortPlacementTests
     }
 
     /// <summary>
-    /// The draw keeps where each pick came from and the cohort's own completion rate for it, which
-    /// is the figure the group column shows beside the pick.
+    /// Placement, groups and the rail's draw over a fixed artifact in no particular id order. The
+    /// expected hash was recorded before the index sorted its series, so a change to how the index
+    /// lays its rows out cannot change what any of the three returns.
     /// </summary>
     [Fact]
-    public void ThePicksKeepTheirCohortAndShare()
+    public void PlacementGroupsAndTheDrawAnswerAsRecorded()
     {
-        var index = Index(
-            cohortReaders: [100, 100],
-            global: [(1L, 40), (2L, 40)],
-            cells: [(1L, 0, 35), (2L, 1, 20)]);
+        long GlobalId(int i) => (i * 7919L) % 100_003 + 1;
+        var global = new List<(long Id, int Completions, int Raters, float? Mean)>();
+        for (var i = 0; i < 500; i++)
+        {
+            global.Add((GlobalId(i), i % 37, i % 11, i % 5 == 0 ? null : 1 + (i * 13 % 99)));
+        }
 
-        var picks = ReaderCohortService.RankPicks(
-            index, new Dictionary<int, double> { [0] = 0.5, [1] = 0.5 }, new HashSet<long>(), null, 10, 0.5);
+        global.Add((GlobalId(17), 33, 9, 71.5f));
+        var cells = new List<(long Id, int Cohort, int Completions, int Raters, float? Mean)>();
+        for (var i = 0; i < 1000; i++)
+        {
+            var id = i < 800 ? GlobalId(i % 500) : 200_000 + ((i * 37) % 997);
+            cells.Add((id, i % 53 == 0 ? -1 : i % 7, i % 23, i % 9, i % 4 == 0 ? null : (i * 7 % 100)));
+        }
 
-        Assert.Contains(new CohortPick(1L, 0, 0.35), picks);
-        Assert.Contains(new CohortPick(2L, 1, 0.2), picks);
+        var index = ReaderCohortIndexBuilder.Build(global, cells, [100, 250, 0, 400, 50, 300], 36, null);
+        var read = Enumerable.Range(0, 120).Select(i => GlobalId(i * 3)).Append(200_000 + 37L).Append(-4L).ToList();
+        var lines = new List<string>();
+        foreach (var top in new[] { 1, 3, 6 })
+        {
+            var weights = ReaderCohortService.Place(index, read, top);
+            lines.Add(string.Join(',', weights.OrderBy(kv => kv.Key).Select(kv => Invariant($"{kv.Key}={kv.Value:R}"))));
+            foreach (var group in ReaderCohortService.Groups(index, read, weights))
+            {
+                lines.Add(Invariant($"{group.Cohort}:{group.Weight:R}:{string.Join(',', group.Shared)}"));
+            }
+
+            foreach (var damping in new[] { 0.0, 0.5, 1.0 })
+            {
+                var owned = new HashSet<long>(read.Take(40));
+                foreach (var accept in new Func<long, bool>?[] { null, id => id % 3 != 0 })
+                {
+                    lines.Add(string.Join(',', ReaderCohortService.RankPicks(index, weights, owned, accept, 40, damping)
+                        .Select(p => Invariant($"{p.Id}/{p.Cohort}/{p.Share:R}"))));
+                }
+            }
+        }
+
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(string.Join("|", lines))));
+        Assert.Equal("4DDD281273BB36B69B7D34394E7BF11863B7275F8591454FF9EB264FCB423ACA", hash);
     }
 
     private static ReaderCohortIndex Index(

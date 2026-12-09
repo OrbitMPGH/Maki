@@ -12,16 +12,36 @@ public static class PerceptualHash
 {
     private const int Cell = 16;
 
+    internal const int ThumbWidth = 9 * Cell;
+
+    internal const int ThumbHeight = 8 * Cell;
+
     public static ulong OfFile(string path)
     {
         // A 144x128 thumbnail first, so a JPEG shrinks while decoding instead of the whole page
         // existing as pixels; the aspect ratio does not matter, the hash squashes it anyway.
-        using var thumb = ImageCodec.ThumbnailFile(path, 9 * Cell, 8 * Cell);
+        using var thumb = ImageCodec.ThumbnailFile(path, ThumbWidth, ThumbHeight);
+        return OfThumbnail(thumb);
+    }
+
+    internal static unsafe ulong OfThumbnail(NetVips.Image thumb)
+    {
         // Through 8-bit sRGB first: straight to greyscale, a 16-bit PNG would stay 16-bit.
         using var srgb = thumb.Colourspace(Enums.Interpretation.Srgb);
         using var grey = srgb.Colourspace(Enums.Interpretation.Bw);
         using var flat = grey.HasAlpha() ? grey.Flatten(background: [255]) : grey.Copy();
-        return Of(flat.WriteToMemory<byte>(), flat.Width, flat.Height);
+        var ptr = flat.WriteToMemory(out var size);
+        try
+        {
+            return Of(new ReadOnlySpan<byte>((void*)ptr, (int)size), flat.Width, flat.Height);
+        }
+        finally
+        {
+            if (ptr != IntPtr.Zero)
+            {
+                global::NetVips.NetVips.Free(ptr);
+            }
+        }
     }
 
     /// <summary>Hash of one-byte-per-pixel greyscale, averaged into a 9x8 grid of boxes.</summary>
@@ -32,8 +52,8 @@ public static class PerceptualHash
     {
         // Box averaging, not a smoothing filter: no ringing or sharpening, so two copies of the
         // same page at different resolutions land on the same gradients.
-        var cells = new long[9 * 8];
-        var counts = new long[9 * 8];
+        Span<long> cells = stackalloc long[9 * 8];
+        Span<long> counts = stackalloc long[9 * 8];
         for (var y = 0; y < height; y++)
         {
             var cy = y * 8 / height;

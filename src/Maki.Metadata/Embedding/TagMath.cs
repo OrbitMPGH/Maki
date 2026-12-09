@@ -191,6 +191,27 @@ public static class TagMath
         return true;
     }
 
+    /// <summary>The highest class among the blob's entries in <paramref name="sortedIds"/>, or -1.</summary>
+    public static int MaxClassOf(ReadOnlySpan<byte> blob, int[] sortedIds)
+    {
+        if (blob.Length % EntrySize != 0)
+        {
+            return -1;
+        }
+
+        var best = -1;
+        for (var i = 0; i + EntrySize <= blob.Length; i += EntrySize)
+        {
+            if (blob[i + 4] > best &&
+                Array.BinarySearch(sortedIds, BinaryPrimitives.ReadInt32LittleEndian(blob[i..])) >= 0)
+            {
+                best = blob[i + 4];
+            }
+        }
+
+        return best;
+    }
+
     /// <summary>
     /// True when the packed blob carries any of <paramref name="sortedIds"/> at
     /// <paramref name="minClass"/> or above. The ids must be sorted; a subtree can run to hundreds.
@@ -671,6 +692,229 @@ public static class TagMath
         //
         // Not bounded by 1 any more once this drops below 1, so Weights.Tag is calibrated against a
         // different scale and has to be re-swept beside it rather than carried over.
+        var candNorm = Math.Sqrt(candNormSq);
+        return dot / (profile.Norm * (candidateNormPower == 1.0 ? candNorm : Math.Pow(candNorm, candidateNormPower)));
+    }
+
+    /// <summary>
+    /// Precomputed flat-array IDF and category weights for <see cref="Score(ReadOnlySpan{byte}, PreparedProfile, TagScoreLookup, List{ValueTuple{int, double}}?, double, TagTree?)"/>,
+    /// eliminating per-tag delegate closures, dictionary lookups, <c>Math.Log</c> calls, and category
+    /// hash lookups on every candidate in the scoring pool.
+    /// </summary>
+    internal sealed class TagScoreLookup
+    {
+        private const int MaxFlatId = 65_536;
+
+        private readonly double[] _idf;
+        private readonly double[]? _category;
+        private readonly Dictionary<int, (double Idf, double Category)>? _overflow;
+        private readonly bool _hasCategory;
+
+        private TagScoreLookup(
+            double[] idf,
+            double[]? category,
+            Dictionary<int, (double Idf, double Category)>? overflow,
+            bool hasCategory)
+        {
+            _idf = idf;
+            _category = category;
+            _overflow = overflow;
+            _hasCategory = hasCategory;
+        }
+
+        public static TagScoreLookup Build(
+            IReadOnlyDictionary<int, TagInfo> vocab,
+            long activeCount,
+            double storyBoost,
+            double formatBoost)
+        {
+            var hasCategory = storyBoost != 1.0 || formatBoost != 1.0;
+            var maxId = -1;
+            foreach (var id in vocab.Keys)
+            {
+                if (id >= 0 && id < MaxFlatId && id > maxId)
+                {
+                    maxId = id;
+                }
+            }
+
+            var len = maxId + 1;
+            var idf = new double[len];
+            Array.Fill(idf, 1.0);
+            double[]? category = hasCategory ? new double[len] : null;
+            if (category is not null)
+            {
+                Array.Fill(category, 1.0);
+            }
+
+            Dictionary<int, (double Idf, double Category)>? overflow = null;
+            foreach (var (id, info) in vocab)
+            {
+                var idfVal = info.SeriesCount > 0
+                    ? Math.Log((double)activeCount / info.SeriesCount)
+                    : 1.0;
+                var catVal = hasCategory
+                    ? CategoryWeight(info.Category, storyBoost, formatBoost)
+                    : 1.0;
+
+                if ((uint)id < (uint)len)
+                {
+                    idf[id] = idfVal;
+                    if (category is not null)
+                    {
+                        category[id] = catVal;
+                    }
+                }
+                else
+                {
+                    (overflow ??= [])[id] = (idfVal, catVal);
+                }
+            }
+
+            return new TagScoreLookup(idf, category, overflow, hasCategory);
+        }
+
+        public double Idf(int id)
+        {
+            if ((uint)id < (uint)_idf.Length)
+            {
+                return _idf[id];
+            }
+
+            return _overflow is not null && _overflow.TryGetValue(id, out var entry) ? entry.Idf : 1.0;
+        }
+
+        public double Category(int id)
+        {
+            if (!_hasCategory)
+            {
+                return 1.0;
+            }
+
+            if ((uint)id < (uint)_category!.Length)
+            {
+                return _category[id];
+            }
+
+            return _overflow is not null && _overflow.TryGetValue(id, out var entry) ? entry.Category : 1.0;
+        }
+
+        public PreparedProfile Prepare(Profile profile)
+        {
+            if (profile.IsEmpty)
+            {
+                return PreparedProfile.Empty;
+            }
+
+            var maxId = -1;
+            var hasOverflow = false;
+            foreach (var id in profile.IdfWeight.Keys)
+            {
+                if (id >= 0 && id < MaxFlatId)
+                {
+                    if (id > maxId)
+                    {
+                        maxId = id;
+                    }
+                }
+                else
+                {
+                    hasOverflow = true;
+                }
+            }
+
+            double[]? flat = maxId >= 0 ? new double[maxId + 1] : null;
+            if (flat is not null)
+            {
+                Array.Fill(flat, double.NaN);
+            }
+
+            Dictionary<int, double>? overflow = hasOverflow ? new Dictionary<int, double>() : null;
+            foreach (var (id, weight) in profile.IdfWeight)
+            {
+                if (flat is not null && (uint)id < (uint)flat.Length)
+                {
+                    flat[id] = weight;
+                }
+                else
+                {
+                    overflow![id] = weight;
+                }
+            }
+
+            return new PreparedProfile(profile, flat, overflow);
+        }
+    }
+
+    internal sealed class PreparedProfile(
+        Profile profile,
+        double[]? flatWeights,
+        Dictionary<int, double>? overflowWeights)
+    {
+        public static readonly PreparedProfile Empty = new(Profile.Empty, null, null);
+
+        public Profile Raw => profile;
+        public bool IsEmpty => profile.IsEmpty;
+        public double Norm => profile.Norm;
+        public double[]? FlatWeights => flatWeights;
+        public Dictionary<int, double>? OverflowWeights => overflowWeights;
+    }
+
+    internal static double Score(
+        ReadOnlySpan<byte> candidateBlob,
+        PreparedProfile profile,
+        TagScoreLookup lookup,
+        List<(int Id, double Contribution)>? matched = null,
+        double candidateNormPower = 1.0,
+        TagTree? tree = null)
+    {
+        if (candidateBlob.Length % EntrySize != 0 || profile.IsEmpty)
+        {
+            return 0;
+        }
+
+        if (tree is { IsEmpty: false } ancestors)
+        {
+            return ScoreExpanded(
+                candidateBlob, profile.Raw, lookup.Idf, matched, candidateNormPower, lookup.Category, ancestors);
+        }
+
+        var flat = profile.FlatWeights;
+        var flatLen = flat?.Length ?? 0;
+        var overflow = profile.OverflowWeights;
+        var dot = 0.0;
+        var candNormSq = 0.0;
+
+        for (var i = 0; i + EntrySize <= candidateBlob.Length; i += EntrySize)
+        {
+            var id = BinaryPrimitives.ReadInt32LittleEndian(candidateBlob[i..]);
+            var v = ClassWeight(candidateBlob[i + 4]) * lookup.Idf(id) * lookup.Category(id);
+            candNormSq += v * v;
+
+            double seedV;
+            if ((uint)id < (uint)flatLen)
+            {
+                seedV = flat![id];
+                if (double.IsNaN(seedV))
+                {
+                    continue;
+                }
+            }
+            else if (overflow is null || !overflow.TryGetValue(id, out seedV))
+            {
+                continue;
+            }
+
+            var c = seedV * v;
+            dot += c;
+            matched?.Add((id, c));
+        }
+
+        if (dot <= 0 || candNormSq <= 0)
+        {
+            return 0;
+        }
+
         var candNorm = Math.Sqrt(candNormSq);
         return dot / (profile.Norm * (candidateNormPower == 1.0 ? candNorm : Math.Pow(candNorm, candidateNormPower)));
     }

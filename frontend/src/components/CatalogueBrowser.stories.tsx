@@ -4,7 +4,8 @@ import { http, HttpResponse } from 'msw'
 import { Text } from '@mantine/core'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import { catalogueItem, discoverPage, resetTabState, searchDefaults } from '../../.storybook/mocks/discover'
-import { CatalogueBrowser, PosterSkeletons, Results } from './CatalogueBrowser'
+import { CatalogueBrowser, Results } from './CatalogueBrowser'
+import { PosterSkeletons } from './PosterSkeletons'
 import { POSTER_COLS_BY_DENSITY, type ViewPrefs } from './ui/viewPrefs'
 
 const meta = {

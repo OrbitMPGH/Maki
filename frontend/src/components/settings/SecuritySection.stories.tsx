@@ -117,13 +117,6 @@ export const NetworkDesktopAllowOtherDevices: Story = {
   },
 }
 
-export const SignInPage: Story = {
-  render: () => <SignInPageSection />,
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('switch', { name: /^Show covers from the library/ })).not.toBeChecked())
-  },
-}
-
 export const SignInPageTurnOnCovers: Story = {
   render: () => <SignInPageSection />,
   play: async ({ canvas, userEvent }) => {

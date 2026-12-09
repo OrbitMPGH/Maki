@@ -199,6 +199,30 @@ public sealed class ShortlistCleanupTests : IDisposable
     }
 
     [Fact]
+    public async Task The_startup_pass_runs_again_only_once_the_shortlist_or_the_dump_changed()
+    {
+        var one = _db.SeedUser("one");
+        var settings = new FakeAppSettings();
+        Store(one, Merged);
+
+        Assert.Equal(1, await Merge().RekeyIfChangedAsync(settings));
+        var stamp = await settings.GetAsync(ShortlistMergeService.StartupStampKey);
+        Assert.NotNull(stamp);
+
+        // Nothing moved: the second start skips the pass and leaves the stamp.
+        Assert.Equal(0, await Merge().RekeyIfChangedAsync(settings));
+        Assert.Equal(stamp, await settings.GetAsync(ShortlistMergeService.StartupStampKey));
+
+        // A new entry under a merged id changes the stamp, so the next start rekeys it.
+        var two = _db.SeedUser("two");
+        Store(two, MergedToo);
+        Assert.Equal(1, await Merge().RekeyIfChangedAsync(settings));
+        Assert.Contains((two, Canonical), Entries());
+        Assert.NotEqual(stamp, await settings.GetAsync(ShortlistMergeService.StartupStampKey));
+        Assert.Equal(0, await Merge().RekeyIfChangedAsync(settings));
+    }
+
+    [Fact]
     public async Task The_rekey_reaches_merged_keys_past_the_first_ten_thousand()
     {
         var one = _db.SeedUser("one");

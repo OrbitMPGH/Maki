@@ -1,7 +1,7 @@
 {
   "name": "Maki - Manga manager",
   "short_name": "Maki",
-  "description": "Monitors manga sources for new chapters, downloads them as CBZ, and reads them.",
+  "description": "Self-hosted manga library with automatic chapter downloads.",
   "start_url": "/",
   "scope": "/",
   "id": "/",

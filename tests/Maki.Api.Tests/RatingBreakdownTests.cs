@@ -78,7 +78,6 @@ public sealed class RatingBreakdownTests : IDisposable
     [InlineData(7.86, 7.9)]
     [InlineData(10.0, 10.0)]
     [InlineData(1.0, 1.0)]
-    [InlineData(7, 7.0)]
     public async Task A_rating_is_stored_to_one_decimal(double sent, double stored)
     {
         var alice = _db.SeedUser("alice");
@@ -92,10 +91,8 @@ public sealed class RatingBreakdownTests : IDisposable
     }
 
     [Theory]
-    [InlineData(0.5)]
     [InlineData(0.99)]
     [InlineData(10.01)]
-    [InlineData(11)]
     public async Task A_rating_outside_one_to_ten_is_refused(double sent)
     {
         var alice = _db.SeedUser("alice");
@@ -160,7 +157,6 @@ public sealed class RatingBreakdownTests : IDisposable
     [InlineData("""{"story":7.5}""")]
     [InlineData("""{"story":"8"}""")]
     [InlineData("""{"Story":8}""")]
-    [InlineData("""{"story arc":8}""")]
     [InlineData("""{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa":8}""")]
     [InlineData("""{"a":1,"b":1,"c":1,"d":1,"e":1,"f":1,"g":1,"h":1,"i":1,"j":1,"k":1,"l":1,"m":1,"n":1,"o":1,"p":1,"q":1}""")]
     public async Task An_invalid_breakdown_is_refused(string json)

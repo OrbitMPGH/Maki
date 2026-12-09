@@ -251,21 +251,6 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task Reads_a_repeated_colour_colophon_and_keeps_it_where_colour_alone_would_hide_it()
-    {
-        using var colophon = NetVips.Image.NewFromFile(Fixture("ocr-colophon.png"));
-        using var tinted = colophon.Linear([1.0, 0.6, 0.8], [0.0, 0.0, 0.0]).Cast(NetVips.Enums.BandFormat.Uchar);
-        var chapters = ChaptersOpeningWith(tinted.PngsaveBuffer());
-
-        Assert.True(HidesTheHead(await FoundAsync(chapters[1])));
-
-        _credits = Credits(Path.Combine(AppContext.BaseDirectory, PageTextReader.FolderName));
-        var found = await FoundAsync(chapters[1]);
-        Assert.Equal(0, found.GetProperty("headPages").GetInt32());
-        Assert.Equal(0, found.GetProperty("headOffset").GetDouble());
-    }
-
-    [Fact]
     public async Task Warming_searches_nothing_while_the_setting_is_off()
     {
         var credit = Tinted(Noise(7, 90));
@@ -1026,6 +1011,29 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
         }
 
         Assert.False(worker.ReleaseOcrIfIdle());
+    }
+
+    [Fact]
+    public async Task The_scan_shrinks_retained_ocr_arena_after_chapter_without_unloading_models()
+    {
+        using var ocr = new PageTextReader(
+            NullLogger<PageTextReader>.Instance, Path.Combine(AppContext.BaseDirectory, PageTextReader.FolderName));
+        _credits = Credits(ocr);
+
+        using var src = ImageCodec.Load(await File.ReadAllBytesAsync(Fixture("ocr-credit-page.png")));
+        using var standard = src.Resize(1000.0 / src.Width, vscale: 1435.0 / src.Height, kernel: NetVips.Enums.Kernel.Lanczos3).Cast(NetVips.Enums.BandFormat.Uchar);
+        var standardCredit = standard.JpegsaveBuffer(q: 88);
+        ChaptersOpeningWith(standardCredit);
+
+        var worker = Worker(ocr: ocr);
+        await worker.ScanSeriesAsync(_seriesId, "en", default);
+
+        // Standard 1000x1435 pages stay below ShrinkAbovePixels mid-chapter, so the worker's
+        // end-of-chapter shrink must have flushed the retained arena while keeping models loaded.
+        Assert.False(ocr.HasRetainedArena);
+        Assert.True(ocr.ArenaShrinkCount >= 1);
+        Assert.False(worker.ShrinkOcrArenaIfIdle());
+        Assert.True(ocr.ReleaseIfIdle(TimeSpan.Zero));
     }
 
     [Fact]

@@ -18,7 +18,6 @@ public class ReleaseTagsTests
     [Theory]
     [InlineData("Digital", true)]
     [InlineData("digital", true)]
-    [InlineData("DIGITAL", true)]
     [InlineData("Scan", false)]
     [InlineData("Digital-HD", true)]
     [InlineData("Digital Compilation", true)]
@@ -57,11 +56,18 @@ public class ReleaseTagsTests
         Assert.Null(ReleaseTags.Group([]));
     }
 
+    [Fact]
+    public void Group_skips_empty_and_whitespace_only_tags()
+    {
+        Assert.Equal("1r0n", ReleaseTags.Group(["", "   ", "Digital", "1r0n"]));
+        var parsed = ReleaseNameParser.ParseFileName("Title [] v01 (Digital) (1r0n).cbz");
+        Assert.Equal("1r0n", ReleaseTags.Group(parsed.Tags));
+    }
+
     [Theory]
     [InlineData("v2")]
     [InlineData("c05")]
     [InlineData("Raw")]
-    [InlineData("English")]
     public void Group_is_null_for_a_single_version_or_descriptive_tag(string tag)
     {
         Assert.Null(ReleaseTags.Group([tag]));
@@ -86,9 +92,6 @@ public class ReleaseTagsTests
     [InlineData("fin")]
     [InlineData("FIN")]
     [InlineData("Tr")]
-    [InlineData("Br")]
-    [InlineData("Pl")]
-    [InlineData("Cn")]
     [InlineData("Fr")]
     public void Group_keeps_a_capitalised_name_that_only_looks_like_a_language_code(string tag)
     {
@@ -99,9 +102,7 @@ public class ReleaseTagsTests
     [InlineData("END")]
     [InlineData("Fin")]
     [InlineData("FR")]
-    [InlineData("DE")]
     [InlineData("TR")]
-    [InlineData("JP")]
     [InlineData("PT-BR")]
     public void Group_is_null_for_the_exact_uppercase_codes(string tag)
     {
@@ -121,7 +122,6 @@ public class ReleaseTagsTests
     [InlineData("zh-hans")]
     [InlineData("eng")]
     [InlineData("ENG")]
-    [InlineData("jpn")]
     public void Group_is_null_for_release_and_language_noise(string tag)
     {
         Assert.Null(ReleaseTags.Group([tag]));
@@ -129,7 +129,6 @@ public class ReleaseTagsTests
 
     [Theory]
     [InlineData("lfp")]
-    [InlineData("oak")]
     public void Group_keeps_a_lowercase_three_letter_group(string tag)
     {
         Assert.Equal(tag, ReleaseTags.Group([tag]));

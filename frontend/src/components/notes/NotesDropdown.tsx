@@ -1,6 +1,10 @@
-import type { ComponentProps, ReactNode } from 'react'
+import '../../styles/notes.css'
+import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 import { CloseButton, Popover } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
+import { reduceMotion } from '../../lib/a11yPrefs'
+import { DUR, pacedMs } from '../../lib/motion'
+import { useLinger } from '../../pages/reader/useLinger'
 import { NotesPanelBody } from './NotesPanel'
 
 type BodyProps = Omit<ComponentProps<typeof NotesPanelBody>, 'takeFocus'>
@@ -35,11 +39,34 @@ export function NotesDropdown({
   headerExtra?: ReactNode
   zIndex?: number
 }) {
-  if (!opened) return null
+  const section = useRef<HTMLElement>(null)
+  const mounted = useLinger(opened, reduceMotion() ? 0 : pacedMs(DUR.fast))
+  useEffect(() => {
+    if (!opened) return
+    const opener = document.activeElement as HTMLElement | null
+    const container = section.current
+    return () => {
+      const active = document.activeElement
+      if (active instanceof HTMLElement && container?.contains(active)) {
+        if (opener?.isConnected) opener.focus()
+        else active.blur()
+      }
+    }
+  }, [opened])
+  if (!mounted) return null
   return (
-    <section className="notes-dropdown notes-dropdown-fixed notes-surface" role="dialog" aria-label={title} style={{ zIndex }}>
+    <section
+      ref={section}
+      className="notes-dropdown notes-dropdown-fixed notes-surface"
+      data-leaving={!opened || undefined}
+      role={opened ? 'dialog' : undefined}
+      aria-label={opened ? title : undefined}
+      aria-hidden={!opened || undefined}
+      inert={!opened || undefined}
+      style={{ zIndex }}
+    >
       <Head title={title} extra={headerExtra} onClose={onClose} />
-      <NotesPanelBody {...body} takeFocus />
+      <NotesPanelBody {...body} takeFocus={opened} />
     </section>
   )
 }

@@ -1,5 +1,7 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Text;
 using Maki.Core.Reading;
 using Maki.Core.Images;
@@ -24,7 +26,7 @@ public static class ChapterFileMeasurer
     /// How much of each page is read. Every format's dimensions sit in its first few KB; the rest
     /// is headroom for EXIF and ICC blocks ahead of a JPEG frame header.
     /// </summary>
-    internal const int HeaderBytes = 256 * 1024;
+    public const int HeaderBytes = 256 * 1024;
 
     private static readonly ChapterFileMeasurement Unreadable = new(0, null, null, "unknown");
 
@@ -75,11 +77,27 @@ public static class ChapterFileMeasurer
         private readonly List<int> _heights = [];
         private readonly List<string> _formats = [];
 
-        public void Add(string name, byte[] buffer, int length)
+        public void Add(string name, byte[] buffer, int length, string? fullPath = null)
         {
             var bytes = buffer.AsSpan(0, length);
             if (IsAvif(bytes))
             {
+                if (fullPath is not null)
+                {
+                    try
+                    {
+                        var info = ImageCodec.IdentifyFile(fullPath);
+                        if (info.Width > 0 && info.Height > 0)
+                        {
+                            _widths.Add(info.Width);
+                            _heights.Add(info.Height);
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+
                 // The signature alone says what format the page is in, and a header cut short at
                 // HeaderBytes would not get through the HEIF loader anyway.
                 _formats.Add("avif");
@@ -93,7 +111,7 @@ public static class ChapterFileMeasurer
                 _formats.Add("jxl");
                 try
                 {
-                    var (width, height) = JpegXl.ReadSize(bytes.ToArray());
+                    var (width, height) = JpegXl.ReadSize(bytes);
                     _widths.Add(width);
                     _heights.Add(height);
                 }
@@ -139,6 +157,24 @@ public static class ChapterFileMeasurer
             }
             catch
             {
+                if (fullPath is not null && length >= HeaderBytes)
+                {
+                    try
+                    {
+                        var info = ImageCodec.IdentifyFile(fullPath);
+                        if (info.Width > 0 && info.Height > 0)
+                        {
+                            _widths.Add(info.Width);
+                            _heights.Add(info.Height);
+                            _formats.Add(FormatName(format) ?? FormatName(info.Format) ?? FormatFromExtension(name));
+                            return;
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+
                 // Undecodable, or a header cut short by HeaderBytes. The signature still names the
                 // format when it sniffed; otherwise the page is skipped entirely.
                 if (FormatName(format) is { } sniffed) _formats.Add(sniffed);
@@ -149,6 +185,71 @@ public static class ChapterFileMeasurer
             new(pageCount, Median(_widths), Median(_heights), ResolveFormat(_formats));
     }
 
+    /// <summary>A page still on local disk, under the name it gets in the archive.</summary>
+    public readonly record struct PageFile(string Name, string Path);
+
+    /// <summary>
+    /// <see cref="MeasureArchive"/> over pages that are about to be packaged, read from where they lie
+    /// rather than from the archive. <paramref name="pages"/> are the archive's image entries in its page
+    /// order. Each sampled page has its first <see cref="HeaderBytes"/> read, exactly as from the archive, so
+    /// both answer the same (a page whose frame header lies past that budget has no size in either). IO
+    /// errors propagate.
+    /// </summary>
+    public static ChapterFileMeasurement MeasurePageFiles(IReadOnlyList<PageFile> pages, int sampleSize, CancellationToken ct)
+    {
+        var tally = new Tally();
+        byte[]? buffer = null;
+        try
+        {
+            foreach (var index in SampleIndexes(pages.Count, sampleSize))
+            {
+                ct.ThrowIfCancellationRequested();
+                var page = pages[index];
+                buffer ??= ArrayPool<byte>.Shared.Rent(HeaderBytes);
+                int length;
+                using (var stream = new FileStream(page.Path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1))
+                {
+                    length = stream.ReadAtLeast(buffer.AsSpan(0, HeaderBytes), HeaderBytes, throwOnEndOfStream: false);
+                }
+
+                tally.Add(page.Name, buffer, length, page.Path);
+            }
+
+            return tally.Result(pages.Count);
+        }
+        finally
+        {
+            if (buffer is not null)
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+        }
+    }
+
+    /// <summary>
+    /// <see cref="UpscaleFactorOfArchiveAsync"/> over pages still on local disk, in the archive's page order:
+    /// the same <see cref="UpscaleSample"/>, the same size limit, one page read and dropped at a time.
+    /// </summary>
+    public static async Task<double?> UpscaleFactorOfPageFilesAsync(IReadOnlyList<string> pagePaths, int? medianWidth, CancellationToken ct)
+    {
+        if (!UpscaleDetector.Judges(medianWidth))
+        {
+            return null;
+        }
+
+        var falloffs = new List<double>();
+        foreach (var index in UpscaleSample(pagePaths.Count))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (await UpscaleDetector.AnalyseFileAsync(pagePaths[index], ct) is { } falloff)
+            {
+                falloffs.Add(falloff);
+            }
+        }
+
+        return UpscaleDetector.Combine(falloffs, medianWidth);
+    }
+
     /// <summary>
     /// Measures a chapter file on disk. A .cbz/.zip samples <paramref name="sampleSize"/> pages
     /// spread evenly across the archive's own page order (<see cref="CbzReader.PageNames"/>)
@@ -157,9 +258,11 @@ public static class ChapterFileMeasurer
     /// count, sampled or not. A .pdf reports its page count only; dimensions are never rendered
     /// here, that is what the reader is for. Any other extension reports an empty, unknown
     /// measurement rather than throwing. Only the first <see cref="HeaderBytes"/> of each page are
-    /// read, so measuring every page of a large archive stays cheap.
+    /// read, so measuring every page of a large archive stays cheap. A caller measuring many files
+    /// passes one <paramref name="headerBuffer"/> of at least <see cref="HeaderBytes"/> for all of them.
     /// </summary>
-    public static ChapterFileMeasurement MeasureArchive(string path, int sampleSize, CancellationToken ct)
+    public static ChapterFileMeasurement MeasureArchive(string path, int sampleSize, CancellationToken ct,
+        byte[]? headerBuffer = null)
     {
         if (ComicFile.IsPdf(path))
         {
@@ -189,12 +292,13 @@ public static class ChapterFileMeasurer
             return Unreadable;
         }
 
+        var rented = headerBuffer is { Length: >= HeaderBytes } ? null : ArrayPool<byte>.Shared.Rent(HeaderBytes);
         try
         {
             var pageNames = CbzReader.PageNames(archive);
             var tally = new Tally();
             // One buffer for every page, so a full pass over a large chapter holds 256 KB, not the chapter.
-            var buffer = new byte[HeaderBytes];
+            var buffer = rented ?? headerBuffer!;
             foreach (var name in Sample(pageNames, sampleSize))
             {
                 ct.ThrowIfCancellationRequested();
@@ -203,7 +307,7 @@ public static class ChapterFileMeasurer
                 {
                     using var entry = CbzReader.OpenEntry(archive, name);
                     if (entry is null) continue;
-                    length = entry.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+                    length = entry.ReadAtLeast(buffer.AsSpan(0, HeaderBytes), HeaderBytes, throwOnEndOfStream: false);
                 }
                 catch (InvalidDataException)
                 {
@@ -218,6 +322,11 @@ public static class ChapterFileMeasurer
         }
         finally
         {
+            if (rented is not null)
+            {
+                ArrayPool<byte>.Shared.Return(rented);
+            }
+
             archive.Dispose();
         }
     }
@@ -250,45 +359,159 @@ public static class ChapterFileMeasurer
         using (archive)
         {
             var pageNames = CbzReader.PageNames(archive);
-            return await UpscaleDetector.FactorOfAsync(SampledPages(archive, pageNames, ct), medianWidth, ct);
+            var falloffs = new List<double>();
+            using var nativeBuffer = new NativePageBuffer();
+            foreach (var index in UpscaleSample(pageNames.Count))
+            {
+                ct.ThrowIfCancellationRequested();
+                if (archive.GetEntry(pageNames[index]) is not { } entry || entry.Length > UpscaleDetector.MaxPageBytes)
+                {
+                    continue;
+                }
+
+                if (TryReadPageIntoNative(entry, nativeBuffer, out var length))
+                {
+                    if (await UpscaleDetector.AnalyseAsync(nativeBuffer.AsMemory(length), ct) is { } falloff)
+                    {
+                        falloffs.Add(falloff);
+                    }
+                }
+                else
+                {
+                    using var bounded = CbzReader.ReadEntry(archive, pageNames[index]);
+                    if (bounded is not null &&
+                        await UpscaleDetector.AnalyseAsync(bounded.ToArray(), ct) is { } falloff)
+                    {
+                        falloffs.Add(falloff);
+                    }
+                }
+            }
+
+            return UpscaleDetector.Combine(falloffs, medianWidth);
         }
     }
 
-    private static IEnumerable<byte[]> SampledPages(ZipArchive archive, List<string> pageNames, CancellationToken ct)
+    private static bool TryReadPageIntoNative(ZipArchiveEntry entry, NativePageBuffer buffer, out int length)
     {
-        foreach (var index in UpscaleSample(pageNames.Count))
+        length = 0;
+        if (entry.Length is <= 0 or > UpscaleDetector.MaxPageBytes)
         {
-            ct.ThrowIfCancellationRequested();
-            if (archive.GetEntry(pageNames[index]) is not { } entry || entry.Length > UpscaleDetector.MaxPageBytes)
-            {
-                continue;
-            }
+            return false;
+        }
 
-            byte[]? bytes;
-            using (var stream = CbzReader.ReadEntry(archive, pageNames[index]))
+        var declared = (int)entry.Length;
+        buffer.EnsureCapacity(declared);
+        try
+        {
+            using var stream = entry.Open();
+            var span = buffer.WritableSpan(declared);
+            if (stream.ReadAtLeast(span, declared, throwOnEndOfStream: false) == declared &&
+                stream.ReadByte() < 0)
             {
-                bytes = stream?.ToArray();
-            }
-
-            if (bytes is not null)
-            {
-                yield return bytes;
+                length = declared;
+                return true;
             }
         }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+
+        return false;
+    }
+
+    private sealed unsafe class NativePageBuffer : MemoryManager<byte>
+    {
+        private byte* _ptr;
+        private int _capacity;
+
+        public void EnsureCapacity(int required)
+        {
+            if (required <= _capacity)
+            {
+                return;
+            }
+
+            if (_ptr != null)
+            {
+                NativeMemory.Free(_ptr);
+                _ptr = null;
+                _capacity = 0;
+            }
+
+            _ptr = (byte*)NativeMemory.Alloc((nuint)required);
+            _capacity = required;
+        }
+
+        public Span<byte> WritableSpan(int length) => new(_ptr, length);
+
+        public ReadOnlyMemory<byte> AsMemory(int length) => Memory.Slice(0, length);
+
+        public override Span<byte> GetSpan() => _ptr == null ? Span<byte>.Empty : new(_ptr, _capacity);
+
+        public override MemoryHandle Pin(int elementIndex = 0) => new(_ptr + elementIndex);
+
+        public override void Unpin() { }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (_ptr != null)
+            {
+                NativeMemory.Free(_ptr);
+                _ptr = null;
+                _capacity = 0;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The entry in one array of its declared length, read straight from the inflater. The declared
+    /// length is untrusted, so an entry that inflates to more or less than it says is read again the
+    /// bounded way (<see cref="CbzReader.ReadEntry"/>), which gives what the check always read.
+    /// Null for a corrupt entry.
+    /// </summary>
+    internal static byte[]? ReadPage(ZipArchive archive, ZipArchiveEntry entry, string name)
+    {
+        if (entry.Length is > 0 and <= UpscaleDetector.MaxPageBytes)
+        {
+            var exact = new byte[entry.Length];
+            try
+            {
+                using var stream = entry.Open();
+                if (stream.ReadAtLeast(exact, exact.Length, throwOnEndOfStream: false) == exact.Length &&
+                    stream.ReadByte() < 0)
+                {
+                    return exact;
+                }
+            }
+            catch (InvalidDataException)
+            {
+                return null;
+            }
+        }
+
+        using var bounded = CbzReader.ReadEntry(archive, name);
+        return bounded?.ToArray();
     }
 
     /// <summary>Every page name when there are fewer than <paramref name="sampleSize"/> or it is not positive.</summary>
-    private static List<string> Sample(List<string> pageNames, int sampleSize)
-    {
-        if (sampleSize <= 0 || pageNames.Count <= sampleSize) return pageNames;
+    private static List<string> Sample(List<string> pageNames, int sampleSize) =>
+        sampleSize <= 0 || pageNames.Count <= sampleSize
+            ? pageNames
+            : [.. SampleIndexes(pageNames.Count, sampleSize).Select(i => pageNames[i])];
 
-        var result = new List<string>(sampleSize);
-        for (var i = 0; i < sampleSize; i++)
+    private static IEnumerable<int> SampleIndexes(int count, int sampleSize)
+    {
+        if (sampleSize <= 0 || count <= sampleSize)
         {
-            result.Add(pageNames[(int)((long)i * pageNames.Count / sampleSize)]);
+            for (var i = 0; i < count; i++) yield return i;
+            yield break;
         }
 
-        return result;
+        for (var i = 0; i < sampleSize; i++)
+        {
+            yield return (int)((long)i * count / sampleSize);
+        }
     }
 
     /// <summary>

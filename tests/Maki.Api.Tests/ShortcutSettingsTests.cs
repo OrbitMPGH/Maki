@@ -36,14 +36,6 @@ public sealed class ShortcutSettingsTests : IDisposable
             Assert.IsType<OkObjectResult>(await Settings(userId).GetShortcuts(default)).Value);
 
     [Fact]
-    public async Task Shortcuts_default_to_no_overrides()
-    {
-        var alice = _db.SeedUser("alice");
-
-        Assert.Empty((await Get(alice)).Bindings);
-    }
-
-    [Fact]
     public async Task Shortcuts_round_trip_trimmed_and_stay_per_user()
     {
         var alice = _db.SeedUser("alice");

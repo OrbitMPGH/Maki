@@ -85,7 +85,7 @@ public class JpegXlTests
     }
 
     /// <summary>A colour page with detail in every 256 px group, so libjxl has work to share out.</summary>
-    private static byte[] Busy(int width, int height)
+    internal static byte[] Busy(int width, int height)
     {
         var rgb = Gradient(width, height);
         for (var i = 0; i < rgb.Length; i += 3)
@@ -192,11 +192,123 @@ public class JpegXlTests
         Assert.Equal(ImageFormat.Webp, ImageCodec.DetectFormat(webp.Bytes));
     }
 
+    [JpegXlThreadsFact]
+    public void Large_decodes_use_a_parallel_runner_and_match_single_threaded_pixels()
+    {
+        // 1600 x 1400 = 2.24 MP (> 2 MP threshold).
+        const int w = 1600, h = 1400;
+        var jxl = JpegXl.Encode(Busy(w, h), w, h, 3, 1.5f, 3, threads: 4);
+
+        byte[] singlePixels;
+        using (JpegXl.WithoutThreadsLibraryOnThisThread())
+        {
+            var beforeSingle = JpegXl.DecodeRunnersAttachedOnThisThread;
+            singlePixels = JpegXl.Decode(jxl, 4_000_000).Pixels;
+            Assert.Equal(beforeSingle, JpegXl.DecodeRunnersAttachedOnThisThread);
+        }
+
+        var before = JpegXl.DecodeRunnersAttachedOnThisThread;
+        var (parallelPixels, pw, ph, pb) = JpegXl.Decode(jxl, 4_000_000);
+        Assert.Equal((w, h, 3), (pw, ph, pb));
+        Assert.True(singlePixels.AsSpan().SequenceEqual(parallelPixels));
+        if (JpegXl.DecodeThreads > 1)
+        {
+            Assert.Equal(before + 1, JpegXl.DecodeRunnersAttachedOnThisThread);
+        }
+
+        var (nativePtr, nativeLen, nw, nh, nb) = JpegXl.DecodeNative(jxl, 4_000_000);
+        try
+        {
+            Assert.Equal((w, h, 3), (nw, nh, nb));
+            var nativeBytes = new byte[nativeLen];
+            System.Runtime.InteropServices.Marshal.Copy(nativePtr, nativeBytes, 0, nativeBytes.Length);
+            Assert.True(singlePixels.AsSpan().SequenceEqual(nativeBytes));
+            if (JpegXl.DecodeThreads > 1)
+            {
+                Assert.Equal(before + 2, JpegXl.DecodeRunnersAttachedOnThisThread);
+            }
+        }
+        finally
+        {
+            System.Runtime.InteropServices.Marshal.FreeHGlobal(nativePtr);
+        }
+
+        // Small image (<= 2 MP) stays single-threaded.
+        var small = JpegXl.Encode(Gradient(300, 200), 300, 200, 3, 1.5f, 3);
+        var beforeSmall = JpegXl.DecodeRunnersAttachedOnThisThread;
+        _ = JpegXl.Decode(small, 1_000_000);
+        Assert.Equal(beforeSmall, JpegXl.DecodeRunnersAttachedOnThisThread);
+
+        JpegXl.ReleaseRunners();
+    }
+
+    [JpegXlTheory]
+    [InlineData(16, 16, 3)]
+    [InlineData(2048, 2048, 3)]
+    [InlineData(2049, 2048, 3)]
+    [InlineData(3200, 4800, 3)]
+    [InlineData(1080, 6000, 3)]
+    [InlineData(640, 2400, 1)]
+    public void Streaming_output_mode_round_trips_across_sizes_and_matches_native_pointer_encode(int width, int height, int bands)
+    {
+        var pixels = bands == 3
+            ? Gradient(width, height)
+            : Enumerable.Range(0, width * height).Select(i => (byte)((i / width + i % width) & 255)).ToArray();
+
+        var fromArray = JpegXl.Encode(pixels, width, height, bands, 1.5f, 3);
+        Assert.Equal(0xFF, fromArray[0]);
+        Assert.Equal(0x0A, fromArray[1]);
+
+        var native = System.Runtime.InteropServices.Marshal.AllocHGlobal(pixels.Length);
+        byte[] fromPtr;
+        try
+        {
+            System.Runtime.InteropServices.Marshal.Copy(pixels, 0, native, pixels.Length);
+            fromPtr = JpegXl.Encode(native, pixels.Length, width, height, bands, 1.5f, 3);
+        }
+        finally
+        {
+            System.Runtime.InteropServices.Marshal.FreeHGlobal(native);
+        }
+
+        Assert.Equal(fromArray, fromPtr);
+
+        var (decoded, dw, dh, db) = JpegXl.Decode(fromArray, (long)width * height + 1024);
+        Assert.Equal((width, height, bands), (dw, dh, db));
+        Assert.True(MeanError(pixels, decoded) < 6, $"mean error {MeanError(pixels, decoded):F2}");
+    }
+
     [Fact]
     public void Without_libjxl_a_colour_page_stays_webp_rather_than_failing()
     {
         if (JpegXl.IsAvailable) return;
         Assert.Equal("webp", ImageCodec.EncodeUpscaled(Gradient(64, 48), 64, 48, grey: false, jpegXl: true).Extension);
         Assert.Null(JpegXl.Version);
+    }
+}
+
+/// <summary>The runner pool is process-wide, so a parallel encode or heap trim elsewhere would move its count.</summary>
+[CollectionDefinition(nameof(JpegXlRunnerPoolTests), DisableParallelization = true)]
+public sealed class JpegXlRunnerPoolCollection;
+
+[Collection(nameof(JpegXlRunnerPoolTests))]
+public class JpegXlRunnerPoolTests
+{
+    [JpegXlThreadsFact]
+    public void Runner_pool_reuses_runners_and_releases_them_on_native_heap_trim()
+    {
+        JpegXl.ReleaseRunners();
+        Assert.Equal(0, JpegXl.PooledRunnerCount);
+
+        var rgb = JpegXlTests.Busy(800, 600);
+        _ = JpegXl.Encode(rgb, 800, 600, 3, 1.5f, 3, threads: 4);
+        Assert.Equal(1, JpegXl.PooledRunnerCount);
+
+        // A second encode with the same thread count reuses the pooled runner rather than growing the pool.
+        _ = JpegXl.Encode(rgb, 800, 600, 3, 1.5f, 3, threads: 4);
+        Assert.Equal(1, JpegXl.PooledRunnerCount);
+
+        Maki.Core.Io.NativeHeap.Trim();
+        Assert.Equal(0, JpegXl.PooledRunnerCount);
     }
 }

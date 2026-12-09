@@ -22,6 +22,8 @@ import { CatalogueFilterBar, useCatalogueFilterSlots } from '../CatalogueFilterB
 import { CATALOGUE_PAGE, useWholeRows } from '../../lib/wholeRows'
 import { FilterMatchCount, normalizeTerms } from '../CatalogueRules'
 import type { CatalogueSeed } from '../CatalogueBrowser'
+import { smallCoverUrl } from '../../lib/coverSrcSet'
+import { FadeCover } from './FadeCover'
 
 interface Way {
   key: string
@@ -205,7 +207,12 @@ export function DiscoverCatalogueWays({
               <Trans>No matches</Trans>
             </Text>
           ) : (
-            <SimpleGrid cols={cols} spacing="md" className="discover-cat-grid" style={{ opacity: results.isFetching ? 0.6 : 1 }}>
+            <SimpleGrid
+              cols={cols}
+              spacing="md"
+              className="discover-cat-grid filter-results"
+              data-stale={results.isPlaceholderData || undefined}
+            >
               {shown.map((item) => (
                 <RecommendationCard
                   key={item.providerId}
@@ -236,8 +243,10 @@ function WayDoor({ way, load, active, onClick }: { way: Way; load: boolean; acti
     <button type="button" className="discover-way" aria-pressed={active} onClick={onClick}>
       <span className="discover-way-fan" aria-hidden>
         {(covers ?? []).slice(0, 3).map((item) => {
-          const src = item.thumbUrl ?? item.coverUrl
-          return src ? <img key={item.providerId} src={src} alt="" loading="lazy" decoding="async" /> : null
+          const src = smallCoverUrl(item.thumbUrl ?? item.coverUrl)
+          return src ? (
+            <FadeCover key={item.providerId} src={src} thumbHash={item.thumbHash} loading="lazy" decoding="async" />
+          ) : null
         })}
       </span>
       <span className="discover-way-copy">

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Button, Checkbox, Divider, Group, Modal, SegmentedControl, Stack, Switch, Text } from '@mantine/core'
+import { useMediaQuery } from '@mantine/hooks'
 import { SettingsSummaryRow } from './SettingsSummaryRow'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
 import { IconBell, IconDeviceMobile, IconListCheck } from '../../lib/icons'
@@ -54,6 +55,7 @@ export function NotificationPrefsSection() {
   const savePush = useSavePushPrefs()
   const newIds = useNewSettingSet()
   const [open, setOpen] = useState(false)
+  const phone = useMediaQuery('(max-width: 48em)') ?? false
 
   if (!prefs) {
     return null
@@ -85,7 +87,8 @@ export function NotificationPrefsSection() {
   const columns = twoColumns(categories, (c) => c.types.length + 1)
 
   const matrix = (cats: typeof categories) => (
-    <table className="notify-matrix">
+    <div style={{ overflowX: 'auto' }}>
+      <table className="notify-matrix">
       <thead>
         <tr>
           <th scope="col">
@@ -154,11 +157,17 @@ export function NotificationPrefsSection() {
           })}
         </tbody>
       ))}
-    </table>
+      </table>
+    </div>
+  )
+
+  const savedAt = Math.max(
+    save.isSuccess ? save.submittedAt : 0,
+    savePush.isSuccess ? savePush.submittedAt : 0,
   )
 
   return (
-    <SettingsSection id="notification-prefs" title={<Trans>Notifications</Trans>}>
+    <SettingsSection id="notification-prefs" title={<Trans>Notifications</Trans>} savedAt={savedAt}>
       <Switch
         label={t`Show a popup when a notification arrives`}
         checked={prefs.toasts}
@@ -220,7 +229,7 @@ export function NotificationPrefsSection() {
         onClick={() => setOpen(true)}
       />
 
-      <Modal opened={open} onClose={() => setOpen(false)} size={MODAL_SIZE.xwide} title={<ModalHeading title={t`Notification events`} />}>
+      <Modal opened={open} onClose={() => setOpen(false)} size={MODAL_SIZE.xwide} fullScreen={phone} title={<ModalHeading title={t`Notification events`} />}>
         <div className="notify-columns">
           {columns.map((cats) => (
             <div key={cats[0].id}>{matrix(cats)}</div>

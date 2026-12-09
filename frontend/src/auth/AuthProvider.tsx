@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { getInitialize, isOfflineUnavailable, setUnauthorizedHandler } from '../api/client'
 import { dropAccountData, ME_QUERY_KEY, setSetupDoneHandler, useMe, type Me, type Permission } from '../api/auth'
@@ -23,7 +23,10 @@ const AuthContext = createContext<AuthState | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient()
-  const [setupNeeded, setSetupNeeded] = useState<boolean | null>(null)
+  // If preloaded bootstrap already populated ME_QUERY_KEY, setup is known to be complete.
+  const [setupNeeded, setSetupNeeded] = useState<boolean | null>(() =>
+    qc.getQueryData<Me | null>(ME_QUERY_KEY) ? false : null,
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -49,9 +52,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { data: me, isLoading, isFetched, error, refetch } = useMe(setupNeeded === false)
   const offline = !me && isOfflineUnavailable(error)
   const isAdmin = me?.permissionNames.includes('Admin') ?? false
+  const prevHealthScope = useRef<{ id: number | undefined; isAdmin: boolean } | null>(null)
   useEffect(() => {
-    qc.removeQueries({ queryKey: ['health'] })
-    qc.removeQueries({ queryKey: ['health-workspace'] })
+    const prev = prevHealthScope.current
+    prevHealthScope.current = { id: me?.id, isAdmin }
+    // Only drop cached health data when the signed-in user or admin role actually changes,
+    // not on initial mount where AppShellRoutes already has fresh health data.
+    if (prev !== null && (prev.id !== me?.id || prev.isAdmin !== isAdmin)) {
+      qc.removeQueries({ queryKey: ['health'] })
+      qc.removeQueries({ queryKey: ['health-workspace'] })
+    }
   }, [qc, me?.id, isAdmin])
 
   useEffect(() => {

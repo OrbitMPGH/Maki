@@ -49,7 +49,6 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   useInbox,
-  useInboxPrefs,
   useInboxUnread,
   useMarkAllInboxRead,
   useMarkInboxRead,
@@ -77,7 +76,6 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
   const onPage = useLocation().pathname.startsWith('/notifications')
 
   const { data: unread } = useInboxUnread()
-  useInboxPrefs()
   const { data, isPending } = useInbox(undefined, opened)
   const markRead = useMarkInboxRead()
   const markAll = useMarkAllInboxRead()
@@ -201,7 +199,7 @@ function NotificationRow({
         <Stack gap={2} style={{ minWidth: 0 }}>
           <Group gap={6} wrap="nowrap">
             <Text size="xs" fw={item.read ? 500 : 650} lineClamp={1} style={{ minWidth: 0 }}>
-              {!item.read && <UnreadMark />}
+              <UnreadMark read={item.read} />
               {item.title}
             </Text>
             <RepeatPill count={item.repeatCount} />
@@ -261,12 +259,12 @@ export function LevelIcon({ level, type }: { level: InboxItem['level']; type: In
 }
 
 /** Unread is said by a dot and the bolder title as well as the row's accent edge. */
-export function UnreadMark() {
+export function UnreadMark({ read = false }: { read?: boolean }) {
   const { t } = useLingui()
   return (
     <>
-      <span className="inbox-unread-dot" aria-hidden />
-      <VisuallyHidden>{t`Unread`} </VisuallyHidden>
+      <span className="inbox-unread-dot" data-read={read ? 'true' : 'false'} aria-hidden />
+      {!read && <VisuallyHidden>{t`Unread`} </VisuallyHidden>}
     </>
   )
 }

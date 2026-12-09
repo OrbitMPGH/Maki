@@ -59,7 +59,8 @@ public class SeriesController(
     NotificationService notifications,
     IUserLocaleResolver locales,
     ILogger<SeriesController> logger,
-    CoverAccentCache? coverAccents = null) : ControllerBase
+    CoverAccentCache? coverAccents = null,
+    ReaderArchiveCache? archives = null) : ControllerBase
 {
     private string? _titleLanguage;
     private bool _titleLanguageRead;
@@ -130,10 +131,14 @@ public class SeriesController(
         });
     }
 
+    public record UpdateComicInfoRequest(bool ReplaceTitles = false);
+
     /// <summary>Re-standardizes the ComicInfo.xml inside every CBZ the series owns.</summary>
     [Authorize(Policy = Policies.EditMetadata)]
     [HttpPost("{id:int}/updatecomicinfo")]
-    public async Task<IActionResult> UpdateComicInfo(int id, CancellationToken ct)
+    public async Task<IActionResult> UpdateComicInfo(
+        int id, [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] UpdateComicInfoRequest? request,
+        CancellationToken ct)
     {
         var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null)
@@ -146,8 +151,9 @@ public class SeriesController(
             return this.Fail(localizer, "error.series.noRootFolder");
         }
 
-        var (updated, total) = await cbzLinkService.UpdateComicInfoAsync(series, ct);
-        return Ok(new { updated, total });
+        var (updated, total, skippedHardlinks) = await cbzLinkService.UpdateComicInfoAsync(
+            series, request?.ReplaceTitles ?? false, ct);
+        return Ok(new { updated, total, skippedHardlinks });
     }
 
     private async Task<VolumeHoldDto?> VolumeHoldAsync(int id, CancellationToken ct)
@@ -371,12 +377,17 @@ public class SeriesController(
     [HttpGet("lookup")]
     public async Task<IActionResult> Lookup(CancellationToken ct)
     {
+        var titleLanguage = await TitleLanguageAsync(ct);
         var rows = await db.Series.AsNoTracking()
             .OrderBy(s => s.Id)
-            .Select(s => new { s.Id, s.MangaBakaId, s.CoverPath, s.LastMetadataRefresh, s.ArchivedAt })
+            .Select(s => new { s.Id, s.MangaBakaId, s.CoverPath, s.LastMetadataRefresh, s.ArchivedAt, s.Title, s.OriginalTitle, s.AltTitles })
             .ToListAsync(ct);
         return Ok(rows.Select(s => new SeriesLookupDto(
-            s.Id, s.MangaBakaId, SeriesDto.CoverUrlFor(s.Id, s.CoverPath, s.LastMetadataRefresh), s.ArchivedAt != null)));
+            s.Id,
+            s.MangaBakaId,
+            SeriesDto.CoverUrlFor(s.Id, s.CoverPath, s.LastMetadataRefresh),
+            s.ArchivedAt != null,
+            SeriesDto.DisplayTitleFor(s.Title, s.OriginalTitle, s.AltTitles, titleLanguage))));
     }
 
     [HttpGet]
@@ -751,12 +762,18 @@ public class SeriesController(
             .ToHashSet();
 
         var kavitaIdList = kavitaIds.ToList();
-        var states = await db.ScrobbleSyncStates.AsNoTracking()
-            .Where(s => kavitaIdList.Contains(s.KavitaSeriesId)).ToListAsync(ct);
-        var unmatched = await db.ScrobbleUnmatched.AsNoTracking()
-            .Where(u => kavitaIdList.Contains(u.KavitaSeriesId)).ToListAsync(ct);
-        var allMappings = await db.ScrobbleMappings.AsNoTracking()
-            .Where(m => kavitaIdList.Contains(m.KavitaSeriesId)).ToListAsync(ct);
+        var states = kavitaIdList.Count > 0
+            ? await db.ScrobbleSyncStates.AsNoTracking()
+                .Where(s => kavitaIdList.Contains(s.KavitaSeriesId)).ToListAsync(ct)
+            : [];
+        var unmatched = kavitaIdList.Count > 0
+            ? await db.ScrobbleUnmatched.AsNoTracking()
+                .Where(u => kavitaIdList.Contains(u.KavitaSeriesId)).ToListAsync(ct)
+            : [];
+        var allMappings = kavitaIdList.Count > 0
+            ? await db.ScrobbleMappings.AsNoTracking()
+                .Where(m => kavitaIdList.Contains(m.KavitaSeriesId)).ToListAsync(ct)
+            : [];
 
         var nativeStates = await db.SeriesScrobbleStates.AsNoTracking()
             .Where(s => s.SeriesId == id).ToListAsync(ct);
@@ -875,7 +892,9 @@ public class SeriesController(
         var suppressed = await recommendationFeedback.SuppressedAsync(currentUser.UserId, ct);
         return Ok(HiddenContentService.Without(
             related.Where(r => !long.TryParse(r.ProviderId, out var providerId) || !suppressed.Contains(providerId)).ToList(),
-            await hidden.PredicateAsync(related, ct)));
+            await hidden.PredicateAsync(related, ct))
+            .Select(r => r.SlimForWire())
+            .ToList());
     }
 
     /// <summary>
@@ -945,6 +964,7 @@ public class SeriesController(
             .Where(r => !long.TryParse(r.ProviderId, out var providerId) ||
                 !ownedSet.Contains(providerId) && !suppressed.Contains(providerId))
             .Take(RailSize)
+            .Select(r => r.SlimForWire())
             .ToList());
     }
 
@@ -1176,10 +1196,16 @@ public class SeriesController(
         var seriesKey = SeriesIdentity.For(series);
         // The join rows cascade away with the series, and tag-scoped connections still need them.
         var tagIds = await db.SeriesTags.Where(st => st.SeriesId == id).Select(st => st.TagId).ToListAsync(ct);
+        var fileIds = await db.ChapterFiles.Where(f => f.SeriesId == id).Select(f => f.Id).ToListAsync(ct);
 
         await SeriesRemovalRecord.BumpRecommendationOwnersAsync(db, id, ct);
         db.Series.Remove(series);
         await db.SaveChangesAsync(ct);
+        foreach (var fileId in fileIds)
+        {
+            archives?.Invalidate(fileId);
+        }
+        archives?.InvalidateSeriesPageSlices(id);
         if (diskPlan is not null)
         {
             await DeleteSeriesFromDiskAsync(diskPlan, binned, doomed, deletion, id);
@@ -1529,7 +1555,7 @@ public class SeriesController(
     [HttpPost("{id:int}/move")]
     public async Task<IActionResult> Move(int id, [FromBody] MoveSeriesRequest request, CancellationToken ct)
     {
-        var result = await new SeriesMoveService(db, currentUser, kavitaScans, logger)
+        var result = await new SeriesMoveService(db, currentUser, kavitaScans, logger, archives)
             .MoveAsync(id, request.RootFolderId, request.MoveFiles, ct);
         switch (result.Failure)
         {

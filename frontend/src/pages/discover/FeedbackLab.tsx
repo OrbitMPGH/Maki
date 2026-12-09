@@ -309,7 +309,6 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
                   compact
                   mood="asleep"
                   title={t`No feedback yet`}
-                  description={t`Thumbs, hide or dismiss a recommendation and it shows up here.`}
                 />
               )}
 <div className="signals-feed-body">

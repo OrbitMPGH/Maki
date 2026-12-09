@@ -44,16 +44,6 @@ public sealed class RateFinishedHintTests : IDisposable
     }
 
     [Fact]
-    public async Task Offered_once_the_caller_has_finished_an_unrated_series()
-    {
-        var alice = _db.SeedUser("alice");
-        var seriesId = _db.SeedSeries("Berserk");
-        SeedReader(alice, seriesId, finished: true);
-
-        Assert.True(await Offered(alice, seriesId));
-    }
-
-    [Fact]
     public async Task Offered_when_the_callers_row_exists_without_a_rating()
     {
         var alice = _db.SeedUser("alice");

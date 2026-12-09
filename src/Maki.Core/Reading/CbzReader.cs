@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.IO.Compression;
 using Maki.Core.Io;
 
@@ -199,22 +200,29 @@ public static class CbzReader
     private const int MaxPresizeBytes = 64 * 1024 * 1024;
 
     /// <summary>A single page has no business exceeding this; a corrupt or hostile entry that claims more is refused.</summary>
-    private const long MaxEntryBytes = 64 * 1024 * 1024;
+    public const long MaxEntryBytes = 64 * 1024 * 1024;
 
     /// <summary>Copies at most <paramref name="maxBytes"/> from <paramref name="source"/>, returning false if more remained.</summary>
-    private static bool CopyBounded(Stream source, Stream destination, long maxBytes)
+    internal static bool CopyBounded(Stream source, Stream destination, long maxBytes)
     {
-        var buffer = new byte[81920];
-        long total = 0;
-        int read;
-        while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+        var buffer = ArrayPool<byte>.Shared.Rent(65536);
+        try
         {
-            total += read;
-            if (total > maxBytes) return false;
-            destination.Write(buffer, 0, read);
-        }
+            long total = 0;
+            int read;
+            while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                total += read;
+                if (total > maxBytes) return false;
+                destination.Write(buffer, 0, read);
+            }
 
-        return true;
+            return true;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     /// <summary>

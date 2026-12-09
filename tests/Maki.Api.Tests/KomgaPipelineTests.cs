@@ -148,6 +148,40 @@ public sealed class KomgaPipelineTests : IDisposable
     }
 
     [Fact]
+    public async Task A_maki_session_cookie_in_the_jar_does_not_refuse_komga_writes()
+    {
+        using var factory = new WebApplicationFactory<Program>();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var seeded = await ReadingAppSeed.SeedAsync(factory, Path.Combine(_configDir, "library"),
+            (SettingKeys.KomgaEnabled, "true"));
+
+        // Mihon shares its cookie jar with its WebView, so a Maki sign-in there rides along, without
+        // the antiforgery header the SPA would add.
+        await CookieSession.SignInAsync(factory, client,
+            new MakiUser { UserName = "web-reader", Permissions = MakiPermission.Admin }, "correct-horse-battery");
+        client.DefaultRequestHeaders.Remove(AntiforgeryCookieFilter.HeaderName);
+        var basic = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("mihon:" + seeded.Token)));
+
+        var search = new HttpRequestMessage(HttpMethod.Post, "/komga/api/v1/series/list?page=0&sort=relevance%2Casc")
+        {
+            Content = new StringContent(
+                """{"condition":{"allOf":[{"deleted":{"operator":"isFalse"}}]},"fullTextSearch":"pipeline"}""",
+                Encoding.UTF8, "application/json")
+        };
+        search.Headers.Authorization = basic;
+        var series = await client.SendAsync(search);
+        Assert.Equal(HttpStatusCode.OK, series.StatusCode);
+        Assert.Contains($"\"id\":\"{seeded.SeriesId}\"", await series.Content.ReadAsStringAsync());
+
+        var patch = new HttpRequestMessage(HttpMethod.Patch, $"/komga/api/v1/books/{seeded.ChapterId}/read-progress")
+        {
+            Content = JsonContent.Create(new { completed = true })
+        };
+        patch.Headers.Authorization = basic;
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(patch)).StatusCode);
+    }
+
+    [Fact]
     public async Task The_built_in_readers_offset_within_a_page_stays_out_of_komga()
     {
         using var factory = new WebApplicationFactory<Program>();

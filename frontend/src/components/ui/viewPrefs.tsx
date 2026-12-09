@@ -1,6 +1,7 @@
 import { type ComponentPropsWithRef, type ReactNode, useMemo, useState } from 'react'
 import { ActionIcon, Menu, SegmentedControl, Tooltip } from '@mantine/core'
 import { IconCheck, IconDots, IconLayoutGrid, IconLayoutList, IconTable } from '../../lib/icons'
+import { onRovingKeyDown } from '../../lib/rovingFocus'
 import { msg } from '@lingui/core/macro'
 import { useLingui as useLinguiMacro } from '@lingui/react/macro'
 import { useLingui } from '@lingui/react'
@@ -146,7 +147,7 @@ export type ViewPrefs = ReturnType<typeof useViewPrefs>
 export function ViewModeToggle({
   value,
   onChange,
-  size = 'sm',
+  size: _size = 'sm',
   withTable = false,
 }: {
   value: TableViewMode
@@ -157,29 +158,38 @@ export function ViewModeToggle({
   withTable?: boolean
 }) {
   const { t } = useLinguiMacro()
-  const option = (mode: TableViewMode, label: string, icon: ReactNode) => ({
-    value: mode,
-    label: (
-      <Tooltip label={label} withArrow>
-        <span className="view-mode-option" role="img" aria-label={label}>
-          {icon}
-        </span>
-      </Tooltip>
-    ),
-  })
+  const options: Array<{ mode: TableViewMode; label: string; icon: ReactNode }> = [
+    { mode: 'grid', label: t`Grid view`, icon: <IconLayoutGrid size={16} /> },
+    { mode: 'list', label: t`List view`, icon: <IconLayoutList size={16} /> },
+    ...(withTable ? [{ mode: 'table' as const, label: t`Table view`, icon: <IconTable size={16} /> }] : []),
+  ]
   return (
-    <SegmentedControl
-      className="view-mode-toggle"
-      size={size}
-      value={value}
-      onChange={(v) => onChange(v as TableViewMode)}
+    <div
+      role="radiogroup"
       aria-label={t`View`}
-      data={[
-        option('grid', t`Grid view`, <IconLayoutGrid size={16} />),
-        option('list', t`List view`, <IconLayoutList size={16} />),
-        ...(withTable ? [option('table', t`Table view`, <IconTable size={16} />)] : []),
-      ]}
-    />
+      className="view-mode-toggle"
+      onKeyDown={onRovingKeyDown}
+    >
+      {options.map(({ mode, label, icon }) => {
+        const active = value === mode
+        return (
+          <button
+            key={mode}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            aria-label={label}
+            tabIndex={active ? 0 : -1}
+            className="view-mode-option"
+            data-active={active || undefined}
+            data-tip={label}
+            onClick={() => onChange(mode)}
+          >
+            {icon}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 

@@ -2,6 +2,7 @@ using Maki.Api.Configuration;
 using Maki.Api.Services;
 using Maki.Api.Services.Upscaling;
 using Maki.Core.Entities;
+using Maki.Core.Import;
 using Maki.Core.Quality;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
@@ -96,7 +97,8 @@ public class HousekeepingJob(
             logger.LogDebug(ex, "Could not clean {Dir}", tmpDir);
         }
 
-        return true;
+        SevenZipExtractor.SweepStaleWorkspaces(tmpDir, TimeSpan.FromDays(1), ct);
+        return !ct.IsCancellationRequested;
     }
 
     public async Task Execute(IJobExecutionContext context)
@@ -124,23 +126,28 @@ public class HousekeepingJob(
                     return;
                 }
 
-                // Upgrade probes scratch under here and clean up after themselves; one still running
-                // must not lose its folder mid-download.
-                if (Path.GetFileName(dir) == "probe" && Directory.GetLastWriteTimeUtc(dir) > DateTime.UtcNow.AddHours(-1))
+                // Something writing here now (a download, an upgrade probe's scratch) keeps its folder.
+                var name = Path.GetFileName(dir);
+                if (activeIds.Contains(name) || Directory.GetLastWriteTimeUtc(dir) > DateTime.UtcNow.AddHours(-1))
                 {
                     continue;
                 }
 
-                if (!activeIds.Contains(Path.GetFileName(dir)))
+                // The ids were read before the walk, and a retry may have requeued a row since.
+                if (int.TryParse(name, out var id) && await db.DownloadQueue.IgnoreQueryFilters().AnyAsync(q =>
+                        q.Id == id && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed &&
+                        q.Status != QueueStatus.Cancelled, ct))
                 {
-                    try
-                    {
-                        Directory.Delete(dir, recursive: true);
-                    }
-                    catch (Exception ex)
-                    {
-                        logger.LogDebug(ex, "Could not delete cache dir {Dir}", dir);
-                    }
+                    continue;
+                }
+
+                try
+                {
+                    Directory.Delete(dir, recursive: true);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogDebug(ex, "Could not delete cache dir {Dir}", dir);
                 }
             }
         }
@@ -162,6 +169,8 @@ public class HousekeepingJob(
                 return;
             }
         }
+
+        SevenZipExtractor.SweepStaleWorkspaces(Path.GetTempPath(), TimeSpan.FromDays(1), ct);
 
         // Reader thumbnails. Regenerable on demand, so anything doubtful is safe to delete.
         // Two kinds of garbage, and only the first used to be collected:
@@ -454,7 +463,7 @@ public class HousekeepingJob(
     }
 
     private static readonly System.Text.RegularExpressions.Regex ReaderCacheName =
-        new(@"^(\d+)-(\d+)-\d+(\.full)?\.jpg$", System.Text.RegularExpressions.RegexOptions.Compiled);
+        new(@"^(\d+)-(\d+)-\d+(\.full)?\.(?:jpg|webp)$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>
     /// Keeps the renders of the file's current version: its size and the newest write-time stamp
@@ -463,7 +472,7 @@ public class HousekeepingJob(
     internal static void PruneReaderCacheDir(string dir, string currentSize)
     {
         var files = new List<(string Path, bool Sized, long Stamp)>();
-        foreach (var file in Directory.GetFiles(dir, "*.jpg"))
+        foreach (var file in Directory.GetFiles(dir, "*.jpg").Concat(Directory.GetFiles(dir, "*.webp")))
         {
             var match = ReaderCacheName.Match(System.IO.Path.GetFileName(file));
             files.Add(match.Success

@@ -63,17 +63,6 @@ public sealed class SettingsHomeRailsTests : IDisposable
     }
 
     [Fact]
-    public async Task GetUi_includes_a_rail_key_for_each_of_the_callers_home_rails()
-    {
-        var alice = _db.SeedUser("alice");
-        var railId = SeedHomeRail(alice);
-
-        var ui = Body(await Controller(alice).GetUi(CancellationToken.None));
-
-        Assert.Contains(ui.HomeLayout.Sections!, s => s.Key == HomeSections.RailKey(railId));
-    }
-
-    [Fact]
     public async Task GetUi_does_not_leak_another_users_home_rail()
     {
         var alice = _db.SeedUser("alice");

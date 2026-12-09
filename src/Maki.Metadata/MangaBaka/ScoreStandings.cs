@@ -1,5 +1,11 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
+using Maki.Core.Io;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
+using SQLitePCL;
 
 namespace Maki.Metadata.MangaBaka;
 
@@ -35,7 +41,8 @@ public sealed record ScoreShares(int GroupSize, IReadOnlyList<double> AtOrAbove)
 /// <c>ScoreStandingsWarmJob</c> after startup and after a dump install so a detail card never waits on it.
 /// </para>
 /// </summary>
-public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = ScoreStandings.MinGroupSize)
+public class ScoreStandings(
+    MangaBakaDumpOptions options, int minGroupSize = ScoreStandings.MinGroupSize, ILogger<ScoreStandings>? logger = null)
 {
     public const double PopularShare = 0.2;
     public const int MinGroupSize = 1000;
@@ -51,7 +58,19 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
         long StampLength);
 
     private readonly SemaphoreSlim _lock = new(1, 1);
-    private Snapshot? _snapshot;
+    private volatile Snapshot? _snapshot;
+    private int _prefetching;
+
+    internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
+
+    /// <summary>SQLite busy timeout for the browse scan (matches Microsoft.Data.Sqlite's 30 s default).</summary>
+    internal int BusyTimeoutMs { get; init; } = RawSql.StandingsBusyTimeoutMs;
+
+    /// <summary>Test hook: the latest in-flight or completed prefetch task.</summary>
+    internal Task PrefetchTaskForTest { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Test hook: runs once a build has acquired <see cref="_lock"/>, before scanning SQLite.</summary>
+    internal Action? OnBuildLockAcquiredForTest { get; set; }
 
     public virtual async Task<ScoreStanding?> GetAsync(string? type, double? rating, CancellationToken ct = default)
     {
@@ -76,8 +95,52 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
         return new ScoreStanding(group, sorted.Length, 100.0 * below / sorted.Length, snapshot.Histograms[group]);
     }
 
-    /// <summary>Builds the snapshot ahead of the first detail card; a no-op while it is current.</summary>
-    public Task WarmAsync(CancellationToken ct = default) => LoadAsync(ct);
+    /// <summary>
+    /// Builds the snapshot ahead of the first detail card; a no-op while it is current. A build here
+    /// drops the dump from the page cache afterwards, since no search is reading it at startup or
+    /// after an install; an on-demand build keeps the pages a search session is using.
+    /// </summary>
+    public Task WarmAsync(CancellationToken ct = default) => LoadAsync(ct, dropAfterBuild: true);
+
+    /// <summary>
+    /// Starts a single-flight background load for an active Discover request (keeping OS page cache
+    /// warm) when not already current, so a subsequent detail lookup does not wait on it.
+    /// </summary>
+    public virtual void Prefetch(CancellationToken ct = default)
+    {
+        if (ct.IsCancellationRequested)
+        {
+            return;
+        }
+
+        var info = new FileInfo(options.DatabasePath);
+        if (!info.Exists || (_snapshot is { } cached && Matches(cached, info)))
+        {
+            return;
+        }
+
+        if (Interlocked.CompareExchange(ref _prefetching, 1, 0) != 0)
+        {
+            return;
+        }
+
+        PrefetchTaskForTest = Task.Run(async () =>
+        {
+            try
+            {
+                await LoadAsync(ct, dropAfterBuild: false);
+            }
+            catch (Exception ex)
+            {
+                // Best-effort prefetch; the real caller will observe any failure on its own call.
+                logger?.LogDebug(ex, "Score standings prefetch failed");
+            }
+            finally
+            {
+                Volatile.Write(ref _prefetching, 0);
+            }
+        }, CancellationToken.None);
+    }
 
     public virtual async Task<ScoreShares?> GetSharesAsync(CancellationToken ct = default)
     {
@@ -96,7 +159,7 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
         return new ScoreShares(sorted.Length, shares);
     }
 
-    private async Task<Snapshot?> LoadAsync(CancellationToken ct)
+    private async Task<Snapshot?> LoadAsync(CancellationToken ct, bool dropAfterBuild = false)
     {
         var info = new FileInfo(options.DatabasePath);
         if (!info.Exists)
@@ -123,9 +186,20 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
                 return raced;
             }
 
-            var built = await Task.Run(() => Build(info), ct);
-            _snapshot = built;
-            return built;
+            try
+            {
+                OnBuildLockAcquiredForTest?.Invoke();
+                var built = await Task.Run(() => Build(info, ct), ct);
+                _snapshot = built;
+                return built;
+            }
+            finally
+            {
+                if (dropAfterBuild)
+                {
+                    DropCache(options.DatabasePath);
+                }
+            }
         }
         finally
         {
@@ -136,31 +210,51 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
     private static bool Matches(Snapshot snapshot, FileInfo info) =>
         info.LastWriteTimeUtc.Ticks == snapshot.StampTicks && info.Length == snapshot.StampLength;
 
-    private Snapshot Build(FileInfo info)
+    private Snapshot Build(FileInfo info, CancellationToken ct)
     {
-        var byType = new Dictionary<string, List<(long Rank, double Rating)>>(StringComparer.Ordinal);
+        var byType = new Dictionary<string, List<(long Rank, int Order, double Rating)>>(StringComparer.Ordinal);
         using (var conn = new SqliteConnection($"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False"))
         {
             conn.Open();
             var source = MangaBakaDumpService.BrowseSource(conn);
-            using var cmd = conn.CreateCommand();
             // Without NOT INDEXED the planner walks the partial title index and reads each row by id,
             // random reads across the table that take seconds on a cold disk. Storage order is one pass.
-            cmd.CommandText = $"""
+            var sql = $"""
                 SELECT type, rating, popularity_type_current FROM {source} NOT INDEXED
                 WHERE state = 'active' AND type IS NOT NULL AND type != 'novel'
                   AND rating IS NOT NULL AND popularity_type_current IS NOT NULL
                 """;
-            using var reader = cmd.ExecuteReader();
-            while (reader.Read())
+            var handle = conn.Handle ?? throw new InvalidOperationException("SQLite connection is not open.");
+            raw.sqlite3_busy_timeout(handle, BusyTimeoutMs);
+            if (ct.CanBeCanceled)
             {
-                var type = reader.GetString(0);
-                if (!byType.TryGetValue(type, out var rows))
-                {
-                    byType[type] = rows = [];
-                }
+                raw.sqlite3_progress_handler(handle, 1000, static state => ((CancellationToken)state!).IsCancellationRequested ? 1 : 0, ct);
+            }
 
-                rows.Add((reader.GetInt64(2), reader.GetDouble(1)));
+            try
+            {
+                using var query = RawSql.Prepare(handle, sql, ct);
+                var stmt = query.Handle;
+                while (query.Step())
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var text = raw.sqlite3_column_text(stmt, 0);
+                    var len = raw.sqlite3_column_bytes(stmt, 0);
+                    var type = InternTypeUtf8(text, len);
+                    if (!byType.TryGetValue(type, out var rows))
+                    {
+                        byType[type] = rows = [];
+                    }
+
+                    rows.Add((raw.sqlite3_column_int64(stmt, 2), rows.Count, raw.sqlite3_column_double(stmt, 1)));
+                }
+            }
+            finally
+            {
+                if (ct.CanBeCanceled)
+                {
+                    raw.sqlite3_progress_handler(handle, 0, null, null);
+                }
             }
         }
 
@@ -169,7 +263,14 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
         foreach (var (type, rows) in byType)
         {
             var keep = (int)Math.Ceiling(rows.Count * PopularShare);
-            var popular = rows.OrderBy(r => r.Rank).Take(keep).Select(r => r.Rating).ToArray();
+            var span = CollectionsMarshal.AsSpan(rows);
+            span.Sort(default(RankOrder));
+            var popular = new double[keep];
+            for (var i = 0; i < keep; i++)
+            {
+                popular[i] = span[i].Rating;
+            }
+
             all.AddRange(popular);
             if (popular.Length >= minGroupSize)
             {
@@ -184,6 +285,35 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
 
         var histograms = groups.ToDictionary(g => g.Key, g => Histogram(g.Value), StringComparer.Ordinal);
         return new Snapshot(groups, histograms, info.LastWriteTimeUtc.Ticks, info.Length);
+    }
+
+    private readonly struct RankOrder : IComparer<(long Rank, int Order, double Rating)>
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public int Compare((long Rank, int Order, double Rating) a, (long Rank, int Order, double Rating) b)
+        {
+            var byRank = a.Rank.CompareTo(b.Rank);
+            return byRank != 0 ? byRank : a.Order.CompareTo(b.Order);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static string InternTypeUtf8(utf8z text, int len)
+    {
+        if (len <= 0)
+        {
+            return string.Empty;
+        }
+
+        ref readonly var first = ref text.GetPinnableReference();
+        var utf8 = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.AsRef(in first), len);
+        if (utf8.SequenceEqual("manga"u8)) return "manga";
+        if (utf8.SequenceEqual("manhwa"u8)) return "manhwa";
+        if (utf8.SequenceEqual("manhua"u8)) return "manhua";
+        if (utf8.SequenceEqual("oel"u8)) return "oel";
+        if (utf8.SequenceEqual("one-shot"u8)) return "one-shot";
+        if (utf8.SequenceEqual("doujinshi"u8)) return "doujinshi";
+        return Encoding.UTF8.GetString(utf8);
     }
 
     private static int[] Histogram(double[] ratings)

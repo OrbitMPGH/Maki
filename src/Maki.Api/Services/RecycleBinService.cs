@@ -96,7 +96,8 @@ public static class RecycleBin
 /// <summary>The one rename the bin uses, virtual so tests can stand in a move that fails or crosses volumes.</summary>
 public class RecycleBinMover
 {
-    public virtual MoveOutcome Move(string source, string target) => SameVolumeMove.Move(source, target);
+    public virtual MoveOutcome Move(string source, string target, bool allowLinkFallback) =>
+        SameVolumeMove.Move(source, target, allowLinkFallback);
 }
 
 /// <summary>
@@ -184,7 +185,7 @@ public class RecycleBinService(
                 {
                 }
 
-                if (mover.Move(probe, landed).Result == MoveResult.CrossVolume)
+                if (mover.Move(probe, landed, LinkFallback(rootPath)).Result == MoveResult.CrossVolume)
                 {
                     logger.LogWarning("{Directory} is on another volume than the recycle bin in {Root}", directory, rootPath);
                     return "error.recycleBin.crossVolume";
@@ -263,7 +264,7 @@ public class RecycleBinService(
         }
 
         // The housekeeping purge removes empty bin folders, and may take this one before the move.
-        var outcome = await MoveAsync(entry.OriginalPath, target, ct,
+        var outcome = await MoveAsync(entry.RootPath, entry.OriginalPath, target, ct,
             () => UpgradeTrash.EnsureDirectory(entry.RootPath, Path.GetDirectoryName(target)!));
         if (outcome.Result != MoveResult.Moved)
         {
@@ -293,9 +294,14 @@ public class RecycleBinService(
         await db.RecycleBin.IgnoreQueryFilters().Where(e => ids.Contains(e.Id)).ExecuteDeleteAsync(CancellationToken.None);
     }
 
+    /// <summary>Whether a move in <paramref name="rootPath"/> may link then unlink; see <see cref="SameVolumeMove.Move"/>.</summary>
+    private bool LinkFallback(string rootPath) => UpgradeTrash.HardlinksHoldUpCached(rootPath, logger);
+
     /// <param name="prepare">Run before each retry, to put back a target folder something removed.</param>
-    private async Task<MoveOutcome> MoveAsync(string from, string to, CancellationToken ct, Action? prepare = null)
+    private async Task<MoveOutcome> MoveAsync(
+        string rootPath, string from, string to, CancellationToken ct, Action? prepare = null)
     {
+        var linkFallback = LinkFallback(rootPath);
         for (var attempt = 0; ; attempt++)
         {
             if (attempt > 0 && prepare is not null)
@@ -310,19 +316,22 @@ public class RecycleBinService(
                 }
             }
 
-            var outcome = mover.Move(from, to);
+            var outcome = mover.Move(from, to, linkFallback);
             if (outcome.Racy)
             {
-                logger.LogWarning("Moved {From} with a check then a rename: the filesystem has no hard links or no-replace rename", from);
+                // Expected where the root's hardlinks do not hold up and the link fallback was turned down.
+                logger.Log(linkFallback ? LogLevel.Warning : LogLevel.Debug,
+                    "Moved {From} with a check then a rename: the filesystem has no no-replace rename, and no hard links that hold up", from);
             }
 
             // A share can report a failure for a rename that happened (an NFS retransmit).
-            if (outcome.Result != MoveResult.Moved && SameVolumeMove.Landed(from, to))
+            if (outcome.Result != MoveResult.Moved && SameVolumeMove.Done(outcome, from, to))
             {
                 return new MoveOutcome(MoveResult.Moved);
             }
 
-            if (outcome.Result != MoveResult.Failed || attempt >= UpgradeTrash.MoveBackoff.Length || !SameVolumeMove.Occupied(from))
+            // An indeterminate move left the target linked, so another try would only meet it as TargetExists.
+            if (outcome.Result != MoveResult.Failed || outcome.Indeterminate || attempt >= UpgradeTrash.MoveBackoff.Length || !SameVolumeMove.Occupied(from))
             {
                 return outcome;
             }
@@ -389,7 +398,7 @@ public class RecycleBinService(
             return new RestoreResult(RestoreStatus.Failed);
         }
 
-        var outcome = await MoveAsync(source, target, ct);
+        var outcome = await MoveAsync(entry.RootPath, source, target, ct);
         switch (outcome.Result)
         {
             case MoveResult.TargetExists:

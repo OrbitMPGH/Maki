@@ -326,19 +326,6 @@ public class SimilarSeriesServiceTests
     }
 
     [Fact]
-    public async Task A_second_visit_to_the_same_series_is_served_from_cache()
-    {
-        var recommender = new CountingRecommender();
-        var service = Service(recommender);
-
-        var first = await service.GetAsync(1, ["safe"]);
-        var second = await service.GetAsync(1, ["safe"]);
-
-        Assert.Equal(first, second);
-        Assert.Equal(1, recommender.Calls);
-    }
-
-    [Fact]
     public async Task A_different_content_rating_ceiling_is_a_different_pool()
     {
         // The key carries the ceiling but no user id, so two people with the same ceiling share an

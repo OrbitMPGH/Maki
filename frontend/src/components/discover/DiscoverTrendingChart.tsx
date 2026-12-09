@@ -9,6 +9,10 @@ import { ScoreInline } from '../ui/ScoreInline'
 import { MetaList } from '../ui/MetaList'
 import type { OpenItem } from '../ui/DiscoverRail'
 import { ShortlistButton } from './ShortlistButton'
+import { heroCoverUrl, recommendationCoverProps } from '../../lib/coverSrcSet'
+import { thumbHashStyle } from '../../lib/thumbhash'
+import { fadeInImage } from '../../lib/useImageReveal'
+import { FadeCover } from './FadeCover'
 import { StatusMark } from './StatusMark'
 
 /** The most ranks on the page, on the widest chart: number one plus five columns of three. CSS hides
@@ -33,7 +37,7 @@ export function DiscoverTrendingChart({
   const [first, ...rest] = items.slice(0, SHOWN)
   if (!first) return null
   const source = sectionSource('trending')
-  const cover = first.thumbUrlHiDpi ?? first.coverUrl ?? first.thumbUrl
+  const cover = heroCoverUrl(first)
   const owned = seriesIdFor(first) != null
   const synopsis = cleanSynopsis(first.description)
 
@@ -44,8 +48,18 @@ export function DiscoverTrendingChart({
           <span aria-hidden>1</span>
           <VisuallyHidden>{t`Number 1`}</VisuallyHidden>
         </span>
-        <button type="button" className="discover-chart-poster" onClick={() => onOpen(first, source)} aria-label={t`View ${first.title}`}>
-          {cover ? <img src={cover} alt="" loading="lazy" decoding="async" /> : <span className="discover-chart-blank" />}
+        <button
+          type="button"
+          className="discover-chart-poster"
+          onClick={() => onOpen(first, source)}
+          aria-label={t`View ${first.title}`}
+          style={cover ? thumbHashStyle(first.thumbHash) : undefined}
+        >
+          {cover ? (
+            <img {...fadeInImage} src={cover} alt="" loading="lazy" decoding="async" />
+          ) : (
+            <span className="discover-chart-blank" />
+          )}
         </button>
         <div className="discover-chart-first-copy">
           <button type="button" className="discover-chart-first-title" onClick={() => onOpen(first, source)}>
@@ -56,12 +70,12 @@ export function DiscoverTrendingChart({
           {synopsis && <p className="discover-chart-synopsis">{synopsis}</p>}
           <div className="discover-chart-actions">
             {owned ? (
-              <Button size="sm" variant="light" rightSection={<IconArrowRight size={14} />} onClick={() => onOpen(first, source)}>
+              <Button size="sm" variant="light" rightSection={<IconArrowRight size={16} />} onClick={() => onOpen(first, source)}>
                 <Trans>View in library</Trans>
               </Button>
             ) : (
               <>
-                <Button size="sm" leftSection={<IconPlus size={14} />} onClick={() => onOpen(first, source)}>
+                <Button size="sm" leftSection={<IconPlus size={16} />} onClick={() => onOpen(first, source)}>
                   <Trans>Add to library</Trans>
                 </Button>
                 <ShortlistButton providerId={first.providerId} title={first.title} source={source} compact />
@@ -72,15 +86,21 @@ export function DiscoverTrendingChart({
       </div>
       <ol className="discover-chart-rest" start={2}>
         {rest.map((item, i) => {
-          const thumbnail = item.thumbUrl ?? item.coverUrl
+          const coverProps = recommendationCoverProps(item)
           return (
             <li key={item.providerId}>
               <button type="button" className="discover-chart-row" onClick={() => onOpen(item, source)}>
                 <span className="discover-chart-row-rank tnum" aria-hidden>
                   {i + 2}
                 </span>
-                {thumbnail ? (
-                  <img src={thumbnail} srcSet={item.thumbUrlHiDpi ? `${item.thumbUrlHiDpi} 2x` : undefined} alt="" loading="lazy" decoding="async" />
+                {coverProps ? (
+                  <FadeCover
+                    {...coverProps}
+                    thumbHash={item.thumbHash}
+                    className="discover-chart-row-cover"
+                    loading="lazy"
+                    decoding="async"
+                  />
                 ) : (
                   <span className="discover-chart-blank" />
                 )}

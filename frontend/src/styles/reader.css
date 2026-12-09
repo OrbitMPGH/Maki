@@ -1,0 +1,1294 @@
+/* --- Reader --------------------------------------------------------------- */
+/* Owns the whole viewport and is deliberately always dark in both themes: page art has to
+   sit on neutral black, same reasoning as the Rewind overlay. */
+body.reader-open {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* The stage is dark in every theme, so these never change with the app theme. */
+:root {
+  --reader-surface: #0a0a0b;
+  --reader-surface-2: #121215;
+  --reader-border: rgba(255, 255, 255, 0.1);
+  --reader-border-strong: rgba(255, 255, 255, 0.16);
+  --reader-ink: #fff;
+  --reader-ink-2: rgba(255, 255, 255, 0.72);
+  --reader-ink-3: rgba(255, 255, 255, 0.58);
+  --reader-ink-4: rgba(255, 255, 255, 0.4);
+  --reader-chip: rgba(10, 10, 11, 0.7);
+  --reader-scrim: rgba(0, 0, 0, 0.7);
+}
+/* App inks and Mantine's gray and light variants flip with the app theme; on the dark stage they
+   are pinned to the reader's own. Notes keep the app surface on purpose, so they are left out. */
+:is(.reader-bar, .reader-end, .reader-message, .reader-shortcuts) {
+  --ink-2: var(--reader-ink-2);
+  --ink-3: var(--reader-ink-3);
+  --mantine-color-dimmed: var(--reader-ink-3);
+  --mantine-color-gray-light: var(--reader-border);
+  --mantine-color-gray-light-hover: rgba(255, 255, 255, 0.14);
+  --mantine-color-gray-light-color: var(--reader-ink-2);
+  --mantine-primary-color-light: color-mix(in srgb, var(--brand) 18%, transparent);
+  --mantine-primary-color-light-hover: color-mix(in srgb, var(--brand) 26%, transparent);
+  --mantine-primary-color-light-color: var(--brand-fg-on-art);
+}
+.reader-end .mantine-Rating-starSymbol:not([data-filled]) {
+  fill: rgba(255, 255, 255, 0.3);
+  stroke: rgba(255, 255, 255, 0.3);
+}
+.reader-root {
+  position: fixed;
+  inset: 0;
+  z-index: 401;
+  color: var(--reader-ink);
+  background: var(--reader-surface);
+}
+/* Auto follows each page's edge colour, so a turn eases between them rather than cutting. */
+.reader-root[data-auto-ground] {
+  transition: background-color var(--dur-slow) var(--ease);
+}
+/* The mouse is hidden once it has rested on the page; the reader drops the attribute while the
+   pointer is on a bar or a menu is open, and any movement. */
+.reader-root[data-cursor-idle],
+.reader-root[data-cursor-idle] *,
+.reader-root[data-cursor-idle] .reader-surface[data-gestures][data-zoomed] {
+  cursor: none;
+}
+/* Bars, cards, the badge and the status pill carry their own dark surfaces. What sits straight on
+   the ground is the loading outline and the failed-page message, so those switch to dark ink on a
+   light ground. The end screen keeps the dark it was drawn for. */
+.reader-root[data-ground='light'] .reader-page-skeleton {
+  background: rgba(0, 0, 0, 0.07);
+  animation-name: reader-page-pulse-light;
+}
+@keyframes reader-page-pulse-light {
+  50% {
+    background: rgba(0, 0, 0, 0.13);
+  }
+}
+.reader-root[data-ground='light'] .reader-paged .mantine-Text-root {
+  color: #2b2b30;
+}
+.reader-root[data-ground='light'] .reader-end {
+  background-color: var(--reader-surface);
+}
+/* The Discover preview opens over the detail modal (z-index 1000), and keeps its top bar up, so
+   the pages sit below it rather than under it. */
+.reader-root[data-preview] {
+  z-index: 1100;
+}
+.reader-preview-body {
+  position: absolute;
+  inset: calc(56px + var(--safe-top)) 0 0;
+  overflow: auto;
+}
+/* A page's outline while the chapter loads. Its own colours: the reader is always dark, and the
+   theme's skeleton grey is a light-mode grey on a light theme. */
+.reader-page-skeleton {
+  height: min(88dvh, 138vw);
+  aspect-ratio: 2 / 3;
+  max-width: 92vw;
+  border-radius: var(--mantine-radius-xs);
+  background: rgba(255, 255, 255, 0.05);
+  animation: reader-page-pulse var(--dur-loop) var(--ease-loop) infinite;
+  transition: opacity var(--dur-medium) var(--ease);
+}
+.reader-page-skeleton[data-leaving] {
+  position: absolute;
+  z-index: 0;
+  opacity: 0;
+  pointer-events: none;
+  animation: none;
+}
+@keyframes reader-page-pulse {
+  50% {
+    background: rgba(255, 255, 255, 0.09);
+  }
+}
+@keyframes reader-page-reveal {
+  from {
+    opacity: 0.01;
+  }
+}
+.reader-page[data-reveal],
+.reader-region[data-reveal] {
+  position: relative;
+  z-index: 1;
+  animation: reader-page-reveal var(--dur-medium) var(--ease);
+}
+/* A colour pulse moves nothing, so it keeps its loop past the global rule's cut. */
+:root[data-reduce-motion] .reader-page-skeleton:not([data-leaving]) {
+  animation-duration: var(--dur-loop) !important;
+  animation-iteration-count: infinite !important;
+}
+
+/* The reader sits above Mantine's popover layer (300), so its own popovers and tooltips
+   (which portal to <body>) must be lifted past it or they render invisibly underneath. */
+:root {
+  --reader-overlay-z-index: 500;
+}
+
+.reader-surface {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  /* Momentum scrolling in continuous mode without rubber-banding the page behind. */
+  overscroll-behavior: contain;
+  /* Keeps the browser's own double-tap zoom and its tap delay out of the way of the reader's. */
+  touch-action: manipulation;
+}
+/* An unzoomed continuous strip has one axis and only one. Belt and braces on top of the width
+   clamp below: `overflow-x` kills the scrollbar a sub-pixel-wide image would otherwise summon,
+   and `touch-action` stops a slightly diagonal swipe from being read as a horizontal pan, which
+   on a phone is the difference between reading and fighting the page. */
+.reader-surface[data-scroll='vertical'] {
+  overflow-x: hidden;
+  touch-action: pan-y;
+}
+/* Single and Double pinch, pan and swipe in script (usePagedGestures), so the browser neither
+   scrolls nor zooms under them. Its own pinch zoom would scale the toolbar with the page. */
+.reader-surface[data-gestures] {
+  touch-action: none;
+}
+/* A zoomed strip pans both ways natively; pinching stays with the reader (useStripZoom). */
+.reader-surface[data-pinch]:not([data-scroll='vertical']) {
+  touch-action: pan-x pan-y;
+}
+.reader-surface[data-gestures][data-zoomed] {
+  cursor: grab;
+}
+.reader-surface[data-gestures][data-panning] {
+  cursor: grabbing;
+}
+.reader-surface[data-swiping] {
+  overflow-x: hidden;
+}
+
+.reader-paged {
+  position: relative;
+  min-height: 100%;
+  display: flex;
+  /* `safe` on both axes: a page wider or taller than the viewport (1:1 on a phone, or zoomed in)
+     is centred by overflowing equally in both directions, and the half that overflows towards the
+     scroll origin can never be scrolled back to. `safe` drops the centring in exactly that case
+     and pins the page to the start edge, which is the half you read first. */
+  align-items: safe center;
+  justify-content: safe center;
+  transform-origin: left top;
+}
+/* Two pages of a spread butt together with no seam: a gap reads as a rendering fault. */
+.reader-paged[data-double='true'] .reader-page {
+  max-width: 50%;
+}
+
+.reader-continuous {
+  /* The containing block for enhanced pages drawn over their images. */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: safe center;
+}
+/* A vertical strip scrolls in one direction, so nothing in it may be wider than the viewport.
+   1:1 means "don't upscale", not "don't fit": a webtoon authored at 1200px still has to come down
+   to a 390px phone, or every page drags sideways and half of it sits outside the scroll range.
+   Lifted only when the reader is deliberately zoomed past 100%, which is the one case where
+   panning is the point. */
+.reader-continuous .reader-fit-original {
+  max-width: 100%;
+  height: auto;
+}
+.reader-continuous[data-zoomed='true'] .reader-fit-original {
+  max-width: none;
+}
+/* Each page of the strip sits in its own box (ContinuousView's StripPage), which lays nothing out:
+   its image is a flex item of the strip, as if the box were not there. Only the last page, with a
+   credit banner fused into its bottom, takes a real box shorter than its image (data-cut), laid out
+   as the strip lays out its pages, so the banner is neither drawn nor scrollable. `clip` on the one
+   axis keeps a page zoomed wider than the strip pannable; `relative` places an enhanced overlay
+   inside the clip. */
+.reader-strip-page {
+  display: contents;
+}
+.reader-strip-page[data-cut] {
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: safe center;
+  overflow-y: clip;
+}
+/* An unloaded page has no intrinsic size, so every lazy image would sit at height 0 inside the
+   first viewport and the browser would fetch them all at once. A placeholder gives the strip a
+   real length until each page reports its own size (ContinuousView sets data-loaded). */
+.reader-continuous .reader-page:not([data-loaded]) {
+  min-height: 60dvh;
+  opacity: 0.01;
+}
+.reader-continuous .reader-page[data-loaded] {
+  transition: opacity var(--dur-medium) var(--ease);
+}
+/* Once a page has loaded, the rest borrow its shape (ContinuousView sets --page-aspect and
+   --page-width from the pages so far), so the strip is close to its real length before they load
+   and the scrollbar stays put. */
+.reader-continuous[data-shaped] .reader-page:not([data-loaded]) {
+  min-height: 0;
+  aspect-ratio: 1 / var(--page-aspect);
+}
+/* Fit height and 1:1 draw every page, loaded or not, at the chapter's common width (--page-width,
+   with 1:1's scale already in it), so slices that come in several widths read as one column. Fit
+   height keeps the typical page within the screen; a page taller than typical runs past it. A
+   chapter of one page size comes out exactly as fitting each page on its own did. */
+.reader-continuous[data-shaped] .reader-fit-original {
+  width: min(var(--page-width), 100%);
+  height: auto;
+}
+.reader-continuous[data-shaped][data-zoomed='true'] .reader-fit-original {
+  width: var(--page-width);
+}
+.reader-continuous[data-shaped] .reader-fit-height {
+  width: min(var(--page-width), 100%, 100dvh / var(--page-aspect));
+  height: auto;
+  max-height: none;
+}
+/* Fit width and Fit screen fill the strip, up to the reader's Max page width when one is set. */
+.reader-continuous .reader-fit-width {
+  width: min(100%, var(--reader-page-max, 100%));
+}
+
+.reader-page {
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.reader-fit-width {
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+}
+/* dvh, not vh: on mobile browsers vh is the *large* viewport (address bar retracted), so a page
+   fitted to it is taller than what is actually on screen until the user scrolls the bar away. */
+.reader-fit-height {
+  max-height: 100dvh;
+  width: auto;
+  max-width: 100%;
+}
+.reader-fit-screen {
+  max-height: 100dvh;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+}
+.reader-fit-original {
+  max-width: none;
+}
+/* In paged mode fit height and fit screen fill the viewport, enlarging a page smaller than it the way
+   fit width does; max-height alone only ever shrank one. The width comes from the page's own ratio
+   (--reader-page-ratio, set by PagedView on the page or its RegionPage box), so the page never distorts. */
+.reader-paged .reader-fit-height,
+.reader-paged .reader-fit-screen,
+.reader-region:is([data-fit='height'], [data-fit='screen']) {
+  width: min(100%, 100dvh * var(--reader-page-ratio, 1000));
+  height: auto;
+  max-height: none;
+}
+
+/* A trimmed, split or turned page (PagedView's RegionPage). The canvas inside takes the fit
+   classes and gives the box its size; `clip` rather than `hidden` keeps this from becoming a scroll
+   container, whose flex min-width of 0 would let a 1:1 page shrink and cut its own edge off. */
+.reader-region {
+  position: relative;
+  overflow: clip;
+}
+.reader-region[data-fit='width'] {
+  width: 100%;
+}
+.reader-paged[data-double='true'] .reader-region {
+  max-width: 50%;
+}
+.reader-paged[data-double='true'] .reader-region .reader-page {
+  max-width: 100%;
+}
+.reader-region-frame {
+  position: absolute;
+  overflow: clip;
+}
+.reader-region-image {
+  position: absolute;
+  max-width: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+/* Enhance output (EnhancedPage). In a RegionPage it fills the region's frame; in the continuous
+   strip it is placed over its page image, which stays in the flow and keeps the strip's layout. */
+.reader-enhanced {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  user-select: none;
+}
+.reader-enhanced-overlay {
+  inset: auto;
+}
+
+/* The page scrubber (PageScrubber): one segment per page, lit up to the page on screen, which
+   takes the full accent. Upscaled pages ahead show lighter, like a video's buffer. The padding is the hit
+   area around the 6px track. */
+.reader-scrub {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 12px 0;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+.reader-scrub-track {
+  --gap: 0px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  height: 6px;
+  border-radius: var(--radius-pill);
+}
+.reader-scrub-track[data-rtl] {
+  flex-direction: row-reverse;
+}
+.reader-scrub[data-gaps] .reader-scrub-track {
+  --gap: 2px;
+}
+.reader-scrub:focus-visible .reader-scrub-track {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 5px;
+}
+.reader-scrub-segment {
+  flex: 1;
+  min-width: 0;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.24);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    height var(--dur-fast) var(--ease),
+    flex-grow var(--dur-fast) var(--ease),
+    border-radius var(--dur-fast) var(--ease);
+}
+.reader-scrub[data-gaps] .reader-scrub-segment {
+  border-radius: 2px;
+}
+.reader-scrub-segment:first-child {
+  border-start-start-radius: var(--radius-pill);
+  border-end-start-radius: var(--radius-pill);
+}
+.reader-scrub-segment:last-child {
+  border-start-end-radius: var(--radius-pill);
+  border-end-end-radius: var(--radius-pill);
+}
+.reader-scrub-segment[data-ready] {
+  background: rgba(255, 255, 255, 0.38);
+}
+.reader-scrub-segment[data-upscaling] {
+  animation: reader-scrub-upscaling calc(var(--dur-loop) / 2) var(--ease-loop) infinite alternate;
+}
+@keyframes reader-scrub-upscaling {
+  to {
+    background: rgba(255, 255, 255, 0.38);
+  }
+}
+/* Pages already passed are a dimmer pink, so the page on screen stands out as the full one. */
+.reader-scrub-segment[data-lit] {
+  background: color-mix(in srgb, var(--mantine-primary-color-filled) 50%, transparent);
+}
+.reader-scrub-segment[data-hover]:not([data-current]) {
+  height: 9px;
+  border-radius: 2px;
+}
+.reader-scrub-segment[data-hover]:not([data-lit]) {
+  background: rgba(255, 255, 255, 0.6);
+}
+/* The page on screen is a larger block, so where you are reads at a glance. */
+.reader-scrub-segment[data-current] {
+  flex-grow: 1.7;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--brand);
+}
+.reader-scrub-segment[data-hover][data-lit] {
+  background: color-mix(in srgb, var(--mantine-primary-color-filled) 70%, #fff);
+}
+/* A page with a note gets a dot above its segment, inside the scrubber's top padding. */
+.reader-scrub-segment[data-noted] {
+  position: relative;
+}
+.reader-scrub-segment[data-noted]::after {
+  content: '';
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--brand);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+/* A bookmark is a small ribbon in the same strip as the note dot, so the two read apart. A page
+   with both shows the dot above the ribbon. */
+.reader-scrub-segment[data-bookmarked] {
+  position: relative;
+}
+.reader-scrub-segment[data-bookmarked]::before {
+  content: '';
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  width: 7px;
+  height: 10px;
+  background: var(--brand);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.reader-scrub-segment[data-bookmarked][data-noted]::after {
+  bottom: calc(100% + 17px);
+}
+/* Page thumbnail above the segment under the pointer. Positioned relative to the scrubber track so
+   it glides continuously with the pointer and stays aligned even while the bottom bar slides. */
+.reader-scrub-preview-pos {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 2px);
+  z-index: 1;
+  transform: translate3d(calc(var(--reader-scrub-x, 0px) - 50%), 0, 0);
+  pointer-events: none;
+}
+.reader-scrub-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--mantine-radius-md);
+  border: 1px solid var(--reader-border);
+  background: var(--reader-surface);
+  color: var(--reader-ink);
+  font-size: var(--type-meta);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  transform-origin: bottom center;
+  animation: reader-scrub-preview-in var(--dur-fast) var(--ease);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+.reader-scrub-preview[data-leaving] {
+  opacity: 0;
+  transform: translateY(6px) scale(0.96);
+  animation: none;
+}
+@keyframes reader-scrub-preview-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+}
+:root[data-reduce-motion] .reader-scrub-preview[data-leaving] {
+  transform: none;
+}
+.reader-scrub-preview-frame {
+  position: relative;
+  width: 120px;
+  height: 172px;
+  border-radius: calc(var(--mantine-radius-md) - 2px);
+  background: var(--reader-surface-2);
+  overflow: hidden;
+}
+.reader-scrub-preview-prev,
+.reader-scrub-preview-img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.reader-scrub-preview-prev {
+  opacity: 1;
+}
+.reader-scrub-preview-img {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.reader-scrub-preview-img[data-loaded] {
+  opacity: 1;
+}
+
+/* Continuous mode's progress rail (ProgressRail): a hairline down the right edge while reading,
+   a draggable track with a handle once the bars are up. It spans the room between the bars either
+   way, so the line does not jump when they appear. Touch only reaches it with the bars up, and it
+   sits a little in from the edge there, clear of Android's back gesture. */
+.reader-rail {
+  position: absolute;
+  right: calc(env(safe-area-inset-right, 0px) + 2px);
+  top: calc(var(--safe-top, 0px) + 56px + 12px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 56px + 12px);
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  width: 24px;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+  pointer-events: none;
+  transition: right var(--dur-base) var(--ease), bottom var(--dur-base) var(--ease);
+}
+/* The rail stands in for the strip's scrollbar, which would sit under it. */
+.reader-root:has(> .reader-rail) > .reader-surface {
+  scrollbar-width: none;
+}
+.reader-root:has(> .reader-rail) > .reader-surface::-webkit-scrollbar {
+  display: none;
+}
+.reader-rail[data-strip] {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 56px + 117px + 12px);
+}
+.reader-rail[data-active] {
+  pointer-events: auto;
+}
+@media (hover: hover) and (pointer: fine) {
+  .reader-rail {
+    pointer-events: auto;
+  }
+}
+@media (pointer: coarse) {
+  .reader-rail[data-active] {
+    right: calc(env(safe-area-inset-right, 0px) + 12px);
+    width: 32px;
+  }
+}
+.reader-rail-track {
+  position: relative;
+  width: 2px;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--reader-border);
+  opacity: 0.7;
+  transition: width var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease);
+}
+/* Grey rather than white, so the track still shows over a white page. */
+.reader-rail:is([data-active], [data-dragging], :hover) .reader-rail-track {
+  width: 6px;
+  opacity: 1;
+  background: rgba(128, 128, 136, 0.55);
+}
+.reader-rail:focus-visible .reader-rail-track {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
+}
+.reader-rail-fill {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: var(--rail-progress);
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--mantine-primary-color-filled) 70%, transparent);
+}
+.reader-rail-thumb {
+  position: absolute;
+  left: 50%;
+  top: var(--rail-progress);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--brand);
+  box-shadow: 0 0 0 2px var(--reader-surface);
+  transform: translate(-50%, -50%) scale(0);
+  transition: transform var(--dur-fast) var(--ease);
+}
+.reader-rail:is([data-active], [data-dragging], :hover) .reader-rail-thumb {
+  transform: translate(-50%, -50%) scale(1);
+}
+.reader-rail-bubble {
+  position: absolute;
+  right: calc(100% + 14px);
+  top: var(--rail-progress);
+  transform: translateY(-50%);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--reader-border);
+  background: var(--reader-surface);
+  color: var(--reader-ink);
+  font-size: var(--type-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* The reader's floating card, shared by the chapter banner and the next-chapter meter. Centred
+   with auto margins rather than left: 50%, which would cap its width at half the screen. Sized in
+   --rc, one design pixel that grows past 1280px wide so the card stays readable on a 4K screen
+   (1.35x at 2560, 1.8x at 3840). */
+.reader-card {
+  --rc: clamp(0.0625rem, 0.028rem + 0.035vw, 0.1125rem);
+  inset-inline: 16px;
+  z-index: var(--reader-overlay-z-index);
+  display: flex;
+  align-items: center;
+  gap: calc(var(--rc) * 12);
+  width: fit-content;
+  max-width: min(calc(var(--rc) * 560), calc(100% - 32px));
+  margin-inline: auto;
+  padding: calc(var(--rc) * 10) calc(var(--rc) * 16) calc(var(--rc) * 10) calc(var(--rc) * 10);
+  border-radius: var(--radius-hero);
+  border: 1px solid var(--reader-border);
+  background: var(--reader-surface-2);
+  color: var(--reader-ink);
+  pointer-events: none;
+}
+.reader-card:not(:has(> .reader-card-cover, > .reader-ring)) {
+  padding-inline-start: calc(var(--rc) * 14);
+}
+.reader-card-cover {
+  width: calc(var(--rc) * 40);
+  aspect-ratio: 2 / 3;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: calc(var(--rc) * 5);
+  box-shadow: 0 0 0 1px var(--reader-border-strong);
+}
+.reader-card-text {
+  display: grid;
+  gap: var(--rc);
+  min-width: 0;
+}
+.reader-card-eyebrow {
+  overflow: hidden;
+  font-size: calc(var(--rc) * 12);
+  font-weight: var(--fw-semibold);
+  color: var(--brand-fg-on-art);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.reader-card-title {
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: calc(var(--rc) * 19);
+  font-weight: var(--fw-bold);
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.reader-card-title[data-wrap] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.reader-card-meta {
+  font-size: calc(var(--rc) * 12);
+  font-variant-numeric: tabular-nums;
+  color: var(--reader-ink-3);
+}
+
+/* Bottom-of-strip meter (NextChapterHint). The ring is the toolbar's upscale ring at a larger
+   size; on touch a full ring turns solid and waits for the finger to lift. */
+.reader-next-chapter-hint {
+  position: fixed;
+  bottom: calc(32px + env(safe-area-inset-bottom, 0px));
+  animation: reader-enhance-status-in var(--dur-medium) var(--ease);
+  transition: opacity var(--dur-medium) var(--ease);
+}
+/* Held still first, then faded, ending with HINT_LINGER_MS in ContinuousView. */
+.reader-next-chapter-hint[data-leaving] {
+  opacity: 0;
+  transition-delay: calc(var(--dur-hint-linger) - var(--dur-medium));
+}
+.reader-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(var(--rc) * 36);
+  height: calc(var(--rc) * 36);
+  flex-shrink: 0;
+  border-radius: 50%;
+  transition: background-color var(--dur-base) var(--ease);
+}
+.reader-ring-svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke-width: 2.5;
+}
+.reader-ring-glyph {
+  width: calc(var(--rc) * 16);
+  height: calc(var(--rc) * 16);
+}
+.reader-ring-track {
+  stroke: rgba(255, 255, 255, 0.14);
+}
+.reader-ring-fill {
+  stroke: var(--brand);
+  stroke-linecap: round;
+  /* Half the fast step: the ring follows the scroll and must not trail it. */
+  transition: stroke-dashoffset calc(var(--dur-fast) / 2) linear;
+}
+.reader-next-chapter-hint[data-state='ready'] .reader-ring {
+  background: var(--brand);
+  color: var(--brand-on);
+}
+.reader-next-chapter-hint[data-state='ready'] .reader-ring-svg {
+  display: none;
+}
+.reader-next-chapter-hint[data-state='end'] .reader-ring {
+  color: var(--reader-ink-4);
+}
+.reader-next-chapter-hint[data-state='end'] .reader-card-title {
+  color: var(--reader-ink-2);
+}
+/* The meter and the upscale pill share the bottom slot; a pull in progress wins it. */
+.reader-root:has(.reader-next-chapter-hint) .reader-enhance-status {
+  visibility: hidden;
+}
+
+/* "Skip recap" at a chapter's start (RecapSkip), in the same bottom slot. The offer is a button,
+   so unlike the other reader cards it takes the pointer. */
+.reader-recap-skip {
+  position: fixed;
+  bottom: calc(32px + env(safe-area-inset-bottom, 0px));
+  font: inherit;
+  animation: reader-enhance-status-in var(--dur-medium) var(--ease);
+  transition:
+    opacity var(--dur-medium) var(--ease),
+    border-color var(--dur-base) var(--ease);
+}
+.reader-recap-skip[data-state='offer'] {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.reader-recap-skip[data-state='offer']:hover {
+  border-color: var(--reader-border-strong);
+}
+.reader-recap-skip:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.reader-recap-skip .reader-ring {
+  background: var(--brand);
+  color: var(--brand-on);
+}
+.reader-recap-skip[data-leaving] {
+  opacity: 0;
+  pointer-events: none;
+}
+.reader-root:has(.reader-recap-skip) .reader-enhance-status {
+  visibility: hidden;
+}
+
+/* Server enhance progress (ServerEnhanceStatus): a pill with a sweep while the page waits or
+   runs and a fill once it is loading. */
+.reader-enhance-status {
+  position: fixed;
+  left: 50%;
+  bottom: calc(32px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: var(--reader-overlay-z-index);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--reader-border);
+  background: var(--reader-surface-2);
+  color: var(--reader-ink);
+  font-size: var(--type-meta);
+  pointer-events: none;
+  animation: reader-enhance-status-in var(--dur-medium) var(--ease);
+}
+.reader-enhance-status-bar {
+  width: 160px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+.reader-enhance-status-method {
+  margin-right: 8px;
+  color: var(--reader-ink-3);
+}
+.reader-enhance-status-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--brand);
+  transition: width var(--dur-slow) var(--ease);
+}
+.reader-enhance-status[data-phase='queued'] .reader-enhance-status-fill,
+.reader-enhance-status[data-phase='working'] .reader-enhance-status-fill {
+  width: 35%;
+  animation: reader-enhance-sweep var(--dur-loop) var(--ease-loop) infinite;
+}
+.reader-enhance-status[data-phase='queued'] .reader-enhance-status-fill {
+  opacity: 0.45;
+  animation-duration: calc(var(--dur-loop) * 1.5);
+}
+.reader-enhance-status[data-phase='loading'] .reader-enhance-status-fill {
+  width: 85%;
+}
+.reader-enhance-status[data-phase='failed'] {
+  color: var(--reader-ink-2);
+}
+@keyframes reader-enhance-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+
+/* The quiet form (ServerEnhanceStatus, `line`): a hairline on the screen's bottom edge, sweeping in
+   reading direction while the page waits or runs, filling once it loads. */
+.reader-enhance-line {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--reader-overlay-z-index);
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+  animation: reader-enhance-status-in var(--dur-medium) var(--ease);
+}
+.reader-enhance-line[data-rtl] {
+  transform: scaleX(-1);
+}
+.reader-enhance-line-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--brand);
+  transition: width var(--dur-slow) var(--ease);
+}
+.reader-enhance-line[data-phase='queued'] .reader-enhance-line-fill,
+.reader-enhance-line[data-phase='working'] .reader-enhance-line-fill {
+  width: 25%;
+  animation: reader-enhance-line-sweep var(--dur-loop) var(--ease-loop) infinite;
+}
+.reader-enhance-line[data-phase='queued'] .reader-enhance-line-fill {
+  opacity: 0.4;
+  animation-duration: calc(var(--dur-loop) * 1.5);
+}
+.reader-enhance-line[data-phase='loading'] .reader-enhance-line-fill {
+  width: 85%;
+}
+.reader-enhance-line[data-phase='done'] {
+  animation: reader-enhance-line-out var(--dur-linger) var(--ease) forwards;
+}
+.reader-enhance-line[data-phase='failed'] .reader-enhance-line-fill {
+  background: var(--danger);
+  opacity: 0.7;
+}
+.reader-enhance-line[data-phase='failed'] {
+  animation: reader-enhance-line-out calc(var(--dur-linger) * 2) var(--ease) forwards;
+}
+@keyframes reader-enhance-line-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(400%);
+  }
+}
+@keyframes reader-enhance-line-out {
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* The same state on the toolbar's compare button while the bars are up. */
+.reader-compare-button {
+  position: relative;
+  overflow: visible;
+}
+.reader-compare-button::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  pointer-events: none;
+  transition: border-color var(--dur-base) var(--ease);
+}
+.reader-compare-button[data-busy]::after {
+  border-color: var(--reader-border);
+  border-top-color: var(--brand);
+  animation: reader-enhance-spin var(--dur-spin) linear infinite;
+}
+.reader-compare[data-phase='queued'] .reader-compare-button::after {
+  border-top-color: color-mix(in srgb, var(--brand) 45%, transparent);
+  animation-duration: calc(var(--dur-spin) * 2);
+}
+.reader-compare[data-phase='done'] .reader-compare-button::after {
+  border-color: var(--brand);
+}
+.reader-compare[data-phase='failed'] .reader-compare-button::after {
+  border-color: color-mix(in srgb, var(--danger) 70%, transparent);
+}
+.reader-compare[data-phase='failed'] .reader-compare-phase {
+  color: var(--danger);
+}
+.reader-compare-phase {
+  white-space: nowrap;
+}
+@keyframes reader-enhance-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes reader-enhance-status-in {
+  from {
+    opacity: 0;
+  }
+}
+:root[data-reduce-motion] .reader-enhance-status[data-phase='queued'] .reader-enhance-status-fill,
+:root[data-reduce-motion] .reader-enhance-status[data-phase='working'] .reader-enhance-status-fill,
+:root[data-reduce-motion] .reader-enhance-line[data-phase='queued'] .reader-enhance-line-fill,
+:root[data-reduce-motion] .reader-enhance-line[data-phase='working'] .reader-enhance-line-fill {
+  width: 100%;
+}
+:root[data-reduce-motion] .reader-compare-button[data-busy]::after {
+  border-color: var(--brand);
+}
+
+/* Auto-hiding chrome. Pointer events are dropped when hidden so the bars never eat a tap
+   meant for the page-turn zones underneath. */
+.reader-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  height: 56px;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-base) var(--ease),
+    transform var(--dur-base) var(--ease);
+  background: var(--reader-surface);
+  color: var(--reader-ink);
+}
+/* The bars grow into the status bar and home indicator areas rather than sitting under them. */
+.reader-bar {
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}
+.reader-bar-top {
+  top: 0;
+  height: calc(56px + var(--safe-top));
+  padding-top: var(--safe-top);
+  border-bottom: 1px solid var(--reader-border);
+  transform: translateY(-8px);
+}
+.reader-bar-bottom {
+  bottom: 0;
+  height: calc(56px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--reader-border);
+  transform: translateY(8px);
+}
+.reader-bar[data-visible='true'] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+:root[data-reduce-motion] .reader-bar-top,
+:root[data-reduce-motion] .reader-bar-bottom {
+  transform: none;
+}
+.reader-bar .mantine-Text-root {
+  color: var(--reader-ink);
+}
+.reader-bar {
+  --reader-bar-gap: var(--mantine-spacing-xs);
+}
+.reader-bar .mantine-ActionIcon-root {
+  --ai-size: 36px;
+}
+/* On a phone the top bar keeps Mantine's size: its two buttons would otherwise push the series
+   meter's text into an ellipsis. */
+@media (max-width: 36em) {
+  .reader-bar {
+    --reader-bar-gap: 4px;
+  }
+  .reader-bar-top .mantine-ActionIcon-root {
+    --ai-size: var(--ai-size-md);
+  }
+}
+
+/* Portalled reader panels sit outside .reader-root, so they follow the app theme. This pins the
+   surface, ink and Mantine variables they read to the stage's dark values in every theme. */
+.reader-dark {
+  color-scheme: dark;
+  --surface: var(--reader-surface-2);
+  --surface-2: var(--reader-surface-2);
+  --surface-raised: var(--reader-surface-2);
+  --surface-sunken: var(--reader-surface);
+  --surface-hover: rgba(255, 255, 255, 0.08);
+  --border: var(--reader-border);
+  --border-raised: var(--reader-border);
+  --border-strong: var(--reader-border-strong);
+  --border-control: var(--reader-ink-4);
+  --ink-hi: var(--reader-ink);
+  --ink: var(--reader-ink);
+  --ink-2: var(--reader-ink-2);
+  --ink-3: var(--reader-ink-3);
+  --ink-4: var(--reader-ink-4);
+  --brand-fg: var(--brand-fg-on-art);
+  --ok: #3fb950;
+  --warn: #d6a327;
+  --info: #4c8dff;
+  --danger: #f2554c;
+  --danger-fg: #ff8b84;
+  --shadow-raised: 0 6px 20px -8px rgba(0, 0, 0, 0.6);
+  --mantine-color-text: var(--reader-ink);
+  --mantine-color-body: var(--reader-surface-2);
+  --mantine-color-dimmed: var(--reader-ink-3);
+  --mantine-color-placeholder: var(--reader-ink-3);
+  --mantine-color-default: var(--reader-surface-2);
+  --mantine-color-default-hover: rgba(255, 255, 255, 0.08);
+  --mantine-color-default-color: var(--reader-ink);
+  --mantine-color-default-border: var(--reader-border-strong);
+  --mantine-color-gray-light: var(--reader-border);
+  --mantine-color-gray-light-hover: rgba(255, 255, 255, 0.14);
+  --mantine-color-gray-light-color: var(--reader-ink-2);
+  --mantine-primary-color-light: color-mix(in srgb, var(--brand) 18%, transparent);
+  --mantine-primary-color-light-hover: color-mix(in srgb, var(--brand) 26%, transparent);
+  --mantine-primary-color-light-color: var(--brand-fg-on-art);
+  color: var(--reader-ink);
+}
+
+/* Reader settings popover (portalled, so not under .reader-bar). */
+.reader-settings-scroll {
+  max-height: calc(100dvh - 72px);
+  overflow-y: auto;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border-radius: inherit;
+}
+.reader-settings-radio {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.reader-settings-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.reader-settings-tile {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 8px 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition:
+    background var(--dur-base) var(--ease),
+    border-color var(--dur-base) var(--ease);
+}
+.reader-settings-tile:hover {
+  background: var(--surface-hover);
+}
+.reader-settings-tile[data-checked] {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+  color: var(--brand-fg);
+}
+.reader-settings-tile:has(input:focus-visible),
+.reader-settings-swatch:has(input:focus-visible) {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.reader-settings-glyph-page {
+  fill: currentColor;
+  fill-opacity: 0.22;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+/* TapZonePreview: forward zones take the accent, back zones a neutral tint, the bars zone stays bare. */
+.reader-tap-preview {
+  flex: none;
+  color: var(--ink-2);
+}
+.reader-tap-preview rect[data-action='next'] {
+  fill: color-mix(in srgb, var(--brand) 45%, transparent);
+}
+.reader-tap-preview rect[data-action='previous'] {
+  fill: color-mix(in srgb, currentColor 22%, transparent);
+}
+.reader-tap-preview rect[data-action='menu'] {
+  fill: transparent;
+}
+.reader-tap-preview text {
+  fill: currentColor;
+  font-size: 11px;
+  font-weight: 600;
+}
+.reader-tap-preview-edge {
+  fill: none;
+  stroke: currentColor;
+  stroke-opacity: 0.5;
+}
+/* TapZoneOverlay: the same colours drawn over the page while the tap zone settings are open. Under
+   the bars and the settings, and never in the way of a tap. */
+.reader-tap-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  animation: reader-tap-overlay-in var(--dur-fast) var(--ease);
+}
+.reader-tap-zone {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--reader-ink);
+  transition:
+    left var(--dur-fast) var(--ease),
+    top var(--dur-fast) var(--ease),
+    width var(--dur-fast) var(--ease),
+    height var(--dur-fast) var(--ease);
+}
+.reader-tap-zone[data-action='next'] {
+  background: color-mix(in srgb, var(--brand) 38%, transparent);
+}
+.reader-tap-zone[data-action='previous'] {
+  background: rgba(255, 255, 255, 0.2);
+}
+.reader-tap-zone[data-action='menu'] {
+  background: rgba(0, 0, 0, 0.18);
+}
+.reader-tap-zone svg {
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+}
+.reader-tap-zone-name {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--reader-chip);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+@keyframes reader-tap-overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+:root[data-reduce-motion] .reader-tap-overlay {
+  animation: none;
+}
+:root[data-reduce-motion] .reader-tap-zone {
+  transition: none;
+}
+.reader-settings-fit {
+  display: block;
+  line-height: 0;
+}
+.reader-settings-swatches {
+  display: flex;
+  gap: 8px;
+}
+.reader-settings-swatch {
+  position: relative;
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  outline: 2px solid var(--border);
+  outline-offset: 2px;
+  cursor: pointer;
+}
+.reader-settings-swatch[data-checked] {
+  outline-color: var(--brand);
+}
+/* The page on screen when there is one, otherwise paper and ink so every filter still reads. */
+.reader-settings-swatch-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #f3ede2 0 55%, #e7a9bd 55% 75%, #2b2b2e 75%);
+  background-size: 260%;
+  background-position: 40% 30%;
+}
+.reader-settings-rows {
+  margin-inline: -6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+.reader-settings-inline-row,
+.reader-settings-choices {
+  margin-inline: -6px;
+}
+.reader-settings-chip {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  gap: 6px;
+  padding: 4px 10px 4px 8px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+  color: var(--brand-fg);
+}
+.reader-settings-chip:hover,
+.reader-settings-chip[data-expanded] {
+  background: color-mix(in srgb, var(--brand) 22%, transparent);
+}
+.reader-settings-chip-caret {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  transition: transform var(--dur-base) var(--ease);
+}
+.reader-settings-chip[data-expanded] .reader-settings-chip-caret {
+  transform: rotate(180deg);
+}
+.reader-settings-switch {
+  justify-content: space-between;
+  gap: 12px;
+}
+.reader-settings .reader-settings-hint {
+  color: var(--ink-3);
+  line-height: 1.45;
+}
+.reader-settings-filled::placeholder {
+  color: transparent;
+}
+.reader-settings .reader-settings-pill {
+  height: 32px;
+}
+.reader-settings-scope strong {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+/* The swatches stay 24px to look at but take a 32px tap. */
+.reader-settings-swatch::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+}

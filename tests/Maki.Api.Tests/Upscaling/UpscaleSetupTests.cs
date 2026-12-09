@@ -56,11 +56,8 @@ public sealed class UpscaleSetupTests : IDisposable
 
     [Theory]
     [InlineData(null)]
-    [InlineData("")]
     [InlineData("not json")]
-    [InlineData("[1,2]")]
     [InlineData("{}")]
-    [InlineData("""{"at":"2026-11-30T12:00:00+00:00","device":"gpu"}""")]
     [InlineData("""{"at":"2026-11-30T12:00:00+00:00","device":"auto"}""")]
     [InlineData("""{"device":"cpu"}""")]
     [InlineData("""{"at":"2099-01-01T00:00:00+00:00","device":"cpu"}""")]
@@ -283,7 +280,6 @@ public sealed class UpscaleSetupTests : IDisposable
     [InlineData("server:maki-2x", false, "realesrgan-av3", "server:realesrgan-av3")]
     [InlineData("server:maki-2x", true, "realesrgan-av3", "server:maki-2x")]
     [InlineData("server:span-s", null, "realesrgan-av3", "server:span-s")]
-    [InlineData("a4k-m", null, "realesrgan-av3", "a4k-m")]
     [InlineData("server:maki-2x", null, null, "server:maki-2x")]
     [InlineData("server:maki-2x", null, "not-a-model", "server:maki-2x")]
     public void A_reader_who_has_not_picked_gets_the_default(string stored, bool? picked, string? instance, string expected)

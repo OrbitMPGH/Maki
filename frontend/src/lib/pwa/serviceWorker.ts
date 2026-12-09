@@ -48,7 +48,7 @@ export function registerServiceWorker(currentUser: () => number | null | undefin
 
 /**
  * On the first visit the page's bootstrap requests go out before the worker controls it, so neither
- * is cached and the next offline launch shows the login form. Once the worker takes control, both
+ * is cached and the next offline launch shows the login form. Once the worker takes control, they
  * are fetched again through it.
  */
 async function warmBootstrap(userId: number | null | undefined): Promise<void> {
@@ -59,6 +59,12 @@ async function warmBootstrap(userId: number | null | undefined): Promise<void> {
     if (typeof apiRoot !== 'string') return
     const me = await fetch(`${apiRoot}/auth/me`, { credentials: 'same-origin' })
     await me.body?.cancel()
+    if (!me.ok) return
+    const headers: Record<string, string> = { 'X-Maki-Language': document.documentElement.lang || 'en' }
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (timeZone) headers['X-Maki-TimeZone'] = timeZone
+    const boot = await fetch(`${apiRoot}/bootstrap`, { credentials: 'same-origin', headers })
+    await boot.body?.cancel()
   } catch {
     // Unreachable right now; the next controlled load caches both.
   }

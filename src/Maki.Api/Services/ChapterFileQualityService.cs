@@ -75,8 +75,9 @@ public class ChapterFileQualityService(
     /// unknown format, so the backfill never retries the same bad file forever.
     /// </summary>
     /// <param name="sampleSize">Pages to decode; 0 reads every page.</param>
+    /// <param name="headerBuffer">A buffer a caller stamping many files reuses (see <see cref="ChapterFileMeasurer.MeasureArchive"/>).</param>
     public void Stamp(ChapterFile file, string absolutePath, SourceKind? sourceKind, string? group,
-        int sampleSize, CancellationToken ct)
+        int sampleSize, CancellationToken ct, byte[]? headerBuffer = null)
     {
         StampTierOnly(file, sourceKind, group);
 
@@ -89,7 +90,7 @@ public class ChapterFileQualityService(
         ChapterFileMeasurement measurement;
         try
         {
-            measurement = ChapterFileMeasurer.MeasureArchive(absolutePath, sampleSize, ct);
+            measurement = ChapterFileMeasurer.MeasureArchive(absolutePath, sampleSize, ct, headerBuffer);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -106,11 +107,36 @@ public class ChapterFileQualityService(
             measurement = new ChapterFileMeasurement(0, null, null, "unknown");
         }
 
+        ApplyMeasurement(file, measurement);
+    }
+
+    /// <summary>
+    /// <see cref="Stamp"/> with a measurement the caller already took, for a download that measured its
+    /// pages before packaging them rather than reading the placed archive back.
+    /// </summary>
+    public void Stamp(ChapterFile file, ChapterFileMeasurement measurement, SourceKind? sourceKind, string? group)
+    {
+        StampTierOnly(file, sourceKind, group);
+        ApplyMeasurement(file, measurement);
+    }
+
+    private void ApplyMeasurement(ChapterFile file, ChapterFileMeasurement measurement)
+    {
         file.PageCount = measurement.PageCount;
         file.MedianWidth = measurement.MedianWidth;
         file.MedianHeight = measurement.MedianHeight;
         file.ImageFormat = measurement.ImageFormat;
         file.MeasuredAtUtc = time.GetUtcNow().UtcDateTime;
+    }
+
+    /// <summary>
+    /// Stamps a verdict <see cref="StampUpscaleAsync"/> would have reached, taken by the caller from the same
+    /// pages before they were packaged. Null is a check without a verdict.
+    /// </summary>
+    public void StampUpscale(ChapterFile file, double? factor)
+    {
+        file.UpscaleFactor = factor;
+        file.UpscaleCheckedAtUtc = time.GetUtcNow().UtcDateTime;
     }
 
     /// <summary>
@@ -149,8 +175,7 @@ public class ChapterFileQualityService(
             }
         }
 
-        file.UpscaleFactor = factor;
-        file.UpscaleCheckedAtUtc = time.GetUtcNow().UtcDateTime;
+        StampUpscale(file, factor);
         return true;
     }
 }

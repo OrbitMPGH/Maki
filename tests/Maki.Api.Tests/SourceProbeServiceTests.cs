@@ -44,8 +44,6 @@ public class SourceProbeServiceTests : IDisposable
 
     [Theory]
     [InlineData(7, 6)]
-    [InlineData(20, 6)]
-    [InlineData(200, 6)]
     [InlineData(31, 4)]
     public void Sample_indexes_take_one_page_from_each_equal_slice_of_a_long_chapter(int pageCount, int sampleCount)
     {

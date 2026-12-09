@@ -14,7 +14,9 @@ using Maki.Core.Naming;
 using Maki.Core.Notifications;
 using Maki.Core.Paths;
 using Maki.Core.Quality;
+using Maki.Core.Reading;
 using Maki.Core.Sources;
+using Maki.Core.Storage;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -61,6 +63,13 @@ public class ChapterDownloadProcessor(
 
     /// <summary>A chapter still behind early access, parked Waiting until it unlocks.</summary>
     public const string EarlyAccessKey = "error.download.earlyAccess";
+
+    internal Func<string, string, bool> Hardlink { get; init; } = FileLinker.TryHardlink;
+
+    /// <summary>Puts an upgrade's packaged copy over the file it replaces.</summary>
+    internal Action<string, string> MoveOver { get; init; } = UpgradeTrash.ReplaceFile;
+
+    internal Func<string, long?> FreeSpace { get; init; } = DiskSpace.AvailableFor;
 
     public Task<DownloadOutcome> ProcessAsync(int queueItemId, CancellationToken ct) =>
         ProcessAsync(queueItemId, [], ct, null, null);
@@ -113,12 +122,15 @@ public class ChapterDownloadProcessor(
         var series = item.Series!;
         var rootFolder = series.RootFolder!;
 
+        // What the chapter held when this started. A file restored from the recycle bin or by an upgrade
+        // revert keeps its old DateAdded, so only the link itself tells it apart from the file a re-download
+        // was queued to replace.
+        var fileAtClaim = chapter.ChapterFileId;
+
         // A plain download revived after its chapter got a file, or lost one on purpose, would overwrite
-        // or undo that. A file or removal older than the row is what the row was queued against.
+        // or undo that.
         if (item.HealthOperationId == null && item.UpgradeInfoJson == null &&
-            await db.Chapters.AnyAsync(c => c.Id == chapter.Id &&
-                ((c.ChapterFile != null && c.ChapterFile.DateAdded >= item.QueuedAt) ||
-                 (c.FileRemovedAt != null && c.FileRemovedAt >= item.QueuedAt)), ct))
+            await FileChangedSinceAsync(chapter.Id, item.QueuedAt, ct))
         {
             await batches.DiscardAsync(series.Id, item.Id);
             item.Status = QueueStatus.Cancelled;
@@ -296,20 +308,35 @@ public class ChapterDownloadProcessor(
             item.PagesDone = pageCount;
 
             // 3. Validate images.
-            await SetStatusAsync(item, QueueStatus.Validating, ct);
+            await SetStatusAsync(item, QueueStatus.Validating, ct, persist: false);
             // Undecodable means undecodable, for every source: a page that is not an image is a
             // failed download, never something to package. Sources that pad chapters with tiny
             // separator images (TopManhua does) are handled where the problem actually was — see
             // ImageValidator.MinTrustedLength — rather than by tolerating some number of broken
             // pages here, which shipped corrupt CBZs whenever the count happened to land under it.
-            foreach (var file in pageFiles)
+            var validated = await ImageValidator.ValidateImagesAsync(pageFiles, ct);
+            var widePages = new List<bool>(pageFiles.Count);
+            // The archive's pages as it will list them, so the file is measured from here rather than read
+            // back once it is in the library.
+            var archivePages = new List<ChapterFileMeasurer.PageFile>(pageFiles.Count);
+            for (var i = 0; i < pageFiles.Count; i++)
             {
-                if (!await ImageValidator.IsValidImageAsync(file, ct))
+                var file = pageFiles[i];
+                var (valid, header) = validated[i];
+                if (!valid)
                 {
                     File.Delete(file); // force re-download on retry
                     logger.LogWarning("Queue item {Id}: page {Page} is not an image", item.Id, Path.GetFileName(file));
                     await FailAsync(item, "error.download.invalidPage", ct, detail: Path.GetFileName(file));
                     return DownloadOutcome.Settled;
+                }
+
+                // Reuse the header validation already parsed; AVIF trusts magic without decoding, so fall back there.
+                widePages.Add(header is { } parsed ? parsed.Width > parsed.Height : ComicInfoPages.IsWideFile(file));
+                var entryName = CbzPackager.EntryName(i, pageFiles.Count, file);
+                if (CbzReader.IsImage(entryName))
+                {
+                    archivePages.Add(new ChapterFileMeasurer.PageFile(entryName, file));
                 }
             }
 
@@ -339,9 +366,10 @@ public class ChapterDownloadProcessor(
             var provenance = new ComicInfoProvenance(
                 source.DisplayName, (otherUpload ? downloaded?.Url : link?.Url) ?? NullIfBlank(mapping.Url),
                 QualityTierResolver.Resolve(source.Kind, null, "", false));
+            var chapterTitleFormat = await naming.ChapterTitleFormatAsync(ct);
             var comicInfo = ComicInfoBuilder.Serialize(
                 ComicInfoBuilder.Build(series, chapter, pageFiles.Count, group, userTags, provenance,
-                    ComicInfoPages.WideFromFiles(pageFiles)));
+                    widePages, chapterTitleFormat));
             var tmpDir = Path.Combine(rootFolder.Path, ".maki", "tmp");
             tmpCbz = Path.Combine(tmpDir, $"{item.Id}.cbz");
             CbzPackager.Package(pageFiles, comicInfo, tmpCbz);
@@ -377,10 +405,20 @@ public class ChapterDownloadProcessor(
             {
                 // Takes the series lock itself, after the archive is measured.
                 return await ApplyUpgradeAsync(item, chapter, series, rootFolder, mapping, source, sourceChapterId,
-                    group, tmpCbz, workingDir, ct);
+                    group, tmpCbz, archivePages, workingDir, ct);
             }
 
             var queueConversion = await ConversionOnAsync(ct);
+
+            // Measured from the pages still in the working dir, before the series lock: the archive holds the
+            // same bytes, and reading it back from the library share under the lock held up every other
+            // writer of the series for the length of a page decode and an FFT.
+            var packagedSize = new FileInfo(tmpCbz).Length;
+            PageMeasurement measured;
+            using (await MeasureGates.AcquireAsync(series.Id, ct))
+            {
+                measured = await MeasurePagesAsync(item, archivePages, ct);
+            }
 
             // Released right after the save below; the using covers every other way out.
             using var seriesLock = await SeriesLocks.SeriesAsync(series.Id, ct);
@@ -388,6 +426,29 @@ public class ChapterDownloadProcessor(
             // The series was loaded when the item was claimed. A rename or move that held the lock
             // meanwhile changed where the folder is, so the path is built from what it is now.
             await db.Entry(series).ReloadAsync(ct);
+
+            // The chapter was read at the claim too. A file linked, or deleted on purpose, while this waited
+            // on the lock would be overwritten or repointed below. Asked before the archive check, which saves the
+            // row: a chapter deleted meanwhile took the row with it.
+            await db.Entry(chapter).ReloadAsync(ct);
+            var chapterGone = db.Entry(chapter).State == EntityState.Detached;
+            if (chapterGone || chapter.ChapterFileId != fileAtClaim || await FileChangedSinceAsync(chapter.Id, item.QueuedAt, ct))
+            {
+                await batches.DiscardAsync(series.Id, item.Id);
+                if (chapterGone)
+                {
+                    // The chapter's delete cascades to this row, so there is nothing left to save.
+                    db.Entry(item).State = EntityState.Detached;
+                }
+                else
+                {
+                    item.Status = QueueStatus.Cancelled;
+                    await db.SaveChangesAsync(CancellationToken.None);
+                }
+
+                TryDeleteDirectory(workingDir);
+                return DownloadOutcome.Settled;
+            }
 
             // Archived between the claim and the lock: the archive's queue sweep may have missed this
             // row, and a file placed now would land in a series that no longer takes downloads.
@@ -437,7 +498,7 @@ public class ChapterDownloadProcessor(
                 {
                     SeriesId = series.Id,
                     RelativePath = relativePath,
-                    Size = new FileInfo(finalPath).Length,
+                    Size = packagedSize,
                     SourceName = mapping.SourceName,
                     DateAdded = DateTime.UtcNow,
                     NamedByMaki = true
@@ -448,7 +509,7 @@ public class ChapterDownloadProcessor(
             {
                 chapterFile.RelativePath = relativePath;
                 chapterFile.NamedByMaki = true;
-                chapterFile.Size = new FileInfo(finalPath).Length;
+                chapterFile.Size = packagedSize;
                 chapterFile.SourceName = mapping.SourceName;
                 chapterFile.DateAdded = DateTime.UtcNow;
                 chapterFile.ReplacedAtUtc = chapterFile.DateAdded;
@@ -467,13 +528,24 @@ public class ChapterDownloadProcessor(
             }
 
             chapterFile.SourceChapterId = sourceChapterId;
-            // Not cancellable: the archive is already in the library. Sampled like the backfill, since the
-            // pages were validated moments ago and a full second read would only repeat that work.
-            quality.Stamp(chapterFile, finalPath, source.Kind, group,
-                ChapterFileMeasureService.SampleSize, CancellationToken.None);
-            if (chapterFile.MeasuredAtUtc is not null)
+            if (measured.Measurement is { } measurement)
             {
-                await quality.StampUpscaleAsync(chapterFile, finalPath, CancellationToken.None);
+                quality.Stamp(chapterFile, measurement, source.Kind, group);
+                if (measured.Upscale is { } upscale)
+                {
+                    quality.StampUpscale(chapterFile, upscale.Factor);
+                }
+            }
+            else
+            {
+                // The pages could not be read where they lie, so the placed archive is read as before. Not
+                // cancellable: the archive is already in the library.
+                quality.Stamp(chapterFile, finalPath, source.Kind, group,
+                    ChapterFileMeasureService.SampleSize, CancellationToken.None);
+                if (chapterFile.MeasuredAtUtc is not null)
+                {
+                    await quality.StampUpscaleAsync(chapterFile, finalPath, CancellationToken.None);
+                }
             }
             chapterFile.ConversionQueuedAtUtc = queueConversion ? DateTime.UtcNow : null;
 
@@ -676,6 +748,15 @@ public class ChapterDownloadProcessor(
         (await PageConversionOptions.ReadAsync(db, ct)).Active is not null;
 
     /// <summary>
+    /// Whether the chapter got a file, or lost one on purpose, at or after <paramref name="queuedAt"/>. A file
+    /// or removal older than the row is what the row was queued against, as with a manual re-download.
+    /// </summary>
+    private Task<bool> FileChangedSinceAsync(int chapterId, DateTime queuedAt, CancellationToken ct) =>
+        db.Chapters.AnyAsync(c => c.Id == chapterId &&
+            ((c.ChapterFile != null && c.ChapterFile.DateAdded >= queuedAt) ||
+             (c.FileRemovedAt != null && c.FileRemovedAt >= queuedAt)), ct);
+
+    /// <summary>
     /// Whether an enabled source this dispatch has not tried lists the chapter. A placeholder only the
     /// current source lists is told apart on fewer pages (<see cref="GhostChapter.MinPagesSoleSource"/>).
     /// </summary>
@@ -808,13 +889,14 @@ public class ChapterDownloadProcessor(
     /// The replacement gate for items carrying an <see cref="UpgradeInfo"/>. The packaged archive is
     /// measured in full and judged again against the file as it is now, under the series' profile as
     /// it is now; a forced item (a user's pick) skips the profile and only faces the hard guards. A
-    /// loss deletes the archive and leaves the library untouched. A win moves the old file into
-    /// <c>.maki-trash</c> and puts the new one at the same relative path, then updates the same
-    /// <see cref="ChapterFile"/> row. Nothing is overwritten in place and no StatsEvent is written.
+    /// loss deletes the archive and leaves the library untouched. A win keeps the old file in
+    /// <c>.maki-trash</c> and puts the new one at the same relative path (<see cref="SwapUpgradeAsync"/>),
+    /// then updates the same <see cref="ChapterFile"/> row. No StatsEvent is written.
     /// </summary>
     private async Task<DownloadOutcome> ApplyUpgradeAsync(
         DownloadQueueItem item, Chapter chapter, Series series, RootFolder rootFolder, SourceMapping mapping,
-        ISource source, string sourceChapterId, string? group, string tmpCbz, string workingDir, CancellationToken ct)
+        ISource source, string sourceChapterId, string? group, string tmpCbz,
+        IReadOnlyList<ChapterFileMeasurer.PageFile> archivePages, string workingDir, CancellationToken ct)
     {
         var info = UpgradeInfo.Parse(item.UpgradeInfoJson);
         if (info is null)
@@ -824,17 +906,41 @@ public class ChapterDownloadProcessor(
             return DownloadOutcome.Settled;
         }
 
-        // Reading every page of the packaged archive is the slow part and touches nothing the lock
-        // protects, so it happens before the lock is taken. The target is judged again under it.
-        var measurement = ChapterFileMeasurer.MeasureArchive(tmpCbz, 0, ct);
-        var upscaleFactor = await ChapterFileMeasurer.UpscaleFactorOfArchiveAsync(tmpCbz, measurement.MedianWidth, ct);
+        // Measuring every page is the slow part and touches nothing the lock protects, so it happens before
+        // the lock is taken. The target is judged again under it. The pages the archive was packaged from are
+        // still in the working dir, so the archive is not read back.
+        var measurement = ChapterFileMeasurer.MeasurePageFiles(archivePages, 0, ct);
+        var upscaleFactor = await ChapterFileMeasurer.UpscaleFactorOfPageFilesAsync(
+            [.. archivePages.Select(p => p.Path)], measurement.MedianWidth, ct);
         var size = new FileInfo(tmpCbz).Length;
         var queueConversion = await ConversionOnAsync(ct);
 
         using var seriesLock = await SeriesLocks.SeriesAsync(series.Id, ct);
 
+        // As on the placement path: a move to another root while this waited changed where the file is.
+        var packagedRoot = rootFolder.Path;
+        await db.Entry(series).ReloadAsync(ct);
+        if (await db.RootFolders.FindAsync([series.RootFolderId], ct) is { } currentRoot)
+        {
+            await db.Entry(currentRoot).ReloadAsync(ct);
+            rootFolder = currentRoot;
+        }
+
+        // The chapter was read when the item started, long before the lock: a link made since is
+        // only visible after a reload.
+        await db.Entry(chapter).ReloadAsync(ct);
+        if (db.Entry(chapter).State == EntityState.Detached)
+        {
+            // The chapter's delete cascades to this row, so there is nothing left to save.
+            await batches.DiscardAsync(series.Id, item.Id);
+            db.Entry(item).State = EntityState.Detached;
+            TryDeleteFile(tmpCbz);
+            TryDeleteDirectory(workingDir);
+            return DownloadOutcome.Settled;
+        }
+
         // Archived between the claim and the lock, as on the placement path.
-        if (await db.Series.Where(s => s.Id == series.Id).Select(s => s.ArchivedAt).FirstOrDefaultAsync(ct) is not null)
+        if (series.ArchivedAt is not null)
         {
             await batches.DiscardAsync(series.Id, item.Id);
             item.Status = QueueStatus.Cancelled;
@@ -844,9 +950,6 @@ public class ChapterDownloadProcessor(
             return DownloadOutcome.Settled;
         }
 
-        // The chapter was read when the item started, long before the lock: a link made since is
-        // only visible after a reload.
-        await db.Entry(chapter).ReloadAsync(ct);
         var current = chapter.ChapterFileId != info.ChapterFileId
             ? null
             : await db.ChapterFiles.FirstOrDefaultAsync(f => f.Id == info.ChapterFileId && f.SeriesId == series.Id, ct);
@@ -949,49 +1052,40 @@ public class ChapterDownloadProcessor(
         }
 
         var beforeSnapshot = UpgradeEvaluator.Snapshot(current, before?.Score ?? 0);
-        var trashRelative = UpgradeTrash.NewRelativePath(rootFolder.Path, series.Id, current.Id.ToString(CultureInfo.InvariantCulture), fileName);
+        var trashRelative = await UpgradeTrash.NewRelativePathAsync(db, rootFolder.Path, series.Id,
+            current.Id.ToString(CultureInfo.InvariantCulture), fileName, ct);
         var trashPath = LibraryPaths.Resolve(rootFolder.Path, trashRelative)!;
         UpgradeTrash.EnsureFolder(rootFolder.Path, series.Id);
         var trashBytes = new FileInfo(finalPath).Length;
-        if (!await UpgradeTrash.MoveIntoTrashAsync(finalPath, trashPath, logger, ct))
-        {
-            TryDeleteFile(tmpCbz);
-            await FailAsync(item, "error.download.upgradeMoveFailed", ct);
-            return DownloadOutcome.Settled;
-        }
 
-        try
+        // Packaged under the root the series was in at the claim. The last step must be a rename on one
+        // volume, since a move across volumes copies over the original in place.
+        if (rootFolder.Path != packagedRoot)
         {
-            File.Move(tmpCbz, finalPath);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            logger.LogWarning(ex, "Could not place upgraded {Path}; restoring the original", finalPath);
+            var staged = Path.Combine(rootFolder.Path, ".maki", "tmp", Path.GetFileName(tmpCbz));
             try
             {
-                File.Move(trashPath, finalPath);
+                Directory.CreateDirectory(Path.GetDirectoryName(staged)!);
+                File.Move(tmpCbz, staged, overwrite: true);
+                tmpCbz = staged;
             }
-            catch (Exception restoreEx) when (restoreEx is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // The chapter now has no file at its path. Say where the original went, loudly, rather
-                // than leave it to be found in the trash (or purged from it).
-                logger.LogError(restoreEx, "Could not restore {Trash} to {Path}; the original is stranded in the trash",
-                    trashPath, finalPath);
-                inbox.Raise(InboxEventType.UpgradeRestoreFailed, new InboxMessage(
-                    Key: "inbox.upgrade.restoreFailed",
-                    Params: InboxMessage.Args(new
-                    {
-                        chapter = chapter.Number?.ToString("0.###", CultureInfo.InvariantCulture) ?? chapter.Title,
-                        trashPath = trashRelative,
-                    }),
-                    Level: NotificationLevel.Error,
-                    SeriesId: series.Id,
-                    ChapterId: chapter.Id,
-                    Url: $"/series/{series.Id}"), InboxAudience.Admins);
+                logger.LogWarning(ex, "Could not move upgraded {Path} into the series' new root folder", tmpCbz);
+                TryDeleteFile(tmpCbz);
+                TryDeleteFile(staged);
+                await FailAsync(item, "error.download.upgradeMoveFailed", ct);
+                return DownloadOutcome.Settled;
             }
+        }
 
+        // Until the history row below names the trash copy, the purge's orphan sweep must not read it as old.
+        using var keptAside = UpgradeTrash.KeepWhileSwapping(trashPath);
+        if (await SwapUpgradeAsync(item.Id, rootFolder.Path, finalPath, trashPath, trashRelative, trashBytes, tmpCbz,
+                chapter, series.Id) is { } failure)
+        {
             TryDeleteFile(tmpCbz);
-            await FailAsync(item, "error.download.upgradeMoveFailed", ct);
+            await FailAsync(item, failure, ct);
             return DownloadOutcome.Settled;
         }
 
@@ -999,6 +1093,7 @@ public class ChapterDownloadProcessor(
 
         // The swap is done; from here on nothing may stop the rows describing it from being written.
         var now = DateTime.UtcNow;
+        var currentBefore = db.Entry(current).CurrentValues.Clone();
         current.Tier = tier;
         current.Group = group;
         current.SourceName = mapping.SourceName;
@@ -1033,18 +1128,53 @@ public class ChapterDownloadProcessor(
             CreatedAtUtc = now
         };
         db.UpgradeHistory.Add(history);
-        await db.SaveChangesAsync(CancellationToken.None);
 
-        info.Outcome = UpgradeOutcomes.Applied;
-        info.Reason = null;
-        info.After = after;
-        info.HistoryId = history.Id;
-        item.UpgradeInfoJson = info.Serialize();
-        item.Status = QueueStatus.Completed;
-        item.CompletedAt = now;
-        item.NextAttempt = null;
-        item.ClearError();
-        await db.SaveChangesAsync(CancellationToken.None);
+        // One commit for the file row, its history and the item's completion: a restart between two of them
+        // left a Completed-less row that the recovery requeued, upgrading the new file again.
+        // A rollback must not leave the item claiming an applied upgrade and a history row that does not exist,
+        // which a later save of the item (the failure path) would write.
+        var (infoBefore, statusBefore, completedBefore, nextBefore) =
+            (item.UpgradeInfoJson, item.Status, item.CompletedAt, item.NextAttempt);
+        var (errorKeyBefore, errorParamsBefore, errorMessageBefore) = (item.ErrorKey, item.ErrorParamsJson, item.ErrorMessage);
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
+            await db.SaveChangesAsync(CancellationToken.None);
+            info.Outcome = UpgradeOutcomes.Applied;
+            info.Reason = null;
+            info.After = after;
+            info.HistoryId = history.Id;
+            item.UpgradeInfoJson = info.Serialize();
+            item.Status = QueueStatus.Completed;
+            item.CompletedAt = now;
+            item.NextAttempt = null;
+            item.ClearError();
+            await db.SaveChangesAsync(CancellationToken.None);
+            await transaction.CommitAsync(CancellationToken.None);
+        }
+        catch
+        {
+            (item.UpgradeInfoJson, item.Status, item.CompletedAt, item.NextAttempt) =
+                (infoBefore, statusBefore, completedBefore, nextBefore);
+            (item.ErrorKey, item.ErrorParamsJson, item.ErrorMessage) = (errorKeyBefore, errorParamsBefore, errorMessageBefore);
+
+            // The tracked rows go back to what the rollback left, so the failure path's save writes neither a
+            // file row nor a history row the rest of the commit did not.
+            var file = db.Entry(current);
+            file.CurrentValues.SetValues(currentBefore);
+            file.OriginalValues.SetValues(currentBefore);
+            file.State = EntityState.Unchanged;
+            db.Entry(history).State = EntityState.Detached;
+
+            // The file row describes the original again, so the original goes back too. No history row names the
+            // trash copy, so where that fails it is stamped for the purge and an admin is told where it is.
+            logger.LogError("The rows of upgraded {Path} did not commit; putting the original back from {Trash}",
+                finalPath, trashPath);
+            await PutOriginalBackAsync(finalPath, trashPath, trashRelative, chapter, series.Id);
+            archives.Invalidate(current.Id);
+            throw;
+        }
+
         if (queueConversion)
         {
             PageConversionWorker.Signal();
@@ -1084,6 +1214,166 @@ public class ChapterDownloadProcessor(
             series.Title, chapter.Number, beforeSnapshot.SourceName, mapping.SourceName);
         return DownloadOutcome.Settled;
     }
+
+    /// <summary>
+    /// Keeps the original in the trash and puts the packaged copy at its path, the way page conversion's
+    /// swap does: a hardlink into the trash (a copy where the probe found no hardlinks that hold up), then a
+    /// rename over the original, so the library path holds a whole archive at every step. Moving the original
+    /// out first left it only in the trash, with no history row, whenever the move in and the move back
+    /// both failed. Null when the swap is done; otherwise the failure key. On failure the trash copy goes only
+    /// when the library file is verifiably the original still; otherwise it is put back from the trash, and
+    /// when that fails too it stays there and an admin is told where.
+    /// </summary>
+    private async Task<string?> SwapUpgradeAsync(int itemId, string rootPath, string finalPath, string trashPath,
+        string trashRelative, long bytes, string tmpCbz, Chapter chapter, int seriesId)
+    {
+        if (StampOf(tmpCbz) is not { } packaged)
+        {
+            logger.LogWarning("Could not upgrade queue item {Id}: the packaged copy {Path} is gone", itemId, tmpCbz);
+            return "error.download.upgradeMoveFailed";
+        }
+
+        var hardlinks = UpgradeTrash.HardlinksHoldUpCached(rootPath, Hardlink, logger);
+        if (!hardlinks && FreeSpace(rootPath) is { } free && free < bytes + PageConversionWorker.DiskReserveBytes)
+        {
+            logger.LogWarning(
+                "Could not upgrade queue item {Id}: {Root} has no working hardlinks, so the original is copied into the trash, which needs {Needed} bytes free and {Free} are",
+                itemId, rootPath, bytes + PageConversionWorker.DiskReserveBytes, free);
+            return DownloadFailureReason.Disk;
+        }
+
+        var original = StampOf(finalPath);
+        try
+        {
+            if (!hardlinks || !Hardlink(finalPath, trashPath))
+            {
+                File.Copy(finalPath, trashPath);
+                // A copy is its own file, so it can take its trash time now; a hardlink waits for the rename.
+                File.SetLastWriteTimeUtc(trashPath, DateTime.UtcNow);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Could not keep {Path} in the trash; left as it was", finalPath);
+            TryDeleteFile(trashPath);
+            return "error.download.upgradeMoveFailed";
+        }
+
+        // A rename keeps the file's length and write time, so the packaged copy's stamp at the library path,
+        // with the copy itself gone, is what a move that reported a failure but happened looks like.
+        if (await MoveOverAsync(tmpCbz, finalPath, () => UpgradeTrash.LandedAs(tmpCbz, finalPath, packaged)))
+        {
+            // The purge ages trash by its write time. Stamped only now: before the rename it was the library file's too.
+            try
+            {
+                File.SetLastWriteTimeUtc(trashPath, DateTime.UtcNow);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogDebug(ex, "Could not stamp {Path} with its trash time", trashPath);
+            }
+
+            return null;
+        }
+
+        if (original is not null && StampOf(finalPath) == original)
+        {
+            logger.LogWarning("Could not place upgraded {Path}; the original stays", finalPath);
+            TryDeleteFile(trashPath);
+            return "error.download.upgradeMoveFailed";
+        }
+
+        // Changed or gone, though the copy did not land: put the original back from the trash.
+        logger.LogError("Placing upgraded {Path} failed and left it changed; putting the original back from {Trash}",
+            finalPath, trashPath);
+        await PutOriginalBackAsync(finalPath, trashPath, trashRelative, chapter, seriesId);
+        return "error.download.upgradeMoveFailed";
+    }
+
+    /// <summary>
+    /// Moves the trash copy back over the library file. When that fails it stays in the trash, stamped so the purge
+    /// gives it a full retention period, and the admins are told where. False when the original is not back.
+    /// </summary>
+    private async Task<bool> PutOriginalBackAsync(string finalPath, string trashPath, string trashRelative,
+        Chapter chapter, int seriesId)
+    {
+        // A trash copy that vanished is not a restore, whatever now sits at the library path.
+        if (StampOf(trashPath) is { } kept &&
+            await MoveOverAsync(trashPath, finalPath, () => UpgradeTrash.LandedAs(trashPath, finalPath, kept)))
+        {
+            return true;
+        }
+
+        // A hardlinked copy still has the library file's old write time, which the purge would read as expired.
+        var inTrash = SameVolumeMove.Occupied(trashPath);
+        try
+        {
+            if (inTrash)
+            {
+                File.SetLastWriteTimeUtc(trashPath, DateTime.UtcNow);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Could not stamp {Path} with its trash time", trashPath);
+        }
+
+        var label = chapter.Number?.ToString("0.###", CultureInfo.InvariantCulture) ?? chapter.Title;
+        if (inTrash)
+        {
+            logger.LogError("Could not put {Trash} back at {Path}; the original is kept in the trash", trashPath, finalPath);
+        }
+        else
+        {
+            logger.LogError("Could not put the original back at {Path}: its trash copy {Trash} is gone", finalPath, trashPath);
+        }
+
+        inbox.Raise(InboxEventType.UpgradeRestoreFailed, new InboxMessage(
+            Key: inTrash ? InboxEventTypes.UpgradeRestoreFailedKey : "inbox.upgrade.restoreFailedGone",
+            Params: inTrash
+                ? InboxMessage.Args(new { chapter = label, trashPath = trashRelative })
+                : InboxMessage.Args(new { chapter = label }),
+            Level: NotificationLevel.Error,
+            SeriesId: seriesId,
+            ChapterId: chapter.Id,
+            Url: $"/series/{seriesId}"), InboxAudience.Admins);
+        return false;
+    }
+
+    /// <summary>
+    /// <see cref="MoveOver"/>, retried on <see cref="UpgradeTrash.MoveBackoff"/> since the reader or Kavita may
+    /// hold the file for a moment. A failure for which <paramref name="landed"/> holds counts as done (an NFS
+    /// retransmit). Never the item's token: a cancel here would leave the trash copy with no history row.
+    /// </summary>
+    private async Task<bool> MoveOverAsync(string from, string to, Func<bool> landed)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                MoveOver(from, to);
+                return true;
+            }
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && landed())
+            {
+                logger.LogDebug(ex, "Replacing {Path} reported a failure but {From} is in place", to, from);
+                return true;
+            }
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && attempt < UpgradeTrash.MoveBackoff.Length)
+            {
+                logger.LogDebug(ex, "Replacing {Path} failed, trying again", to);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(ex, "Could not replace {Path} with {From}", to, from);
+                return false;
+            }
+
+            await Task.Delay(UpgradeTrash.MoveBackoff[attempt], CancellationToken.None);
+        }
+    }
+
+    private static (long Length, DateTime Written)? StampOf(string path) => UpgradeTrash.StampOf(path);
 
     /// <summary>
     /// Why a forced replacement may not go ahead, or null. A shared file would take other chapters'
@@ -1210,16 +1500,111 @@ public class ChapterDownloadProcessor(
     /// A series sharing the folder (older data can have one) may own the file already at this path,
     /// and overwriting it would replace that series' archive.
     /// </summary>
-    private async Task<bool> HeldByOtherSeriesAsync(int rootFolderId, int seriesId, string relativePath, CancellationToken ct)
+    internal async Task<bool> HeldByOtherSeriesAsync(int rootFolderId, int seriesId, string relativePath, CancellationToken ct)
     {
-        // No length pre-filter: SQLite's length() counts code points and C# counts UTF-16 units, so
-        // a name with an emoji would be filtered out and the collision missed.
-        var others = await db.ChapterFiles
+        // SQL narrows the root's files to the few that can be this path; SamePath decides. No length
+        // pre-filter: SQLite's length() counts code points and C# counts UTF-16 units, so a name with an
+        // emoji would be filtered out and the collision missed.
+        var pattern = "%" + SamePathLikePattern(relativePath);
+        var candidates = await db.ChapterFiles
             .Where(f => f.SeriesId != seriesId &&
-                        db.Series.Any(s => s.Id == f.SeriesId && s.RootFolderId == rootFolderId))
+                        db.Series.Any(s => s.Id == f.SeriesId && s.RootFolderId == rootFolderId) &&
+                        EF.Functions.Like(f.RelativePath, pattern, LikeEscape))
             .Select(f => f.RelativePath)
             .ToListAsync(ct);
-        return others.Any(p => SamePath(p, relativePath));
+        return candidates.Any(p => SamePath(p, relativePath));
+    }
+
+    private const string LikeEscape = "!";
+
+    /// <summary>
+    /// A LIKE pattern every path <see cref="SamePath"/> counts as <paramref name="relativePath"/> matches,
+    /// some others too. SQLite's LIKE folds ASCII case only, so a separator (either one counts) and any
+    /// character outside ASCII (whose case <see cref="SamePath"/> folds) match any one character, and the
+    /// caller's leading <c>%</c> covers the leading separators <see cref="LibraryPaths.ComparisonKey"/> drops.
+    /// </summary>
+    internal static string SamePathLikePattern(string relativePath)
+    {
+        var key = LibraryPaths.ComparisonKey(relativePath);
+        var pattern = new System.Text.StringBuilder(key.Length + 8);
+        foreach (var rune in key.EnumerateRunes())
+        {
+            if (!rune.IsAscii || rune.Value == '/')
+            {
+                pattern.Append('_');
+            }
+            else if (rune.Value is '%' or '_' or '!')
+            {
+                pattern.Append(LikeEscape).Append((char)rune.Value);
+            }
+            else
+            {
+                pattern.Append((char)rune.Value);
+            }
+        }
+
+        return pattern.ToString();
+    }
+
+    /// <summary>
+    /// One page measurement per series at a time. Under the series lock, where the check used to run, a batch
+    /// of one series measured its chapters one after another; each check holds a native page buffer, so
+    /// letting every worker run one at once would raise a one-series batch's peak.
+    /// </summary>
+    private static readonly KeyedAsyncLock<int> MeasureGates = new();
+
+    /// <summary>What a placement stamps on its file, worked out from the pages before the series lock.</summary>
+    private readonly record struct PageMeasurement(ChapterFileMeasurement? Measurement, UpscaleVerdict? Upscale);
+
+    /// <summary>An upscale check that ran; <see cref="Factor"/> null is a check without a verdict.</summary>
+    private readonly record struct UpscaleVerdict(double? Factor);
+
+    /// <summary>
+    /// The measurement and upscale verdict <see cref="ChapterFileQualityService.Stamp(ChapterFile, string, SourceKind?, string?, int, CancellationToken, byte[]?)"/>
+    /// and <see cref="ChapterFileQualityService.StampUpscaleAsync"/> would take from the placed archive, from the
+    /// pages it is packaged from. No measurement when a page cannot be read here, so the placement reads the
+    /// archive as before; no verdict when a sampled page cannot be read, so the measure job checks it later.
+    /// </summary>
+    private async Task<PageMeasurement> MeasurePagesAsync(
+        DownloadQueueItem item, IReadOnlyList<ChapterFileMeasurer.PageFile> archivePages, CancellationToken ct)
+    {
+        ChapterFileMeasurement measurement;
+        try
+        {
+            measurement = ChapterFileMeasurer.MeasurePageFiles(archivePages, ChapterFileMeasureService.SampleSize, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogDebug(ex, "Queue item {Id}: pages could not be measured in the working dir", item.Id);
+            return new PageMeasurement(null, null);
+        }
+
+        // A new or re-downloaded row has no conversion behind it, so only the width decides whether it is read.
+        if (!UpscaleDetector.Judges(measurement.MedianWidth))
+        {
+            return new PageMeasurement(measurement, new UpscaleVerdict(null));
+        }
+
+        try
+        {
+            var factor = await ChapterFileMeasurer.UpscaleFactorOfPageFilesAsync(
+                [.. archivePages.Select(p => p.Path)], measurement.MedianWidth, ct);
+            return new PageMeasurement(measurement, new UpscaleVerdict(factor));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogDebug(ex, "Queue item {Id}: pages could not be checked for upscaling", item.Id);
+            return new PageMeasurement(measurement, null);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Queue item {Id}: could not check the pages for upscaling", item.Id);
+            return new PageMeasurement(measurement, new UpscaleVerdict(null));
+        }
     }
 
     private void TryDeleteFile(string path)
@@ -1299,7 +1684,7 @@ public class ChapterDownloadProcessor(
         try
         {
             if ((folded || await PageHashStore.WantedForAsync(db, seriesId, number, ct)) &&
-                PageHashStore.Of(pageFiles, logger) is { } hashes)
+                await PageHashStore.OfAsync(pageFiles, logger, ct) is { } hashes)
             {
                 await PageHashStore.StoreAsync(db, mappingId, sourceChapterId, hashes, ct);
             }
@@ -1486,10 +1871,23 @@ public class ChapterDownloadProcessor(
         await batches.DiscardAsync(series.Id, item.Id);
     }
 
-    private async Task SetStatusAsync(DownloadQueueItem item, QueueStatus status, CancellationToken ct)
+    /// <param name="persist">
+    /// False for a stage too short for anyone polling the queue to see (validating, a few milliseconds of
+    /// header reads): every server-side check treats the in-flight statuses alike, so the row keeps the last
+    /// stored one and the next save (packaging, an outcome) writes over it.
+    /// </param>
+    private async Task SetStatusAsync(DownloadQueueItem item, QueueStatus status, CancellationToken ct, bool persist = true)
     {
         item.Status = status;
-        await db.SaveChangesAsync(ct);
+        if (persist)
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        else
+        {
+            db.Entry(item).Property(q => q.Status).OriginalValue = status;
+        }
+
         if (item.Series != null)
         {
             await BroadcastAsync(item, item.Chapter, item.Series, item.SourceMapping?.SourceName ?? "?");

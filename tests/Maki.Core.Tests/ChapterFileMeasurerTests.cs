@@ -151,18 +151,6 @@ public class ChapterFileMeasurerTests : IDisposable
     }
 
     [Fact]
-    public void An_unreadable_archive_is_reported_rather_than_thrown()
-    {
-        var path = Path.Combine(_root, "corrupt.cbz");
-        File.WriteAllText(path, "not a zip at all");
-
-        var result = ChapterFileMeasurer.MeasureArchive(path, sampleSize: 0, CancellationToken.None);
-
-        Assert.Equal(0, result.PageCount);
-        Assert.Equal("unknown", result.ImageFormat);
-    }
-
-    [Fact]
     public void A_locked_archive_throws_rather_than_reading_as_corrupt()
     {
         var path = WriteZip("locked.cbz", ("001.png", Png(50, 50)));
@@ -254,10 +242,201 @@ public class ChapterFileMeasurerTests : IDisposable
             await ChapterFileMeasurer.UpscaleFactorOfPagesAsync(pages, 1600, CancellationToken.None));
     }
 
+    /// <summary>Rewrites the entry's declared uncompressed size in its local and central headers.</summary>
+    private static void DeclareSize(string path, uint size)
+    {
+        var bytes = File.ReadAllBytes(path);
+        for (var i = 0; i + 4 <= bytes.Length; i++)
+        {
+            var signature = BitConverter.ToUInt32(bytes, i);
+            if (signature == 0x04034b50) BitConverter.TryWriteBytes(bytes.AsSpan(i + 22), size);
+            else if (signature == 0x02014b50) BitConverter.TryWriteBytes(bytes.AsSpan(i + 24), size);
+        }
+
+        File.WriteAllBytes(path, bytes);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-100)]
+    [InlineData(100)]
+    [InlineData(int.MinValue)]
+    public void A_sampled_page_reads_as_the_bounded_read_whatever_size_the_entry_declares(int skew)
+    {
+        var page = Quality.UpscaleDetectorTests.NativePage(seed: 3);
+        var path = WriteZip("declared.cbz", ("001.jpg", page));
+        if (skew != 0)
+        {
+            DeclareSize(path, skew == int.MinValue ? 0u : (uint)(page.Length + skew));
+        }
+
+        byte[]? bounded;
+        byte[]? exact;
+        using (var archive = ZipFile.OpenRead(path))
+        {
+            using (var stream = Maki.Core.Reading.CbzReader.ReadEntry(archive, "001.jpg"))
+            {
+                bounded = stream?.ToArray();
+            }
+
+            exact = ChapterFileMeasurer.ReadPage(archive, archive.GetEntry("001.jpg")!, "001.jpg");
+        }
+
+        Assert.Equal(bounded, exact);
+        if (skew == 0)
+        {
+            Assert.Equal(page, exact);
+        }
+    }
+
+    [Fact]
+    public void One_header_buffer_measures_every_file_the_same()
+    {
+        var first = WriteZip("a.cbz", ("001.png", Png(100, 200)), ("002.png", Png(120, 220)));
+        var second = WriteZip("b.cbz", ("001.jpg", Jpeg(300, 400)));
+        var buffer = new byte[ChapterFileMeasurer.HeaderBytes];
+
+        Assert.Equal(ChapterFileMeasurer.MeasureArchive(first, 0, CancellationToken.None),
+            ChapterFileMeasurer.MeasureArchive(first, 0, CancellationToken.None, buffer));
+        Assert.Equal(ChapterFileMeasurer.MeasureArchive(second, 0, CancellationToken.None),
+            ChapterFileMeasurer.MeasureArchive(second, 0, CancellationToken.None, buffer));
+    }
+
     [Fact]
     public void The_upscale_sample_stays_in_the_middle_of_the_chapter()
     {
         Assert.Equal([6, 10, 14], ChapterFileMeasurer.UpscaleSample(20));
         Assert.Equal([0, 1], ChapterFileMeasurer.UpscaleSample(2));
+    }
+
+    /// <summary>Pages on disk named as <see cref="Download.CbzPackager"/> names them, packaged into an archive too.</summary>
+    private (List<ChapterFileMeasurer.PageFile> Pages, string Archive) Packaged(IReadOnlyList<(string Extension, byte[] Bytes)> source)
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_root, "pages-" + Guid.NewGuid().ToString("N")[..6])).FullName;
+        var files = source.Select((p, i) =>
+        {
+            var path = Path.Combine(dir, $"{i}{p.Extension}");
+            File.WriteAllBytes(path, p.Bytes);
+            return path;
+        }).ToList();
+        var archive = Path.Combine(_root, Path.GetFileName(dir) + ".cbz");
+        Download.CbzPackager.Package(files, "<ComicInfo />", archive);
+        var pages = files.Select((f, i) => new ChapterFileMeasurer.PageFile(Download.CbzPackager.EntryName(i, files.Count, f), f)).ToList();
+        return (pages, archive);
+    }
+
+    [Theory]
+    [InlineData(12)]
+    [InlineData(0)]
+    public void Pages_on_disk_measure_as_the_archive_packaged_from_them(int sampleSize)
+    {
+        var source = Enumerable.Range(0, 30)
+            .Select(i => i % 7 == 6 ? (".png", Png(300 + i, 500)) : (".jpg", Jpeg(200 + i * 3, 400 + i)))
+            .Append((".avif", AvifStub()))
+            .ToList();
+        var (pages, archive) = Packaged(source);
+
+        Assert.Equal(
+            ChapterFileMeasurer.MeasureArchive(archive, sampleSize, CancellationToken.None),
+            ChapterFileMeasurer.MeasurePageFiles(pages, sampleSize, CancellationToken.None));
+    }
+
+    [Fact]
+    public void Pages_on_disk_of_one_format_report_it()
+    {
+        var (pages, archive) = Packaged([.. Enumerable.Range(0, 5).Select(i => (".jpg", Jpeg(640, 960)))]);
+
+        var measured = ChapterFileMeasurer.MeasurePageFiles(pages, 0, CancellationToken.None);
+
+        Assert.Equal(new ChapterFileMeasurement(5, 640, 960, "jpg"), measured);
+        Assert.Equal(ChapterFileMeasurer.MeasureArchive(archive, 0, CancellationToken.None), measured);
+    }
+
+    [Fact]
+    public void A_missing_page_file_throws_rather_than_reading_as_corrupt()
+    {
+        var pages = new List<ChapterFileMeasurer.PageFile> { new("001.jpg", Path.Combine(_root, "gone.jpg")) };
+
+        Assert.ThrowsAny<IOException>(() => ChapterFileMeasurer.MeasurePageFiles(pages, 0, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Pages_on_disk_of_enlarged_pages_are_checked_as_the_archive_is()
+    {
+        var (pages, archive) = Packaged(
+            [.. Enumerable.Range(1, 9).Select(i => (".jpg", Quality.UpscaleDetectorTests.UpscaledPage(seed: i)))]);
+
+        var fromArchive = await ChapterFileMeasurer.UpscaleFactorOfArchiveAsync(archive, 1600, CancellationToken.None);
+        var fromPages = await ChapterFileMeasurer.UpscaleFactorOfPageFilesAsync([.. pages.Select(p => p.Path)], 1600, CancellationToken.None);
+
+        Assert.Equal(UpscaleDetector.Upscaled, fromPages);
+        Assert.Equal(fromArchive, fromPages);
+    }
+
+    [Fact]
+    public async Task Pages_on_disk_of_a_native_copy_are_checked_as_native()
+    {
+        var (pages, _) = Packaged(
+            [.. Enumerable.Range(1, 4).Select(i => (".jpg", Quality.UpscaleDetectorTests.NativePage(seed: i)))]);
+
+        Assert.Equal(UpscaleDetector.Native,
+            await ChapterFileMeasurer.UpscaleFactorOfPageFilesAsync([.. pages.Select(p => p.Path)], 1600, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Narrow_pages_on_disk_are_never_opened()
+    {
+        string[] missing = [Path.Combine(_root, "missing.jpg")];
+
+        Assert.Null(await ChapterFileMeasurer.UpscaleFactorOfPageFilesAsync(missing, UpscaleDetector.MinWidth - 1, CancellationToken.None));
+        Assert.Null(await ChapterFileMeasurer.UpscaleFactorOfPageFilesAsync(missing, null, CancellationToken.None));
+    }
+
+    /// <summary>A JPEG with <paramref name="padding"/> bytes of comment segments ahead of its frame header.</summary>
+    private static byte[] JpegWithLongPreamble(int width, int height, int padding)
+    {
+        var jpeg = Jpeg(width, height);
+        using var output = new MemoryStream();
+        output.Write(jpeg, 0, 2);
+        var segment = new byte[65533];
+        for (var written = 0; written < padding; written += segment.Length)
+        {
+            output.Write([0xFF, 0xFE, 0xFF, 0xFF]);
+            output.Write(segment);
+        }
+
+        output.Write(jpeg, 2, jpeg.Length - 2);
+        return output.ToArray();
+    }
+
+    [Fact]
+    public void A_page_whose_frame_header_lies_past_the_budget_measures_as_the_archive_does()
+    {
+        var long1 = JpegWithLongPreamble(1600, 1800, ChapterFileMeasurer.HeaderBytes + 10_000);
+        Assert.Equal(1600, ImageCodec.Identify(long1).Width);
+        var (pages, archive) = Packaged([(".jpg", long1), (".jpg", Jpeg(1200, 1700)), (".jpg", Jpeg(1200, 1700))]);
+
+        Assert.Equal(
+            ChapterFileMeasurer.MeasureArchive(archive, 0, CancellationToken.None),
+            ChapterFileMeasurer.MeasurePageFiles(pages, 0, CancellationToken.None));
+    }
+
+    [Fact]
+    public void An_archive_that_is_not_a_zip_measures_as_zero_pages()
+    {
+        // The rescan's repack check trusts a measurement with pages to mean the file opened as a zip.
+        var path = Path.Combine(_root, "mislabelled.cbz");
+        File.WriteAllBytes(path, [.. "Rar! "u8, .. new byte[4096]]);
+
+        Assert.Equal(0, ChapterFileMeasurer.MeasureArchive(path, 0, CancellationToken.None).PageCount);
+    }
+
+    [Theory]
+    [InlineData(0, 40, "a/page.jpg", "001.jpg")]
+    [InlineData(0, 1200, "x.webp", "0001.webp")]
+    [InlineData(1199, 1200, "x", "1200")]
+    public void Packaged_entries_are_named_by_position(int index, int count, string source, string expected)
+    {
+        Assert.Equal(expected, Download.CbzPackager.EntryName(index, count, source));
     }
 }

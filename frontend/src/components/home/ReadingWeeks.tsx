@@ -6,8 +6,7 @@ import { plural } from '@lingui/core/macro'
 import type { HeatmapDay, ProgressSummary, ReadingGoal } from '../../api/hooks'
 import { formatDate, formatNumber, formatTimeSpent, monthName, weekdayName } from '../../format'
 import { useLabel } from '../../i18n-context'
-import { HEAT_SHADES, heatLevel } from '../../pages/stats/ReadingHeatmap'
-import { GOAL_LABELS, metricProgress } from '../../pages/stats/sections/ProgressSection'
+import { GOAL_LABELS, HEAT_SHADES, heatLevel, metricProgress } from '../../lib/readingMetrics'
 
 const WEEKS = 5
 

@@ -1,3 +1,4 @@
+import '../../styles/reader.css'
 import { ActionIcon, Divider, Group, Progress, Text, Tooltip, VisuallyHidden } from '@mantine/core'
 import {
   IconArrowLeft,
@@ -15,12 +16,13 @@ import {
   IconPlayerPause,
   IconPlayerPlay,
   IconPlus,
+  IconSettings,
   IconSquareHalf,
   IconZoomIn,
   IconZoomOut,
   IconZoomReset,
 } from '../../lib/icons'
-import { useEffect, useMemo, useState } from 'react'
+import { memo, Suspense, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -30,7 +32,11 @@ import type { PrefsSelection, ReaderPrefs } from './prefs'
 import { setCompareHeld, useCompareHeld } from './compareHold'
 import { useEnhanceEngine } from './enhanceRuntime'
 import PageScrubber from './PageScrubber'
-import ReaderSettings, { OVERLAY_Z } from './ReaderSettings'
+import { OVERLAY_Z } from './overlayZ'
+import { retryableLazy } from '../../lib/retryableLazy'
+import { LazyBoundary } from '../../components/LazyOverlay'
+
+const LazyReaderSettings = retryableLazy(() => import('./ReaderSettings'))
 import { isPendingPhase, useEnhancePhaseLabel, type EnhancePhase } from './ServerEnhanceStatus'
 import { formatReadingTime, serverChapterLabel } from '../../format'
 import { timeLeft } from './endScreen'
@@ -46,7 +52,7 @@ export interface AutoScrollControls {
   onLevel: (level: number) => void
 }
 
-export default function ReaderToolbar({
+function ReaderToolbar({
   manifest,
   page,
   pageLabel,
@@ -176,6 +182,11 @@ export default function ReaderToolbar({
   // so each chevron's disabled state follows the chapter it actually opens.
   const rtl = prefs.direction === 'rtl'
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsLoaded, setSettingsLoaded] = useState(false)
+  const handleSettingsOpenChange = (open: boolean) => {
+    if (open) setSettingsLoaded(true)
+    setSettingsOpen(open)
+  }
 
   const enhanceOn = prefs.enhance !== 'off'
   const engineStatus = useEnhanceEngine(enhanceOn).status
@@ -496,24 +507,50 @@ export default function ReaderToolbar({
             </ActionIcon>
           </Tooltip>
 
-          <ReaderSettings
-            opened={settingsOpen}
-            onOpenedChange={setSettingsOpen}
-            manifest={manifest}
-            prefs={prefs}
-            onPrefs={onPrefs}
-            autoLayout={autoLayout}
-            selection={selection}
-            onSelection={onSelection}
-            source={source}
-            autoProfileId={autoProfileId}
-            profiles={profiles}
-            incognito={incognito}
-            onIncognito={onIncognito}
-            previewSrc={thumbs[page]}
-            onTapZonesShown={onTapZonesShown}
-            hiddenCredits={hiddenCredits}
-          />
+          {settingsLoaded ? (
+            <LazyBoundary
+              onError={() => {
+                setSettingsLoaded(false)
+                setSettingsOpen(false)
+              }}
+            >
+              <Suspense
+                fallback={
+                  <ActionIcon variant={settingsOpen ? 'light' : 'subtle'} color="gray" aria-label={t`Reader settings`}>
+                    <IconSettings size={20} />
+                  </ActionIcon>
+                }
+              >
+                <LazyReaderSettings
+                  opened={settingsOpen}
+                  onOpenedChange={handleSettingsOpenChange}
+                  manifest={manifest}
+                  prefs={prefs}
+                  onPrefs={onPrefs}
+                  autoLayout={autoLayout}
+                  selection={selection}
+                  onSelection={onSelection}
+                  source={source}
+                  autoProfileId={autoProfileId}
+                  profiles={profiles}
+                  incognito={incognito}
+                  onIncognito={onIncognito}
+                  previewSrc={thumbs[page]}
+                  onTapZonesShown={onTapZonesShown}
+                  hiddenCredits={hiddenCredits}
+                />
+              </Suspense>
+            </LazyBoundary>
+          ) : (
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              onClick={() => handleSettingsOpenChange(true)}
+              aria-label={t`Reader settings`}
+            >
+              <IconSettings size={20} />
+            </ActionIcon>
+          )}
 
           {/* No keyboard on a touch screen, so nothing for this to list there. */}
           <Tooltip label={withKey(t`Keyboard shortcuts`, 'reader.shortcuts')} withArrow zIndex={OVERLAY_Z}>
@@ -634,3 +671,29 @@ export default function ReaderToolbar({
     </>
   )
 }
+
+// While the chrome is hidden (`visible={false}`), page turns and continuous scroll updates only
+// change hidden-only props (`page`, `pageLabel`, `shownTo`, `pageWindow`, `thumbs`, `enhancedPages`,
+// `upscalingPages`, `bookmarkedPages`, and inline callbacks). Skip re-rendering the hidden bars
+// when every prop that can affect floating controls or status pills is unchanged.
+export default memo(
+  ReaderToolbar,
+  (prev, next) =>
+    !prev.visible &&
+    !next.visible &&
+    prev.manifest === next.manifest &&
+    prev.prefs === next.prefs &&
+    prev.zoom === next.zoom &&
+    prev.enhancePhase === next.enhancePhase &&
+    prev.serverEnhancing === next.serverEnhancing &&
+    prev.stripOpen === next.stripOpen &&
+    prev.notesOpen === next.notesOpen &&
+    prev.noteCount === next.noteCount &&
+    prev.bookmarked === next.bookmarked &&
+    prev.bookmarkDisabled === next.bookmarkDisabled &&
+    prev.fullscreen === next.fullscreen &&
+    prev.incognito === next.incognito &&
+    prev.hiddenCredits === next.hiddenCredits &&
+    prev.autoScroll?.on === next.autoScroll?.on &&
+    prev.autoScroll?.level === next.autoScroll?.level,
+)

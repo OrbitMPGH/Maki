@@ -7,8 +7,9 @@ import '@mantine/core/styles.css'
 import '@fontsource-variable/onest'
 import '@fontsource-variable/bricolage-grotesque/opsz.css'
 import '../src/theme.css'
+import '../src/lib/tabIndicator'
 import { ACCENTS, BACKGROUNDS, DEFAULT_ACCENT, DEFAULT_BACKGROUND } from '../src/theme-context'
-import { loadLocale, SUPPORTED_LOCALES, type LocaleCode } from '../src/i18n'
+import { loadFullLocale, SUPPORTED_LOCALES, type LocaleCode } from '../src/i18n'
 import { StoryProviders } from './StoryProviders'
 import type { MemoryRouterProps } from 'react-router-dom'
 import { NOW, readerMe, signedInAs } from './mocks/api'
@@ -138,7 +139,7 @@ const preview: Preview = {
     }),
     // main.tsx awaits the catalogue before the first render; without it every string renders as its id.
     async ({ globals }) => {
-      await loadLocale(globals.locale as LocaleCode)
+      await loadFullLocale(globals.locale as LocaleCode)
       return {}
     },
   ],

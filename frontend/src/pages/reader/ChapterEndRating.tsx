@@ -8,7 +8,7 @@ import { RateHint } from '../../components/series/RateHint'
 import { RatingPanelOpener } from '../../components/series/RatingPanelOpener'
 import { RATING_STEP, roundRating } from '../../lib/rating'
 import { IconAdjustmentsHorizontal, IconMinus, IconPlus } from '../../lib/icons'
-import { OVERLAY_Z } from './ReaderSettings'
+import { OVERLAY_Z } from './overlayZ'
 
 const NUDGE_DELAY_MS = 600
 
@@ -46,12 +46,12 @@ export default function ChapterEndRating({ seriesId, soFar }: { seriesId: number
   const rate = (rating: number) => setRating.mutate({ seriesId, rating }, { onSuccess: () => settle(rating) })
 
   const panel =
-    series && series.ratingBreakdown !== undefined
+    series
       ? {
           seriesId,
           value: answer?.rating ?? series.rating,
           finished: true,
-          breakdown: series.ratingBreakdown,
+          breakdown: series.ratingBreakdown ?? null,
           onChange: rate,
         }
       : undefined

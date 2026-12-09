@@ -14,6 +14,78 @@ find /config \( ! -user "$PUID" -o ! -group "$PGID" \) -exec chown -h "$PUID:$PG
 
 export HOME=/config
 
+# Preload jemalloc for Maki (dotnet and its .NET child processes) on x86_64, leaving entrypoint
+# helpers, HEALTHCHECK and Chromium on their own allocators. arm64 defaults to glibc until measured
+# on 4 KiB kernels (opt in with MAKI_ALLOCATOR=jemalloc). Set MAKI_ALLOCATOR=glibc to opt out on
+# x86_64, or MALLOC_CONF to override jemalloc tuning. Operator-supplied LD_PRELOAD entries keep
+# priority ahead of jemalloc.
+alloc_env=()
+
+# LD_PRELOAD split once on colons, spaces and tabs, as ld.so reads it.
+preload_has_jemalloc=0
+preload_without_jemalloc=""
+for token in $(printf '%s' "${LD_PRELOAD:-}" | tr ':\t' '  '); do
+  case "$(basename -- "$token")" in
+    libjemalloc.so|libjemalloc.so.*) preload_has_jemalloc=1 ;;
+    *) preload_without_jemalloc="${preload_without_jemalloc:+${preload_without_jemalloc}:}$token" ;;
+  esac
+done
+
+configure_glibc_fallback() {
+  if [ "$preload_has_jemalloc" -eq 1 ]; then
+    alloc_env+=("LD_PRELOAD=$preload_without_jemalloc")
+    if [ -n "${MALLOC_CONF:-}" ]; then
+      alloc_env+=("MALLOC_CONF=")
+    fi
+  fi
+  alloc_env+=(
+    "MALLOC_ARENA_MAX=${MALLOC_ARENA_MAX:-2}"
+    "MALLOC_MMAP_THRESHOLD_=${MALLOC_MMAP_THRESHOLD_:-131072}"
+    "MALLOC_TRIM_THRESHOLD_=${MALLOC_TRIM_THRESHOLD_:-131072}"
+  )
+}
+
+if [ -z "${MAKI_ALLOCATOR:-}" ]; then
+  case "$(uname -m)" in
+    x86_64) allocator="jemalloc" ;;
+    *) allocator="glibc" ;;
+  esac
+else
+  allocator="$MAKI_ALLOCATOR"
+fi
+
+case "${allocator,,}" in
+  jemalloc)
+    jemalloc_lib=""
+    for candidate in /usr/lib/*-linux-gnu/libjemalloc.so.2; do
+      if [ -f "$candidate" ]; then
+        jemalloc_lib="$candidate"
+        break
+      fi
+    done
+    if [ -n "$jemalloc_lib" ]; then
+      preload="${LD_PRELOAD:-}"
+      if [ "$preload_has_jemalloc" -eq 0 ]; then
+        preload="${preload:+${preload}:}${jemalloc_lib}"
+      fi
+      alloc_env+=(
+        "LD_PRELOAD=$preload"
+        "MALLOC_CONF=${MALLOC_CONF:-narenas:4,dirty_decay_ms:50,muzzy_decay_ms:0,tcache_max:4096}"
+      )
+    else
+      echo "Warning: libjemalloc.so.2 not found; falling back to glibc allocator" >&2
+      configure_glibc_fallback
+    fi
+    ;;
+  glibc)
+    configure_glibc_fallback
+    ;;
+  *)
+    echo "Warning: unknown MAKI_ALLOCATOR='$allocator'; falling back to glibc allocator" >&2
+    configure_glibc_fallback
+    ;;
+esac
+
 # The upscaler's GPU engine opens /dev/dri/renderD*. Those nodes belong to a host group whose number
 # differs per machine, so the app joins whichever groups own them. A node owned by group 0 is left as
 # it is, since no unprivileged user can open it. Never chmod a device node from here.
@@ -29,6 +101,6 @@ if [ -n "$extra" ]; then
   # gosu sets HOME to the user's home in /etc/passwd, or / without an entry; setpriv keeps ours.
   home=$(getent passwd "$PUID" | cut -d: -f6)
   export HOME="${home:-/}"
-  exec setpriv --reuid "$PUID" --regid "$PGID" --groups "$PGID$extra" dotnet /app/Maki.Api.dll "$@"
+  exec setpriv --reuid "$PUID" --regid "$PGID" --groups "$PGID$extra" env "${alloc_env[@]}" dotnet /app/Maki.Api.dll "$@"
 fi
-exec gosu "$PUID:$PGID" dotnet /app/Maki.Api.dll "$@"
+exec gosu "$PUID:$PGID" env "${alloc_env[@]}" dotnet /app/Maki.Api.dll "$@"

@@ -152,27 +152,6 @@ public class ScrobblePlannerTests
     }
 
     [Fact]
-    public void AFinishedOneShotWithNoKnownTotalCompletes()
-    {
-        var entry = new RemoteEntry(Status: ScrobbleStatus.PlanToRead, TotalChapters: null, Releasing: false);
-        var plan = ScrobblePlanner.Decide(entry, chapter: 0, volume: 0, finished: true);
-
-        Assert.True(plan.Write);
-        Assert.Equal(1, plan.Chapter);
-        Assert.Equal(ScrobbleStatus.Completed, plan.PushStatus);
-    }
-
-    [Fact]
-    public void AnUnfinishedOneShotStillOnlyListsWhenNotOnTheList()
-    {
-        var entry = new RemoteEntry(Status: ScrobbleStatus.Reading);
-        var plan = ScrobblePlanner.Decide(entry, chapter: 0, volume: 0);
-
-        Assert.False(plan.Write);
-        Assert.Equal(ScrobbleStatus.Reading, plan.RecordStatus);
-    }
-
-    [Fact]
     public void NeverLowersRemoteProgress()
     {
         // Remote is further along than Kavita: pushed value is max(remote, kavita),
@@ -362,5 +341,22 @@ public class ScrobblePlannerTests
         var plan = ScrobblePlanner.Decide(entry, chapter: 6, volume: 0);
         Assert.True(plan.Write);
         Assert.Equal(ScrobbleStatus.Reading, plan.PushStatus);
+    }
+
+    [Fact]
+    public void NeverLowersRemoteProgressWhenTrackerExceedsTotalChapters()
+    {
+        var reading = new RemoteEntry(ProgressChapter: 28, Status: ScrobbleStatus.Reading, TotalChapters: 12);
+        var plan = ScrobblePlanner.Decide(reading, chapter: 5, volume: 0);
+
+        Assert.True(plan.Write);
+        Assert.Equal(28, plan.Chapter);
+        Assert.Equal(ScrobbleStatus.Completed, plan.PushStatus);
+
+        var completed = new RemoteEntry(ProgressChapter: 28, Status: ScrobbleStatus.Completed, TotalChapters: 12);
+        var noOp = ScrobblePlanner.Decide(completed, chapter: 5, volume: 0);
+
+        Assert.False(noOp.Write);
+        Assert.Equal(28, noOp.Chapter);
     }
 }

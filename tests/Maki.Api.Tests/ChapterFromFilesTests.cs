@@ -102,12 +102,17 @@ public class ChapterFromFilesTests : IDisposable
         return db.Chapters.Where(c => c.SeriesId == series.Id).ToList().OrderBy(c => c.Number).ThenBy(c => c.Volume).ToList();
     }
 
-    private void SeedSourceListed(Series series, decimal number)
+    private void SeedSourceListed(Series series, decimal number, int? volume = null)
     {
         using var db = _db.NewContext();
-        var mapping = new SourceMapping { SeriesId = series.Id, SourceName = "fake", SourceSeriesId = "s", Url = "u", Enabled = true };
-        var chapter = new Chapter { SeriesId = series.Id, Number = number, Language = "en" };
-        db.SourceMappings.Add(mapping);
+        var mapping = db.SourceMappings.FirstOrDefault(m => m.SeriesId == series.Id);
+        if (mapping is null)
+        {
+            mapping = new SourceMapping { SeriesId = series.Id, SourceName = "fake", SourceSeriesId = "s", Url = "u", Enabled = true };
+            db.SourceMappings.Add(mapping);
+        }
+
+        var chapter = new Chapter { SeriesId = series.Id, Number = number, Volume = volume, Language = "en" };
         db.Chapters.Add(chapter);
         db.SaveChanges();
         db.ChapterSourceLinks.Add(new ChapterSourceLink { ChapterId = chapter.Id, SourceMappingId = mapping.Id, SourceChapterId = $"c{number}" });
@@ -176,7 +181,31 @@ public class ChapterFromFilesTests : IDisposable
     }
 
     [Fact]
-    public async Task A_volume_without_markers_stays_unlinked_once_a_source_lists_chapters()
+    public async Task A_volume_past_every_listed_volume_becomes_an_entry_beside_the_listed_chapters()
+    {
+        var series = SeedSeries();
+        SeedSourceListed(series, 1, volume: 1);
+        SeedSourceListed(series, 9, volume: 2);
+
+        await LinkAsync(series, WriteFile("Berserk v03.cbz"), WriteFile("Berserk v04-05.cbz"));
+
+        Assert.Equal([3, 4, 5], ChaptersOf(series).Where(Chapter.IsVolumeEntry).Select(c => c.Volume!.Value).Order());
+    }
+
+    [Fact]
+    public async Task A_volume_inside_the_listed_volumes_stays_unlinked()
+    {
+        var series = SeedSeries();
+        SeedSourceListed(series, 1, volume: 1);
+        SeedSourceListed(series, 30, volume: 4);
+
+        await LinkAsync(series, WriteFile("Berserk v02.cbz"));
+
+        Assert.DoesNotContain(ChaptersOf(series), Chapter.IsVolumeEntry);
+    }
+
+    [Fact]
+    public async Task A_volume_without_markers_stays_unlinked_while_listed_chapters_carry_no_volume()
     {
         var series = SeedSeries();
         SeedSourceListed(series, 1);

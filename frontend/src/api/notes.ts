@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { api } from './client'
 import type { ReaderManifest } from './reader'
 import type { SeriesDto } from './types'
+import { seriesDetailKey } from './hooks'
 
 export type NoteVisibility = 'private' | 'shared'
 
@@ -102,7 +103,7 @@ export function useSeriesNoteCounts(seriesId: number, enabled = true) {
 /** Only used to warn before a shared note on a series that hides your reading. */
 export function useSeriesIncognito(seriesId: number, enabled: boolean) {
   return useQuery({
-    queryKey: ['series', seriesId],
+    queryKey: seriesDetailKey(seriesId),
     queryFn: () => api<SeriesDto>(`/series/${seriesId}`),
     enabled: enabled && validId(seriesId),
     staleTime: 60_000,

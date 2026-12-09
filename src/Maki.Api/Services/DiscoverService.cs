@@ -215,6 +215,11 @@ public class DiscoverService(
     /// </summary>
     public const int RefillRailSize = RailSize * 2;
 
+    internal const int TrendingLeadDescriptions = 3;
+    internal const int GenreLeadRails = 8;
+    internal const int GenreLeadDescriptions = 6;
+    internal const int DescriptionRefillHeadroom = RefillRailSize - RailSize;
+
     /// <summary>The same cap <c>SemanticSearcher</c> puts on its own results.</summary>
     private const int MaxSearchLimit = 200;
 
@@ -267,11 +272,9 @@ public class DiscoverService(
         "Martial Arts", "Historical", "School Life", "Boys Love", "Girls Love",
     ];
 
-    // Bounds concurrent full-table scans for the per-genre set (own connection each; readonly).
-    private static readonly int GenreScanConcurrency = Math.Min(6, Environment.ProcessorCount);
-
-    // Same for the six browse rails. Capped at the rail count, so on a small box this degrades to
-    // the old serial behaviour rather than oversubscribing a disk that is already the bottleneck.
+    // Bounds concurrent scans for the six browse rails. Capped at the rail count, so on a small
+    // box this degrades to the old serial behaviour rather than oversubscribing a disk that is
+    // already the bottleneck.
     private static readonly int FeedScanConcurrency = Math.Min(Rails.Length, Environment.ProcessorCount);
 
     private sealed record CachedRails(IReadOnlyList<DiscoverRail> Rails, DateTime GeneratedAt);
@@ -305,7 +308,7 @@ public class DiscoverService(
             // its own connection. These ran serially until the browse indexes landed, which made a
             // cold cache cost the sum of six full scans rather than the slowest one.
             using var gate = new SemaphoreSlim(FeedScanConcurrency);
-            var tasks = Rails.Select(async rail =>
+            var tasks = Rails.Select(rail => Task.Run(async () =>
             {
                 var (feed, key, title) = rail;
                 await gate.WaitAsync(ct);
@@ -313,15 +316,19 @@ public class DiscoverService(
                 {
                     var items = await store.GetBrowseAsync(
                         feed, RefillRailSize, filters: filters, ct: ct);
-                    return items.Count > 0
-                        ? new DiscoverRail(key, title, feed.ToString(), null, items)
-                        : null;
+                    if (items.Count == 0)
+                    {
+                        return null;
+                    }
+
+                    var keepDescriptions = key == "trending" ? items.Count : 0;
+                    return new DiscoverRail(key, title, feed.ToString(), null, SlimForCache(items, keepDescriptions));
                 }
                 finally
                 {
                     gate.Release();
                 }
-            });
+            }, ct));
 
             // Preserve the declared rail order (WhenAll keeps input order).
             var rails = (await Task.WhenAll(tasks)).Where(r => r is not null).Cast<DiscoverRail>().ToList();
@@ -371,6 +378,18 @@ public class DiscoverService(
     }
 
     private static bool Fresh(CachedRails entry) => DateTime.UtcNow - entry.GeneratedAt < CacheFor;
+
+    private static IReadOnlyList<MangaBakaRecommendation> SlimForCache(
+        IReadOnlyList<MangaBakaRecommendation> items, int keepDescriptions)
+    {
+        var slim = new List<MangaBakaRecommendation>(items.Count);
+        for (var i = 0; i < items.Count; i++)
+        {
+            slim.Add(items[i].SlimForWire(keepDescription: i < keepDescriptions));
+        }
+
+        return slim;
+    }
 
     private static IReadOnlyList<DiscoverRail> Slice(IReadOnlyList<DiscoverRail> rails, int depth) =>
         depth >= RefillRailSize
@@ -462,30 +481,19 @@ public class DiscoverService(
         return await CachedAsync(_genreFeeds, ceiling, refresh, depth, async () =>
         {
             var started = DateTime.UtcNow;
-            // Scan genres concurrently (bounded): each is an independent full-table scan.
-            using var gate = new SemaphoreSlim(GenreScanConcurrency);
-            var tasks = Genres.Select(async genre =>
+            var byGenre = await store.GetGenreBrowseBatchAsync(Genres, RefillRailSize, filters, ct);
+            var rails = new List<DiscoverRail>(Genres.Length);
+            foreach (var genre in Genres)
             {
-                await gate.WaitAsync(ct);
-                try
+                if (byGenre.TryGetValue(genre, out var items) && items.Count > 0)
                 {
-                    var items = await store.GetBrowseAsync(
-                        BrowseFeed.GenreSpotlight, RefillRailSize, genre, filters, ct);
-                    return items.Count > 0
-                        ? new DiscoverRail(
-                            $"genre-{genre.ToLowerInvariant().Replace(' ', '-')}", "discover.rail.popularInGenre",
-                            BrowseFeed.GenreSpotlight.ToString(), genre, items,
-                            TitleArgs: new { genre })
-                        : null;
+                    var keepDescriptions = rails.Count < GenreLeadRails ? items.Count : 0;
+                    rails.Add(new DiscoverRail(
+                        $"genre-{genre.ToLowerInvariant().Replace(' ', '-')}", "discover.rail.popularInGenre",
+                        BrowseFeed.GenreSpotlight.ToString(), genre, SlimForCache(items, keepDescriptions),
+                        TitleArgs: new { genre }));
                 }
-                finally
-                {
-                    gate.Release();
-                }
-            });
-
-            // Preserve the declared genre order (WhenAll keeps input order).
-            var rails = (await Task.WhenAll(tasks)).Where(r => r is not null).Cast<DiscoverRail>().ToList();
+            }
 
             logger.LogInformation(
                 "Computed {Count} Discover genre rail(s) for ceiling {Ceiling} in {Elapsed:F1}s",
@@ -841,18 +849,9 @@ public class DiscoverService(
     internal static IReadOnlyList<long> OrderRows(
         VectorIndex index, FilterPlan plan, string sort, int offset, int limit, int? today = null)
     {
-        if (plan.Impossible)
+        if (plan.Impossible || limit <= 0)
         {
             return [];
-        }
-
-        var rows = new List<int>(Math.Min(index.Count, 8192));
-        for (var row = 0; row < index.Count; row++)
-        {
-            if (index.Matches(row, plan))
-            {
-                rows.Add(row);
-            }
         }
 
         // Unknown is stored as -1, which a plain ascending compare would rank as the most popular
@@ -898,7 +897,76 @@ public class DiscoverService(
             },
         };
 
-        rows.Sort(order);
+        // Tie-break by ascending row so bounded pages and deep-page fallbacks agree across the cutoff.
+        Comparison<int> totalOrder = (a, b) =>
+        {
+            var cmp = order(a, b);
+            return cmp != 0 ? cmp : a.CompareTo(b);
+        };
+
+        // Keep only the top offset+limit rows in a bounded heap for normal pages so concurrent
+        // browse requests avoid allocating catalogue-sized LOH lists and sorting every survivor.
+        const int BoundedSelectionLimit = 4096;
+        var needed = (long)offset + limit;
+        if (needed <= BoundedSelectionLimit)
+        {
+            var cap = (int)Math.Min(needed, index.Count);
+            if (cap == 0)
+            {
+                return [];
+            }
+
+            // Reversed comparer so the root of the PriorityQueue is the worst kept row.
+            var worstFirst = Comparer<int>.Create((a, b) => totalOrder(b, a));
+            var heap = new PriorityQueue<int, int>(cap, worstFirst);
+            for (var row = 0; row < index.Count; row++)
+            {
+                if (!index.Matches(row, plan))
+                {
+                    continue;
+                }
+
+                if (heap.Count < cap)
+                {
+                    heap.Enqueue(row, row);
+                }
+                else if (heap.TryPeek(out var worst, out _) && worstFirst.Compare(row, worst) > 0)
+                {
+                    heap.DequeueEnqueue(row, row);
+                }
+            }
+
+            if (heap.Count <= offset)
+            {
+                return [];
+            }
+
+            var top = new int[heap.Count];
+            for (var i = top.Length - 1; i >= 0; i--)
+            {
+                top[i] = heap.Dequeue();
+            }
+
+            var take = Math.Min(limit, top.Length - offset);
+            var ids = new List<long>(take);
+            for (var i = offset; i < offset + take; i++)
+            {
+                ids.Add(index.IdAt(top[i]));
+            }
+
+            return ids;
+        }
+
+        var rows = new List<int>(Math.Min(index.Count, 8192));
+        for (var row = 0; row < index.Count; row++)
+        {
+            if (index.Matches(row, plan))
+            {
+                rows.Add(row);
+            }
+        }
+
+        rows.Sort(totalOrder);
         return rows.Skip(offset).Take(limit).Select(index.IdAt).ToList();
     }
 

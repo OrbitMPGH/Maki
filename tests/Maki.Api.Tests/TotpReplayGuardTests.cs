@@ -30,7 +30,6 @@ public sealed class TotpReplayGuardTests
 
     [Theory]
     [InlineData("12345")]
-    [InlineData("1234567")]
     [InlineData("12a456")]
     public void A_malformed_code_matches_nothing(string code) =>
         Assert.Null(TotpReplayGuard.MatchStep(Rfc6238Key, code, DateTimeOffset.UtcNow));

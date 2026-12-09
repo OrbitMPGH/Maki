@@ -24,12 +24,19 @@ themselves, so enabling the feature changes nobody's reading.
 
 ## What the server needs
 
-Upscaling runs on the server CPU, through ONNX Runtime and, on x64 servers, OpenVINO. Once upscaling is
-on, Maki times both once in the background and uses OpenVINO for Maki 2x
-only when it is at least 5% faster. The other models always use ONNX Runtime. There is no GPU option. A page takes several
-seconds of CPU, and a few times longer on a NAS.
+Upscaling runs on the server CPU, or on a discrete Intel GPU such as an Arc card. Turning server
+upscaling on opens a short setup that looks for an Intel GPU, times the server and recommends models.
 
-- **Threads** sets how many CPU threads one page uses, up to the number of cores (the default is half
+On the CPU, Maki uses ONNX Runtime and, on x64 servers, OpenVINO. It times both once in the
+background and uses OpenVINO for Maki 2x only when it is at least 5% faster. The other models always
+use ONNX Runtime. A page takes several seconds of CPU, and a few times longer on a NAS.
+
+In Docker, a GPU needs `/dev/dri` passed through to the container; the Unraid template has an
+optional Intel GPU entry. Without Intel's OpenCL driver, Maki downloads Intel's GPU runtime the first
+time (about 110 MB). Automatic leaves an integrated Intel GPU alone; pick it in setup or under
+**Runs on** to use it. Until the runtime is ready, and whenever the GPU fails, pages run on the CPU.
+
+- **Threads per page** sets how many CPU threads one page uses, up to the number of cores (the default is half
   the cores, at most 4). A page is split into small tiles, and each thread works on one tile at a
   time.
 - **JPEG XL for colour pages**, on by default, saves upscaled colour pages as JPEG XL, so dark

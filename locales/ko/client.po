@@ -142,6 +142,12 @@ msgstr "{0, plural, other {변경 #건}}"
 msgid "{0, plural, one {# chapter at your usual {paceMinutes} min a chapter.} other {# chapters at your usual {paceMinutes} min a chapter.}}"
 msgstr "{0, plural, other {평소 속도(챕터당 {paceMinutes}분) 기준 챕터 #개}}"
 
+#. placeholder {0}: unnumbered.length
+#: src/components/EditChaptersModal.tsx
+#, fuzzy
+msgid "{0, plural, one {# chapter has no number to move.} other {# chapters have no number to move.}}"
+msgstr "{0, plural, other {옮길 번호가 없는 챕터 #개}}"
+
 #. placeholder {0}: counts.moves
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -166,7 +172,9 @@ msgstr "{0, plural, other {#개 챕터 연결 변경}}"
 msgid "{0, plural, one {# chapter removed} other {# chapters removed}}"
 msgstr "{0, plural, other {챕터 #개 제거됨}}"
 
+#. placeholder {0}: held.length
 #. placeholder {0}: selected.size
+#: src/components/EditChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "{0, plural, one {# chapter selected} other {# chapters selected}}"
@@ -217,8 +225,9 @@ msgstr "{0, plural, other {#일}}"
 
 #. placeholder {0}: state.debouncedCount
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "{0, plural, one {# debounced} other {# debounced}}"
-msgstr ""
+msgstr "{0, plural, other {디바운스 #회}}"
 
 #. placeholder {0}: alertDelistedIds.length
 #: src/pages/SeriesDetailPage.tsx
@@ -395,20 +404,15 @@ msgstr "{0, plural, other {#개 파일}}"
 
 #. placeholder {0}: state.flaggedCount
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "{0, plural, one {# flagged} other {# flagged}}"
-msgstr ""
+msgstr "{0, plural, other {표시 #개}}"
 
 #. placeholder {0}: ignoredFolders?.length ?? 0
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgid "{0, plural, one {# ignored folder} other {# ignored folders}}"
 msgstr "{0, plural, other {무시된 폴더 #개}}"
-
-#. placeholder {0}: result.unavailable
-#: src/components/SourceCompareModal.tsx
-#, fuzzy
-msgid "{0, plural, one {# isn't on {displayName}, so it was left as it is.} other {# aren't on {displayName}, so they were left as they are.}}"
-msgstr "{0, plural, other {{displayName}에 없는 항목 #개를 그대로 두었습니다.}}"
 
 #. placeholder {0}: counts.kept
 #: src/components/RelinkFilesModal.tsx
@@ -441,7 +445,9 @@ msgid "{0, plural, one {# manga in your Mihon library.} other {# manga in your M
 msgstr "{0, plural, other {Mihon 라이브러리의 만화 #개.}}"
 
 #. placeholder {0}: items.length
+#. placeholder {0}: results.length
 #: src/components/CatalogueBrowser.tsx
+#: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "{0, plural, one {# match} other {# matches}}"
 msgstr "{0, plural, other {일치 항목 #개}}"
@@ -490,8 +496,9 @@ msgstr "{0, plural, other {결과 #개}}"
 msgid "{0, plural, one {# season} other {# seasons}}"
 msgstr "{0, plural, other {시즌 #개}}"
 
+#. placeholder {0}: 0
+#. placeholder {0}: pickedTerms.length
 #. placeholder {0}: selected.size
-#. placeholder {0}: value.length
 #: src/components/SeriesFilesSection.tsx
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
@@ -773,10 +780,11 @@ msgid "{0, plural, one {Queued # chapter from {displayName}.} other {Queued # ch
 msgstr "{0, plural, other {{displayName}에서 챕터 #개를 대기열에 추가했습니다.}}"
 
 #. placeholder {0}: result.queued
+#. placeholder {1}: result.unavailable
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
-msgid "{0, plural, one {Queued # chapter.} other {Queued # chapters.}}"
-msgstr "{0, plural, other {챕터 #개를 대기열에 추가했습니다.}}"
+msgid "{0, plural, one {Queued # chapter.} other {Queued # chapters.}} {1, plural, one {# isn't on {displayName}, so it was left as it is.} other {# aren't on {displayName}, so they were left as they are.}}"
+msgstr "{0, plural, other {챕터 #개를 대기열에 추가했습니다.}} {1, plural, other {{displayName}에 없는 챕터 #개는 그대로 두었습니다.}}"
 
 #. placeholder {0}: r.queuedCount
 #: src/pages/RequestsPage.tsx
@@ -848,8 +856,9 @@ msgstr "{0, plural, other {복원했습니다. 연결되지 않은 파일 #개�
 
 #. placeholder {0}: state.turns.length
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "{0, plural, one {Scroll debug · # turn} other {Scroll debug · # turns}}"
-msgstr ""
+msgstr "{0, plural, other {스크롤 디버그 · 방향 전환 #회}}"
 
 #. placeholder {0}: selectable.length
 #: src/components/import/MihonReview.tsx
@@ -899,6 +908,12 @@ msgstr "{0, plural, other {스포일러 태그입니다. 클릭하면 다시 숨
 msgid "{0, plural, one {Spoiler tag. Click to reveal it.} other {Spoiler tags. Click to reveal them.}}"
 msgstr "{0, plural, other {스포일러 태그입니다. 클릭하면 표시합니다.}}"
 
+#. placeholder {0}: row.children
+#: src/components/TagBrowserModal.tsx
+#, fuzzy
+msgid "{0, plural, one {subtag} other {subtags}}"
+msgstr "{0, plural, other {하위 태그}}"
+
 #. placeholder {0}: parsed.skippedNonLibrary
 #: src/components/import/MihonImport.tsx
 #, fuzzy
@@ -916,6 +931,12 @@ msgstr "{0, plural, other {이 작업은 파일 #개를 휴지통으로 옮깁�
 #, fuzzy
 msgid "{0, plural, one {Unlinked # chapter} other {Unlinked # chapters}}"
 msgstr "{0, plural, other {챕터 #개 연결 해제함}}"
+
+#. placeholder {0}: changed.length
+#: src/components/EditChaptersModal.tsx
+#, fuzzy
+msgid "{0, plural, one {Updated # chapter} other {Updated # chapters}}"
+msgstr "{0, plural, other {챕터 #개를 업데이트했습니다}}"
 
 #. placeholder {0}: f.mappedChapters.length
 #: src/components/SeriesFilesSection.tsx
@@ -1054,7 +1075,17 @@ msgstr "{active, plural, other {활동, 다운로드 #개 진행 중}}"
 msgid "{activeFilterCount, plural, one {Filters, # active} other {Filters, # active}}"
 msgstr "{activeFilterCount, plural, other {필터, 활성 #개}}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
+msgid "{addedCount, plural, one {Added # title to your shortlist.} other {Added # titles to your shortlist.}}"
+msgstr "{addedCount, plural, other {작품 #개를 찜 목록에 추가했습니다.}}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
+msgid "{addedCount, plural, one {Added # title.} other {Added # titles.}}"
+msgstr "{addedCount, plural, other {작품 #개를 추가했습니다.}}"
+
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{addedWithin, plural, one {# day} other {# days}}"
 msgstr "{addedWithin, plural, other {#일}}"
@@ -1202,10 +1233,10 @@ msgstr "{binDays, plural, other {파일은 #일 동안 휴지통에 보관되며
 msgid "{binged} of {total}"
 msgstr "{total} 중 {binged}"
 
-#: src/components/SourceCompareModal.tsx
+#: src/components/TagBrowserModal.tsx
 #, fuzzy
-msgid "{bpp} bits per pixel, JPG equivalent."
-msgstr "픽셀당 {bpp}비트, JPG 환산."
+msgid "{BROWSE_LIMIT, plural, one {Showing the first # result. Search to narrow it down.} other {Showing the first # results. Search to narrow it down.}}"
+msgstr "{BROWSE_LIMIT, plural, other {처음 #개 결과를 보여 주고 있습니다. 검색해서 좁혀 보세요.}}"
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
@@ -1221,11 +1252,6 @@ msgstr "{busiestChapters, plural, other {한 달에 챕터 #개}}"
 #, fuzzy
 msgid "{busiestShareLabel} of your time"
 msgstr "시간 중 {busiestShareLabel}"
-
-#: src/pages/stats/ReadingHeatmap.tsx
-#, fuzzy
-msgid "{cellDate}: {chapters, plural, one {# chapter} other {# chapters}}"
-msgstr "{cellDate}: {chapters, plural, other {챕터 #개}}"
 
 #: src/components/home/ReadingWeeks.tsx
 #: src/pages/stats/ReadingHeatmap.tsx
@@ -1529,7 +1555,12 @@ msgstr "{count, plural, other {규칙 #개, {active} 켜짐}}"
 msgid "{count, plural, one {# saved} other {# saved}}"
 msgstr "{count, plural, other {#개 저장됨}}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
+msgid "{count, plural, one {# seen} other {# seen}}"
+msgstr "{count, plural, other {#개 확인함}}"
+
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{count, plural, one {# selected} other {# selected}}"
 msgstr "{count, plural, other {#개 선택됨}}"
@@ -1543,6 +1574,11 @@ msgstr "{count, plural, other {소스에서 새로 고치지 못하는 시리즈
 #, fuzzy
 msgid "{count, plural, one {# series matches} other {# series match}}"
 msgstr "{count, plural, other {#개 시리즈 일치}}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
+msgid "{count, plural, one {# series seen, show the trail} other {# series seen, show the trail}}"
+msgstr "{count, plural, other {시리즈 #개를 확인함, 경로 보기}}"
 
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -1920,6 +1956,11 @@ msgstr "{expiringSoon, plural, other {#개가 {SOON_DAYS}일 안에 삭제됩니
 msgid "{exposed} read or watched elsewhere"
 msgstr "다른 곳에서 읽거나 본 항목 {exposed}개"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
+msgid "{failed, plural, one {Could not add # title to your shortlist.} other {Could not add # titles to your shortlist.}}"
+msgstr "{failed, plural, other {작품 #개를 찜 목록에 추가하지 못했습니다.}}"
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "{failedCount, plural, one {# could not be deleted} other {# could not be deleted}}"
@@ -2052,7 +2093,12 @@ msgstr "시리즈 폴더 {total}개 중 {found}개가 있습니다. 나머지는
 msgid "{free} free"
 msgstr "{free} 여유 공간"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/EditChaptersModal.tsx
+#, fuzzy
+msgid "{from} becomes {to}"
+msgstr "{from}이(가) {to}(으)로 바뀝니다"
+
+#: src/components/library/libraryFilterChips.ts
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
 msgid "{from} to {to}"
@@ -2213,12 +2259,12 @@ msgstr "{importedCount, plural, other {파일 #개 가져오기}}"
 msgid "{importShown, plural, one {Import it} other {Import all #}}"
 msgstr "{importShown, plural, other {#개 모두 가져오기}}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{included}, not {excluded}"
 msgstr "{included} 포함, {excluded} 제외"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{inCount} in, {outCount} out"
 msgstr "포함 {inCount}, 제외 {outCount}"
@@ -2227,6 +2273,11 @@ msgstr "포함 {inCount}, 제외 {outCount}"
 #, fuzzy
 msgid "{inLibraryCount, plural, one {Show # series already in the library} other {Show # series already in the library}}"
 msgstr "{inLibraryCount, plural, other {라이브러리에 이미 있는 시리즈 #개 표시}}"
+
+#: src/components/TagBrowserModal.tsx
+#, fuzzy
+msgid "{inside, plural, one {# picked} other {# picked}}"
+msgstr "{inside, plural, other {#개 선택됨}}"
 
 #: src/pages/settings/SuwayomiCards.tsx
 #, fuzzy
@@ -2445,6 +2496,16 @@ msgstr "{left, plural, other {#개 남음}}, 약 {eta}"
 msgid "{leftOut, plural, one {You've read every chapter you kept. # chapter was left out. Done with this series?} other {You've read every chapter you kept. # chapters were left out. Done with this series?}}"
 msgstr "{leftOut, plural, other {남겨 둔 챕터를 모두 읽었습니다. 챕터 #개는 제외되었습니다. 이 시리즈를 완료로 표시할까요?}}"
 
+#: src/components/TagBrowserModal.tsx
+#, fuzzy
+msgid "{levelCount, plural, one {# group} other {# groups}}"
+msgstr "{levelCount, plural, other {그룹 #개}}"
+
+#: src/components/TagBrowserModal.tsx
+#, fuzzy
+msgid "{levelCount, plural, one {# tag} other {# tags}}"
+msgstr "{levelCount, plural, other {태그 #개}}"
+
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
 msgid "{levelName}, {methodName}"
@@ -2474,11 +2535,6 @@ msgstr "{linked, plural, other {보관 파일 #개 가져옴}}"
 #, fuzzy
 msgid "{linkingTotal, plural, one {Sources found and files linked for # series} other {Sources found and files linked for # series}}"
 msgstr "{linkingTotal, plural, other {시리즈 #개의 소스를 찾고 파일을 연결함}}"
-
-#: src/components/settings/TorrentLifecycleFields.tsx
-#, fuzzy
-msgid "{linkText}, {removalText}"
-msgstr "{linkText}, {removalText}"
 
 #: src/components/series/ChapterCountsInfo.tsx
 #, fuzzy
@@ -2560,6 +2616,21 @@ msgstr "{MAX_KEYS_PER_ACTION, plural, other {키 최대 #개}}"
 #, fuzzy
 msgid "{medianWidth}px"
 msgstr "{medianWidth}px"
+
+#: src/components/EditChaptersModal.tsx
+#, fuzzy
+msgid "{mergeLabel} is already a chapter, and this one can't be merged into it."
+msgstr "{mergeLabel}이(가) 이미 챕터이고, 이 챕터는 그곳에 합칠 수 없습니다."
+
+#: src/components/EditChaptersModal.tsx
+#, fuzzy
+msgid "{mergeLabel} is already a chapter. Saving merges the two."
+msgstr "{mergeLabel}이(가) 이미 챕터입니다. 저장하면 두 챕터가 합쳐집니다."
+
+#: src/components/EditChaptersModal.tsx
+#, fuzzy
+msgid "{merges, plural, one {# of these is already a chapter. Saving merges them.} other {# of these are already chapters. Saving merges them.}}"
+msgstr "{merges, plural, other {이 중 #개는 이미 챕터입니다. 저장하면 합쳐집니다.}}"
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -2817,7 +2888,7 @@ msgstr "{name}: 읽은 작품 {read}, 애니메이션 {anime}"
 msgid "{name}: {reason}"
 msgstr "{name}: {reason}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{name}: {value}"
 msgstr "{name}: {value}"
@@ -3193,6 +3264,11 @@ msgstr "{reasonCount, plural, other {{reason}, 읽은 시리즈 #개와 비슷�
 msgid "{reasonText} - {measurement}"
 msgstr "{reasonText} - {measurement}"
 
+#: src/components/EditChaptersModal.tsx
+#, fuzzy
+msgid "{refused, plural, one {# of these would land on a chapter it can't be merged into.} other {# of these would land on chapters they can't be merged into.}}"
+msgstr "{refused, plural, other {이 중 #개는 합칠 수 없는 챕터에 놓이게 됩니다.}}"
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "{rejected, plural, one {# not upgraded} other {# not upgraded}}"
@@ -3405,6 +3481,11 @@ msgstr "{selectedCount, plural, other {시리즈 #개를 읽음 또는 읽지 �
 msgid "{selectedCount, plural, one {Move # series} other {Move # series}}"
 msgstr "{selectedCount, plural, other {시리즈 #개 이동}}"
 
+#: src/pages/SeriesDetailPage.tsx
+#, fuzzy
+msgid "{selectedCount, plural, one {Permanently removes # chapter row and everyone's read history for it.} other {Permanently removes # chapter rows and everyone's read history for them.}}"
+msgstr "{selectedCount, plural, other {챕터 #개와 모든 사용자의 읽기 기록을 영구히 삭제합니다.}}"
+
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgid "{selectedCount, plural, one {Preview # selected} other {Preview # selected}}"
@@ -3450,10 +3531,10 @@ msgstr "{selectedCount, plural, other {시리즈 #개의 읽기 상태 설정}}"
 msgid "{selectedCount, plural, one {Tag # series} other {Tag # series}}"
 msgstr "{selectedCount, plural, other {시리즈 #개에 태그 추가}}"
 
-#: src/pages/SeriesDetailPage.tsx
+#: src/pages/LibraryPage.tsx
 #, fuzzy
-msgid "{selectedCount, plural, one {This permanently removes # chapter row, not just its file link, along with everyone's read history for it.} other {This permanently removes # chapter rows, not just their file link, along with everyone's read history for them.}}"
-msgstr "{selectedCount, plural, other {이 작업은 파일 연결만이 아니라 챕터 행 #개와 모든 사용자의 읽기 기록을 영구히 제거합니다.}}"
+msgid "{selectedCount, plural, one {Update ComicInfo for # series} other {Update ComicInfo for # series}}"
+msgstr "{selectedCount, plural, other {시리즈 #개의 ComicInfo를 업데이트}}"
 
 #. placeholder {0}: plan.files.length
 #: src/components/ImportReviewModal.tsx
@@ -3553,11 +3634,6 @@ msgstr "보유 목록의 {shelfPct}가 카탈로그 상위 {top1000}에 들어 �
 msgid "{shown, plural, one {Relink it} other {Relink all #}}"
 msgstr "{shown, plural, other {#개 모두 다시 연결}}"
 
-#: src/components/TagBrowserModal.tsx
-#, fuzzy
-msgid "{shown, plural, one {Showing the first # result. Search to narrow it down.} other {Showing the first # results. Search to narrow it down.}}"
-msgstr "{shown, plural, other {첫 결과 #개를 표시합니다. 검색으로 범위를 좁히세요.}}"
-
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
 msgid "{shown} +{more} more"
@@ -3598,6 +3674,12 @@ msgstr "{skipped, plural, other {#개 제외됨}}"
 #, fuzzy
 msgid "{skipped, plural, one {# skipped} other {# skipped}}"
 msgstr "{skipped, plural, other {#개 건너뜀}}"
+
+#: src/pages/LibraryPage.tsx
+#: src/pages/SeriesDetailPage.tsx
+#, fuzzy
+msgid "{skippedHardlinks, plural, one {# hardlinked file skipped} other {# hardlinked files skipped}}"
+msgstr "{skippedHardlinks, plural, other {하드링크된 파일 #개를 건너뜀}}"
 
 #: src/components/import/MihonReview.tsx
 #, fuzzy
@@ -3724,10 +3806,10 @@ msgstr "{stop}에 멈춤"
 msgid "{stopKind, select, early {When you stop, it is usually early in, around {stopPointPct} of the way through.} midway {When you stop, it is usually midway in, around {stopPointPct} of the way through.} late {When you stop, it is usually late in, around {stopPointPct} of the way through.} other {}}"
 msgstr "{stopKind, select, early {읽기를 그만둘 때는 보통 초반이며, 약 {stopPointPct} 지점입니다.} midway {읽기를 그만둘 때는 보통 중간쯤이며, 약 {stopPointPct} 지점입니다.} late {읽기를 그만둘 때는 보통 후반이며, 약 {stopPointPct} 지점입니다.} other {}}"
 
-#: src/components/TagBrowserModal.tsx
+#: src/components/CatalogueRules.tsx
 #, fuzzy
-msgid "{subtags, plural, one {# subtag} other {# subtags}}"
-msgstr "{subtags, plural, other {하위 태그 #개}}"
+msgid "{subtags, plural, one {# tag under {name}} other {# tags under {name}}}"
+msgstr "{subtags, plural, other {{name} 아래 태그 #개}}"
 
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
@@ -3739,17 +3821,17 @@ msgstr "순위 하락 {pushedDown}개 중 {support}개, 라이브러리 {shelfCo
 msgid "{tagged, plural, one {Tagged # series} other {Tagged # series}}"
 msgstr "{tagged, plural, other {시리즈 #개에 태그 지정}}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "{target, plural, one {# chapter} other {# chapters}}"
 msgstr "{target, plural, other {챕터 #개}}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "{target, plural, one {# minute} other {# minutes}}"
 msgstr "{target, plural, other {#분}}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "{target, plural, one {# series finished} other {# series finished}}"
 msgstr "{target, plural, other {완료한 시리즈 #개}}"
@@ -3977,11 +4059,6 @@ msgstr "{totalChapters, plural, other {직접 설정한 총 챕터 수는 #개�
 msgid "{totalChapters} ch."
 msgstr "{totalChapters}화"
 
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{totalChecks, plural, one {Turn on Show passing to see the # check.} other {Turn on Show passing to see all # checks.}}"
-msgstr "{totalChecks, plural, other {통과 항목 표시를 켜면 확인 항목 #개를 모두 볼 수 있습니다.}}"
-
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "{totalCount, plural, one {{visibleCount} of # series match} other {{visibleCount} of # series match}}"
@@ -4099,6 +4176,11 @@ msgstr "{unsent, plural, other {서버에 아직 전송되지 않은 읽기 위�
 msgid "{unusedName} is not used."
 msgstr "{unusedName}은(는) 사용하지 않습니다."
 
+#: src/pages/SeriesDetailPage.tsx
+#, fuzzy
+msgid "{updated, plural, one {# file updated} other {# files updated}}"
+msgstr "{updated, plural, other {파일 #개를 업데이트함}}"
+
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "{updated, plural, one {Notifications updated for # series} other {Notifications updated for # series}}"
@@ -4123,6 +4205,16 @@ msgstr "{updated, plural, other {시리즈 #개에 태그 지정됨}}"
 #, fuzzy
 msgid "{updated, plural, one {Updated # record} other {Updated # records}}"
 msgstr "{updated, plural, other {기록 #개 업데이트함}}"
+
+#: src/pages/LibraryPage.tsx
+#, fuzzy
+msgid "{updatedFiles, plural, one {# file updated} other {# files updated}}"
+msgstr "{updatedFiles, plural, other {파일 #개를 업데이트함}}"
+
+#: src/pages/SeriesDetailPage.tsx
+#, fuzzy
+msgid "{updatedText}, {skippedText}"
+msgstr "{updatedText}, {skippedText}"
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -4575,15 +4667,65 @@ msgstr "90일"
 msgid "A 10/10 anime seeds at {topSeed}, against 1.00 for an unrated book on your shelf."
 msgstr "10점 만점 애니메이션은 {topSeed}로 반영되며, 라이브러리의 평가하지 않은 책은 1.00로 반영됩니다."
 
+#. Glossary: what the manga term "Kogal" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A 1990s high school girl in a flashy fashion style, with dyed hair, a tan and loose socks."
+msgstr ""
+
+#. Glossary: what the manga term "Shinsengumi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A band of swordsmen who policed Kyoto in the 1860s for the military government."
+msgstr ""
+
+#. Glossary: what the manga term "Bishoujo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A beautiful young girl."
+msgstr ""
+
+#. Glossary: what the manga term "Bishounen" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A beautiful young man with delicate features."
+msgstr ""
+
+#. Glossary: what the manga term "Shota" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A boy character who looks very young."
+msgstr ""
+
 #: src/components/settings/RootFolderPathModal.tsx
 #, fuzzy
 msgid "A bulk move, rename or rescan is running."
 msgstr "일괄 이동, 이름 바꾸기 또는 다시 검색이 실행 중입니다."
 
+#. Glossary: what the manga term "Kuudere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A calm, cool character who rarely shows feelings but cares deeply."
+msgstr ""
+
 #: src/components/discover/discoverSectionDefs.ts
 #, fuzzy
 msgid "A card for each smaller theme on your shelf."
 msgstr "보유 목록의 작은 테마마다 카드 하나씩."
+
+#. Glossary: what the manga term "Karuta" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A card game where players race to grab the card matching a poem or phrase read aloud."
+msgstr ""
+
+#. Glossary: what the manga term "Izakaya" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A casual Japanese pub serving drinks and small dishes."
+msgstr ""
+
+#. Glossary: what the manga term "Nekomata" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A cat spirit with two tails."
+msgstr ""
+
+#. Glossary: what the manga term "Bakeneko" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A cat with supernatural powers, able to change shape."
+msgstr ""
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -4600,6 +4742,92 @@ msgstr "시리즈를 읽는 모든 사람이 다 읽은 챕터는 소스나 권 
 msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken."
 msgstr "챕터는 목록에서 그 챕터를 업로드한 첫 번째 그룹에서 가져옵니다. 목록의 그룹이 아무도 올리지 않았다면, 시리즈를 가장 많이 번역한 그룹에서 가져옵니다."
 
+#: src/components/EditChaptersModal.tsx
+#, fuzzy
+msgid "A chapter with no number or title needs a volume."
+msgstr "번호도 제목도 없는 챕터에는 권이 필요합니다."
+
+#: src/components/EditChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
+#, fuzzy
+msgid "A chapter with no number or volume needs a title."
+msgstr "번호나 권이 없는 챕터에는 제목이 필요합니다."
+
+#. Glossary: what the manga term "Tsundere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A character who acts cold or prickly toward someone they like, and only slowly shows their soft side."
+msgstr ""
+
+#. Glossary: what the manga term "Deredere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A character who is openly sweet and affectionate."
+msgstr ""
+
+#. Glossary: what the manga term "Haraguro" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A character who seems kind but is scheming underneath. Literally \"black belly\"."
+msgstr ""
+
+#. Glossary: what the manga term "Yangire" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A character who seems normal but suddenly snaps into violent rage."
+msgstr ""
+
+#. Glossary: what the manga term "Himedere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A character who wants to be treated like a princess (himedere) or prince (oujidere)."
+msgstr ""
+
+#. Glossary: what the manga term "Gou-dere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A character whose love shows as pushy, over-the-top devotion."
+msgstr ""
+
+#. Glossary: what the manga term "Yandere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A character whose love turns obsessive and sometimes violent."
+msgstr ""
+
+#. Glossary: what the manga term "Futanari" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A character with both male and female genitals."
+msgstr ""
+
+#. Glossary: what the manga term "Mesugaki" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A cheeky, bratty girl who taunts adults, mostly in adult works."
+msgstr ""
+
+#. Glossary: what the manga term "Mochi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A chewy cake of pounded rice."
+msgstr ""
+
+#. Glossary: what the manga term "Zashiki-warashi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A child spirit that lives in a house and brings the family luck."
+msgstr ""
+
+#. Glossary: what the manga term "Qipao" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A close-fitting Chinese dress with a high collar and side slits."
+msgstr ""
+
+#. Glossary: what the manga term "Tankoubon" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A collected volume of chapters that first ran in a magazine. The standard book format for manga."
+msgstr ""
+
+#. Glossary: what the manga term "Webtoon" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A comic made to be read by scrolling down a phone screen, usually in full colour. The format started on Korean web platforms."
+msgstr ""
+
+#. Glossary: what the manga term "Yonkoma" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A comic strip of four panels read top to bottom, usually ending in a gag."
+msgstr ""
+
 #: src/components/SetupWizard.tsx
 #, fuzzy
 msgid "A connection has unsaved changes."
@@ -4610,6 +4838,36 @@ msgstr "저장되지 않은 연결 변경 사항이 있습니다."
 msgid "a creator page"
 msgstr "크리에이터 페이지"
 
+#. Glossary: what the manga term "Jirai-kei" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A cute, dark fashion style for girls that hints at emotional instability. Literally \"landmine type\"."
+msgstr ""
+
+#. Glossary: what the manga term "Otome game" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A dating game for women, where the player romances male characters. Otome means maiden."
+msgstr ""
+
+#. Glossary: what the manga term "Shinigami" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A death god who guides or claims souls."
+msgstr ""
+
+#. Glossary: what the manga term "Otaku" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A devoted fan of a hobby, usually anime, manga or games."
+msgstr ""
+
+#. Glossary: what the manga term "Onmyouji" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A diviner and exorcist of old Japan who used yin-yang magic."
+msgstr ""
+
+#. Glossary: what the manga term "Inugami" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A dog spirit bound to a family, used to protect or to curse."
+msgstr ""
+
 #: src/components/settings/RootFolderPathModal.tsx
 #, fuzzy
 msgid "A download is writing into this folder."
@@ -4619,6 +4877,31 @@ msgstr "다운로드가 이 폴더에 쓰는 중입니다."
 #, fuzzy
 msgid "A download of Intel's GPU runtime did not match Intel's checksum. Pages run on the CPU."
 msgstr "다운로드한 Intel GPU 런타임이 Intel의 체크섬과 일치하지 않습니다. 페이지는 CPU에서 실행됩니다."
+
+#. Glossary: what the manga term "Chibi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A drawing style with big heads and small bodies, used for cute or comic moments."
+msgstr ""
+
+#. Glossary: what the manga term "-kun" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A familiar ending added to a name, mostly for boys and younger men."
+msgstr ""
+
+#. Glossary: what the manga term "Gisaeng" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A female entertainer of old Korea, trained in music, dance and poetry."
+msgstr ""
+
+#. Glossary: what the manga term "Kunoichi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A female ninja."
+msgstr ""
+
+#. Glossary: what the manga term "Daimyo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A feudal lord who ruled a domain in old Japan."
+msgstr ""
 
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
@@ -4650,6 +4933,51 @@ msgstr "활성 다운로드가 있는 시리즈는 파일을 이동할 수 없�
 msgid "A folder on the server. It must not hold a root folder."
 msgstr "서버의 폴더입니다. 루트 폴더를 포함하면 안 됩니다."
 
+#. Glossary: what the manga term "Gaijin" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A foreigner, someone who is not Japanese. The word can sound rude."
+msgstr ""
+
+#. Glossary: what the manga term "Kitsune" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A fox spirit that can take human form, often a trickster."
+msgstr ""
+
+#. Glossary: what the manga term "Kaiju" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A giant monster, like Godzilla."
+msgstr ""
+
+#. Glossary: what the manga term "Loli" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A girl character who looks very young."
+msgstr ""
+
+#. Glossary: what the manga term "Sukeban" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A girl delinquent, often the leader of a girl gang."
+msgstr ""
+
+#. Glossary: what the manga term "Panchira" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A glimpse of a character's underwear, usually up a skirt, shown as fan service."
+msgstr ""
+
+#. Glossary: what the manga term "Dokkaebi" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A goblin from Korean folklore, often a mischievous trickster."
+msgstr ""
+
+#. Glossary: what the manga term "Kami" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A god or spirit in Shinto, Japan's native religion."
+msgstr ""
+
+#. Glossary: what the manga term "Ikemen" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A good-looking, stylish man."
+msgstr ""
+
 #: src/api/queue.ts
 #, fuzzy
 msgid "A health review is active for this series"
@@ -4660,15 +4988,115 @@ msgstr "이 시리즈에 상태 검토가 진행 중입니다"
 msgid "A health scan or repair is running in this folder."
 msgstr "이 폴더에서 상태 검사 또는 복구가 실행 중입니다."
 
+#. Glossary: what the manga term "Henshin" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A hero's transformation into a powered or costumed form."
+msgstr ""
+
+#. Glossary: what the manga term "Oiran" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A high-ranking courtesan of old Japan."
+msgstr ""
+
+#. Glossary: what the manga term "Jiangshi" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A hopping corpse from Chinese folklore that drains the life of the living."
+msgstr ""
+
+#. Glossary: what the manga term "Oni" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A horned demon or ogre from Japanese folklore."
+msgstr ""
+
+#. Glossary: what the manga term "Onsen" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A hot spring, or a bathing resort built around one."
+msgstr ""
+
+#. Glossary: what the manga term "Chaebol" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A huge family-run Korean business group, or a member of the rich family that owns one."
+msgstr ""
+
+#. Glossary: what the manga term "Kemonomimi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A human character with animal ears, and often a tail."
+msgstr ""
+
+#. Glossary: what the manga term "Nekomimi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A human character with cat ears."
+msgstr ""
+
+#. Glossary: what the manga term "Konbini" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A Japanese convenience store."
+msgstr ""
+
+#. Glossary: what the manga term "Yankee" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A Japanese delinquent, often with bleached hair and a fighting reputation."
+msgstr ""
+
+#. Glossary: what the manga term "Mudang" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A Korean shaman who contacts spirits through ritual."
+msgstr ""
+
+#. Glossary: what the manga term "Yukata" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A light cotton summer kimono, often worn to festivals."
+msgstr ""
+
 #: src/components/pageconversion/labels.ts
 #, fuzzy
 msgid "A little softening in fine detail. Fine at fit-to-screen."
 msgstr "세밀한 부분이 약간 부드러워집니다. 화면 맞춤에서는 괜찮습니다."
 
+#. Glossary: what the manga term "Kotatsu" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A low table with a heater underneath and a blanket over it."
+msgstr ""
+
+#. Glossary: what the manga term "Seke" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A man in a male couple who switches between the active and the passive role."
+msgstr ""
+
+#. Glossary: what the manga term "Fudanshi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A man who is a fan of stories about romance between men."
+msgstr ""
+
+#. Glossary: what the manga term "Yuri danshi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A man who is a fan of stories about romance between women."
+msgstr ""
+
+#. Glossary: what the manga term "Mangaka" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A manga artist or author."
+msgstr ""
+
+#. Glossary: what the manga term "Oyaji" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A middle-aged man, often gruff or scruffy. Oyaji romance stars one."
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "A missing file's record most likely belongs to this file. The Missing filter relinks it."
 msgstr "사라진 파일의 기록은 아마 이 파일의 것일 가능성이 큽니다. \"누락\" 필터에서 다시 연결할 수 있습니다."
+
+#. Glossary: what the manga term "Bosozoku" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A motorcycle gang known for loud bikes and reckless riding."
+msgstr ""
+
+#. Glossary: what the manga term "Tengu" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A mountain spirit with wings and a long nose or beak."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -4690,10 +5118,20 @@ msgstr "URL을 바꾸면 저장된 비밀번호가 지워지므로 다시 입력
 msgid "A newer upgrade has replaced this file since"
 msgstr "그 이후에 더 새로운 업그레이드가 이 파일을 교체했습니다"
 
+#. Glossary: what the manga term "Gumiho" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A nine-tailed fox from Korean folklore that can take human form."
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "A notice appears once Maki finds the same credit page or ad in several chapters, in the background search or when a chapter is opened."
 msgstr "같은 크레딧 페이지나 광고가 여러 챕터에서 발견되면 고지가 나타납니다. 백그라운드 검색이나 챕터를 열 때 발견됩니다."
+
+#. Glossary: what the manga term "Bento" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A packed meal in a box."
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -4725,6 +5163,21 @@ msgstr "PDF는 소스에서 다시 가져올 수 없습니다."
 msgid "A PDF was placed as it is, so there is no source to fetch it from again. Replace the file by hand, or delete it under Other actions."
 msgstr "PDF는 있는 그대로 배치되었으므로 다시 가져올 소스가 없습니다. 파일을 직접 교체하거나 \"기타 작업\"에서 삭제하세요."
 
+#. Glossary: what the manga term "Doujinshika" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A person who makes doujinshi, self-published comics that are often fan-made."
+msgstr ""
+
+#. Glossary: what the manga term "Pachinko" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A pinball-like gambling machine."
+msgstr ""
+
+#. Glossary: what the manga term "-san" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A polite ending added to a name, like Mr. or Ms."
+msgstr ""
+
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
 msgid "A proportional guess for a finished series whose volumes are all on disk. Only used when nothing better covers the chapter."
@@ -4734,6 +5187,26 @@ msgstr "완결된 시리즈의 모든 권 파일이 디스크에 있을 때 비�
 #, fuzzy
 msgid "A proposal is already waiting for this series"
 msgstr "이 시리즈에 이미 대기 중인 제안이 있습니다"
+
+#. Glossary: what the manga term "Wanko" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A puppy-like character: loyal, eager and openly devoted."
+msgstr ""
+
+#. Glossary: what the manga term "Dandere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A quiet, shy character who opens up around people they trust."
+msgstr ""
+
+#. Glossary: what the manga term "Tanuki" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A raccoon dog, known in folklore as a shapeshifting prankster."
+msgstr ""
+
+#. Glossary: what the manga term "Gacha" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A random-draw system in games where players spend to win rare characters or items."
+msgstr ""
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
@@ -4745,6 +5218,11 @@ msgstr "RAR, 7z 또는 tar 압축 파일"
 msgid "A reader's page always goes first. Measuring pauses while someone reads."
 msgstr "독자의 페이지가 항상 먼저 처리됩니다. 누군가 읽는 동안에는 측정이 멈춥니다."
 
+#. Glossary: what the manga term "Gekiga" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A realistic, serious style of manga for adults that grew in the 1950s and 1960s."
+msgstr ""
+
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
 msgid "A refresh is already running"
@@ -4754,6 +5232,16 @@ msgstr "새로 고침이 이미 실행 중입니다"
 #, fuzzy
 msgid "A rough guess from how fast each source has been downloading lately. Paused and held downloads are left out."
 msgstr "최근 각 소스의 다운로드 속도로 대략 추정한 값입니다. 일시 정지되거나 보류된 다운로드는 제외합니다."
+
+#. Glossary: what the manga term "Salaryman" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A salaried office worker, usually a man with long hours at one company."
+msgstr ""
+
+#. Glossary: what the manga term "Ronin" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A samurai with no master."
+msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -4771,6 +5259,11 @@ msgstr "검색"
 #, fuzzy
 msgid "a second copy of another comic in the folder, which is used instead"
 msgstr "폴더 안에 있는 다른 만화의 두 번째 사본이며, 이 사본이 대신 사용됩니다"
+
+#. Glossary: what the manga term "Enka" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A sentimental style of Japanese ballad, popular with older listeners."
+msgstr ""
 
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
@@ -4797,15 +5290,105 @@ msgstr "다운로드하거나 읽은 적이 있는 시리즈는 되돌릴 수 �
 msgid "A series with a download in progress, or with two chapters that would get the same name, is skipped."
 msgstr "다운로드가 진행 중인 시리즈나, 같은 이름을 받게 될 챕터가 두 개 있는 시리즈는 건너뜁니다."
 
-#: src/components/rails/CustomRailEditor.tsx
-#, fuzzy
-msgid "A shelf of titles you define once and pin to Home or Discover."
-msgstr "한 번 정의해서 홈이나 탐색에 고정하는 작품 선반입니다."
+#. Glossary: what the manga term "Paizuri" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A sex act using the breasts."
+msgstr ""
+
+#. Glossary: what the manga term "Ashikoki" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A sex act using the feet."
+msgstr ""
 
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
 msgid "A show you scored well nudges recommendations toward similar manga. A low score or a dropped show pushes them away. Finishing one can also suggest where to start reading its manga."
 msgstr "높은 점수를 준 작품은 비슷한 만화를 추천하도록 합니다. 낮은 점수나 중단한 작품은 추천에서 멀어집니다. 작품을 완독하면 그 만화의 어디부터 읽을지도 제안할 수 있습니다."
+
+#. Glossary: what the manga term "Miko" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A shrine maiden who serves at a Shinto shrine."
+msgstr ""
+
+#. Glossary: what the manga term "Ahoge" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A single strand of hair sticking up from the head, a common character design trait."
+msgstr ""
+
+#. Glossary: what the manga term "Yuki-onna" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A snow woman, a pale spirit who appears in winter storms."
+msgstr ""
+
+#. Glossary: what the manga term "Hetare" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A spineless, cowardly character who gives up easily."
+msgstr ""
+
+#. Glossary: what the manga term "Shikigami" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A spirit summoned to serve a sorcerer."
+msgstr ""
+
+#. Glossary: what the manga term "Baku" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A spirit that eats dreams and nightmares."
+msgstr ""
+
+#. Glossary: what the manga term "Rokurokubi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A spirit that looks human but can stretch its neck to great lengths."
+msgstr ""
+
+#. Glossary: what the manga term "Netorase" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A story where a character lets or pushes their partner into sex with someone else."
+msgstr ""
+
+#. Glossary: what the manga term "Netori" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A story where a character takes someone else's partner, told from the taker's side."
+msgstr ""
+
+#. Glossary: what the manga term "Netorare" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A story where a character's partner is taken by someone else, told from the side of the one who loses them."
+msgstr ""
+
+#. Glossary: what the manga term "Isekai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A story where someone is transported to, or reborn in, another world. Literally \"other world\"."
+msgstr ""
+
+#. Glossary: what the manga term "Go" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A strategy board game where players place black and white stones to claim territory."
+msgstr ""
+
+#. Glossary: what the manga term "Moe" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A strong fond feeling toward a cute character, or the cute style meant to cause it."
+msgstr ""
+
+#. Glossary: what the manga term "Ayakashi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A supernatural being or spirit from Japanese folklore."
+msgstr ""
+
+#. Glossary: what the manga term "Sensei" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A teacher. Also a title of respect for doctors, authors, artists and other masters."
+msgstr ""
+
+#. Glossary: what the manga term "Sentai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A team of colour-coded costumed heroes, as in the Super Sentai shows."
+msgstr ""
+
+#. Glossary: what the manga term "Chuunibyou" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A teenager who acts as if they have secret powers or a dark destiny. Literally \"eighth-grader syndrome\"."
+msgstr ""
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #, fuzzy
@@ -4822,6 +5405,16 @@ msgstr "특정 시리즈에 값이 없는 토큰은 아무것도 표시하지 �
 msgid "A torrent that makes no progress, or has no seeds or peers connected, for this long is failed, taken out of the client and declined, and the automatic search looks for another release. 0 turns this off."
 msgstr "진행이 없거나 연결된 시드나 피어가 없는 토렌트가 이 시간 동안 이어지면, 실패 처리하고 클라이언트에서 제거한 뒤 거부합니다. 자동 검색은 다른 릴리스를 찾습니다. 0이면 끕니다."
 
+#. Glossary: what the manga term "Ryokan" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A traditional Japanese inn."
+msgstr ""
+
+#. Glossary: what the manga term "Fundoshi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A traditional Japanese loincloth."
+msgstr ""
+
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
 msgid "a typical chapter"
@@ -4831,6 +5424,21 @@ msgstr "보통 챕터 한 개"
 #, fuzzy
 msgid "A typical sitting runs <0>{sittingDuration}</0>."
 msgstr "일반적인 한 번의 독서는 <0>{sittingDuration}</0> 동안 이어집니다."
+
+#. Glossary: what the manga term "Mononoke" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A vengeful or possessing spirit."
+msgstr ""
+
+#. Glossary: what the manga term "-sama" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A very respectful ending added to a name, for people of high rank."
+msgstr ""
+
+#. Glossary: what the manga term "Seiyuu" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A voice actor for anime, games or drama CDs."
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -4851,6 +5459,46 @@ msgstr "권 릴리스가 답을 기다리고 있습니다."
 #, fuzzy
 msgid "A watched anime counts for as much as a manga you rated yourself."
 msgstr "시청한 애니메이션은 직접 평가한 만화와 같은 비중으로 반영됩니다."
+
+#. Glossary: what the manga term "Kappa" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A water creature with a shell and a water-filled dish on its head."
+msgstr ""
+
+#. Glossary: what the manga term "Fujoshi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A woman who is a fan of stories about romance between men."
+msgstr ""
+
+#. Glossary: what the manga term "Himejoshi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A woman who is a fan of stories about romance between women."
+msgstr ""
+
+#. Glossary: what the manga term "Ojou-sama" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A young lady from a rich or noble family, often refined and sometimes haughty. Also how servants address her."
+msgstr ""
+
+#. Glossary: what the manga term "Gyaruo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A young man in a flashy fashion style, with styled dyed hair, a tan and showy clothes."
+msgstr ""
+
+#. Glossary: what the manga term "Gyaru" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A young woman in a flashy fashion style, with bold makeup, dyed hair and often a tan."
+msgstr ""
+
+#. Glossary: what the manga term "Kuro gyaru" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A young woman in the flashy gyaru fashion style, with deeply tanned skin."
+msgstr ""
+
+#. Glossary: what the manga term "Shiro gyaru" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "A young woman in the flashy gyaru fashion style, with pale skin."
+msgstr ""
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
@@ -5192,6 +5840,11 @@ msgstr "시리즈 추가"
 msgid "Add a series and Maki starts tracking its chapters."
 msgstr "시리즈를 추가하면 Maki가 챕터를 추적하기 시작합니다."
 
+#: src/components/LinkFileToChaptersModal.tsx
+#, fuzzy
+msgid "Add and link"
+msgstr "추가하고 연결"
+
 #: src/components/pageconversion/RuleEditor.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -5309,12 +5962,18 @@ msgstr "설정에서 정보를 입력하세요."
 msgid "added"
 msgstr "추가됨"
 
+#: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/library/libraryColumns.ts
 #: src/pages/stats/ActivityFeed.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
 msgid "Added"
 msgstr "추가됨"
+
+#: src/components/LinkFileToChaptersModal.tsx
+#, fuzzy
+msgid "Added {label} and linked it to {fileName}"
+msgstr "{label}을(를) 추가하고 {fileName}에 연결했습니다"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
@@ -5333,17 +5992,12 @@ msgstr "추가한 사람"
 msgid "Added by you"
 msgstr "직접 추가함"
 
-#: src/pages/stats/sections/RhythmSection.tsx
-#, fuzzy
-msgid "Added in {windowLabel}"
-msgstr "{windowLabel}에 추가"
-
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Added manually"
 msgstr "수동으로 추가됨"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Added within"
 msgstr "추가 기간"
@@ -5362,11 +6016,6 @@ msgstr "파일 추가"
 #, fuzzy
 msgid "Adds chapters you don't have yet"
 msgstr "아직 없는 챕터를 추가합니다"
-
-#: src/pages/settings/IntegrationCards.tsx
-#, fuzzy
-msgid "Adds series from your tracker lists."
-msgstr "트래커 목록에서 시리즈를 추가합니다."
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
@@ -5484,9 +6133,10 @@ msgid "All"
 msgstr "모두"
 
 #: src/components/settings/LogViewerModal.tsx
+#, fuzzy
 msgctxt "log levels"
 msgid "All"
-msgstr ""
+msgstr "모두"
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
@@ -5553,6 +6203,11 @@ msgstr "이 보관 파일을 공유하는 모든 챕터에는 후보가 있어�
 #, fuzzy
 msgid "All downloaded chapters read"
 msgstr "다운로드한 모든 챕터 읽음"
+
+#: src/components/ActivityButton.tsx
+#, fuzzy
+msgid "All downloads finished"
+msgstr "모든 다운로드가 끝났습니다"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -5714,6 +6369,11 @@ msgstr "각 권이 끝날 때마다 묻기"
 msgid "Also blocked everywhere: {inheritedBlocked}"
 msgstr "모든 곳에서도 차단됨: {inheritedBlocked}"
 
+#: src/components/discover/hopLens.ts
+#, fuzzy
+msgid "Also by {author}"
+msgstr "{author}의 다른 작품도"
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Also delete detached files from disk"
@@ -5728,6 +6388,11 @@ msgstr "디스크의 파일도 삭제"
 #, fuzzy
 msgid "Also delete the downloaded files"
 msgstr "다운로드한 파일도 함께 삭제"
+
+#: src/components/discover/hopLens.ts
+#, fuzzy
+msgid "Also finished"
+msgstr "다른 독자도 완독"
 
 #: src/components/pageconversion/recommendation.ts
 #, fuzzy
@@ -5748,11 +6413,6 @@ msgstr "다른 이름"
 #, fuzzy
 msgid "Also make this my default order"
 msgstr "이 순서를 기본 순서로 설정"
-
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "Also match every tag filed under this one"
-msgstr "이 태그에 속한 태그도 모두 일치시킵니다"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -5778,6 +6438,11 @@ msgstr "파일도 함께 제거"
 #, fuzzy
 msgid "Also remove the files to free {size}"
 msgstr "파일도 함께 제거하여 {size} 확보"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
+msgid "Also seen"
+msgstr "함께 본 작품"
 
 #: src/components/series/UndoConversionModal.tsx
 #, fuzzy
@@ -5863,6 +6528,41 @@ msgstr "관리자가 먼저 이 트래커를 설정해야 합니다."
 msgid "An admin will see it on the Requests page."
 msgstr "관리자가 요청 페이지에서 확인합니다."
 
+#. Glossary: what the manga term "-chan" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "An affectionate ending added to a name, for children, close friends and cute things."
+msgstr ""
+
+#. Glossary: what the manga term "Kemono" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "An animal character with human traits, such as walking upright and talking."
+msgstr ""
+
+#. Glossary: what the manga term "Ore-sama" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "An arrogant, domineering man. From a self-important way of saying \"I\"."
+msgstr ""
+
+#. Glossary: what the manga term "Okama" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "An effeminate gay man, or a man who acts feminine. The word can be rude."
+msgstr ""
+
+#. Glossary: what the manga term "Mayadere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "An enemy or villain who falls for the protagonist and changes sides."
+msgstr ""
+
+#. Glossary: what the manga term "Eroge" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "An erotic video game, usually a visual novel."
+msgstr ""
+
+#. Glossary: what the manga term "Ahegao" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "An exaggerated face of sexual pleasure, with eyes rolled up and tongue out."
+msgstr ""
+
 #: src/components/settings/RootFolderPathModal.tsx
 #, fuzzy
 msgid "An import is still linking files in this folder."
@@ -5887,6 +6587,11 @@ msgstr "Intel 드라이버가 이미 설치되어 있어 다운로드하지 않�
 #, fuzzy
 msgid "An Intel GPU is in this server but Maki cannot open it. Pass /dev/dri into the container, then run setup again."
 msgstr "이 서버에 Intel GPU가 있지만 Maki가 열 수 없습니다. /dev/dri를 컨테이너에 전달한 뒤 설정을 다시 실행하세요."
+
+#. Glossary: what the manga term "Tsukumogami" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "An old household object that has come to life as a spirit."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -6003,6 +6708,11 @@ msgstr "다른 업그레이드 스캔이 이미 실행 중이어서 이번 스�
 msgid "Another user"
 msgstr "다른 사용자"
 
+#. Glossary: what the manga term "Shinobi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Another word for ninja."
+msgstr ""
+
 #: src/components/MinRatingSlider.tsx
 #, fuzzy
 msgid "any"
@@ -6010,12 +6720,18 @@ msgstr "임의"
 
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/CatalogueRules.tsx
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/settings/RuleConditions.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "Any"
 msgstr "임의"
+
+#: src/components/CatalogueRules.tsx
+#, fuzzy
+msgctxt "tag strength"
+msgid "Any"
+msgstr "상관없음"
 
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy
@@ -6042,6 +6758,11 @@ msgstr "모든 제공자"
 msgid "Any series can be set differently from its own page."
 msgstr "시리즈마다 자체 페이지에서 다르게 설정할 수 있습니다."
 
+#: src/components/CatalogueRules.tsx
+#, fuzzy
+msgid "Any strength"
+msgstr "강도 상관없음"
+
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy
 msgid "Any tags"
@@ -6066,11 +6787,6 @@ msgstr "피드 URL을 가진 사람은 계정이 볼 수 있는 모든 것을 �
 #, fuzzy
 msgid "Anyone your provider signs in gets an account, with no library access."
 msgstr "인증 제공자로 로그인하는 모든 사람에게 계정이 생기지만 라이브러리 접근 권한은 없습니다."
-
-#: src/components/rails/CustomRailEditor.tsx
-#, fuzzy
-msgid "Anything in the MangaBaka catalogue that matches these filters."
-msgstr "MangaBaka 카탈로그에서 이 필터와 일치하는 모든 항목입니다."
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -6325,8 +7041,8 @@ msgstr "보관했지만 평점은 저장되지 않았습니다"
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgctxt "series"
-msgid "Archiving a finished series stops Maki checking its sources and keeps your reading history and rating. Archived series show up here."
-msgstr "완결된 시리즈를 보관하면 Maki가 소스를 확인하지 않으며, 읽기 기록과 평점은 그대로 남습니다. 보관된 시리즈는 여기에 표시됩니다."
+msgid "Archiving stops source checks and keeps your reading history and rating."
+msgstr "보관하면 소스 확인이 멈추고 읽기 기록과 평점은 유지됩니다."
 
 #: src/api/ratings.ts
 #: src/components/CreditPicker.tsx
@@ -6353,11 +7069,6 @@ msgstr "보유 중"
 #, fuzzy
 msgid "Ascending"
 msgstr "오름차순"
-
-#: src/pages/AddSeriesPage.tsx
-#, fuzzy
-msgid "Ask an admin for a series or a chapter range."
-msgstr "관리자에게 시리즈나 챕터 범위를 요청하세요."
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
@@ -6427,6 +7138,7 @@ msgstr "Kavita 읽기 기록의 사용자"
 msgid "Author"
 msgstr "작가"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Author or artist"
@@ -6531,6 +7243,7 @@ msgid "Auto-tag rules"
 msgstr "자동 태그 규칙"
 
 #: src/components/settings/OfflineReadingSection.tsx
+#: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #: src/pages/settings/SystemCards.tsx
 #: src/pages/settings/UpscalingSection.tsx
@@ -6621,9 +7334,11 @@ msgstr "AVIF"
 msgid "Avoided"
 msgstr "회피됨"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/pageconversion/ComparePicker.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/SetupWizard.tsx
+#: src/components/TagBrowserModal.tsx
 #: src/components/ui/DrillPanel.tsx
 #: src/lib/navHistory.tsx
 #: src/pages/reader/TapZoneOverlay.tsx
@@ -6654,6 +7369,16 @@ msgstr "다시 후보에 포함됨"
 #, fuzzy
 msgid "Back to {0}"
 msgstr "{0}(으)로 돌아가기"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
+msgid "Back to {previousTitle}"
+msgstr "{previousTitle}(으)로 돌아가기"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
+msgid "Back to {title} in your library"
+msgstr "라이브러리의 {title}(으)로 돌아가기"
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -6882,7 +7607,7 @@ msgstr "소스에서 다운로드하기 전에, 새 시리즈는 인덱서에 �
 msgid "Before exposing Maki to the internet"
 msgstr "Maki를 인터넷에 공개하기 전에"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Behind (missing chapters)"
 msgstr "뒤처짐 (누락된 챕터)"
@@ -6943,6 +7668,16 @@ msgstr "최고 품질 우선은 소스의 측정 품질보다 티어를 먼저 �
 #, fuzzy
 msgid "Between Light and Strong"
 msgstr "Light와 Strong 사이"
+
+#. Glossary: what the manga term "Onii-chan" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Big brother. Also used for a young man the speaker looks up to. The ending sets the tone: -chan fond, -san polite, -sama formal."
+msgstr ""
+
+#. Glossary: what the manga term "Onee-chan" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Big sister. Also used for a young woman the speaker looks up to. The ending sets the tone: -chan fond, -san polite, -sama formal."
+msgstr ""
 
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #, fuzzy
@@ -7019,6 +7754,11 @@ msgstr "파랑-노랑"
 msgid "Blush"
 msgstr "블러시"
 
+#. Glossary: what the manga term "Omake" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Bonus pages, such as short gags, sketches or notes from the author, usually at the end of a volume."
+msgstr ""
+
 #: src/lib/shortcuts.ts
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
@@ -7027,8 +7767,8 @@ msgstr "이 페이지 북마크"
 
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
-msgid "Bookmarks"
-msgstr "책갈피"
+msgid "Bookmarks added"
+msgstr "추가한 책갈피"
 
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
@@ -7095,6 +7835,11 @@ msgstr "페이지의 아래 {percent}%"
 msgid "Boys Love"
 msgstr "보이즈 러브"
 
+#. Glossary: what the manga term "BL" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Boys' Love: stories about romance between men, mostly written for women."
+msgstr ""
+
 #: src/components/series/ArchiveSeriesDialog.tsx
 #: src/components/series/RateHint.tsx
 #: src/components/series/RatingPanel.tsx
@@ -7148,11 +7893,13 @@ msgstr "라이브러리 탐색"
 msgid "Browse tags"
 msgstr "태그 둘러보기"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Browse tags to exclude"
 msgstr "제외할 태그 둘러보기"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Browse tags to include"
@@ -7288,6 +8035,7 @@ msgid "Can't sign in with the saved details."
 msgstr "저장된 정보로는 로그인할 수 없습니다."
 
 #: src/components/DiscoverPresets.tsx
+#: src/components/EditChaptersModal.tsx
 #: src/components/import/ImportMatchFinder.tsx
 #: src/components/import/MihonImport.tsx
 #: src/components/layout/LayoutEditSurface.tsx
@@ -7442,11 +8190,6 @@ msgstr "{kind}에서 CBZ를 만들었고, 원본은 그대로 둡니다"
 #, fuzzy
 msgid "CBZs built"
 msgstr "CBZ 생성됨"
-
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "Central only"
-msgstr "주요 소재인 경우만"
 
 #: src/pages/stats/ActivityFeed.tsx
 #, fuzzy
@@ -7712,6 +8455,8 @@ msgstr "바꾸면 다른 기기의 로그인이 해제됩니다."
 msgid "Channel"
 msgstr "채널"
 
+#: src/components/EditChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #: src/components/series/CoverPicker.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -7871,6 +8616,18 @@ msgstr "챕터 기록, 원하는 챕터 표시, 읽기 기록은 유지되므로
 msgid "Chapter snapshots refreshed"
 msgstr "챕터 스냅샷 새로 고침 완료"
 
+#: src/pages/settings/LibraryCards.tsx
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Chapter title format"
+msgstr "챕터 제목 형식"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "chapter title, display title, chapter title format, komga, opds, comicinfo, template, release group"
+msgstr "챕터 제목, 표시 제목, 챕터 제목 형식, komga, opds, comicinfo, 템플릿, 릴리스 그룹"
+
 #: src/api/inbox.ts
 #, fuzzy
 msgid "Chapter upgraded"
@@ -7886,6 +8643,7 @@ msgstr "챕터"
 #: src/components/home/ReadingWeeks.tsx
 #: src/components/import/ManualImport.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/RequestForm.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -8208,11 +8966,47 @@ msgstr "새 메타데이터 스냅샷 확인 중"
 msgid "Checking the rules…"
 msgstr "규칙을 확인하는 중…"
 
+#. Glossary: what the manga term "Genki" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Cheerful and full of energy."
+msgstr ""
+
+#: src/components/glossary/Glossary.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Chinese"
 msgstr "중국어"
+
+#. Glossary: what the manga term "Xianxia" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Chinese fantasy about people who train body and spirit to become immortal."
+msgstr ""
+
+#. Glossary: what the manga term "Qihuan" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Chinese fantasy in a Western-style setting."
+msgstr ""
+
+#. Glossary: what the manga term "Xuanhuan" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Chinese fantasy set in invented worlds that mix magic, martial arts and myth."
+msgstr ""
+
+#. Glossary: what the manga term "Wuxia" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Chinese martial arts adventures about wandering heroes with their own code of honour."
+msgstr ""
+
+#. Glossary: what the manga term "Danmei" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Chinese stories about romance between men, mostly web novels and their adaptations."
+msgstr ""
+
+#. Glossary: what the manga term "Baihe" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Chinese stories about romance between women. The word means lily."
+msgstr ""
 
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
@@ -8274,6 +9068,11 @@ msgstr "등록 / 로그인을 고르세요. 사용자 이름은 OPDS 토큰이�
 #, fuzzy
 msgid "Claims"
 msgstr "클레임"
+
+#. Glossary: what the manga term "Noh" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Classical Japanese masked drama with slow, formal movement."
+msgstr ""
 
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
@@ -8405,11 +9204,6 @@ msgstr "기록 지움"
 msgid "Clearing cached images..."
 msgstr "캐시된 이미지 지우는 중..."
 
-#: src/components/import/ManualImport.tsx
-#, fuzzy
-msgid "Click a file to import just that one."
-msgstr "파일을 클릭하면 그 파일만 가져옵니다."
-
 #: src/components/CatalogueRules.tsx
 #, fuzzy
 msgid "Click a genre once to require it, twice to exclude it."
@@ -8419,11 +9213,6 @@ msgstr "장르를 한 번 클릭하면 필수로, 두 번 클릭하면 제외로
 #, fuzzy
 msgid "Click a row to select, shift-click for a range"
 msgstr "행을 클릭하여 선택하고, Shift 키를 누른 채 클릭하여 범위를 선택"
-
-#: src/components/NamingTokenModal.tsx
-#, fuzzy
-msgid "Click a token to insert it."
-msgstr "토큰을 클릭하면 삽입합니다."
 
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -8462,6 +9251,7 @@ msgstr "클라이언트 시크릿"
 #: src/components/series/UpgradeNowResultModal.tsx
 #: src/components/settings/DeclinedReleasesModal.tsx
 #: src/components/SourceCompareModal.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/components/TagBrowserModal.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/LibraryPage.tsx
@@ -8626,6 +9416,11 @@ msgstr "코미디"
 msgid "Comfortable"
 msgstr "편안함"
 
+#. Glossary: what the manga term "Rakugo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Comic storytelling by a single performer kneeling on stage."
+msgstr ""
+
 #: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -8637,6 +9432,21 @@ msgstr "ComicInfo 및 표지"
 #, fuzzy
 msgid "comicinfo, comicinfo.xml, cover.jpg, folder poster, library files, komga"
 msgstr "comicinfo, comicinfo.xml, cover.jpg, 폴더 포스터, 라이브러리 파일, komga"
+
+#: src/pages/LibraryPage.tsx
+#, fuzzy
+msgid "ComicInfo: {updatedText}, {skippedText}"
+msgstr "ComicInfo: {updatedText}, {skippedText}"
+
+#. Glossary: what the manga term "Manhua" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Comics from China, Hong Kong or Taiwan."
+msgstr ""
+
+#. Glossary: what the manga term "Manhwa" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Comics from Korea."
+msgstr ""
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -8695,7 +9505,7 @@ msgstr "비교 구분선"
 msgid "Comparisons against the wider catalogue need the embedding index."
 msgstr "더 넓은 카탈로그와 비교하려면 임베딩 인덱스가 필요합니다."
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Complete"
@@ -8800,11 +9610,6 @@ msgstr "비밀번호 확인"
 #, fuzzy
 msgid "Confirm the name before giving it to chapters."
 msgstr "챕터에 지정하기 전에 이름을 확인하세요."
-
-#: src/pages/settings/ReadingCards.tsx
-#, fuzzy
-msgid "Confirm your password to continue."
-msgstr "계속하려면 비밀번호를 확인하세요."
 
 #: src/components/settings/AccountSection.tsx
 #, fuzzy
@@ -8929,6 +9734,7 @@ msgstr "콘텐츠"
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/ContentRatingChip.tsx
 #: src/components/discover/DiscoverGlance.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -9091,15 +9897,30 @@ msgstr "스캔레이션 챕터는 Lossless로 변환하므로 픽셀이 바뀌�
 
 #: src/components/settings/AccountSection.tsx
 #: src/components/settings/LogViewerModal.tsx
-#: src/components/settings/TorrentLifecycleFields.tsx
 #: src/components/ui/MonoValue.tsx
 #, fuzzy
 msgid "Copied"
 msgstr "복사됨"
 
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "Copied log"
-msgstr ""
+msgstr "복사한 로그"
+
+#: src/components/settings/TorrentLifecycleFields.tsx
+#, fuzzy
+msgid "Copied, kept in the client"
+msgstr "복사, 클라이언트에 남김"
+
+#: src/components/settings/TorrentLifecycleFields.tsx
+#, fuzzy
+msgid "Copied, removed after import"
+msgstr "복사, 가져온 뒤 삭제"
+
+#: src/components/settings/TorrentLifecycleFields.tsx
+#, fuzzy
+msgid "Copied, removed after seeding"
+msgstr "복사, 시딩 후 삭제"
 
 #: src/pages/settings/DropFolderSection.tsx
 #, fuzzy
@@ -9151,6 +9972,7 @@ msgstr "탐색으로 복사"
 msgid "Copy to Home"
 msgstr "홈으로 복사"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/TagBuckets.tsx
 #, fuzzy
 msgid "Core"
@@ -9175,6 +9997,11 @@ msgstr "읽을 수 없습니다. 아카이브가 손상되었거나 잘렸습니
 #, fuzzy
 msgid "Could not build a plan for this series."
 msgstr "이 시리즈의 계획을 만들지 못했습니다."
+
+#: src/api/scrobbleOAuth.ts
+#, fuzzy
+msgid "Could not connect the tracker"
+msgstr "트래커를 연결할 수 없습니다"
 
 #: src/components/settings/LogViewerModal.tsx
 #, fuzzy
@@ -9325,6 +10152,11 @@ msgstr "이 업그레이드를 되돌리지 못했습니다"
 msgid "Could not undo: {reason}"
 msgstr "되돌리지 못했습니다: {reason}"
 
+#: src/components/home/ReadingCardMenu.tsx
+#, fuzzy
+msgid "Could not update {seriesTitle}: {reason}"
+msgstr "{seriesTitle}을(를) 업데이트할 수 없습니다: {reason}"
+
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -9394,10 +10226,16 @@ msgstr "이 섹션을 불러오지 못했습니다"
 
 #: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Couldn't load this section"
 msgstr "이 섹션을 불러오지 못했습니다"
+
+#: src/components/LinkFileToChaptersModal.tsx
+#, fuzzy
+msgid "Couldn't load this series' chapters"
+msgstr "이 시리즈의 챕터를 불러오지 못했습니다"
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #, fuzzy
@@ -9565,11 +10403,6 @@ msgstr "업스케일링 CPU 엔진"
 msgid "CPU for now"
 msgstr "지금은 CPU"
 
-#: src/pages/settings/UpscalingSection.tsx
-#, fuzzy
-msgid "CPU threads used for one page."
-msgstr "한 페이지를 처리할 때 사용하는 CPU 스레드 수입니다."
-
 #: src/components/settings/AccountSection.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
@@ -9602,11 +10435,6 @@ msgstr "anilist.co/settings/developer에서 API 클라이언트를 만드세요.
 #, fuzzy
 msgid "Create an API client at myanimelist.net/apiconfig (App Type: web) with redirect URL <0/>"
 msgstr "myanimelist.net/apiconfig에서 API 클라이언트를 만드세요(앱 유형: web). 리디렉션 URL은 <0/>입니다."
-
-#: src/pages/LibraryPage.tsx
-#, fuzzy
-msgid "Create new tags from \"Manage tags\"."
-msgstr "\"Manage tags\"에서 새 태그를 만드세요."
 
 #: src/pages/SetupAccountPage.tsx
 #, fuzzy
@@ -9929,6 +10757,16 @@ msgstr "거부된 릴리스"
 msgid "Deeper"
 msgstr "더 깊은 작품"
 
+#: src/components/discover/hopLens.ts
+#, fuzzy
+msgid "Deeper cut"
+msgstr "숨은 작품"
+
+#: src/components/discover/hopLens.ts
+#, fuzzy
+msgid "Deeper cuts"
+msgstr "숨은 작품들"
+
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
@@ -9969,10 +10807,16 @@ msgstr "기본 프로필"
 msgid "Default source order updated"
 msgstr "기본 소스 순서 업데이트됨"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/TagBuckets.tsx
 #, fuzzy
 msgid "Defining"
 msgstr "정의 중"
+
+#: src/components/CatalogueRules.tsx
+#, fuzzy
+msgid "Defining or core"
+msgstr "정의 또는 핵심"
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -10357,11 +11201,6 @@ msgstr "{sourceName} 세부 정보"
 msgid "Device"
 msgstr "기기"
 
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Devoured"
-msgstr "정주행 완료"
-
 #: src/api/upgrades.ts
 #, fuzzy
 msgid "Didn't score higher than the current file"
@@ -10533,6 +11372,11 @@ msgstr "일시 숨김"
 #, fuzzy
 msgid "Dismissed for 30 days. It comes back on its own."
 msgstr "30일간 숨겨집니다. 이후 자동으로 다시 표시됩니다."
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
+msgid "Dismissed for 30 days. It comes back on its own. It also left your shortlist."
+msgstr "30일 동안 숨깁니다. 기간이 지나면 저절로 돌아옵니다. 찜 목록에서도 빠졌습니다."
 
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -10726,8 +11570,9 @@ msgid "Download it again"
 msgstr "다시 다운로드"
 
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "Download JSON"
-msgstr ""
+msgstr "JSON 내려받기"
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -10814,6 +11659,7 @@ msgstr "{installedDate}에 다운로드됨."
 msgid "Downloaded chapters no longer listed"
 msgstr "다운로드한 챕터가 더 이상 목록에 없음"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Downloaded from"
@@ -11017,6 +11863,11 @@ msgstr "드롭 폴더, 감시 폴더, 자동 가져오기, 수신, 블랙홀, �
 msgid "Dropped"
 msgstr "중단함"
 
+#: src/components/home/ReadingCardMenu.tsx
+#, fuzzy
+msgid "Dropped {seriesTitle}."
+msgstr "{seriesTitle}을(를) 중단했습니다."
+
 #: src/pages/rewind/slides.tsx
 #, fuzzy
 msgid "dropped at ch. {maxChapter}"
@@ -11161,6 +12012,12 @@ msgstr "JSON으로 편집"
 msgid "Edit categories"
 msgstr "항목 편집"
 
+#: src/components/EditChaptersModal.tsx
+#: src/pages/SeriesDetailPage.tsx
+#, fuzzy
+msgid "Edit chapter"
+msgstr "챕터 편집"
+
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "Edit connection"
@@ -11193,6 +12050,11 @@ msgstr "레이아웃 편집"
 #, fuzzy
 msgid "Edit metadata"
 msgstr "메타데이터 편집"
+
+#: src/pages/SeriesDetailPage.tsx
+#, fuzzy
+msgid "Edit metadata to add one."
+msgstr "추가하려면 메타데이터를 편집하세요."
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -11266,6 +12128,16 @@ msgstr "레이아웃 편집 중"
 #, fuzzy
 msgid "Effect"
 msgstr "효과"
+
+#. Glossary: what the manga term "Nakadashi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Ejaculation inside a partner."
+msgstr ""
+
+#. Glossary: what the manga term "Bukkake" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Ejaculation onto a partner, usually by several people."
+msgstr ""
 
 #: src/pages/settings/IntegrationCards.tsx
 #, fuzzy
@@ -11441,6 +12313,11 @@ msgstr "이미지 확대"
 #, fuzzy
 msgid "Enter"
 msgstr "Enter"
+
+#: src/pages/ImportPage.tsx
+#, fuzzy
+msgid "Enter a title"
+msgstr "제목을 입력하세요"
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -11662,11 +12539,6 @@ msgstr "모든 섹션이 꺼져 있습니다."
 msgid "Every series"
 msgstr "모든 시리즈"
 
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Every series folder ends up named the same way."
-msgstr "모든 시리즈 폴더의 이름이 같은 규칙으로 지정됩니다."
-
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
 msgid "Every shortcut is back to its default keys"
@@ -11745,6 +12617,11 @@ msgstr "그 외 모든 항목"
 msgid "Everything is passing"
 msgstr "모든 항목이 통과했습니다"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
+msgid "Everything on this trail is already on your shortlist."
+msgstr "이 경로의 모든 작품이 이미 찜 목록에 있습니다."
+
 #: src/components/SetupWizard.tsx
 #, fuzzy
 msgid "Everything saves as you go."
@@ -11780,6 +12657,11 @@ msgstr "시작한 모든 작품을 계속 읽고 있습니다."
 msgid "Everything, no filter"
 msgstr "모두, 필터 없음"
 
+#: src/components/TagBrowserModal.tsx
+#, fuzzy
+msgid "Everywhere else"
+msgstr "그 밖의 곳"
+
 #: src/components/NamingTokenModal.tsx
 #, fuzzy
 msgid "Example"
@@ -11802,6 +12684,7 @@ msgctxt "score"
 msgid "Exceptional"
 msgstr "뛰어남"
 
+#: src/components/CatalogueRules.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
 msgid "Exclude"
@@ -11811,6 +12694,11 @@ msgstr "제외"
 #, fuzzy
 msgid "Exclude {label}"
 msgstr "{label} 제외"
+
+#: src/components/CatalogueRules.tsx
+#, fuzzy
+msgid "Exclude {match}"
+msgstr "{match} 제외"
 
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #, fuzzy
@@ -11822,6 +12710,11 @@ msgstr "취향에서 {selectedTitle} 제외"
 #, fuzzy
 msgid "Exclude from taste"
 msgstr "취향에서 제외"
+
+#: src/components/CatalogueRules.tsx
+#, fuzzy
+msgid "Exclude instead"
+msgstr "대신 제외"
 
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -12035,6 +12928,11 @@ msgstr "빠른 애니메이션"
 #, fuzzy
 msgid "Fastest"
 msgstr "가장 빠름"
+
+#: src/pages/stats/sections/HabitsSection.tsx
+#, fuzzy
+msgid "Fastest pace"
+msgstr "가장 빠른 페이스"
 
 #: src/components/settings/LogViewerModal.tsx
 #, fuzzy
@@ -12486,11 +13384,6 @@ msgstr "완료됨"
 msgid "Finished by them far more than by most readers"
 msgstr "다른 독자보다 이 독자들이 훨씬 많이 완독함"
 
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Finished in a rush"
-msgstr "빠르게 완독함"
-
 #: src/components/discover/DiscoverCohortColumns.tsx
 #, fuzzy
 msgid "Finished it"
@@ -12592,8 +13485,9 @@ msgid "Fixed once saved."
 msgstr "저장하면 고정됩니다."
 
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "Flag skip and copy"
-msgstr ""
+msgstr "건너뜀 표시 후 복사"
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/registry.ts
@@ -12611,6 +13505,11 @@ msgstr "FlareSolverr도 이 주소에 닿을 수 있어야 합니다."
 msgid "Flash the chapter name on chapter change"
 msgstr "챕터가 바뀔 때 챕터 이름을 잠시 표시"
 
+#. Glossary: what the manga term "Pettanko" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Flat-chested."
+msgstr ""
+
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/RenameSeriesModal.tsx
 #: src/pages/ImportPage.tsx
@@ -12620,17 +13519,11 @@ msgstr "챕터가 바뀔 때 챕터 이름을 잠시 표시"
 msgid "Folder"
 msgstr "폴더"
 
-#: src/pages/settings/LibraryCards.tsx
-#: src/pages/settings/registry.ts
-#, fuzzy
-msgid "Folder & file naming"
-msgstr "폴더 및 파일 이름 짓기"
-
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
-msgid "folder naming, rename folder, rename files, imported files, chapter format, series folder format, naming tokens, file name, rename all"
-msgstr "폴더 이름 지정, 폴더 이름 변경, 파일 이름 변경, 가져온 파일, 챕터 형식, 시리즈 폴더 형식, 이름 지정 토큰, 파일 이름, 모두 이름 변경"
+msgid "folder naming, rename folder, rename files, imported files, chapter format, chapter title format, series folder format, naming tokens, file name, rename all"
+msgstr "폴더 이름 지정, 폴더 이름 바꾸기, 파일 이름 바꾸기, 가져온 파일, 챕터 형식, 챕터 제목 형식, 시리즈 폴더 형식, 이름 토큰, 파일 이름, 모두 이름 바꾸기"
 
 #: src/components/settings/FolderBrowserModal.tsx
 #: src/components/SetupWizard.tsx
@@ -12695,11 +13588,6 @@ msgstr "규칙 따르기"
 msgid "Following"
 msgstr "팔로우 중"
 
-#: src/pages/stats/sections/LibrarySection.tsx
-#, fuzzy
-msgid "Follows {windowLabel}."
-msgstr "{windowLabel}을(를) 따릅니다."
-
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
 msgid "Follows the backup freshness set on the Health page."
@@ -12735,16 +13623,6 @@ msgstr "다시 마운트한 공유 폴더나 새 저장소로 옮긴 라이브�
 #, fuzzy
 msgid "For apps that only connect to Komga, like Tachimanga."
 msgstr "Komga에만 연결하는 앱(예: Tachimanga)용입니다."
-
-#: src/components/settings/RootFolderRulesModal.tsx
-#, fuzzy
-msgid "For example, send every manhwa and manhua to a webtoon folder."
-msgstr "예를 들어 모든 manhwa와 manhua를 웹툰 폴더로 보냅니다."
-
-#: src/components/settings/AutoTagRulesModal.tsx
-#, fuzzy
-msgid "For example, tag every manhwa from an import list."
-msgstr "예를 들어 가져오기 목록의 모든 manhwa에 태그를 붙입니다."
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -12829,7 +13707,7 @@ msgstr "프랑스어"
 msgid "From"
 msgstr "출처"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "From {from}"
 msgstr "{from}에서"
@@ -12962,6 +13840,11 @@ msgstr "더 먼 시점"
 msgid "Gave up after the download time limit"
 msgstr "다운로드 제한 시간 후 포기함"
 
+#. Glossary: what the manga term "Bara" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Gay manga about muscular, masculine men, usually made by and for gay men. The word means rose."
+msgstr ""
+
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
 msgid "gems"
@@ -12973,6 +13856,7 @@ msgid "General"
 msgstr "일반"
 
 #: src/api/autoTagRules.ts
+#: src/components/CatalogueRules.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #, fuzzy
 msgid "Genre"
@@ -12984,8 +13868,8 @@ msgid "Genre and tag counts in Stats"
 msgstr "통계의 장르 및 태그 수"
 
 #: src/components/CatalogueFilterBar.tsx
-#: src/components/CatalogueRules.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -13006,6 +13890,11 @@ msgstr "장르 및 태그"
 #, fuzzy
 msgid "Genres in the library"
 msgstr "라이브러리의 장르"
+
+#. Glossary: what the manga term "Iyashikei" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Gentle, calming stories with little conflict, meant to soothe the reader."
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/PreferenceCards.tsx
@@ -13029,10 +13918,20 @@ msgstr "필요한 소스의 Cloudflare 확인을 통과합니다."
 msgid "Getting the metadata database ready"
 msgstr "메타데이터 데이터베이스를 준비하는 중"
 
+#. Glossary: what the manga term "Mecha" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Giant robots, usually piloted from inside."
+msgstr ""
+
 #: src/components/CatalogueFilters.tsx
 #, fuzzy
 msgid "Girls Love"
 msgstr "백합"
+
+#. Glossary: what the manga term "GL" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Girls' Love: stories about romance between women."
+msgstr ""
 
 #: src/components/layout/SidebarFooter.tsx
 #, fuzzy
@@ -13074,6 +13973,11 @@ msgstr "그래도 진행"
 #, fuzzy
 msgid "Go back"
 msgstr "뒤로"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
+msgid "Go to {title}"
+msgstr "{title}(으)로 이동"
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -13131,6 +14035,11 @@ msgstr "목표 대상"
 #, fuzzy
 msgid "Goals"
 msgstr "목표"
+
+#. Glossary: what the manga term "Nopan" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Going without underwear."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -13193,11 +14102,6 @@ msgstr "gpu, 그래픽 카드, intel arc, 업스케일링, 알림"
 msgid "Grab"
 msgstr "가져오기"
 
-#: src/components/ReleaseSearchModal.tsx
-#, fuzzy
-msgid "Grab sends a release to your download client."
-msgstr "가져오기는 릴리스를 다운로드 클라이언트로 보냅니다."
-
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Grabbed from {indexer}"
@@ -13217,6 +14121,11 @@ msgstr "크기 상한 안에 있는 제안된 디지털 릴리스를, 권 범위
 #, fuzzy
 msgid "Grants every permission and the Settings pages."
 msgstr "모든 권한과 설정 페이지를 줍니다."
+
+#. Glossary: what the manga term "Guro" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Graphic gore and body horror."
+msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -13246,6 +14155,11 @@ msgstr "회색조 페이지"
 #, fuzzy
 msgid "Grid view"
 msgstr "그리드 보기"
+
+#. Glossary: what the manga term "Chikan" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Groping a stranger, usually on a crowded train."
+msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -13354,8 +14268,18 @@ msgstr "가능하면 가져온 토렌트를 하드링크"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
-msgid "Hardlinked"
-msgstr "하드링크됨"
+msgid "Hardlinked, kept in the client"
+msgstr "하드링크, 클라이언트에 남김"
+
+#: src/components/settings/TorrentLifecycleFields.tsx
+#, fuzzy
+msgid "Hardlinked, removed after import"
+msgstr "하드링크, 가져온 뒤 삭제"
+
+#: src/components/settings/TorrentLifecycleFields.tsx
+#, fuzzy
+msgid "Hardlinked, removed after seeding"
+msgstr "하드링크, 시딩 후 삭제"
 
 #: src/components/CatalogueFilters.tsx
 #, fuzzy
@@ -13382,7 +14306,7 @@ msgstr "애니메이션 있음"
 msgid "Has an anime adaptation"
 msgstr "애니메이션 각색 있음"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Has anime"
 msgstr "애니메이션 있음"
@@ -13565,8 +14489,9 @@ msgid "Hide credit pages"
 msgstr "크레딧 페이지 숨기기"
 
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "Hide debug overlay"
-msgstr ""
+msgstr "디버그 오버레이 숨기기"
 
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -13757,11 +14682,6 @@ msgstr "단일 레이아웃에서 두 페이지 펼침면을 어떻게 표시할
 msgid "How deep you go"
 msgstr "얼마나 깊이 읽는지"
 
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "How far through a series you were when it stalled."
-msgstr "멈췄을 때 시리즈를 어디까지 읽었는지."
-
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy
 msgid "How hard the pages are compressed. A low number means a small, heavily compressed file."
@@ -13806,6 +14726,11 @@ msgstr "반영 비중"
 #, fuzzy
 msgid "How signals work"
 msgstr "신호 작동 방식"
+
+#: src/components/CatalogueRules.tsx
+#, fuzzy
+msgid "How strongly {name} must apply"
+msgstr "{name}을(를) 얼마나 강하게 적용할지"
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -14162,6 +15087,11 @@ msgid "Import what you have"
 msgstr "보유 항목 가져오기"
 
 #: src/pages/ImportPage.tsx
+#, fuzzy
+msgid "Import without a match"
+msgstr "일치하는 항목 없이 가져오기"
+
+#: src/pages/ImportPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/sourceLabels.ts
 #, fuzzy
@@ -14210,6 +15140,11 @@ msgstr "가져오는 중…"
 #, fuzzy
 msgid "Imports can be undone for 30 days."
 msgstr "가져오기는 30일 동안 되돌릴 수 있습니다."
+
+#: src/components/TagBrowserModal.tsx
+#, fuzzy
+msgid "In {groupName}"
+msgstr "{groupName} 안"
 
 #. On the New tab of Settings: links to the tab where this card normally lives.
 #: src/pages/SettingsPage.tsx
@@ -14302,6 +15237,7 @@ msgstr "접근할 수 없음"
 msgid "Incidental"
 msgstr "부수적"
 
+#: src/components/CatalogueRules.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
 msgid "Include"
@@ -14314,8 +15250,23 @@ msgstr "{label} 포함"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
+msgid "Include {match}"
+msgstr "{match} 포함"
+
+#: src/components/CatalogueRules.tsx
+#, fuzzy
+msgid "Include instead"
+msgstr "대신 포함"
+
+#: src/components/CatalogueRules.tsx
+#, fuzzy
 msgid "Include subtags"
 msgstr "하위 태그 포함"
+
+#: src/components/CatalogueRules.tsx
+#, fuzzy
+msgid "Include subtags of {name}"
+msgstr "{name}의 하위 태그 포함"
 
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
@@ -14339,8 +15290,8 @@ msgstr "Maki에 포함"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
-msgid "Includes subtags"
-msgstr "하위 태그 포함"
+msgid "Includes series with no grade"
+msgstr "등급이 없는 시리즈 포함"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -14353,6 +15304,7 @@ msgid "Including root folders added later."
 msgstr "나중에 추가한 루트 폴더도 포함."
 
 #: src/components/discover/DiscoverLibraryRail.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
@@ -14627,11 +15579,6 @@ msgstr "이세계"
 msgid "Issuer URL"
 msgstr "발급자 URL"
 
-#: src/components/discover/RecommendationFeedbackMenu.tsx
-#, fuzzy
-msgid "It also left your shortlist."
-msgstr "찜 목록에서도 빠졌습니다."
-
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "It is {ratio} times as fast as ONNX Runtime on this server."
@@ -14678,11 +15625,37 @@ msgstr "다운로드가 너무 많이 실패했습니다"
 msgid "Its volumes aren't mapped to your chapters yet"
 msgstr "권이 아직 챕터와 매핑되지 않았습니다"
 
+#: src/components/glossary/Glossary.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Japanese"
 msgstr "일본어"
+
+#. Glossary: what the manga term "Shogi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Japanese chess."
+msgstr ""
+
+#. Glossary: what the manga term "Kendo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Japanese fencing with bamboo swords and armour."
+msgstr ""
+
+#. Glossary: what the manga term "Tokusatsu" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Japanese live-action shows full of special effects, such as costumed heroes and giant monsters."
+msgstr ""
+
+#. Glossary: what the manga term "Yakuza" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Japanese organised crime gangs."
+msgstr ""
+
+#. Glossary: what the manga term "Ukiyo-e" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Japanese woodblock prints from the 1600s to the 1800s."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -14915,11 +15888,6 @@ msgstr "유지됨"
 msgid "Kept as linked"
 msgstr "기존 연결 유지"
 
-#: src/components/settings/TorrentLifecycleFields.tsx
-#, fuzzy
-msgid "kept in the client"
-msgstr "클라이언트에 보관됨"
-
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
 msgid "Kept out of your trackers, Rewind, stats and reading history."
@@ -14987,6 +15955,7 @@ msgstr "KOReader 진행 상황 동기화"
 msgid "koreader, kosync, progress sync, sync server, offline, ereader, kobo, kindle, read progress"
 msgstr "koreader, kosync, 진행 상황 동기화, progress sync, 동기화 서버, sync server, 오프라인, offline, ereader, kobo, kindle, 읽기 진행 상황, read progress"
 
+#: src/components/glossary/Glossary.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
@@ -15398,6 +16367,11 @@ msgstr "모든 기기에 전송하려면 비워 두세요."
 msgid "Leave empty to use this profile only on series you pin it to."
 msgstr "비워 두면 고정한 시리즈에만 이 프로필을 사용합니다."
 
+#: src/components/EditChaptersModal.tsx
+#, fuzzy
+msgid "Leave it empty to clear the volume."
+msgstr "비워 두면 권이 지워집니다."
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
 msgid "Leave out credit and recruitment pages that repeat at the start or end of chapters."
@@ -15465,11 +16439,6 @@ msgstr "일일 스캔이 이 프로필의 시리즈를 업그레이드하도록 
 #, fuzzy
 msgid "Lets Discover learn from your anime list as well as your manga list."
 msgstr "탐색이 만화 목록뿐 아니라 애니메이션 목록도 참고하도록 합니다."
-
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Lets Discover recommend by feel and search by plot."
-msgstr "탐색이 느낌으로 추천하고 줄거리로 검색하도록 합니다."
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -15567,12 +16536,22 @@ msgstr "라이브러리 보기"
 msgid "licensed, delisted, taken down, missing chapters, no source, torrent search"
 msgstr "라이선스, 목록에서 제외, 삭제됨, 누락된 챕터, 소스 없음, 토렌트 검색"
 
+#. Glossary: what the manga term "Qi" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Life energy that fighters build up and control to grow stronger."
+msgstr ""
+
 #: src/components/AppearancePicker.tsx
 #: src/pages/reader/enhanceMethods.ts
 #: src/theme-context.tsx
 #, fuzzy
 msgid "Light"
 msgstr "밝은"
+
+#: src/components/discover/hopLens.ts
+#, fuzzy
+msgid "Like {from}, less known"
+msgstr "{from}과(와) 비슷하지만 덜 알려진 작품"
 
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -15702,6 +16681,11 @@ msgstr "디스크에 있는 파일에 연결"
 msgid "Link to file"
 msgstr "파일에 연결"
 
+#: src/components/series/SeriesActionsMenu.tsx
+#, fuzzy
+msgid "Link to MangaBaka"
+msgstr "MangaBaka와 연결"
+
 #: src/components/settings/AccountSection.tsx
 #: src/components/ui/status.tsx
 #, fuzzy
@@ -15737,6 +16721,11 @@ msgstr "연결된 파일"
 #, fuzzy
 msgid "Linked here"
 msgstr "여기에 연결됨"
+
+#: src/pages/SeriesDetailPage.tsx
+#, fuzzy
+msgid "Linked to {title}"
+msgstr "{title}에 연결됨"
 
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
@@ -15779,6 +16768,11 @@ msgstr "목록 보기"
 #, fuzzy
 msgid "Listed"
 msgstr "목록에 있음"
+
+#. Glossary: what the manga term "Imouto" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Little sister."
+msgstr ""
 
 #: src/components/settings/LogViewerModal.tsx
 #, fuzzy
@@ -16049,6 +17043,16 @@ msgstr "LTR"
 msgid "Machine translation"
 msgstr "기계 번역"
 
+#. Glossary: what the manga term "Dansei-muke" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Made for a male audience."
+msgstr ""
+
+#. Glossary: what the manga term "Mahou shoujo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Magical girl: a girl who transforms into a costumed heroine with magic powers."
+msgstr ""
+
 #: src/App.tsx
 #, fuzzy
 msgid "Main"
@@ -16293,11 +17297,6 @@ msgstr "페이지가 맞으면 Maki가 나뉜 챕터를 하나로 합칩니다. 
 msgid "Maki removes a torrent once it reaches either target, whichever comes first. Leave a field empty for no target."
 msgstr "Maki는 토렌트가 두 목표 중 하나에 먼저 닿으면 제거합니다. 목표를 두지 않으려면 칸을 비워 두세요."
 
-#: src/pages/rewind/slides.tsx
-#, fuzzy
-msgid "Maki Rewind"
-msgstr "Maki Rewind"
-
 #: src/components/ReleaseSearchModal.tsx
 #, fuzzy
 msgid "Maki searches releases through Prowlarr or Jackett."
@@ -16420,6 +17419,31 @@ msgstr "만화"
 #, fuzzy
 msgid "Manga"
 msgstr "Manga"
+
+#. Glossary: what the manga term "Seinen" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Manga aimed at adult men, often with darker or more complex stories than manga for teenagers."
+msgstr ""
+
+#. Glossary: what the manga term "Josei" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Manga aimed at adult women, often about work, relationships and everyday adult life."
+msgstr ""
+
+#. Glossary: what the manga term "Shounen" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Manga aimed at boys and teenage boys, often built around action, rivals and growing stronger."
+msgstr ""
+
+#. Glossary: what the manga term "Shoujo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Manga aimed at girls and teenage girls, often centred on relationships and feelings."
+msgstr ""
+
+#. Glossary: what the manga term "Kodomo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Manga aimed at young children."
+msgstr ""
 
 #: src/App.tsx
 #, fuzzy
@@ -16570,6 +17594,11 @@ msgstr "시청함으로 표시"
 msgid "Marked as already read or seen. Your taste profile was not changed."
 msgstr "이미 읽었거나 본 것으로 표시했습니다. 취향 프로필은 변경되지 않았습니다."
 
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
+msgid "Marked as already read or seen. Your taste profile was not changed. It also left your shortlist."
+msgstr "이미 읽었거나 본 것으로 표시했습니다. 취향 프로필은 바뀌지 않았습니다. 찜 목록에서도 빠졌습니다."
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Marked ch. 1 to {to} watched"
@@ -16609,10 +17638,10 @@ msgstr "{title}의 일치 항목"
 msgid "Match mode for {label}"
 msgstr "{label}의 일치 방식"
 
-#: src/pages/settings/SuwayomiCards.tsx
+#: src/components/CatalogueRules.tsx
 #, fuzzy
-msgid "Match Suwayomi's own auth mode setting."
-msgstr "Suwayomi의 인증 방식 설정과 같은 값을 고르세요."
+msgid "Match series where this tag is"
+msgstr "이 태그가 다음 상태인 시리즈 찾기"
 
 #: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/PreferenceCards.tsx
@@ -16620,11 +17649,6 @@ msgstr "Suwayomi의 인증 방식 설정과 같은 값을 고르세요."
 #, fuzzy
 msgid "Match system"
 msgstr "시스템 설정 사용"
-
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Match the series already in your library folders."
-msgstr "라이브러리 폴더에 이미 있는 시리즈를 연결합니다."
 
 #: src/components/import/MihonReview.tsx
 #, fuzzy
@@ -16653,8 +17677,8 @@ msgstr "이 태그 중 하나라도 있는 시리즈와 일치합니다."
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "Matches by meaning, description, and vibe. Falls back to title search on instances with no recommendation index."
-msgstr "의미, 설명 및 분위기를 기준으로 일치 항목을 찾습니다. 추천 인덱스가 없는 인스턴스에서는 제목 검색으로 대체합니다."
+msgid "Matches by synopsis and themes. Falls back to title search without a recommendation index."
+msgstr "줄거리와 주제로 찾습니다. 추천 색인이 없으면 제목 검색으로 대신합니다."
 
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
@@ -16778,8 +17802,9 @@ msgid "Measuring {done}/{planned}"
 msgstr "측정 중 {done}/{planned}"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
 msgid "Measuring could not start"
-msgstr ""
+msgstr "측정을 시작할 수 없습니다"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -17057,6 +18082,7 @@ msgstr "권당 허용되는 누락 챕터 수"
 msgid "Missing posters"
 msgstr "포스터 누락"
 
+#: src/components/discover/WhereNext.tsx
 #: src/components/series/FileQualityBadge.tsx
 #, fuzzy
 msgid "Mixed"
@@ -17110,7 +18136,7 @@ msgstr "모니터 감지 수"
 msgid "Monitor for new chapters"
 msgstr "새 챕터 모니터링"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/ui/SeriesRow.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
@@ -17159,6 +18185,11 @@ msgstr "{chapterLbl} 추가 작업"
 msgid "More actions for {title}"
 msgstr "{title}의 추가 작업"
 
+#: src/components/discover/hopLens.ts
+#, fuzzy
+msgid "More by {author}"
+msgstr "{author}의 다른 작품"
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "More download options"
@@ -17184,6 +18215,11 @@ msgstr "{label} 추가 설정"
 msgid "More from these"
 msgstr "이런 작품 더 보기"
 
+#: src/components/discover/DiscoverDetailModal.tsx
+#, fuzzy
+msgid "More like {origin}"
+msgstr "{origin}과(와) 비슷한 작품 더 보기"
+
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
 msgid "More like it"
@@ -17207,6 +18243,11 @@ msgstr "이 항목 더 보기"
 #, fuzzy
 msgid "More options"
 msgstr "더 많은 옵션"
+
+#: src/components/CatalogueRules.tsx
+#, fuzzy
+msgid "More options for {name}"
+msgstr "{name}의 더 많은 옵션"
 
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/home/ReadingCardMenu.tsx
@@ -17490,7 +18531,7 @@ msgstr "계정이 둘 이상 켜져 있어 다중 사용자 모드가 켜져 있
 msgid "Mute notifications"
 msgstr "알림 음소거"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/ui/seriesNotifications.ts
 #, fuzzy
@@ -17518,6 +18559,7 @@ msgid "My phone"
 msgstr "내 휴대폰"
 
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -17603,6 +18645,12 @@ msgstr "여러 시리즈의 이름을 포함함"
 msgid "Names such as import or mangafire. End with * to match a prefix, like torrent:*."
 msgstr "import 또는 mangafire 같은 이름. 접두사로 맞추려면 *로 끝내세요. 예: torrent:*."
 
+#: src/pages/settings/LibraryCards.tsx
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Naming"
+msgstr "이름 지정"
+
 #: src/components/NamingTokenModal.tsx
 #, fuzzy
 msgid "Naming format"
@@ -17622,6 +18670,11 @@ msgstr "클라이언트 ID가 필요함"
 #, fuzzy
 msgid "Needs a newer Maki"
 msgstr "더 새로운 Maki가 필요합니다"
+
+#: src/pages/stats/sections/HabitsSection.tsx
+#, fuzzy
+msgid "Needs a second timed series."
+msgstr "시간을 잰 시리즈가 하나 더 필요합니다."
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -17785,6 +18838,7 @@ msgid "New category"
 msgstr "새 항목"
 
 #: src/components/home/ContinueHero.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "New chapter"
 msgstr "새 챕터"
@@ -18065,7 +19119,7 @@ msgstr "{windowLabel}에 활동이 없습니다."
 msgid "No activity yet."
 msgstr "아직 활동이 없습니다."
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "No anime"
 msgstr "애니메이션 없음"
@@ -18094,6 +19148,11 @@ msgstr "변경 없음: 프랜차이즈 전체가 이미 숨겨져 있습니다."
 #, fuzzy
 msgid "No change: this title was already in that state."
 msgstr "변경 없음: 이 작품은 이미 해당 상태였습니다."
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
+msgid "No change: this title was already in that state. It also left your shortlist."
+msgstr "변경 없음: 이 작품은 이미 그 상태였습니다. 찜 목록에서도 빠졌습니다."
 
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
@@ -18242,6 +19301,11 @@ msgstr "아직 인구통계 데이터가 없습니다"
 #, fuzzy
 msgid "No difference we could see."
 msgstr "차이를 찾지 못했습니다."
+
+#: src/components/ActivityButton.tsx
+#, fuzzy
+msgid "No downloads in progress"
+msgstr "진행 중인 다운로드가 없습니다"
 
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
@@ -18437,6 +19501,7 @@ msgstr "일치하는 항목을 찾지 못했습니다."
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/TagBrowserModal.tsx
+#: src/pages/CreatorPage.tsx
 #: src/pages/DiscoverPage.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -18508,7 +19573,7 @@ msgstr "번호 없음"
 msgid "no number in the name, links if the series has exactly one chapter"
 msgstr "이름에 번호가 없고, 시리즈에 챕터가 하나뿐이면 연결합니다"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "No numbering clash"
 msgstr "번호 충돌 없음"
@@ -18906,11 +19971,6 @@ msgstr "연결된 항목 없음"
 msgid "None of the removed chapters are still wanted, so nothing would be downloaded."
 msgstr "삭제했던 챕터 중 원함 상태인 것이 없으므로 다운로드할 항목이 없습니다."
 
-#: src/pages/CreatorPage.tsx
-#, fuzzy
-msgid "None of their titles match these filters."
-msgstr "이 필터에 맞는 작품이 없습니다."
-
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "None of these chapters has a file on disk."
@@ -18946,7 +20006,7 @@ msgstr "기본"
 msgid "not {excluded}"
 msgstr "{excluded} 제외"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Not {excluded}"
 msgstr "{excluded} 제외"
@@ -18994,6 +20054,7 @@ msgstr "사용할 수 없음"
 
 #: src/api/client.ts
 #: src/components/library/LibraryTable.tsx
+#: src/components/SeriesFilesSection.tsx
 #: src/components/ui/CoverCard.tsx
 #: src/components/ui/SeriesRow.tsx
 #: src/pages/reader/ReaderPage.tsx
@@ -19091,6 +20152,11 @@ msgstr "이 기기의 공간이 부족합니다"
 msgid "Not enough timed chapters yet."
 msgstr "아직 시간 측정된 챕터가 충분하지 않습니다."
 
+#: src/pages/stats/sections/HabitsSection.tsx
+#, fuzzy
+msgid "Not enough timed reading yet."
+msgstr "아직 시간을 잰 독서 기록이 충분하지 않습니다."
+
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
 msgid "Not every source carries chapter {chapterNumber}, so some columns are showing their own first chapter instead. Each column says which one it got."
@@ -19138,7 +20204,7 @@ msgstr "라이브러리에 없음"
 msgid "Not in your library yet"
 msgstr "아직 라이브러리에 없음"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Not incognito"
 msgstr "시크릿 아님"
@@ -19199,7 +20265,7 @@ msgstr "아직 측정하지 않음, {name}"
 msgid "Not monitored"
 msgstr "모니터링하지 않음"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Not muted"
 msgstr "음소거 아님"
@@ -19452,20 +20518,10 @@ msgstr "이 소스에서 다운로드하거나 샘플링한 것이 아직 없습
 msgid "Nothing downloaded yet."
 msgstr "아직 다운로드한 항목이 없습니다."
 
-#: src/components/ActivityButton.tsx
-#, fuzzy
-msgid "Nothing downloading right now"
-msgstr "지금 다운로드하는 항목 없음"
-
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Nothing enabled."
 msgstr "켜진 항목이 없습니다."
-
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Nothing fast enough to call a rush yet."
-msgstr "아직 빠른 완독으로 볼 만큼 빠른 작품이 없습니다."
 
 #: src/components/import/ImportMatchFinder.tsx
 #, fuzzy
@@ -19477,16 +20533,16 @@ msgstr "그 작품에 대한 결과가 없습니다."
 msgid "Nothing from this series. Admins still get download failures."
 msgstr "이 시리즈의 항목이 없습니다. 관리자는 여전히 다운로드 실패를 확인할 수 있습니다."
 
-#: src/components/import/ImportPlanModal.tsx
-#, fuzzy
-msgid "Nothing has been changed yet."
-msgstr "아직 아무것도 바뀌지 않았습니다."
-
 #: src/components/CatalogueBrowser.tsx
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Nothing here"
 msgstr "여기에 아무것도 없습니다"
+
+#: src/pages/discover/ShortlistTab.tsx
+#, fuzzy
+msgid "Nothing here is downloaded or counted in your taste until you add it."
+msgstr "추가하기 전까지 여기 있는 것은 다운로드되지 않고 취향에도 반영되지 않습니다."
 
 #: src/components/import/ManualImport.tsx
 #, fuzzy
@@ -19532,11 +20588,6 @@ msgstr "대기열에 아무것도 없습니다"
 #, fuzzy
 msgid "Nothing in your library yet"
 msgstr "아직 라이브러리에 아무것도 없습니다"
-
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Nothing is renamed and everything stays in the folder you had."
-msgstr "이름을 변경하지 않고 모든 항목을 기존 폴더에 둡니다."
 
 #: src/components/settings/OfflineReadingSection.tsx
 #, fuzzy
@@ -19626,8 +20677,8 @@ msgstr "대기열에 추가된 항목 없음: {displayName}에 해당 챕터가 
 
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
-msgid "Nothing read in this window. Pick a wider range to see your taste."
-msgstr "이 기간에는 읽은 작품이 없습니다. 취향을 보려면 더 넓은 기간을 고르세요."
+msgid "Nothing read in this window."
+msgstr "이 기간에 읽은 것이 없습니다."
 
 #: src/components/DiscoverPresets.tsx
 #, fuzzy
@@ -19643,11 +20694,6 @@ msgstr "아무것도 고르지 않으면 모든 소스를 검색합니다."
 #, fuzzy
 msgid "Nothing sits half read right now."
 msgstr "현재 절반 읽은 채로 멈춘 작품이 없습니다."
-
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Nothing slow enough to call savoured yet."
-msgstr "아직 천천히 음미하며 읽었다고 할 만큼 느린 작품이 없습니다."
 
 #: src/pages/discover/taste/TasteReach.tsx
 #, fuzzy
@@ -19907,7 +20953,7 @@ msgstr "번호"
 msgid "Number 1"
 msgstr "1위"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Numbering clash"
 msgstr "번호 충돌"
@@ -20217,6 +21263,7 @@ msgstr "장르별 타일을 표시하고, 타일을 선택하면 해당 장르�
 #: src/components/series/chapterTable.ts
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/ActivityPage.tsx
+#: src/pages/settings/LibraryCards.tsx
 #, fuzzy
 msgid "One-shot"
 msgstr "One-shot"
@@ -20358,11 +21405,6 @@ msgstr "이 소스만 시도합니다. 다른 소스로 대체하지 않으므�
 msgid "Only turn this on once Maki is behind TLS."
 msgstr "Maki 앞에 TLS를 둔 뒤에만 켜세요."
 
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "Only where it is central"
-msgstr "주요 소재인 경우만"
-
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Only where the container may use every core."
@@ -20420,11 +21462,6 @@ msgstr "{title} 열기"
 #, fuzzy
 msgid "Open {title} in Discover"
 msgstr "탐색에서 {title} 열기"
-
-#: src/components/TagBrowserModal.tsx
-#, fuzzy
-msgid "Open a group to see its subtags."
-msgstr "하위 태그를 보려면 그룹을 여세요."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -20736,6 +21773,11 @@ msgstr "다른 사람에게는 로그인 이름 {loginName}이(가) 보입니다
 msgid "out of 10"
 msgstr "10점 만점"
 
+#. Glossary: what the manga term "Hentai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Outside Japan, sexually explicit manga or anime. In Japanese the word means pervert."
+msgstr ""
+
 #: src/lib/shortcuts.ts
 #, fuzzy
 msgid "Outside the reader"
@@ -20776,11 +21818,18 @@ msgstr "웹훅의 기본 채널을 재정의합니다."
 msgid "Overview"
 msgstr "개요"
 
+#: src/pages/LibraryPage.tsx
+#: src/pages/SeriesDetailPage.tsx
+#, fuzzy
+msgid "Overwrites existing embedded titles with the current chapter title format."
+msgstr "기존에 내장된 제목을 현재 챕터 제목 형식으로 덮어씁니다."
+
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
 msgid "Own more than you read"
 msgstr "읽은 것보다 더 많이 소유함"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Own settings"
@@ -21120,6 +22169,7 @@ msgstr "ID 또는 URL 붙여넣기"
 msgid "Paste series URL or id…"
 msgstr "시리즈 URL 또는 ID를 붙여넣으세요…"
 
+#: src/components/TagBrowserModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -21385,11 +22435,6 @@ msgstr "언어 고르기"
 msgid "Pick one file"
 msgstr "파일 하나 고르기"
 
-#: src/components/LinkChaptersModal.tsx
-#, fuzzy
-msgid "Pick the file in the series folder these chapters are contained in."
-msgstr "이 챕터들이 들어 있는 시리즈 폴더의 파일을 고르세요."
-
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
 msgid "Pick the one that looks best and Maki downloads it again from there."
@@ -21510,11 +22555,6 @@ msgstr "인기"
 #, fuzzy
 msgid "Popular in {genre}"
 msgstr "{genre} 인기작"
-
-#: src/components/discover/discoverSectionDefs.ts
-#, fuzzy
-msgid "Popular, new and top rated titles, with the catalogue filter."
-msgstr "카탈로그 필터와 함께 인기 작품, 신작, 평점 높은 작품을 표시합니다."
 
 #: src/api/hooks.ts
 #: src/components/ui/status.tsx
@@ -21837,6 +22877,7 @@ msgstr "심리"
 msgid "Published"
 msgstr "게시됨"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -21903,6 +22944,11 @@ msgstr "가까운 작품들의 순위를 낮춤"
 msgid "Pushes down titles close to this one"
 msgstr "가까운 작품들의 순위를 낮춤"
 
+#: src/components/home/ReadingCardMenu.tsx
+#, fuzzy
+msgid "Put {seriesTitle} on hold."
+msgstr "{seriesTitle}을(를) 보류합니다."
+
 #: src/components/settings/ReadingStatusSection.tsx
 #, fuzzy
 msgid "Put a series on hold when I stop reading it"
@@ -21951,6 +22997,7 @@ msgstr "품질 형식"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
@@ -22203,6 +23250,7 @@ msgstr "가장 높게 평가함"
 msgid "Rating"
 msgstr "평점"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgctxt "MangaBaka score filter"
@@ -22282,6 +23330,7 @@ msgid "read"
 msgstr "읽음"
 
 #: src/components/discover/PreviewChapterButton.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/library/LibraryTable.tsx
 #: src/components/series/ChapterTableRows.tsx
@@ -22473,11 +23522,6 @@ msgstr "최근 {daysSoFar}일 중 {daysRead}일 읽었습니다."
 msgid "Read or watched"
 msgstr "읽거나 시청함"
 
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Read slowly over a long span"
-msgstr "오랜 기간 천천히 읽음"
-
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
 msgid "Read the seed limits from {clientName}"
@@ -22528,6 +23572,11 @@ msgstr "읽기 쉬운 글꼴, 난독증, 가독성, atkinson hyperlegible, 서�
 msgid "Reader"
 msgstr "리더"
 
+#: src/components/discover/hopLens.ts
+#, fuzzy
+msgid "Reader pick"
+msgstr "독자 선택"
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -22535,6 +23584,7 @@ msgid "Reader profiles"
 msgstr "리더 프로필"
 
 #: src/pages/reader/ReaderSettings.tsx
+#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Reader settings"
 msgstr "리더 설정"
@@ -22548,6 +23598,11 @@ msgstr "리더 썸네일"
 #, fuzzy
 msgid "Reader, OPDS, Komga and KOReader"
 msgstr "리더, OPDS, Komga, KOReader"
+
+#: src/components/discover/hopLens.ts
+#, fuzzy
+msgid "Readers also finished"
+msgstr "다른 독자들도 완독"
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -22574,6 +23629,21 @@ msgstr "나와 비슷한 독자도 이 항목을 추천함"
 #, fuzzy
 msgid "Readers like you finished this"
 msgstr "나와 비슷한 독자가 완독했습니다"
+
+#: src/components/discover/hopLens.ts
+#, fuzzy
+msgid "Readers of {from} also finished this"
+msgstr "{from}을(를) 읽은 독자들도 이 작품을 완독했습니다"
+
+#: src/components/discover/hopLens.ts
+#, fuzzy
+msgid "Readers of {from} recommend this"
+msgstr "{from}을(를) 읽은 독자들이 이 작품을 추천합니다"
+
+#: src/components/discover/hopLens.ts
+#, fuzzy
+msgid "Readers recommend"
+msgstr "독자 추천"
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
@@ -23056,6 +24126,11 @@ msgstr "추천 새로 고침"
 msgid "Refresh started, downloading in the background if a new snapshot is available"
 msgstr "새로 고침이 시작되었으며 새 스냅샷이 있으면 백그라운드에서 다운로드합니다"
 
+#: src/components/EditChaptersModal.tsx
+#, fuzzy
+msgid "Refreshes keep what you set here, and sources stay linked."
+msgstr "새로고침해도 여기서 설정한 내용은 유지되며 소스 연결도 그대로 남습니다."
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Refreshing"
@@ -23177,6 +24252,11 @@ msgstr "내 시드와 관련됨"
 #, fuzzy
 msgid "Relation type"
 msgstr "관계 유형"
+
+#. Glossary: what the manga term "Inseki" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Relatives by marriage, such as in-laws and step-family."
+msgstr ""
 
 #: src/components/settings/DeclinedReleasesModal.tsx
 #, fuzzy
@@ -23331,6 +24411,7 @@ msgstr "{label} 삭제"
 msgid "Remove {label} from this device"
 msgstr "이 기기에서 {label} 제거"
 
+#: src/components/CatalogueRules.tsx
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Remove {name}"
@@ -23340,6 +24421,11 @@ msgstr "{name} 제거"
 #, fuzzy
 msgid "Remove {name} from the preferred groups"
 msgstr "우선 그룹에서 {name} 제거"
+
+#: src/components/TagBrowserModal.tsx
+#, fuzzy
+msgid "Remove {pickName}"
+msgstr "{pickName} 제거"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -23361,6 +24447,7 @@ msgstr "이 기기에서 {seriesTitle} 제거"
 msgid "Remove {text}"
 msgstr "{text} 제거"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/ui/DiscoverRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -23455,6 +24542,11 @@ msgstr "폴더 제거"
 #, fuzzy
 msgid "Remove from Continue reading"
 msgstr "계속 읽기에서 제거"
+
+#: src/components/CatalogueRules.tsx
+#, fuzzy
+msgid "Remove from filter"
+msgstr "필터에서 제거"
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
@@ -23641,16 +24733,6 @@ msgstr "{seriesTitle}을(를) 제거했습니다. 여기에서는 다시 추천�
 msgid "Removed {title} from your shortlist."
 msgstr "{title}을(를) 찜 목록에서 제거했습니다."
 
-#: src/components/settings/TorrentLifecycleFields.tsx
-#, fuzzy
-msgid "removed after import"
-msgstr "가져온 뒤 제거됨"
-
-#: src/components/settings/TorrentLifecycleFields.tsx
-#, fuzzy
-msgid "removed after seeding"
-msgstr "시딩 후 제거됨"
-
 #: src/components/notes/NoteThread.tsx
 #, fuzzy
 msgid "Removed by an admin"
@@ -23670,6 +24752,11 @@ msgstr "이 형식을 점수에 포함하는 모든 프로필에서 제거됩니
 #, fuzzy
 msgid "Removed from recommendations. Only this title: its genres and author are unaffected."
 msgstr "추천에서 제외되었습니다. 이 작품에만 적용되며, 장르와 작가는 영향받지 않습니다."
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
+msgid "Removed from recommendations. Only this title: its genres and author are unaffected. It also left your shortlist."
+msgstr "추천에서 제외했습니다. 이 작품만 해당하며, 장르와 작가는 영향을 받지 않습니다. 찜 목록에서도 빠졌습니다."
 
 #: src/components/settings/OfflineReadingSection.tsx
 #, fuzzy
@@ -23769,6 +24856,16 @@ msgstr "폴더 이름 변경 중"
 msgid "Renaming series"
 msgstr "시리즈 이름 바꾸는 중"
 
+#: src/pages/SeriesDetailPage.tsx
+#, fuzzy
+msgid "Renumber"
+msgstr "번호 다시 매기기"
+
+#: src/components/EditChaptersModal.tsx
+#, fuzzy
+msgid "Renumber chapters"
+msgstr "챕터 번호 다시 매기기"
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Reopen"
@@ -23804,6 +24901,12 @@ msgstr "반복"
 msgid "Replace"
 msgstr "교체"
 
+#: src/pages/LibraryPage.tsx
+#: src/pages/SeriesDetailPage.tsx
+#, fuzzy
+msgid "Replace existing chapter titles"
+msgstr "기존 챕터 제목 바꾸기"
+
 #: src/components/import/ManualImport.tsx
 #, fuzzy
 msgid "Replace existing files"
@@ -23833,11 +24936,6 @@ msgstr "교체된 파일"
 #, fuzzy
 msgid "Replacement"
 msgstr "교체"
-
-#: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "Replaces downloaded files with better releases for each series' quality profile."
-msgstr "각 시리즈의 품질 프로필에 맞게, 다운로드한 파일을 더 나은 릴리스로 바꿉니다."
 
 #: src/api/inbox.ts
 #, fuzzy
@@ -23954,11 +25052,6 @@ msgstr "요청됨. 관리자가 요청 페이지에서 확인합니다."
 #, fuzzy
 msgid "Requests"
 msgstr "요청"
-
-#: src/pages/RequestsPage.tsx
-#, fuzzy
-msgid "Requests from users show up here."
-msgstr "사용자의 요청이 여기에 나타납니다."
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -24097,8 +25190,18 @@ msgstr "해상도 {resolution}, 압축 {compression}, 형식 {formats}."
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
-msgid "Resolution is scored at about {from}px, the width the pages were enlarged from."
-msgstr "해상도는 페이지를 확대하기 전 너비인 약 {from}px를 기준으로 평가합니다."
+msgid "Resolution {resolution}, compression {compression}, formats {formats}. {bpp} bits per pixel, JPG equivalent."
+msgstr "해상도 {resolution}, 압축 {compression}, 형식 {formats}. {bpp} 비트/픽셀, JPG 기준."
+
+#: src/components/SourceCompareModal.tsx
+#, fuzzy
+msgid "Resolution {resolution}, compression {compression}, formats {formats}. {bpp} bits per pixel, JPG equivalent. Resolution is scored at about {from}px, the width the pages were enlarged from."
+msgstr "해상도 {resolution}, 압축 {compression}, 형식 {formats}. {bpp} 비트/픽셀, JPG 기준. 해상도는 페이지를 확대하기 전 폭인 약 {from}px를 기준으로 평가합니다."
+
+#: src/components/SourceCompareModal.tsx
+#, fuzzy
+msgid "Resolution {resolution}, compression {compression}, formats {formats}. Resolution is scored at about {from}px, the width the pages were enlarged from."
+msgstr "해상도 {resolution}, 압축 {compression}, 형식 {formats}. 해상도는 페이지를 확대하기 전 폭인 약 {from}px를 기준으로 평가합니다."
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -24379,6 +25482,7 @@ msgstr "재시도"
 #: src/components/import/RecentImports.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/ImportReviewModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/QueueActions.tsx
 #: src/components/rails/CustomRailSection.tsx
@@ -24386,6 +25490,7 @@ msgstr "재시도"
 #: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
 #: src/components/settings/CreditGroupsModal.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/CreatorPage.tsx
@@ -24421,6 +25526,7 @@ msgstr "실패 항목 다시 시도"
 msgid "Retry failed downloads"
 msgstr "실패한 다운로드 다시 시도"
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/RequestsPage.tsx
@@ -24561,6 +25667,16 @@ msgstr "{revokingName}을(를) 폐기할까요?"
 msgid "Revoked"
 msgstr "취소됨"
 
+#: src/pages/SeriesDetailPage.tsx
+#, fuzzy
+msgid "Rewrites ComicInfo.xml inside each CBZ of this series. Hardlinked archives are skipped."
+msgstr "이 시리즈의 각 CBZ 안의 ComicInfo.xml을 다시 씁니다. 하드링크된 파일은 건너뜁니다."
+
+#: src/pages/LibraryPage.tsx
+#, fuzzy
+msgid "Rewrites ComicInfo.xml inside each CBZ. Hardlinked archives are skipped."
+msgstr "각 CBZ 안의 ComicInfo.xml을 다시 씁니다. 하드링크된 파일은 건너뜁니다."
+
 #: src/pages/stats/sectionList.ts
 #, fuzzy
 msgid "Rhythm"
@@ -24608,6 +25724,36 @@ msgstr "로맨스"
 msgid "Romance {type}"
 msgstr "로맨스 {type}"
 
+#. Glossary: what the manga term "Shounen ai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Romance between boys or men without explicit sexual content."
+msgstr ""
+
+#. Glossary: what the manga term "Shoujo ai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Romance between girls or women without explicit sexual content."
+msgstr ""
+
+#. Glossary: what the manga term "Yaoi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Romance between men, usually with sexual content."
+msgstr ""
+
+#. Glossary: what the manga term "Rofan" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Romance fantasy: romance in a fantasy world of nobles and palaces, a popular genre in Korean web novels and comics."
+msgstr ""
+
+#. Glossary: what the manga term "Teens Love" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Romance manga for women with explicit sex, usually between a man and a woman. Despite the name, the leads are mostly adults."
+msgstr ""
+
+#. Glossary: what the manga term "Yuri" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Romance or close bonds between women. The word means lily."
+msgstr ""
+
 #: src/api/titles.ts
 #, fuzzy
 msgid "Romanized"
@@ -24621,6 +25767,7 @@ msgstr "로마자 제목"
 #: src/api/autoTagRules.ts
 #: src/components/import/MihonReview.tsx
 #: src/components/ImportListsSection.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/library/libraryGroups.ts
 #: src/pages/HealthPage.tsx
@@ -24678,6 +25825,11 @@ msgstr "확대 행 {zoomRowNumber} / {zoomTotalPages}"
 #, fuzzy
 msgid "RTL"
 msgstr "RTL"
+
+#. Glossary: what the manga term "Sumata" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Rubbing between the thighs as a substitute for penetration."
+msgstr ""
 
 #: src/components/pageconversion/PlanTable.tsx
 #, fuzzy
@@ -24853,6 +26005,16 @@ msgstr "흑백과 같음"
 msgid "same author"
 msgstr "같은 작가"
 
+#: src/components/discover/hopLens.ts
+#, fuzzy
+msgid "Same author"
+msgstr "같은 작가"
+
+#: src/components/discover/hopLens.ts
+#, fuzzy
+msgid "Same author as {from}"
+msgstr "{from}과(와) 같은 작가"
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Same bytes as before"
@@ -24862,6 +26024,16 @@ msgstr "바이트가 이전과 같음"
 #, fuzzy
 msgid "Same copy as the file on disk"
 msgstr "디스크의 파일과 같은 사본"
+
+#: src/components/discover/hopLens.ts
+#, fuzzy
+msgid "Same feel"
+msgstr "비슷한 느낌"
+
+#: src/components/discover/hopLens.ts
+#, fuzzy
+msgid "Same feel as {from}"
+msgstr "{from}과(와) 비슷한 느낌"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -24909,6 +26081,7 @@ msgid "Samples a few pages from every linked source."
 msgstr "연결된 모든 소스에서 페이지 몇 장을 샘플로 가져옵니다."
 
 #: src/components/DiscoverPresets.tsx
+#: src/components/EditChaptersModal.tsx
 #: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/rails/CustomRailEditor.tsx
@@ -25085,6 +26258,7 @@ msgstr "복구 코드 저장"
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/settings/ReadingCards.tsx
+#: src/pages/settings/SettingsSection.tsx
 #: src/pages/settings/sharedRecord.ts
 #: src/pages/settings/SystemCards.tsx
 #: src/pages/settings/UpscalingSection.tsx
@@ -25092,6 +26266,11 @@ msgstr "복구 코드 저장"
 #, fuzzy
 msgid "Saved"
 msgstr "저장됨"
+
+#: src/components/EditChaptersModal.tsx
+#, fuzzy
+msgid "Saved {label}"
+msgstr "{label} 저장함"
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -25211,11 +26390,6 @@ msgstr "오프라인용 저장에 실패했습니다. 챕터 메뉴에서 다시
 #, fuzzy
 msgid "Saving on this device for offline reading"
 msgstr "오프라인 읽기를 위해 이 기기에 저장 중"
-
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Savoured"
-msgstr "음미하며 읽음"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -25513,6 +26687,7 @@ msgid "Scroll webtoon chapters"
 msgstr "웹툰 챕터 스크롤"
 
 #: src/components/CommandPalette.tsx
+#: src/components/CommandPaletteTrigger.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/ReleaseSearchModal.tsx
@@ -25589,11 +26764,6 @@ msgstr "다음으로 검색"
 msgid "Search for “{typed}”"
 msgstr "“{typed}” 검색"
 
-#: src/pages/RequestsPage.tsx
-#, fuzzy
-msgid "Search for a series and request it."
-msgstr "시리즈를 검색해서 요청하세요."
-
 #: src/components/CatalogueRules.tsx
 #, fuzzy
 msgid "Search genres and tags"
@@ -25618,11 +26788,6 @@ msgstr "로그 검색"
 #, fuzzy
 msgid "Search MangaBaka"
 msgstr "MangaBaka 검색"
-
-#: src/pages/LibraryPage.tsx
-#, fuzzy
-msgid "Search MangaBaka and add your first series."
-msgstr "MangaBaka에서 검색하고 첫 시리즈를 추가하세요."
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -25753,8 +26918,8 @@ msgstr "series.json의 “{hint}”(으)로 검색함"
 
 #: src/components/ReleaseSearchModal.tsx
 #, fuzzy
-msgid "Searched for {triedList}. Try a shorter or alternative query."
-msgstr "{triedList}을(를) 검색했습니다. 더 짧거나 다른 검색어를 시도하세요."
+msgid "Searched for {triedList}."
+msgstr "{triedList}을(를) 검색했습니다."
 
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -25970,10 +27135,10 @@ msgstr "선택됨"
 msgid "Selected chapters"
 msgstr "선택한 챕터"
 
-#: src/components/auth/AuthFrame.tsx
-#, fuzzy
-msgid "Self-hosted manga library and downloader."
-msgstr "자체 호스팅 만화 라이브러리 및 다운로더."
+#. Glossary: what the manga term "Doujinshi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Self-published comics, often fan-made stories using characters from an existing series."
+msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/registry.ts
@@ -26041,6 +27206,11 @@ msgstr "<0>X-Api-Key</0> 헤더로 보냅니다. 키는 사용자 본인처럼 �
 #, fuzzy
 msgid "Sent to the download client: {title}"
 msgstr "다운로드 클라이언트로 보냄: {title}"
+
+#: src/components/NamingTokenModal.tsx
+#, fuzzy
+msgid "Separate alternatives with {pipeMarker} inside {openMarker}...{closeMarker} to fall back: <0>{fallbackExample}</0> uses the chapter title when present, otherwise Chapter 24."
+msgstr "대체 값은 {openMarker}와 {closeMarker} 사이에서 {pipeMarker}로 구분합니다. 예: <0>{fallbackExample}</0>은 챕터 제목이 있으면 제목을, 없으면 챕터 24를 씁니다."
 
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
@@ -26171,6 +27341,11 @@ msgstr "Maki가 새 챕터를 계속 확인하는 시리즈."
 msgid "Series moved"
 msgstr "시리즈 이동됨"
 
+#: src/components/CatalogueRules.tsx
+#, fuzzy
+msgid "Series need all of these tags, or any one"
+msgstr "시리즈에 이 태그들이 모두 있어야 하거나, 하나라도 있으면 됩니다."
+
 #: src/api/upgrades.ts
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -26234,6 +27409,11 @@ msgstr "시리즈 태그"
 msgid "Series that override the default for this"
 msgstr "이 설정에서 기본값을 재정의하는 시리즈"
 
+#: src/pages/ImportPage.tsx
+#, fuzzy
+msgid "Series title for {folderName}"
+msgstr "{folderName}의 시리즈 제목"
+
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy
 msgid "Series type"
@@ -26263,11 +27443,6 @@ msgstr "자체 설정이 있는 시리즈"
 #, fuzzy
 msgid "Series without a year drop out once one is set."
 msgstr "연도가 없는 시리즈는 연도가 설정되면 빠집니다."
-
-#: src/components/rails/CustomRailEditor.tsx
-#, fuzzy
-msgid "Series you already have that match these filters."
-msgstr "이미 라이브러리에 있으며 이 필터와 일치하는 시리즈입니다."
 
 #: src/components/home/homeSectionDefs.ts
 #, fuzzy
@@ -26315,6 +27490,11 @@ msgstr "서버 업스케일링이 켜져 있습니다"
 msgid "Server URL"
 msgstr "서버 URL"
 
+#. Glossary: what the manga term "Nyotaimori" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Serving food on a naked body."
+msgstr ""
+
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Session lifetime (days)"
@@ -26340,7 +27520,7 @@ msgstr "{user} 설정"
 msgid "Set by another user"
 msgstr "다른 사용자 설정"
 
-#: src/components/series/EditMetadataModal.tsx
+#: src/components/series/MetadataLock.tsx
 #, fuzzy
 msgid "Set by hand"
 msgstr "직접 설정함"
@@ -26350,7 +27530,7 @@ msgstr "직접 설정함"
 msgid "Set by hand."
 msgstr "직접 설정함."
 
-#: src/components/series/EditMetadataModal.tsx
+#: src/components/series/MetadataLock.tsx
 #, fuzzy
 msgid "Set by hand. Metadata refreshes leave it alone."
 msgstr "직접 설정함. 메타데이터 새로 고침이 건드리지 않습니다."
@@ -26384,6 +27564,11 @@ msgstr "모니터링 설정"
 #, fuzzy
 msgid "Set one up in <0>Settings - Quality profiles</0>."
 msgstr "<0>설정 → 품질 프로필</0>에서 하나 만드세요."
+
+#: src/components/EditChaptersModal.tsx
+#, fuzzy
+msgid "Set the volume"
+msgstr "권 설정"
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -26441,6 +27626,11 @@ msgstr "이 사이트를 소스로 설정"
 #, fuzzy
 msgid "Set up trackers"
 msgstr "트래커 설정"
+
+#: src/components/EditChaptersModal.tsx
+#, fuzzy
+msgid "Set volume"
+msgstr "권 설정"
 
 #: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
@@ -26516,6 +27706,31 @@ msgstr "설정, 마법사, gpu, cpu, 측정, 벤치마크, openvino, 업스케�
 msgid "Several languages, pick one"
 msgstr "여러 언어 중 하나를 고르세요"
 
+#. Glossary: what the manga term "Oyakodon" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Sex with a parent and their child. Named after a chicken and egg rice bowl."
+msgstr ""
+
+#. Glossary: what the manga term "Shimaidon" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Sex with two sisters."
+msgstr ""
+
+#. Glossary: what the manga term "Ecchi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Sexual humour and fan service without explicit sex."
+msgstr ""
+
+#. Glossary: what the manga term "Shotacon" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Sexual interest in young-looking boy characters, or works built around it."
+msgstr ""
+
+#. Glossary: what the manga term "Lolicon" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Sexual interest in young-looking girl characters, or works built around it."
+msgstr ""
+
 #: src/pages/discover/ManageSignalsModal.tsx
 #, fuzzy
 msgid "Shapes recommendations"
@@ -26553,6 +27768,11 @@ msgstr "흐린 페이지를 선명하게 합니다. 자동은 페이지가 원�
 msgid "Sharpens soft pages in the reader with models that run on this server."
 msgstr "이 서버에서 실행하는 모델로 리더의 흐린 페이지를 선명하게 합니다."
 
+#. Glossary: what the manga term "Paipan" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Shaved or naturally hairless genitals."
+msgstr ""
+
 #. The Shift key as printed on keyboards in this language
 #: src/lib/shortcutLabels.ts
 #, fuzzy
@@ -26569,14 +27789,20 @@ msgstr "Shift-클릭으로 범위를 고릅니다. 챕터 선택을 해제하면
 msgid "Short and finished"
 msgstr "짧고 완결됨"
 
+#. Glossary: what the manga term "NTR" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Short for netorare: a story where a character's partner is taken by someone else, told from the side of the one who loses them."
+msgstr ""
+
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
 msgid "Short, finished series"
 msgstr "짧은 완결 시리즈"
 
 #: src/pages/reader/AdaptiveDebugHud.tsx
+#, fuzzy
 msgid "Shortcut: Alt+Shift+D"
-msgstr ""
+msgstr "단축키: Alt+Shift+D"
 
 #: src/components/discover/ShortlistButton.tsx
 #: src/components/ui/DiscoverRail.tsx
@@ -26586,10 +27812,16 @@ msgstr ""
 msgid "Shortlist"
 msgstr "찜 목록"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Shortlist {title}"
 msgstr "{title}을(를) 찜 목록에 추가"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
+msgid "Shortlist trail ({count})"
+msgstr "찜 목록 경로 ({count})"
 
 #: src/components/discover/ShortlistButton.tsx
 #, fuzzy
@@ -26618,6 +27850,11 @@ msgstr "보기"
 #, fuzzy
 msgid "Show {label}"
 msgstr "{label} 보이기"
+
+#: src/components/TagBrowserModal.tsx
+#, fuzzy
+msgid "Show {label} in the tree"
+msgstr "트리에서 {label} 보기"
 
 #: src/components/settings/NotificationPrefsSection.tsx
 #, fuzzy
@@ -27106,11 +28343,6 @@ msgstr "요약 건너뛰기"
 msgid "Skip recaps"
 msgstr "요약 건너뛰기"
 
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "Skip series where it is only a passing element"
-msgstr "부수적으로만 등장하는 시리즈 건너뛰기"
-
 #: src/components/SetupWizard.tsx
 #, fuzzy
 msgid "Skip setup"
@@ -27209,6 +28441,16 @@ msgstr "더 느리게"
 msgid "Slower requests are logged as warnings."
 msgstr "이 기준보다 느린 요청은 경고로 기록됩니다."
 
+#: src/pages/stats/sections/HabitsSection.tsx
+#, fuzzy
+msgid "Slowest pace"
+msgstr "가장 느린 페이스"
+
+#. Glossary: what the manga term "Furigana" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Small characters printed beside Chinese characters to show how to read them."
+msgstr ""
+
 #: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
 msgid "Smaller"
@@ -27293,10 +28535,32 @@ msgstr "일부 소스를 검색하지 못했습니다"
 msgid "Somebody filed a request"
 msgstr "누군가 요청을 제출함"
 
+#. Glossary: what the manga term "Hoobae" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#. Glossary: what the manga term "Kouhai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Someone junior to you at school or work."
+msgstr ""
+
 #: src/api/inbox.ts
 #, fuzzy
 msgid "Someone replied in a thread you wrote or joined."
 msgstr "내가 쓰거나 참여한 스레드에 누군가 답글을 달았습니다."
+
+#. Glossary: what the manga term "Senpai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#. Glossary: what the manga term "Sunbae" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Someone senior to you at school or work."
+msgstr ""
+
+#. Glossary: what the manga term "Menhera" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Someone who is emotionally unstable and clingy, usually a young woman."
+msgstr ""
+
+#. Glossary: what the manga term "Hikikomori" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Someone who withdraws from society and stays shut in at home for months or years."
+msgstr ""
 
 #: src/api/queue.ts
 #, fuzzy
@@ -27411,6 +28675,7 @@ msgstr "정리하지 않고 소스 제거됨"
 msgid "Source search, chapter sync, downloads"
 msgstr "소스 검색, 챕터 동기화, 다운로드"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Source state"
@@ -27422,6 +28687,7 @@ msgid "Source: {synopsisSource}"
 msgstr "출처: {synopsisSource}"
 
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -27601,6 +28867,11 @@ msgstr "멈춘 토렌트"
 msgid "stalled, stuck, no peers, no seeds, dead torrent, timeout"
 msgstr "멈춤, 정체, 피어 없음, 시드 없음, 죽은 토렌트, 시간 초과"
 
+#. Glossary: what the manga term "Manzai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Stand-up comedy by a pair: one says silly things, the other corrects them."
+msgstr ""
+
 #: src/pages/settings/AccessibilitySection.tsx
 #, fuzzy
 msgid "Standard"
@@ -27628,11 +28899,6 @@ msgstr "시작"
 msgid "Start {seriesTitle}, {chapterLabel}"
 msgstr "{seriesTitle} 읽기 시작, {chapterLabel}"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Start a download from a series page or the library."
-msgstr "시리즈 페이지나 라이브러리에서 다운로드를 시작하세요."
-
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Start building"
@@ -27659,6 +28925,12 @@ msgstr "여기서 시작"
 msgid "Start now"
 msgstr "지금 시작"
 
+#: src/components/EditChaptersModal.tsx
+#, fuzzy
+msgid "Start numbering at"
+msgstr "다음 번호에서 시작"
+
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/pages/LoginPage.tsx
 #, fuzzy
 msgid "Start over"
@@ -27847,6 +29119,16 @@ msgstr "중지"
 msgid "Stop {jobLabel}"
 msgstr "{jobLabel} 중지"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
+msgid "Stop {stop} of {total}"
+msgstr "{total}개 중 {stop}번째"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
+msgid "Stop {stopNumber}: {title}"
+msgstr "{stopNumber}번째: {title}"
+
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Stop auto-scroll"
@@ -27898,6 +29180,11 @@ msgstr "이 기기의 저장 공간"
 msgid "Storage used"
 msgstr "사용 중인 저장 공간"
 
+#. Glossary: what the manga term "Sekai-kei" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Stories where a small personal relationship decides the fate of the whole world."
+msgstr ""
+
 #: src/api/ratings.ts
 #: src/components/CreditPicker.tsx
 #: src/components/discover/DiscoverGlance.tsx
@@ -27912,6 +29199,11 @@ msgstr "이야기"
 #, fuzzy
 msgid "Story and art"
 msgstr "스토리와 작화"
+
+#. Glossary: what the manga term "Denpa" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Strange, unsettling stories about characters who seem out of touch with reality. Literally \"radio waves\"."
+msgstr ""
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -27985,6 +29277,16 @@ msgstr "Super"
 msgid "Supernatural"
 msgstr "초자연"
 
+#. Glossary: what the manga term "Youkai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Supernatural creatures and spirits from Japanese folklore."
+msgstr ""
+
+#: src/components/discover/WhereNext.tsx
+#, fuzzy
+msgid "Surprise hop"
+msgstr "깜짝 이동"
+
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "Suwayomi"
@@ -27995,6 +29297,11 @@ msgstr "Suwayomi"
 #, fuzzy
 msgid "suwayomi, tachidesk, mihon, tachiyomi, extensions, extension sources, more sources, graphql, 4567"
 msgstr "suwayomi, tachidesk, mihon, tachiyomi, extensions, extension sources, more sources, graphql, 4567, 확장, 확장 소스, 소스 추가"
+
+#. Glossary: what the manga term "Gokkun" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Swallowing semen."
+msgstr ""
 
 #: src/pages/reader/TapZoneSettings.tsx
 #, fuzzy
@@ -28122,20 +29429,10 @@ msgstr "표 보기"
 msgid "Tag"
 msgstr "태그"
 
-#: src/components/TagManagerModal.tsx
-#, fuzzy
-msgid "Tag a series from its page, or add one here."
-msgstr "시리즈 페이지에서 태그를 붙이거나 여기에서 추가하세요."
-
 #: src/components/settings/AutoTagRulesModal.tsx
 #, fuzzy
 msgid "Tag a series when it is added and matches every condition of a rule, or of one of its alternatives."
 msgstr "시리즈가 추가될 때 규칙 하나, 또는 그 대체 조건 중 하나의 모든 조건에 맞으면 태그를 붙입니다."
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Tag new series by genre, type, rating, folder or source."
-msgstr "장르, 유형, 등급, 폴더 또는 소스로 새 시리즈에 태그를 붙입니다."
 
 #: src/components/settings/AutoTagRulesModal.tsx
 #, fuzzy
@@ -28150,6 +29447,7 @@ msgstr "추가할 태그"
 #: src/components/CatalogueRules.tsx
 #: src/components/discover/DiscoverTags.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -28172,16 +29470,6 @@ msgstr "추천 인덱스를 빌드하면 태그가 표시됩니다"
 #, fuzzy
 msgid "Tags that keep showing up"
 msgstr "자주 나타나는 태그"
-
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "Tags to exclude"
-msgstr "제외할 태그"
-
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "Tags to include"
-msgstr "포함할 태그"
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -28330,8 +29618,13 @@ msgstr "텍스트"
 
 #: src/components/NamingTokenModal.tsx
 #, fuzzy
+msgid "Text between {openMarker} and {closeMarker} is kept only when every token inside has a value: <0>{optionalExample}</0> is omitted when a chapter has no title."
+msgstr "{openMarker}와 {closeMarker} 사이의 글은 그 안의 토큰 값이 모두 있을 때만 남습니다. 예: <0>{optionalExample}</0>은 챕터에 제목이 없으면 생략합니다."
+
+#: src/components/NamingTokenModal.tsx
+#, fuzzy
 msgid "Text between {openMarker} and {closeMarker} is kept only when every token inside has a value: <0>{optionalExample}</0> leaves out the brackets too when a chapter has no group."
-msgstr "{openMarker}와 {closeMarker} 사이의 텍스트는 그 안의 토큰에 모두 값이 있을 때만 남깁니다. 예: <0>{optionalExample}</0>은 챕터에 그룹이 없으면 괄호까지 함께 뺍니다."
+msgstr "{openMarker}와 {closeMarker} 사이의 글은 그 안의 토큰 값이 모두 있을 때만 남습니다. 예: <0>{optionalExample}</0>은 챕터에 그룹이 없으면 괄호까지 함께 생략합니다."
 
 #: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/registry.ts
@@ -28396,10 +29689,10 @@ msgstr "지금 해당 소스는 요청 제한에 걸려 있습니다"
 msgid "That source's tier isn't allowed by the profile"
 msgstr "해당 소스의 티어는 프로필에서 허용되지 않습니다"
 
-#: src/pages/rewind/slides.tsx
+#: src/api/scrobbleOAuth.ts
 #, fuzzy
-msgid "That was your {label}"
-msgstr "그 항목은 {label}입니다"
+msgid "That tracker is not supported"
+msgstr "이 트래커는 지원하지 않습니다"
 
 #: src/components/series/RatingCheckpointPrompt.tsx
 #, fuzzy
@@ -28432,6 +29725,11 @@ msgstr "API 키는 피드 URL에서 /opds/ 뒤에 오는 마지막 부분입니�
 msgid "The API key is under User Settings, 3rd Party Clients in Kavita."
 msgstr "API 키는 Kavita의 User Settings, 3rd Party Clients에 있습니다."
 
+#. Glossary: what the manga term "Gap moe" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The appeal of a character showing a side that clashes with their usual image, like a tough person who loves kittens."
+msgstr ""
+
 #: src/api/queue.ts
 #, fuzzy
 msgid "The approved repair source is no longer available, request a new replacement"
@@ -28456,6 +29754,21 @@ msgstr "자동 검색은 이것들을 건너뜁니다. 하나를 다시 허용�
 #, fuzzy
 msgid "The bar is your shelf. The tick is your reading."
 msgstr "막대는 보유 목록이고, 표시는 읽은 작품입니다."
+
+#. Glossary: what the manga term "Kotodama" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The belief that words have spiritual power to change the world."
+msgstr ""
+
+#. Glossary: what the manga term "Gakuran" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The black, high-collared school uniform worn by Japanese boys."
+msgstr ""
+
+#. Glossary: what the manga term "Banchou" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The boss of the delinquents at a school."
+msgstr ""
 
 #: src/components/settings/OfflineReadingSection.tsx
 #, fuzzy
@@ -28522,6 +29835,11 @@ msgstr "{sourceName}에서 가져온 챕터는 다른 소스보다 훨씬 짧아
 #, fuzzy
 msgid "The chapters stay in the list with their read history, and Maki won't download them again unless you ask."
 msgstr "챕터는 읽기 기록과 함께 목록에 남고, 요청하지 않으면 Maki가 다시 다운로드하지 않습니다."
+
+#. Glossary: what the manga term "Kanji" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The Chinese characters used in written Japanese."
+msgstr ""
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -28623,6 +29941,16 @@ msgstr "다운로드가 아직 시작되지 않았습니다."
 #, fuzzy
 msgid "The download is no longer in the download client"
 msgstr "다운로드가 더 이상 다운로드 클라이언트에 없습니다"
+
+#. Glossary: what the manga term "Edo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The Edo period (1603 to 1868), when Japan was ruled from Edo, now Tokyo, and largely closed to foreigners."
+msgstr ""
+
+#. Glossary: what the manga term "Dantian" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The energy centre below the navel where martial artists store their life energy."
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -28740,6 +30068,11 @@ msgstr "폴더 이름이 바뀝니다"
 msgid "The GPU test failed"
 msgstr "GPU 테스트에 실패함"
 
+#. Glossary: what the manga term "Heian" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The Heian period (794 to 1185), Japan's classical age of imperial court culture in Kyoto."
+msgstr ""
+
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "The id of a saved source can't change. Import it as a new source instead."
@@ -28754,6 +30087,21 @@ msgstr "ID 제공자가 로그인 요청을 거부했습니다. OIDC 클라이�
 #, fuzzy
 msgid "The identity provider returned no subject"
 msgstr "ID 제공자가 subject를 반환하지 않았습니다"
+
+#. Glossary: what the manga term "Ainu" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The Indigenous people of northern Japan."
+msgstr ""
+
+#. Glossary: what the manga term "Joseon" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The Joseon dynasty (1392 to 1897), Korea's last kingdom."
+msgstr ""
+
+#. Glossary: what the manga term "Kamakura" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The Kamakura period (1185 to 1333), when warrior clans first took power from the imperial court."
+msgstr ""
 
 #: src/components/settings/RootFolderPathModal.tsx
 #, fuzzy
@@ -28821,6 +30169,11 @@ msgstr "라이브러리"
 msgid "The library folder is not available, check that its drive or share is mounted"
 msgstr "라이브러리 폴더를 사용할 수 없습니다. 드라이브나 공유 폴더가 마운트되어 있는지 확인하세요"
 
+#. Glossary: what the manga term "Yoshiwara" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The licensed pleasure quarter of old Tokyo."
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "The linked file has not been inventoried yet, so its pages cannot be shown. Run Scan files, then come back to compare them."
@@ -28831,11 +30184,31 @@ msgstr "연결된 파일의 목록이 아직 작성되지 않아 페이지를 �
 msgid "The local MangaBaka database is still downloading. Setup finishes once it is in."
 msgstr "로컬 MangaBaka 데이터베이스를 아직 다운로드하는 중입니다. 데이터가 들어오면 설정이 끝납니다."
 
+#. Glossary: what the manga term "Meiji" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The Meiji era (1868 to 1912), when Japan opened up and rapidly modernised."
+msgstr ""
+
+#. Glossary: what the manga term "Shogun" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The military ruler of Japan in feudal times. The shogunate is his government."
+msgstr ""
+
 #: src/pages/settings/UpscalingSection.tsx
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "The models are third-party files under their own licences. The non-commercial ones bind anyone who receives them."
 msgstr "모델은 각자 라이선스가 있는 제3자 파일입니다. 비상업용 모델은 받는 모든 사람에게 그 조건이 적용됩니다."
+
+#. Glossary: what the manga term "Seme" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The more active or leading partner in a male couple."
+msgstr ""
+
+#. Glossary: what the manga term "Uke" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The more passive or receiving partner in a male couple."
+msgstr ""
 
 #: src/components/SetupWizard.tsx
 #: src/pages/settings/PreferenceCards.tsx
@@ -28995,11 +30368,6 @@ msgstr "프록시로 {name}에 연결됐습니다. Maki는 사설 주소를 거�
 msgid "The push service did not accept the test notification."
 msgstr "푸시 서비스가 테스트 알림을 받아들이지 않았습니다."
 
-#: src/components/settings/KeyboardShortcutsSection.tsx
-#, fuzzy
-msgid "The reader's keys and the search shortcut."
-msgstr "리더 키와 검색 단축키입니다."
-
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "The record of the missing archive was removed."
@@ -29014,6 +30382,11 @@ msgstr "휴지통이 비어 있습니다"
 #, fuzzy
 msgid "The recycle bin is empty."
 msgstr "휴지통이 비어 있습니다."
+
+#. Glossary: what the manga term "Kansai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The region around Osaka and Kyoto. Its dialect often marks a character as blunt or funny."
+msgstr ""
 
 #: src/api/queue.ts
 #, fuzzy
@@ -29075,11 +30448,6 @@ msgstr "이 레일이 보여 주던 저장된 라이브러리 필터가 삭제�
 #, fuzzy
 msgid "The saved Library filter this rail used was deleted. Pick another, or use the filters below."
 msgstr "이 레일이 사용하던 저장된 라이브러리 필터가 삭제되었습니다. 다른 필터를 고르거나 아래 필터를 사용하세요."
-
-#: src/components/import/IgnoredFoldersModal.tsx
-#, fuzzy
-msgid "The scan skips these folders without searching for them."
-msgstr "스캔은 이 폴더들을 검색하지 않고 건너뜁니다."
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -29153,6 +30521,11 @@ msgstr "서비스가 HTTP {status}로 응답했습니다"
 msgid "The service did not answer in time"
 msgstr "서비스가 제때 응답하지 않았습니다"
 
+#. Glossary: what the manga term "Showa" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The Showa era (1926 to 1989), covering Japan's war years and its postwar boom."
+msgstr ""
+
 #: src/api/ssoErrors.ts
 #, fuzzy
 msgid "The sign-in did not complete. Please try again."
@@ -29214,10 +30587,20 @@ msgstr "선택한 소스에서 이 챕터를 제공할 수 없습니다"
 msgid "The source's proxy could not be reached or refused the request"
 msgstr "소스의 프록시에 연결할 수 없었거나 요청이 거부되었습니다"
 
+#. Glossary: what the manga term "Tsukkomi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The straight man in a comedy pair, who reacts to the funny one with retorts."
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "The Suwayomi sources below are the ones it listed last time."
 msgstr "아래 Suwayomi 소스는 Suwayomi가 지난번에 목록으로 알려준 것입니다."
+
+#. Glossary: what the manga term "Taisho" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The Taisho era (1912 to 1926), a short period of growing democracy and Western-style city life in Japan."
+msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -29238,11 +30621,6 @@ msgstr "제목이 다른 시리즈일 수 있습니다"
 #, fuzzy
 msgid "The title names a related series, not this one"
 msgstr "제목이 이 시리즈가 아니라 관련 시리즈를 가리킵니다"
-
-#: src/components/discover/discoverSectionDefs.ts
-#, fuzzy
-msgid "The titles climbing fastest in popularity right now."
-msgstr "지금 가장 빠르게 인기가 오르는 작품입니다."
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -29275,6 +30653,31 @@ msgstr "정체 한도 안에 토렌트가 진행되지 않았습니다"
 msgid "The torrent never appeared in the download client"
 msgstr "토렌트가 다운로드 클라이언트에 나타나지 않았습니다"
 
+#. Glossary: what the manga term "Jjang" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The toughest fighter and boss of a school or gang. The word means the best."
+msgstr ""
+
+#: src/api/scrobbleOAuth.ts
+#, fuzzy
+msgid "The tracker did not accept the sign-in. Connect again."
+msgstr "트래커가 로그인을 받아들이지 않았습니다. 다시 연결하세요."
+
+#: src/api/scrobbleOAuth.ts
+#, fuzzy
+msgid "The tracker sign-in expired. Connect again."
+msgstr "트래커 로그인이 만료되었습니다. 다시 연결하세요."
+
+#: src/api/scrobbleOAuth.ts
+#, fuzzy
+msgid "The tracker sign-in was cancelled or returned no code"
+msgstr "트래커 로그인이 취소되었거나 코드를 받지 못했습니다"
+
+#. Glossary: what the manga term "Yamato nadeshiko" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The traditional ideal of a graceful, modest and devoted Japanese woman."
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "The trashed copy is gone"
@@ -29305,6 +30708,16 @@ msgstr "업그레이드 검사가 중단되었습니다."
 msgid "The upscaling settings were saved while measuring. Try again to measure with them."
 msgstr "측정 중에 업스케일링 설정이 저장되었습니다. 그 설정으로 측정하려면 다시 시도하세요."
 
+#. Glossary: what the manga term "Sengoku" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The Warring States period (about 1467 to 1615), a century of civil war between rival lords in Japan."
+msgstr ""
+
+#. Glossary: what the manga term "Murim" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "The world of martial artists, sects and clans in Korean stories."
+msgstr ""
+
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgid "Their folders have comics that are not linked yet. Importing links them into the existing series."
@@ -29320,11 +30733,6 @@ msgstr "2단계 인증이 꺼지고 인증 앱이 초기화되어, 다시 설정
 #, fuzzy
 msgid "theme, dark mode, light mode, accent colour, accent color, colour, match system, auto, follow system, motion, animation, transitions, page transitions, moving covers, faster animations, speed, reduce motion"
 msgstr "테마, 다크 모드, 라이트 모드, 강조 색상, accent colour, accent color, 색상, colour, 시스템 설정 따르기, match system, follow system, 자동, auto, 모션, motion, 애니메이션, animation, 전환 효과, transitions, 페이지 전환, page transitions, 표지 이동, moving covers, 빠른 애니메이션, faster animations, 속도, speed, 모션 줄이기, reduce motion"
-
-#: src/components/settings/SecuritySection.tsx
-#, fuzzy
-msgid "Then they can try again."
-msgstr "그다음 다시 시도할 수 있습니다."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -29385,6 +30793,11 @@ msgstr "로그인하려면 싱글 사인온을 다시 연결하거나 비밀번�
 #, fuzzy
 msgid "They will no longer be able to sign in. This can't be undone."
 msgstr "해당 사용자는 더 이상 로그인할 수 없습니다. 되돌릴 수 없습니다."
+
+#. Glossary: what the manga term "Soba" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Thin buckwheat noodles."
+msgstr ""
 
 #: src/pages/settings/UpscalingSection.tsx
 #: src/pages/settings/UpscalingSectionSetup.tsx
@@ -29463,6 +30876,11 @@ msgstr "이 챕터는 이 기기에 저장되어 있지 않습니다."
 msgid "This chapter was added or upgraded too recently"
 msgstr "이 챕터는 추가되었거나 업그레이드된 지 얼마 되지 않았습니다"
 
+#: src/api/scrobbleOAuth.ts
+#, fuzzy
+msgid "This connection was started from another account. Sign in as that account and connect again."
+msgstr "이 연결은 다른 계정에서 시작되었습니다. 그 계정으로 로그인해서 다시 연결하세요."
+
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
 msgid "This device"
@@ -29513,7 +30931,7 @@ msgstr "이 링크에는 창작자 이름이 없습니다."
 msgid "this month"
 msgstr "이번 달"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #: src/pages/stats/StatsRange.ts
 #, fuzzy
 msgid "This month"
@@ -29627,11 +31045,6 @@ msgstr "이 저장소에는 정의가 없습니다."
 msgid "This series has no chapter files to compare."
 msgstr "비교할 챕터 파일이 이 시리즈에 없습니다."
 
-#: src/components/LinkFileToChaptersModal.tsx
-#, fuzzy
-msgid "This series has no chapters yet. Add a source mapping first so Maki knows what to link."
-msgstr "이 시리즈에는 아직 챕터가 없습니다. Maki가 연결 대상을 알 수 있도록 먼저 소스 연결을 추가하세요."
-
 #: src/api/queue.ts
 #, fuzzy
 msgid "This series has no enabled sources"
@@ -29707,10 +31120,10 @@ msgstr "이 소스에는 FlareSolverr가 필요합니다. 설정에서 구성되
 msgid "This source's images don't match the others, usually a different edition or scanlation. Its pages are shown as served, so the rows don't line up with the other columns."
 msgstr "이 소스의 이미지는 보통 다른 판본이나 스캔레이션이라 다른 소스와 일치하지 않습니다. 페이지는 제공된 그대로 표시되므로 다른 열과 행이 맞지 않습니다."
 
-#: src/components/CatalogueRules.tsx
+#: src/components/TagBrowserModal.tsx
 #, fuzzy
-msgid "This tag has no subtags"
-msgstr "이 태그에는 하위 태그가 없습니다"
+msgid "This tag"
+msgstr "이 태그"
 
 #: src/components/MetadataDumpProgress.tsx
 #, fuzzy
@@ -29722,6 +31135,11 @@ msgstr "스냅샷마다 한두 분 정도 걸리며 한 번만 실행됩니다."
 msgid "this title only"
 msgstr "이 작품만"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
+msgid "This trail"
+msgstr "이 경로"
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "This upgrade was already reverted"
@@ -29729,7 +31147,7 @@ msgstr "이 업그레이드는 이미 되돌려졌습니다"
 
 #: src/components/home/ReadingWeeks.tsx
 #: src/components/releases/UpcomingView.tsx
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "This week"
 msgstr "이번 주"
@@ -29739,7 +31157,7 @@ msgstr "이번 주"
 msgid "This week: {currentTime}"
 msgstr "이번 주: {currentTime}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "This year"
 msgstr "올해"
@@ -29751,8 +31169,8 @@ msgstr "해당 시리즈는 이미 일치 작업 중입니다."
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
-msgid "Threads"
-msgstr "스레드"
+msgid "Threads per page"
+msgstr "페이지당 스레드 수"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -29800,6 +31218,11 @@ msgid "Thumbs down. This title is out, and titles closer to it than to what you 
 msgstr "싫어요를 눌렀습니다. 이 작품은 제외되고, 유지한 작품보다 이 작품에 더 가까운 작품들의 순위가 낮아집니다."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
+msgid "Thumbs down. This title is out, and titles closer to it than to what you kept rank lower. It also left your shortlist."
+msgstr "싫어요. 이 작품은 제외되며, 남겨 둔 작품보다 이 작품과 더 가까운 작품은 순위가 낮아집니다. 찜 목록에서도 빠졌습니다."
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Thumbs up"
@@ -29815,10 +31238,10 @@ msgstr "좋아요 / 싫어요"
 msgid "Thumbs up. This title now steers your recommendations, and it will not be recommended back to you."
 msgstr "좋아요를 눌렀습니다. 이 작품이 이제 추천 방향에 반영되며, 다시 추천되지 않습니다."
 
-#: src/pages/discover/FeedbackLab.tsx
+#: src/components/discover/RecommendationFeedbackMenu.tsx
 #, fuzzy
-msgid "Thumbs, hide or dismiss a recommendation and it shows up here."
-msgstr "추천에 좋아요, 싫어요, 숨기기 또는 일시 숨김을 하면 여기에 표시됩니다."
+msgid "Thumbs up. This title now steers your recommendations, and it will not be recommended back to you. It also left your shortlist."
+msgstr "좋아요. 이 작품이 추천의 방향을 정하며, 다시 추천되지 않습니다. 찜 목록에서도 빠졌습니다."
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -29935,8 +31358,10 @@ msgstr "틴티드 블랙"
 
 #: src/api/customRails.ts
 #: src/components/CatalogueBrowser.tsx
+#: src/components/EditChaptersModal.tsx
 #: src/components/import/mihonRows.ts
 #: src/components/library/LibraryTable.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/series/ChapterViewMenu.tsx
 #: src/components/series/EditMetadataModal.tsx
@@ -29980,6 +31405,11 @@ msgstr "제목 검색"
 msgid "Title uncertain"
 msgstr "제목이 불확실함"
 
+#: src/pages/settings/LibraryCards.tsx
+#, fuzzy
+msgid "Titled"
+msgstr "제목 있음"
+
 #: src/pages/CreatorPage.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #, fuzzy
@@ -30001,11 +31431,6 @@ msgstr "작품 출처"
 msgid "Titles on the shelf"
 msgstr "서재의 작품"
 
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "Titles you want to come back to. Nothing here is downloaded or counted in your taste until you add it."
-msgstr "나중에 다시 보고 싶은 작품입니다. 여기 있는 항목은 추가하기 전까지 다운로드되거나 취향 계산에 들어가지 않습니다."
-
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
 msgid "to"
@@ -30025,10 +31450,10 @@ msgstr "까지"
 msgid "toast, notification timing, how long, stay, dismiss, timeout"
 msgstr "토스트, 알림 표시 시간, 얼마나, 유지, 닫기, 시간 초과"
 
+#: src/lib/readingMetrics.ts
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/NotificationsPage.tsx
-#: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
 msgid "Today"
 msgstr "오늘"
@@ -30077,11 +31502,6 @@ msgstr "아직 신뢰하기에는 챕터가 너무 적거나 오래되어, 업�
 #, fuzzy
 msgid "Took too long to find a source"
 msgstr "소스를 찾는 데 너무 오래 걸림"
-
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Tools you already run"
-msgstr "이미 사용 중인 도구"
 
 #: src/components/import/ManualImport.tsx
 #: src/components/layout/SectionSettings.tsx
@@ -30239,10 +31659,35 @@ msgstr "정수만 받는 트래커에는 반올림한 점수가 전달됩니다.
 msgid "Trackers you have connected are updated too."
 msgstr "연결한 트래커도 함께 업데이트됩니다."
 
+#. Glossary: what the manga term "Hanfu" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Traditional Han Chinese clothing with flowing robes and wide sleeves."
+msgstr ""
+
+#. Glossary: what the manga term "Wagashi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Traditional Japanese sweets."
+msgstr ""
+
+#. Glossary: what the manga term "Kabuki" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Traditional Japanese theatre with stylised acting, bold makeup and lavish costumes."
+msgstr ""
+
 #: src/components/CatalogueFilters.tsx
 #, fuzzy
 msgid "Tragedy"
 msgstr "비극"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+#, fuzzy
+msgid "Trail"
+msgstr "경로"
+
+#. Glossary: what the manga term "Xiuxian" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Training body and spirit to become an immortal."
+msgstr ""
 
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
@@ -30306,11 +31751,6 @@ msgstr "이 기기를 30일 동안 신뢰"
 msgid "Trusted proxies"
 msgstr "신뢰할 수 있는 프록시"
 
-#: src/components/ReleaseSearchModal.tsx
-#, fuzzy
-msgid "Try a shorter or alternative query."
-msgstr "더 짧거나 다른 검색어를 사용해 보세요."
-
 #: src/auth/OfflineStartPage.tsx
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/home/OfflineHome.tsx
@@ -30341,11 +31781,6 @@ msgstr "잠시 후 다시 시도하세요. 계속 실패하면 세부 정보를 
 #, fuzzy
 msgid "Try again once it has finished."
 msgstr "끝난 뒤에 다시 시도하세요."
-
-#: src/components/settings/RecycleBinModal.tsx
-#, fuzzy
-msgid "Try clearing the filters."
-msgstr "필터를 지워 보세요."
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -30397,11 +31832,6 @@ msgstr "먼저 OPDS 카탈로그를 켜세요. KOReader는 토큰으로 로그�
 msgid "Turn on upscaling"
 msgstr "업스케일링 켜기"
 
-#: src/pages/HomePage.tsx
-#, fuzzy
-msgid "Turn sections back on in the layout editor, or switch Home off in Settings."
-msgstr "레이아웃 편집기에서 섹션을 다시 켜거나, 설정에서 홈을 끄세요."
-
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Turned off"
@@ -30431,6 +31861,11 @@ msgstr "이 기능을 켜면 이 서버에서 가장 빠른 업스케일 방법�
 #, fuzzy
 msgid "Two chapters want one name"
 msgstr "두 챕터가 하나의 이름을 원함"
+
+#: src/components/EditChaptersModal.tsx
+#, fuzzy
+msgid "Two of these chapters would end up as the same chapter."
+msgstr "이 챕터 중 두 개는 결국 같은 챕터가 됩니다."
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
@@ -30574,6 +32009,7 @@ msgstr "링크 밑줄, 링크, 밑줄"
 msgid "Underscore (_)"
 msgstr "밑줄 (_)"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/discover/shortlistActions.tsx
 #: src/components/DiscoverPresets.tsx
@@ -30722,7 +32158,7 @@ msgstr "잠금을 해제했습니다. 제공자의 값은 다음 메타데이터
 msgid "Unmatched"
 msgstr "일치하지 않음"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Unmonitored"
 msgstr "모니터링하지 않음"
@@ -30840,6 +32276,7 @@ msgstr "지정되지 않음"
 msgid "Unsupported file type"
 msgstr "지원하지 않는 파일 형식"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Untagged only"
@@ -30875,16 +32312,16 @@ msgstr "내일 아침까지"
 msgid "Until: {end}"
 msgstr "종료: {end}"
 
+#: src/pages/settings/LibraryCards.tsx
+#, fuzzy
+msgid "Untitled"
+msgstr "제목 없음"
+
 #: src/components/import/ManualImport.tsx
 #: src/components/layout/SectionSettings.tsx
 #, fuzzy
 msgid "Up"
 msgstr "위로"
-
-#: src/pages/reader/ChapterEnd.tsx
-#, fuzzy
-msgid "Up next"
-msgstr "다음 항목"
 
 #: src/components/settings/FolderBrowserModal.tsx
 #, fuzzy
@@ -30906,7 +32343,7 @@ msgstr "동시에 최대 {MAX_ENABLED_CATEGORIES}개까지 켤 수 있습니다.
 msgid "Up to {max}"
 msgstr "최대 {max}개"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Up to {to}"
 msgstr "{to}까지"
@@ -30936,6 +32373,12 @@ msgstr "최신 상태, 마지막 확인: {checkedAtLabel}"
 msgid "Upcoming"
 msgstr "예정"
 
+#: src/pages/LibraryPage.tsx
+#: src/pages/SeriesDetailPage.tsx
+#, fuzzy
+msgid "Update"
+msgstr "업데이트"
+
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #, fuzzy
 msgid "Update {id}"
@@ -30958,6 +32401,12 @@ msgstr "업데이트 가능"
 msgid "Update available: {latestVersion}"
 msgstr "업데이트 가능: {latestVersion}"
 
+#: src/components/series/SeriesActionsMenu.tsx
+#: src/pages/SeriesDetailPage.tsx
+#, fuzzy
+msgid "Update ComicInfo"
+msgstr "ComicInfo 업데이트"
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Update the record"
@@ -30976,8 +32425,18 @@ msgstr "업데이트되었습니다. 이 작품이 다시 추천에 나타날 �
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #, fuzzy
+msgid "Updated. This title can appear in recommendations again. It also left your shortlist."
+msgstr "변경했습니다. 이 작품이 다시 추천에 나올 수 있습니다. 찜 목록에서도 빠졌습니다."
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
 msgid "Updated. This title stays out of recommendations."
 msgstr "업데이트되었습니다. 이 작품은 계속 추천에서 제외됩니다."
+
+#: src/components/discover/RecommendationFeedbackMenu.tsx
+#, fuzzy
+msgid "Updated. This title stays out of recommendations. It also left your shortlist."
+msgstr "변경했습니다. 이 작품은 계속 추천에서 제외됩니다. 찜 목록에서도 빠졌습니다."
 
 #: src/pages/settings/registry.ts
 #: src/pages/settings/SystemCards.tsx
@@ -31307,6 +32766,11 @@ msgstr "트래커 사용"
 msgid "Use your authenticator app"
 msgstr "인증 앱 사용"
 
+#: src/pages/settings/LibraryCards.tsx
+#, fuzzy
+msgid "Used by Komga and OPDS clients and written to ComicInfo.xml. Leave blank for Automatic."
+msgstr "Komga와 OPDS 클라이언트가 사용하며 ComicInfo.xml에 기록됩니다. 자동으로 두려면 비워 두세요."
+
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Used when creating an account."
@@ -31634,6 +33098,7 @@ msgid "Vol. {volume} Ch. {chapterNumber}"
 msgstr "{volume}권 {chapterNumber}챕터"
 
 #: src/format.ts
+#: src/lib/chapterEdit.ts
 #, fuzzy
 msgid "Vol. {volumeNumber}"
 msgstr "{volumeNumber}권"
@@ -31654,6 +33119,8 @@ msgid "Vol.<0/>"
 msgstr "<0/>권"
 
 #: src/api/upgrades.ts
+#: src/components/EditChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "Volume"
 msgstr "권"
@@ -32002,6 +33469,26 @@ msgstr "Maki에 오신 것을 환영합니다"
 msgid "Western (OEL)"
 msgstr "서양 (OEL)"
 
+#. Glossary: what the manga term "Omorashi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Wetting oneself, as a fetish."
+msgstr ""
+
+#. Glossary: what the manga term "Hyung" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "What a man calls an older man he is close to, including his older brother."
+msgstr ""
+
+#. Glossary: what the manga term "Noona" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "What a man calls an older woman he is close to, including his older sister."
+msgstr ""
+
+#. Glossary: what the manga term "Oppa" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "What a woman calls an older man she is close to, including her older brother or boyfriend."
+msgstr ""
+
 #: src/pages/MetadataGatePage.tsx
 #, fuzzy
 msgid "What is waiting for it"
@@ -32120,6 +33607,13 @@ msgstr "어디에서 읽나요?"
 msgid "Where it appears"
 msgstr "표시 위치"
 
+#: src/components/discover/DiscoverDetailModal.tsx
+#: src/components/discover/WhereNext.tsx
+#: src/pages/discover/ShortlistTab.tsx
+#, fuzzy
+msgid "Where next"
+msgstr "다음은 어디로"
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Where should pages be upscaled?"
@@ -32129,6 +33623,11 @@ msgstr "페이지는 어디에서 업스케일할까요?"
 #, fuzzy
 msgid "Where the files on disk came from, which can outlive the link"
 msgstr "디스크의 파일 출처이며, 연결보다 오래 유지될 수 있습니다"
+
+#: src/components/discover/WhereNext.tsx
+#, fuzzy
+msgid "Where the picks come from"
+msgstr "추천의 출처"
 
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
@@ -32159,11 +33658,6 @@ msgstr "완독하지 않은 시리즈에서 멈추는 지점"
 #, fuzzy
 msgid "Where your file naming format uses the group, Maki renames these files on disk."
 msgstr "파일 이름 형식에 그룹을 쓰는 곳에서는 Maki가 디스크의 이 파일 이름을 바꿉니다."
-
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Where your manga lives"
-msgstr "만화 저장 위치"
 
 #: src/pages/discover/TasteTab.tsx
 #, fuzzy
@@ -32313,6 +33807,11 @@ msgstr "시리즈를 고르지 않으면 라이브러리 전체를 씁니다."
 msgid "With no target, torrents stay in the client after import."
 msgstr "목표가 없으면 가져온 뒤에도 토렌트가 클라이언트에 남습니다."
 
+#: src/components/CatalogueFilterBar.tsx
+#, fuzzy
+msgid "with subtags"
+msgstr "하위 태그 포함"
+
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
 msgid "Within the same tier."
@@ -32343,6 +33842,16 @@ msgstr "이 애니메이션을 기준으로 다시 읽기를 이어가도록 제
 msgid "Working"
 msgstr "작업 중"
 
+#. Glossary: what the manga term "Ero guro" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Works that mix the erotic with the grotesque."
+msgstr ""
+
+#. Glossary: what the manga term "Ryona" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Works where characters, usually women, are hurt or beaten, for readers who find that appealing."
+msgstr ""
+
 #: src/api/ratings.ts
 #, fuzzy
 msgid "World"
@@ -32352,6 +33861,11 @@ msgstr "세계관"
 #, fuzzy
 msgid "Worth a look ({lookCount})"
 msgstr "확인해 볼 만함 ({lookCount})"
+
+#. Glossary: what the manga term "Tatami" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+msgid "Woven straw floor mats in traditional Japanese rooms."
+msgstr ""
 
 #: src/components/notes/NoteComposer.tsx
 #, fuzzy
@@ -32396,6 +33910,7 @@ msgstr "파일과 다른 언어로 쓰임"
 
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -32689,11 +34204,6 @@ msgstr "기기가 모션 줄이기를 요청하므로 이 기능은 꺼진 상�
 msgid "Your files are in more than one language, needs your call"
 msgstr "파일이 둘 이상의 언어로 되어 있습니다. 직접 판단이 필요합니다."
 
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Your folder is left alone. New chapters go into a folder Maki names."
-msgstr "기존 폴더는 그대로 둡니다. 새 챕터는 Maki가 이름을 지정한 폴더에 저장됩니다."
-
 #: src/components/home/homeSectionDefs.ts
 #, fuzzy
 msgid "Your last five weeks"
@@ -32846,6 +34356,7 @@ msgstr "소스는 챕터 {highest}까지만 있지만 MangaBaka에는 {listed}�
 msgid "Your sources only reach chapter {highest}, but the total you set is {listed}. Roughly {missing, plural, one {# chapter} other {# chapters}} can't be downloaded from the sources linked here. Link another source to close the gap."
 msgstr "소스는 챕터 {highest}까지만 있지만 직접 설정한 총계는 {listed}개입니다. 여기 연결된 소스에서 약 {missing, plural, other {챕터 #개}}를 다운로드할 수 없습니다. 다른 소스를 연결해 간격을 메우세요."
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/SeriesTagsEditor.tsx
 #, fuzzy

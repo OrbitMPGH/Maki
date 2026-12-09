@@ -284,6 +284,44 @@ public class CuuTruyenSourceTests
         Assert.Equal(original[3, 0], result[3, 300]);
     }
 
+    [Fact]
+    public async Task UnscrambleAsync_matches_managed_reference_for_jpeg_and_preserves_alpha_png()
+    {
+        const string drmData =
+            "EEcATQYJAhsEBgVEAAcJHgIEBE0BDAIbBAYFRAkaCAYDTQUBAAkfBwUBSQkM" +
+            "BxQCBgFIBgAJHwcAA0kOCQcUAgYB";
+        (int Dy, int H)[] strips = [(300, 150), (900, 150), (450, 150), (0, 150), (1050, 102), (150, 150), (750, 150), (600, 150)];
+
+        var jpegBytes = FakeHttpClientFactory.BinaryFixture("cuutruyen-page.bin");
+        var refSource = Raster.Decode(jpegBytes);
+        var refDest = new Raster(refSource.Width, refSource.Height);
+        var sy = 0;
+        foreach (var (dy, h) in strips)
+        {
+            var height = Math.Min(h, Math.Min(refSource.Height - sy, refDest.Height - dy));
+            if (height > 0 && dy >= 0) refDest.CopyFrom(refSource, 0, sy, refSource.Width, height, 0, dy);
+            sy += h;
+        }
+
+        var expectedJpeg = refDest.EncodeJpeg(90);
+        var actualJpeg = await CuuTruyenSource.UnscrambleAsync(jpegBytes, drmData);
+        Assert.Equal(expectedJpeg, actualJpeg);
+
+        var alphaSource = new Raster(32, 1152, bands: 4);
+        for (var y = 0; y < alphaSource.Height; y++)
+        {
+            for (var x = 0; x < alphaSource.Width; x++)
+            {
+                alphaSource[x, y] = new Rgba((byte)(y % 251), (byte)(x * 7), (byte)(y / 5), (byte)((x + y) % 256));
+            }
+        }
+
+        var unscrambledPng = await CuuTruyenSource.UnscrambleAsync(alphaSource.EncodePng(), drmData);
+        var decodedPng = Raster.Decode(unscrambledPng, bands: 4);
+        Assert.Equal(alphaSource[5, 0], decodedPng[5, 300]);
+        Assert.Equal(alphaSource[11, 600], decodedPng[11, 1050]);
+    }
+
     /// <summary>
     /// Proves the descrambler actually moves pixels rather than merely producing an image of the
     /// right size: the mapped destination strip must closely match the source strip it came from.

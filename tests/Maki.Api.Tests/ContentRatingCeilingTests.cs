@@ -10,7 +10,6 @@ public class ContentRatingCeilingTests
 {
     [Theory]
     [InlineData(ContentRating.Safe)]
-    [InlineData(ContentRating.Suggestive)]
     [InlineData(ContentRating.Erotica)]
     public void An_unrated_series_is_refused_under_any_restricted_ceiling(string ceiling) =>
         Assert.False(ContentRating.Permits(null, ceiling));

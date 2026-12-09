@@ -30,4 +30,10 @@ public interface IIdleBrowser
     /// whether it did. Never waits on an in-flight scrape.
     /// </summary>
     Task<bool> ReleaseIfIdleAsync(TimeSpan idleFor);
+
+    /// <summary>
+    /// Lets go of a shared browser another source retired, so the retired process can close. Never
+    /// waits on an in-flight scrape; that scrape moves to a fresh browser on its next call.
+    /// </summary>
+    Task<bool> ReleaseIfEvictedAsync() => Task.FromResult(false);
 }

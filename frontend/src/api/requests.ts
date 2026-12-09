@@ -53,13 +53,15 @@ export function useSeriesRequests(status: RequestFilter = 'all', enabled = true)
   })
 }
 
+export const PENDING_REQUEST_COUNT_KEY = ['requests', 'pending-count']
+
 /** Admin-only; used for the nav badge. Returns 0 rather than erroring for everyone else. */
 export function usePendingRequestCount(enabled: boolean) {
   return useQuery({
-    queryKey: ['requests', 'pending-count'],
+    queryKey: PENDING_REQUEST_COUNT_KEY,
     queryFn: () => api<{ count: number }>('/requests/pendingcount'),
     enabled,
-    refetchInterval: 120_000,
+    refetchInterval: 300_000,
   })
 }
 

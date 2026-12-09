@@ -33,11 +33,15 @@ namespace Maki.Api.Controllers;
 // app holds that token and nothing else. Off unless the owner turned on both OPDS and the Komga API.
 [AllowAnonymous]
 [ServiceFilter(typeof(KomgaAuthFilter))]
+// Maki's session cookie is never the credential here, so its antiforgery check guards nothing. Mihon
+// shares its cookie jar with its WebView, and a Maki sign-in there made every Komga POST a 400.
+[IgnoreAntiforgeryToken]
 public class KomgaController(
     KomgaCatalogService catalog,
     ReaderService reader,
     MakiDbContext db,
-    AppPaths paths) : ControllerBase
+    AppPaths paths,
+    ReaderThumbnailCache thumbnails) : ControllerBase
 {
     private const int DefaultPageSize = 20;
     private const int MaxPageSize = 1000;
@@ -266,7 +270,7 @@ public class KomgaController(
         CancellationToken ct = default) =>
         Ok(await catalog.BooksAsync(
             new KomgaBookQuery(search, Ids(libraryId), Values(readStatus), sort?.FirstOrDefault()),
-            PageNumber(page), PageSize(size, unpaged) ?? MaxPageSize, ct));
+            PageNumber(page), PageSize(size, unpaged), ct));
 
     [HttpPost("v1/books/list")]
     [KomgaReadOnlyPost]
@@ -278,14 +282,14 @@ public class KomgaController(
         [FromQuery] bool unpaged = false,
         CancellationToken ct = default) =>
         Ok(await catalog.BooksAsync(KomgaSearchQuery.Books(search, sort?.FirstOrDefault()),
-            PageNumber(page), PageSize(size, unpaged) ?? MaxPageSize, ct));
+            PageNumber(page), PageSize(size, unpaged), ct));
 
     [HttpGet("v1/books/latest")]
     public async Task<IActionResult> LatestBooks(
         [FromQuery(Name = "library_id")] string[]? libraryId, [FromQuery] int page = 0, [FromQuery] int? size = null,
         [FromQuery] bool unpaged = false, CancellationToken ct = default) =>
         Ok(await catalog.BooksAsync(new KomgaBookQuery(LibraryIds: Ids(libraryId), Sort: "createdDate,desc"),
-            PageNumber(page), PageSize(size, unpaged) ?? MaxPageSize, ct));
+            PageNumber(page), PageSize(size, unpaged), ct));
 
     [HttpGet("v1/books/ondeck")]
     public async Task<IActionResult> OnDeck(
@@ -311,7 +315,7 @@ public class KomgaController(
             ? Ok(book)
             : NotFound();
 
-    /// <summary>The series cover, falling back to the book's first page.</summary>
+    /// <summary>The series cover, falling back to the book's first page as a strip thumbnail.</summary>
     [HttpGet("v1/books/{id}/thumbnail")]
     public async Task<IActionResult> BookThumbnail(string id, CancellationToken ct)
     {
@@ -329,7 +333,7 @@ public class KomgaController(
             return NotFound();
         }
 
-        return (IActionResult?)Cover(seriesId.Value) ?? await PageAsync(chapterId, 1, TranscodeFormat.Jpeg, ct);
+        return (IActionResult?)Cover(seriesId.Value) ?? await ThumbnailAsync(chapterId, 1, TranscodeFormat.Jpeg, ct);
     }
 
     /// <summary>The chapter's archive. A volume archive backing several chapters is served whole, as over OPDS.</summary>
@@ -361,7 +365,6 @@ public class KomgaController(
     /// already are that format. Any other value is a 400, as on Komga.
     /// </summary>
     [HttpGet("v1/books/{id}/pages/{number:int}")]
-    [HttpGet("v1/books/{id}/pages/{number:int}/thumbnail")]
     public async Task<IActionResult> Page(string id, int number, [FromQuery] string? convert = null,
         CancellationToken ct = default)
     {
@@ -388,6 +391,14 @@ public class KomgaController(
 
         return await PageAsync(chapterId, number, target, ct);
     }
+
+    /// <summary>
+    /// A page's thumbnail, 1-based: the reader strip's 200 px JPEG out of <see cref="ReaderThumbnailCache"/>,
+    /// which OPDS shares, not the full page a client would shrink itself.
+    /// </summary>
+    [HttpGet("v1/books/{id}/pages/{number:int}/thumbnail")]
+    public async Task<IActionResult> PageThumbnail(string id, int number, CancellationToken ct = default) =>
+        int.TryParse(id, out var chapterId) ? await ThumbnailAsync(chapterId, number, null, ct) : NotFound();
 
     [HttpPatch("v1/books/{id}/read-progress")]
     public async Task<IActionResult> SetBookProgress(
@@ -474,6 +485,34 @@ public class KomgaController(
     [HttpGet("{**rest}", Order = int.MaxValue)]
     public IActionResult Unsupported() => NotFound();
 
+    /// <summary>
+    /// The cached thumbnail of a page. A page with no thumbnail (one libvips may not open, a BMP) goes out
+    /// at full size as before thumbnails were cached: as it is, or as <paramref name="fallback"/>.
+    /// </summary>
+    private async Task<IActionResult> ThumbnailAsync(int chapterId, int number, TranscodeFormat? fallback, CancellationToken ct)
+    {
+        var slice = await catalog.ServesChapterAsync(chapterId, ct) ? await reader.PageSliceAsync(chapterId, ct) : null;
+        var index = number - 1;
+        if (slice is null || index < 0 || index >= slice.PageCount)
+        {
+            return NotFound();
+        }
+
+        var etag = new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{slice.StartPage + index}-thumb\"");
+        if (Request.GetTypedHeaders().IfNoneMatch?.Any(t => t.Compare(etag, useStrongComparison: false)) == true)
+        {
+            return StatusCode(StatusCodes.Status304NotModified);
+        }
+
+        if (await thumbnails.GetOrRenderAsync(slice, index, ct) is not { } cached)
+        {
+            return await PageAsync(chapterId, number, fallback, ct);
+        }
+
+        Response.Headers.CacheControl = "private, no-cache";
+        return PhysicalFile(cached, "image/jpeg", lastModified: null, entityTag: etag, enableRangeProcessing: false);
+    }
+
     private async Task<IActionResult> PageAsync(int chapterId, int number, TranscodeFormat? target, CancellationToken ct)
     {
         var slice = await catalog.ServesChapterAsync(chapterId, ct) ? await reader.PageSliceAsync(chapterId, ct) : null;
@@ -523,8 +562,10 @@ public class KomgaController(
             // Pages lists a JPEG XL page as WebP: most Komga clients cannot decode JPEG XL.
             if (JpegXlPages.IsJpegXl(entry))
             {
-                var (bytes, type) = await JpegXlPages.TranscodeAsync(stream, ct);
-                return File(bytes, type, lastModified: null, entityTag: etag);
+                var transcoded = await JpegXlPages.TranscodeAsync(stream, ct);
+                return transcoded.Stored is { } stored
+                    ? File(stored, transcoded.ContentType, lastModified: null, entityTag: etag)
+                    : File(transcoded.Bytes!, transcoded.ContentType, lastModified: null, entityTag: etag);
             }
 
             return File(stream, CbzReader.ContentType(entry), lastModified: null, entityTag: etag);
@@ -542,29 +583,36 @@ public class KomgaController(
     private async Task<IActionResult> ConvertedAsync(Stream stream, TranscodeFormat format, EntityTagHeaderValue etag,
         CancellationToken ct)
     {
-        byte[] bytes;
-        await using (stream)
-        {
-            using var buffer = PooledStreams.Get("komga-convert");
-            await stream.CopyToAsync(buffer, ct);
-            bytes = buffer.ToArray();
-        }
-
+        var src = await PooledStreams.EnsureSeekableAsync(stream, "komga-convert", ct);
         var wanted = format == TranscodeFormat.Png ? "image/png" : "image/jpeg";
-        if (ImageValidator.SniffMediaType(bytes) == wanted)
-        {
-            return File(bytes, wanted, lastModified: null, entityTag: etag);
-        }
-
         try
         {
+            var startPos = src.Position;
+            var header = new byte[64];
+            var read = await src.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, ct);
+            src.Position = startPos;
+            if (ImageValidator.SniffMediaType(header.AsSpan(0, read)) == wanted)
+            {
+                var passthrough = src;
+                src = null!;
+                return File(passthrough, wanted, lastModified: null, entityTag: etag);
+            }
+
+            var weight = ImageWorkGate.Weigh(src);
             var converted = await ImageWorkGate.RunAsync(
-                () => Task.FromResult(ImageCodec.Transcode(bytes, format)), ImageWorkGate.Weigh(bytes), ct);
+                () => Task.FromResult(ImageCodec.Transcode(src, format)), weight, ct);
             return File(converted, wanted, lastModified: null, entityTag: etag);
         }
         catch (NetVips.VipsException)
         {
             return StatusCode(StatusCodes.Status415UnsupportedMediaType);
+        }
+        finally
+        {
+            if (src is not null)
+            {
+                await src.DisposeAsync();
+            }
         }
     }
 

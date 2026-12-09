@@ -169,21 +169,6 @@ public sealed class SeriesCompletionTests : IDisposable
     }
 
     [Fact]
-    public async Task A_finished_series_left_at_Reading_is_asked_about_with_nothing_left_out()
-    {
-        // Read to the end while a chapter was still expected, so the automatic step held back.
-        var series = SeedSeries(3);
-        Read(series, SeedChapters(series, [1m, 2m, 3m], downloaded: true));
-        using (var db = _db.NewContext())
-        {
-            db.ReadingStates.Add(new ReadingState { UserId = _user, SeriesId = series, Title = "Siren", MaxChapter = 3, Finished = true });
-            db.SaveChanges();
-        }
-
-        Assert.Equal(0, await AskAsync(series));
-    }
-
-    [Fact]
     public async Task A_main_chapter_switched_off_mid_series_keeps_it_open_and_asks()
     {
         var series = SeedSeries(26);

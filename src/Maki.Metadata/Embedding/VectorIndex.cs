@@ -1,5 +1,4 @@
-﻿using System.Buffers;
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 using Maki.Core.Recommendations;
 using Maki.Metadata.MangaBaka;
 
@@ -64,6 +63,9 @@ public sealed record PlannedRule(string Mode, PlannedTerm[] Terms);
 /// </summary>
 public readonly record struct PlannedTerm(int GenreId, int[]? TagIds, byte MinClass);
 
+/// <summary>Series counts for one tag term at each filter level; each count includes the next.</summary>
+public sealed record TermLevelCounts(int Any, int Defining, int Core);
+
 /// <summary>
 /// The per-row dump columns the filters and the hybrid scorer need, each array parallel to the
 /// index's vector rows. Grouped into a record so the index's constructor stays readable as columns
@@ -105,7 +107,7 @@ public sealed record VectorIndexColumns(
     Column<int> Popularity,
     PackedTags Tags,
     Column<byte> ContentRatings,
-    int[] Franchise,
+    Column<int> Franchise,
     Column<int> StartDays = default);
 
 /// <summary>
@@ -298,7 +300,7 @@ public sealed class VectorIndex(
     VectorIndexColumns columns,
     VectorIndexVocabularies vocabularies,
     TasteLayer? taste = null,
-    Func<int[]>? franchiseLoader = null,
+    Func<Column<int>>? franchiseLoader = null,
     TasteLayer? feel = null)
 {
     /// <summary>Sentinel for a column the dump left null (or unparseable), used by years/chapters/popularity.</summary>
@@ -322,7 +324,7 @@ public sealed class VectorIndex(
         VectorIndexColumns columns,
         VectorIndexVocabularies vocabularies,
         TasteLayer? taste = null,
-        Func<int[]>? franchiseLoader = null,
+        Func<Column<int>>? franchiseLoader = null,
         TasteLayer? feel = null)
     {
         var stride = EmbeddingMath.PackedStride(dimensions);
@@ -343,12 +345,16 @@ public sealed class VectorIndex(
     // Null when the ids are sorted, which is how the cache builds them: a binary search over the id
     // array then replaces a 128k-entry dictionary.
     private readonly Dictionary<long, int>? _rowById = IsSorted(ids) ? null : BuildRowMap(ids);
-    private readonly Lazy<int[]> _franchises = new(() => franchiseLoader?.Invoke() ?? columns.Franchise);
+    private readonly Column<int> _preloadedFranchises = columns.Franchise.Length == ids.Length ? columns.Franchise : default;
+    private readonly Lazy<Column<int>> _franchises = new(() => franchiseLoader?.Invoke() ?? columns.Franchise);
 
     public int Count => ids.Length;
 
     /// <summary>True when the vectors are read from a mapped snapshot.</summary>
     internal bool IsMapped => data.IsMapped;
+
+    /// <summary>Dump file stamp this index was built against, or default for synthetic in-memory indices.</summary>
+    internal (long Ticks, long Length) DumpStamp { get; set; }
 
     internal VectorIndexVocabularies Vocabularies => vocabularies;
 
@@ -416,14 +422,26 @@ public sealed class VectorIndex(
         return (values.LongLength, changed);
     }
 
+    /// <summary>True when the author name map is read from a mapped snapshot.</summary>
+    internal bool AuthorsMapped => vocabularies.Authors is NameMap { IsMapped: true };
+
+    /// <summary>True when the franchise column is read from a mapped snapshot.</summary>
+    internal bool FranchisesMapped => _preloadedFranchises.IsMapped;
+
     /// <summary>
     /// This index's franchise components, for an index over the same rows: one load serves both,
     /// including one already in flight.
     /// </summary>
-    internal Func<int[]> SharedFranchises
+    internal Func<Column<int>> SharedFranchises
     {
         get
         {
+            if (_preloadedFranchises.Length > 0)
+            {
+                var preloaded = _preloadedFranchises;
+                return () => preloaded;
+            }
+
             var franchises = _franchises;
             return () => franchises.Value;
         }
@@ -484,7 +502,7 @@ public sealed class VectorIndex(
     /// disabled; what does reach it is <c>RecommendationService</c>, which reads the component per
     /// pick to space a franchise out on the surfaces rather than to drop anything.
     /// </summary>
-    public int FranchiseAt(int row) => _franchises.Value[row];
+    public int FranchiseAt(int row) => _preloadedFranchises.Length > 0 ? _preloadedFranchises[row] : _franchises.Value[row];
 
     public bool TryGetRow(long id, out int row)
     {
@@ -912,8 +930,53 @@ public sealed class VectorIndex(
         }
 
         return ids is { Length: > 0 }
-            ? new PlannedTerm(-1, ids, term.Central ? TagMath.Defining : (byte)0)
+            ? new PlannedTerm(-1, ids, MinClassOf(term))
             : null;
+    }
+
+    /// <summary>The weight class a tag term needs on a row: its level, or any class at all.</summary>
+    internal static byte MinClassOf(CatalogueTerm term) => CatalogueRules.LevelOf(term) switch
+    {
+        CatalogueRules.Core => TagMath.Core,
+        CatalogueRules.Defining => TagMath.Defining,
+        _ => TagMath.Unweighted,
+    };
+
+    /// <summary>
+    /// How many indexed series carry a tag term at each level, for the filter's tag page: any
+    /// mention (ungraded included), defining or core, and core. The term's own level is ignored;
+    /// its subtags setting is not. <paramref name="within"/> limits the tally to rows a reader may
+    /// see (content ceiling, never-show list). Null when the name is unknown here.
+    /// </summary>
+    public TermLevelCounts? LevelCounts(CatalogueTerm term, FilterPlan? within = null)
+    {
+        if (term.Kind != CatalogueRules.Tag || ResolveTerm(term with { Level = null, Central = false })?.TagIds is not { } ids)
+        {
+            return null;
+        }
+
+        int any = 0, defining = 0, core = 0;
+        for (var row = 0; row < Count; row++)
+        {
+            var best = TagMath.MaxClassOf(columns.Tags[row], ids);
+            if (best < 0 || (within is { } plan && !Matches(row, plan)))
+            {
+                continue;
+            }
+
+            any++;
+            if (best >= TagMath.Defining)
+            {
+                defining++;
+            }
+
+            if (best >= TagMath.Core)
+            {
+                core++;
+            }
+        }
+
+        return new TermLevelCounts(any, defining, core);
     }
 
     private bool Passes(int row, PlannedRule rule)
@@ -961,7 +1024,7 @@ public sealed class VectorIndex(
             }
 
             var ids = ResolveTerm(term)?.TagIds;
-            var minClass = term.Central ? TagMath.Defining : TagMath.Unweighted;
+            var minClass = MinClassOf(term);
             if (tags.Any(t => t.Class >= minClass &&
                     ((ids is not null && Array.BinarySearch(ids, t.Id) >= 0) ||
                      string.Equals(t.Name, term.Name, StringComparison.OrdinalIgnoreCase))))
@@ -1101,56 +1164,64 @@ public sealed class VectorIndex(
         }
 
         var packedQuery = EmbeddingMath.QuantizeQuery(query, out var queryScale);
+        var wideQuery = new short[dimensions];
+        EmbeddingMath.WidenSbytesToShorts(packedQuery, wideQuery);
 
-        // Rented, not allocated: a float per row is half a megabyte at catalogue scale, which is
-        // three Large Object Heap allocations on every keystroke-driven search. The LOH is not
-        // compacted, so allocating them grew the process for the life of the install.
-        var scores = ScanPools.Floats.Rent(Count);
-        var keys = ScanPools.Floats.Rent(Count);
-        var values = ScanPools.Ints.Rent(Count);
+        // Chunked SOH scan + bounded min-heap: keeps per-search working memory at 16 KB off the
+        // LOH instead of three catalogue-sized (~1.5 MB) arrays per concurrent query.
+        const int chunkRows = 4096;
+        var heap = new TopRowHeap<float>(Math.Min(take, Count));
+        var parallelOpts = new ParallelOptions { CancellationToken = ct };
+        var chunk = SohPools.Floats.Rent(chunkRows);
         try
         {
-            Parallel.For(
-                0,
-                Count,
-                new ParallelOptions { CancellationToken = ct },
-                row => scores[row] = Matches(row, plan)
-                    ? CosineAt(row, packedQuery, queryScale)
-                    : float.NegativeInfinity);
-
-            // Collect the survivors and sort them rather than heap-selecting: at index sizes in the
-            // low hundreds of thousands the sort is a few milliseconds and the code stays obvious.
-            var found = 0;
-            for (var row = 0; row < Count; row++)
+            for (var chunkStart = 0; chunkStart < Count; chunkStart += chunkRows)
             {
-                if (!float.IsNegativeInfinity(scores[row]))
+                var chunkLen = Math.Min(chunkRows, Count - chunkStart);
+                var blockCount = (chunkLen + 63) >> 6;
+                Parallel.For(0, blockCount, parallelOpts, b =>
                 {
-                    values[found] = row;
-                    keys[found] = -scores[row]; // ascending sort on the negation = descending by cosine
-                    found++;
+                    var localStart = b << 6;
+                    var blockLen = Math.Min(64, chunkLen - localStart);
+                    Span<sbyte> unpacked = stackalloc sbyte[dimensions];
+                    var wideSpan = wideQuery.AsSpan();
+                    for (var i = 0; i < blockLen; i++)
+                    {
+                        var localRow = localStart + i;
+                        var row = chunkStart + localRow;
+                        if (Matches(row, plan))
+                        {
+                            UnpackRow(row, unpacked);
+                            chunk[localRow] = EmbeddingMath.QuantizedDotShortSbyte(wideSpan, queryScale, unpacked, scales[row]);
+                        }
+                        else
+                        {
+                            chunk[localRow] = float.NegativeInfinity;
+                        }
+                    }
+                });
+
+                for (var localRow = 0; localRow < chunkLen; localRow++)
+                {
+                    var score = chunk[localRow];
+                    if (!float.IsNegativeInfinity(score))
+                    {
+                        heap.Offer(score, chunkStart + localRow);
+                    }
                 }
             }
 
-            // Bounded to the survivors explicitly: a rented array is longer than the data in it, and
-            // sorting the tail would rank whatever the previous caller left there.
-            Array.Sort(keys, values, 0, found);
-            var result = new List<(int Row, float Cosine)>(Math.Min(take, found));
-            for (var i = 0; i < found && i < take; i++)
-            {
-                result.Add((values[i], scores[values[i]]));
-            }
-
-            return result;
+            return heap.DrainPairsDescending();
         }
         finally
         {
-            ScanPools.Floats.Return(scores);
-            ScanPools.Floats.Return(keys);
-            ScanPools.Ints.Return(values);
+            SohPools.Floats.Return(chunk);
         }
     }
 
-    private static bool IsSorted(Column<long> ids)
+    internal static bool IsSorted(Column<long> ids) => IsSorted(ids.Span);
+
+    internal static bool IsSorted(ReadOnlySpan<long> ids)
     {
         for (var i = 1; i < ids.Length; i++)
         {

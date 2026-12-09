@@ -5,10 +5,11 @@ namespace Maki.Api.Services;
 /// <summary>
 /// In-process locks for work that reads a series' files on disk and rewrites its ChapterFile rows
 /// from what it saw: rescan, import linking (in the request and in the source match worker's link
-/// stage), download placement, rename, move and delete. Each is
+/// stage), download placement, ComicInfo refresh, rename, move and delete. Each is
 /// check-then-act over the folder and the rows, and two of them interleaving on one series
-/// duplicated rows or lost them. Not reentrant: never call into another locked entry point while
-/// holding the same series.
+/// duplicated rows or lost them. Linking a series imported without a match to MangaBaka holds it
+/// too, so two links cannot both see the series unlinked. Not reentrant: never call into another
+/// locked entry point while holding the same series.
 /// </summary>
 public static class SeriesLocks
 {
@@ -43,10 +44,11 @@ public static class SeriesLocks
     /// <summary>
     /// Queue items a worker is holding right now. Queued, resolving and parked items are not in it:
     /// nothing has claimed them, and they cascade away with their series or chapter. A torrent sits
-    /// in Downloading inside the client for as long as it takes, so only its import counts; an
-    /// unattended import never writes Importing, so it is read from the importer's own registry, as
-    /// long as the row has not been settled: a hung import must not block a delete once the user has
-    /// removed its row.
+    /// in Downloading inside the client for as long as it takes, so only its import counts. An
+    /// unattended import's row reads Importing only once it is claimed, right before the files move, so
+    /// from planning on it is also read from the importer's own registry, as long as the row has not
+    /// been settled: a hung import must not block a delete once the user has removed its row. A row left
+    /// reading Importing by a restart counts until the poll hands it back, first thing in its next tick.
     /// </summary>
     public static IQueryable<DownloadQueueItem> InFlight(IQueryable<DownloadQueueItem> queue)
     {

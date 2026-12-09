@@ -29,6 +29,7 @@ const chapter = (id: number, seriesId: number, number: number): ChapterDto => ({
   fileMissing: false,
   fileDeleteDueAt: null,
   delistedAt: null,
+  editedAt: null,
   filePath: null,
   fileSourceName: 'mangadex',
   fileReleaseName: null,

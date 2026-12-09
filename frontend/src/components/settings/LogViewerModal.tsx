@@ -5,7 +5,6 @@ import {
   ActionIcon,
   Button,
   Group,
-  Loader,
   Menu,
   Modal,
   SegmentedControl,
@@ -36,13 +35,17 @@ import {
 } from '../../api/logs'
 import { ModalHeading } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
+import { DelayedLoader } from '../ui/DelayedLoader'
 import { EmptyState } from '../ui/EmptyState'
+import { errorText } from '../../api/errorText'
 import { copyText } from '../../lib/clipboard'
 import { notifications } from '../../lib/toast'
 import { formatBytes, formatDateTime, formatNumber, formatTimeWithSeconds } from '../../format'
 
 const LIVE = 'live'
 const POLL_MS = 2000
+/** Failed first live loads before the view says so and waits for Retry. */
+const FIRST_LOAD_TRIES = 4
 /** The most live lines kept on screen; older ones drop off the top as new ones arrive. */
 const LIVE_KEEP = 3000
 
@@ -130,7 +133,15 @@ function LogViewer() {
   const entries = source === LIVE ? live.entries : (file.data?.entries ?? [])
   const total = source === LIVE ? live.total : (file.data?.total ?? 0)
   const components = source === LIVE ? live.components : (file.data?.components ?? [])
-  const loading = source === LIVE ? live.loading : file.isLoading
+  const loading = source === LIVE ? live.loading && !live.failure : file.isLoading
+  const failed =
+    source === LIVE
+      ? live.failure
+        ? { error: live.failure.error, retrying: live.loading, retry: live.retry }
+        : undefined
+      : file.isError && !file.data
+        ? { error: file.error, retrying: file.isRefetching, retry: () => void file.refetch() }
+        : undefined
 
   const shown = formatNumber(entries.length)
 
@@ -206,15 +217,15 @@ function LogViewer() {
               </Tooltip>
             </Menu.Target>
             <Menu.Dropdown>
-              <Menu.Item leftSection={<IconCopy size={14} />} disabled={entries.length === 0} onClick={() => void copyLines(entries)}>
+              <Menu.Item leftSection={<IconCopy size={16} />} disabled={entries.length === 0} onClick={() => void copyLines(entries)}>
                 <Trans>Copy shown lines</Trans>
               </Menu.Item>
               {source !== LIVE && (
-                <Menu.Item leftSection={<IconDownload size={14} />} onClick={() => download(source)}>
+                <Menu.Item leftSection={<IconDownload size={16} />} onClick={() => download(source)}>
                   <Trans>Download this file</Trans>
                 </Menu.Item>
               )}
-              <Menu.Item leftSection={<IconDownload size={14} />} onClick={() => download()}>
+              <Menu.Item leftSection={<IconDownload size={16} />} onClick={() => download()}>
                 <Trans>Download every log file (zip)</Trans>
               </Menu.Item>
             </Menu.Dropdown>
@@ -222,7 +233,7 @@ function LogViewer() {
         </Group>
       </div>
 
-      <LogLines key={source} entries={entries} loading={loading} />
+      <LogLines key={source} entries={entries} loading={loading} failed={failed} />
 
       <Text size="xs" c="var(--ink-3)" className="tnum log-viewer-status">
         {entries.length < total ? (
@@ -255,6 +266,8 @@ function useLiveLogs(enabled: boolean, query: LogQuery) {
   const [loading, setLoading] = useState(true)
   const [paused, setPaused] = useState(false)
   const [ready, setReady] = useState(0)
+  const [failure, setFailure] = useState<{ error: unknown } | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const generation = useRef(0)
   const cursor = useRef<{ after: number; runId?: string }>({ after: 0 })
 
@@ -263,21 +276,46 @@ function useLiveLogs(enabled: boolean, query: LogQuery) {
     const gen = ++generation.current
     cursor.current = { after: 0 }
     setLoading(true)
-    fetchLiveLogs(0, undefined, query)
-      .then((page) => {
-        if (gen !== generation.current) return
-        cursor.current = { after: page.latestId, runId: page.runId ?? undefined }
-        setState({ entries: page.entries, total: page.total, components: page.components })
-        setReady(gen)
-      })
-      .catch(() => {
-        // Polling from no cursor loads the newest lines just as this would have, so it takes over.
-        if (gen === generation.current) setReady(gen)
-      })
-      .finally(() => {
-        if (gen === generation.current) setLoading(false)
-      })
-  }, [enabled, query])
+    let stopped = false
+    let retry: number | undefined
+    let failures = 0
+    // Polling waits for a first load, so a failed one is tried again, less often each time and not
+    // while the tab is hidden, until the view gives up and offers Retry.
+    const onVisible = () => {
+      if (document.hidden) return
+      document.removeEventListener('visibilitychange', onVisible)
+      load()
+    }
+    const load = () => {
+      fetchLiveLogs(0, undefined, query)
+        .then((page) => {
+          if (stopped || gen !== generation.current) return
+          cursor.current = { after: page.latestId, runId: page.runId ?? undefined }
+          setState({ entries: page.entries, total: page.total, components: page.components })
+          setReady(gen)
+          setFailure(null)
+          setLoading(false)
+        })
+        .catch((error: unknown) => {
+          if (stopped || gen !== generation.current) return
+          if (++failures >= FIRST_LOAD_TRIES) {
+            setFailure({ error })
+            setLoading(false)
+            return
+          }
+          retry = window.setTimeout(() => {
+            if (document.hidden) document.addEventListener('visibilitychange', onVisible)
+            else load()
+          }, POLL_MS * 2 ** (failures - 1))
+        })
+    }
+    load()
+    return () => {
+      stopped = true
+      window.clearTimeout(retry)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [enabled, query, attempt])
 
   useEffect(() => {
     if (!enabled || paused || ready === 0 || ready !== generation.current) return
@@ -320,10 +358,19 @@ function useLiveLogs(enabled: boolean, query: LogQuery) {
     }
   }, [enabled, paused, ready, query])
 
-  return { ...state, loading, paused, setPaused }
+  const retry = useCallback(() => setAttempt((n) => n + 1), [])
+  return { ...state, loading, paused, setPaused, failure, retry }
 }
 
-function LogLines({ entries, loading }: { entries: LogEntry[]; loading: boolean }) {
+function LogLines({
+  entries,
+  loading,
+  failed,
+}: {
+  entries: LogEntry[]
+  loading: boolean
+  failed?: { error: unknown; retrying: boolean; retry: () => void }
+}) {
   const { t } = useLingui()
   const names = useLevelNames()
   const scroller = useRef<HTMLDivElement>(null)
@@ -369,9 +416,15 @@ function LogLines({ entries, loading }: { entries: LogEntry[]; loading: boolean 
         }}
       >
         {loading && entries.length === 0 ? (
-          <Group justify="center" p="xl">
-            <Loader size="sm" />
-          </Group>
+          <DelayedLoader py={32} size="sm" />
+        ) : failed ? (
+          <EmptyState
+            compact
+            title={t`Couldn't load this section`}
+            description={errorText(failed.error)}
+            actionLabel={failed.retrying ? t`Retrying…` : t`Retry`}
+            onAction={failed.retry}
+          />
         ) : entries.length === 0 ? (
           <EmptyState title={t`No log lines match`} />
         ) : (
@@ -391,7 +444,7 @@ function LogLines({ entries, loading }: { entries: LogEntry[]; loading: boolean 
           size="xs"
           variant="default"
           className="log-viewer-jump"
-          leftSection={<IconArrowBarToDown size={14} />}
+          leftSection={<IconArrowBarToDown size={16} />}
           onClick={() => {
             atBottom.current = true
             setShowJump(false)
@@ -455,7 +508,7 @@ const LogLine = memo(function LogLine({
         tabIndex={-1}
         onClick={() => void copyLines([entry])}
       >
-        <IconCopy size={14} />
+        <IconCopy size={16} />
       </ActionIcon>
       {expanded && entry.exception && <pre className="log-line-exception">{entry.exception}</pre>}
     </div>

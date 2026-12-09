@@ -920,4 +920,13 @@ public sealed class AuthHardeningTests : IDisposable
         public Task ValidateRequestAsync(HttpContext httpContext) => Task.CompletedTask;
         public void SetCookieTokenAndHeader(HttpContext httpContext) { }
     }
+
+    [Fact]
+    public void Settings_SetOpds_carries_LoginRateLimit()
+    {
+        var attr = typeof(SettingsController).GetMethod(nameof(SettingsController.SetOpds))!
+            .GetCustomAttributes(typeof(LoginRateLimitAttribute), inherit: false);
+
+        Assert.Single(attr);
+    }
 }

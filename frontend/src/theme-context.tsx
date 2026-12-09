@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { MantineProvider } from '@mantine/core'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react'
@@ -12,7 +13,9 @@ import {
   grounds,
   type ThemeLabels,
 } from './theme'
-import { applyA11yAttributes, watchSystemA11y } from './lib/a11yPrefs'
+import { applyA11yAttributes, reduceMotion, watchSystemA11y } from './lib/a11yPrefs'
+import { syncMotionPace } from './lib/motionPrefs'
+import { afterPaint } from './lib/afterPaint'
 
 /**
  * Appearance is two independent choices. A background is a dark surface ramp, the light theme, or
@@ -213,11 +216,7 @@ function readStored(): { background: string; accent: AccentOption['id'] } {
 
 /** The resolved `--app-bg` as a colour a `theme-color` meta accepts; the raw property can be a `color-mix()` string. */
 function resolveAppBackground(): string | null {
-  const probe = document.createElement('div')
-  probe.style.cssText = 'display:none;background-color:var(--app-bg)'
-  document.body.appendChild(probe)
-  const color = getComputedStyle(probe).backgroundColor
-  probe.remove()
+  const color = getComputedStyle(document.body).backgroundColor
   if (/^(#|rgb)/.test(color)) return color
   try {
     const ctx = document.createElement('canvas').getContext('2d')
@@ -254,14 +253,56 @@ const ThemeContext = createContext<ThemeContextValue | null>(null)
 
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 
+let themeTransitionToken = 0
+let activeThemeTransition: ViewTransition | null = null
+
+/** Cross-fades ground, accent and scheme changes when View Transitions are available and motion is on. */
+function runThemeTransition(apply: () => void) {
+  syncMotionPace()
+  if (reduceMotion() || typeof document.startViewTransition !== 'function') {
+    apply()
+    return
+  }
+  try {
+    activeThemeTransition?.skipTransition()
+  } catch {
+    // Previous transition already settled.
+  }
+  const token = ++themeTransitionToken
+  const root = document.documentElement
+  root.dataset.themeTransition = ''
+  let transition: ViewTransition
+  try {
+    transition = document.startViewTransition(() => {
+      flushSync(apply)
+    })
+  } catch {
+    if (token === themeTransitionToken) delete root.dataset.themeTransition
+    apply()
+    return
+  }
+  activeThemeTransition = transition
+  const cleanup = () => {
+    if (activeThemeTransition === transition) activeThemeTransition = null
+    if (token === themeTransitionToken) delete root.dataset.themeTransition
+  }
+  transition.finished.then(cleanup, cleanup)
+}
+
 /** The OS light/dark setting, kept current so a `system` background flips along with it. */
-function useSystemScheme(): 'dark' | 'light' {
+function useSystemScheme(animateChanges: boolean): 'dark' | 'light' {
+  const animateRef = useRef(animateChanges)
+  animateRef.current = animateChanges
   const [scheme, setScheme] = useState<'dark' | 'light'>(() =>
     window.matchMedia(DARK_QUERY).matches ? 'dark' : 'light',
   )
   useEffect(() => {
     const query = window.matchMedia(DARK_QUERY)
-    const onChange = (e: MediaQueryListEvent) => setScheme(e.matches ? 'dark' : 'light')
+    const onChange = (e: MediaQueryListEvent) => {
+      const next = e.matches ? 'dark' : 'light'
+      if (animateRef.current) runThemeTransition(() => setScheme(next))
+      else setScheme(next)
+    }
     query.addEventListener('change', onChange)
     return () => query.removeEventListener('change', onChange)
   }, [])
@@ -281,34 +322,45 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
   const [accentId, setAccentState] = useState(stored.accent)
   const background = backgroundFor(backgroundId)
   const accent = accentFor(accentId)
-  const systemScheme = useSystemScheme()
+  const systemScheme = useSystemScheme(background.scheme === 'system')
   const scheme = background.scheme === 'system' ? systemScheme : background.scheme
 
+  // Track the latest requested choice synchronously so rapid A -> B -> A switches (e.g. arrow keys
+  // in the picker) never early-return against a stale committed value or let B overwrite A.
+  const targetBackgroundRef = useRef(background.id)
+  const targetAccentRef = useRef(accent.id)
+
   const setBackground = useCallback((id: string) => {
-    setBackgroundState(id)
-    storageSet(BACKGROUND_KEY, id)
+    const next = backgroundFor(id).id
+    storageSet(BACKGROUND_KEY, next)
+    if (next === targetBackgroundRef.current) return
+    targetBackgroundRef.current = next
+    runThemeTransition(() => setBackgroundState(targetBackgroundRef.current))
   }, [])
   const setAccent = useCallback((id: AccentOption['id']) => {
-    setAccentState(id)
-    storageSet(ACCENT_KEY, id)
+    const next = accentFor(id).id
+    storageSet(ACCENT_KEY, next)
+    if (next === targetAccentRef.current) return
+    targetAccentRef.current = next
+    runThemeTransition(() => setAccentState(targetAccentRef.current))
   }, [])
 
   // The custom CSS in theme.css reads `[data-accent]`, `[data-ground]` and `[data-theme]` on the
-  // root element.
-  useEffect(() => {
+  // root element. Sync in a layout effect so a View Transition captures the new theme attributes
+  // synchronously inside flushSync, while keeping the `--app-bg` read deferred until after paint.
+  useLayoutEffect(() => {
     const root = document.documentElement
-    root.dataset.accent = accent.id
-    root.dataset.ground = background.ground
-    root.dataset.theme = scheme
+    if (root.dataset.accent !== accent.id) root.dataset.accent = accent.id
+    if (root.dataset.ground !== background.ground) root.dataset.ground = background.ground
+    if (root.dataset.theme !== scheme) root.dataset.theme = scheme
+  }, [accent.id, background.ground, scheme])
 
-    // Keep the browser and OS chrome in step with the choice: Android's address bar, and the
-    // status bar of an installed (standalone) window. Read back from `--app-bg` rather than
-    // duplicating the hex here, so the two can't drift: a light preset would otherwise leave a
-    // near-black bar above a white app. Resolved to a real colour because the tinted ground's
-    // `--app-bg` is a `color-mix()` string.
-    const bg = resolveAppBackground()
-    const meta = document.querySelector('meta[name="theme-color"]')
-    if (bg && meta) meta.setAttribute('content', bg)
+  useEffect(() => {
+    return afterPaint(() => {
+      const bg = resolveAppBackground()
+      const meta = document.querySelector('meta[name="theme-color"]')
+      if (bg && meta && meta.getAttribute('content') !== bg) meta.setAttribute('content', bg)
+    })
   }, [accent.id, background.ground, scheme])
 
   // The Accessibility attributes (lib/a11yPrefs.ts). theme-init.js set them before first paint;

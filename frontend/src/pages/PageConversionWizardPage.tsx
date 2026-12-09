@@ -1,3 +1,4 @@
+import '../styles/page-conversion.css'
 import { useMemo, useRef, useState } from 'react'
 import { Button, Group, Menu, Modal, Skeleton, Stack, Switch, Text } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
@@ -271,7 +272,7 @@ function Plan({
                 </Button>
                 <Menu position="bottom-start" withinPortal>
                   <Menu.Target>
-                    <Button variant="subtle" size="xs" rightSection={<IconChevronDown size={14} />} disabled={atLimit}>
+                    <Button variant="subtle" size="xs" rightSection={<IconChevronDown size={16} />} disabled={atLimit}>
                       <Trans>Start from a template</Trans>
                     </Button>
                   </Menu.Target>

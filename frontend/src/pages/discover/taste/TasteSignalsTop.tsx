@@ -12,6 +12,7 @@ import { errorText } from '../../../api/errorText'
 import { Panel } from '../../../components/ui/Panel'
 import { PanelTitle } from '../../../components/ui/PanelTitle'
 import { formatFixedDecimal, formatNumber } from '../../../format'
+import { smallCoverUrl } from '../../../lib/coverSrcSet'
 
 /** Cover width at the heaviest weight; the rest scale down from it. */
 const MAX_COVER = 112
@@ -90,7 +91,7 @@ function Steering({ seeds }: { seeds: SteeringSeed[] }) {
       style={{ width: width(seed.weight) }}
     >
       <span className="taste-cover">
-        {seed.coverUrl && <img src={seed.coverUrl} alt="" loading="lazy" decoding="async" />}
+        {seed.coverUrl && <img src={smallCoverUrl(seed.coverUrl)} alt="" loading="lazy" decoding="async" />}
       </span>
       <span className="taste-steer-weight tnum">{weightText(seed.weight)}</span>
       <span className="taste-steer-source">{sourceText(seed)}</span>
@@ -147,7 +148,7 @@ function Steering({ seeds }: { seeds: SteeringSeed[] }) {
           <Button
             variant="default"
             size="compact-sm"
-            leftSection={<IconCompass size={14} />}
+            leftSection={<IconCompass size={16} />}
             onClick={() =>
               navigate('/discover/recommended', {
                 state: {
@@ -163,7 +164,7 @@ function Steering({ seeds }: { seeds: SteeringSeed[] }) {
           <Button
             variant="default"
             size="compact-sm"
-            leftSection={<IconEyeOff size={14} />}
+            leftSection={<IconEyeOff size={16} />}
             loading={exclude.isPending}
             onClick={() => void excludeSelected()}
             aria-label={t`Exclude ${selectedTitle} from taste`}
@@ -209,13 +210,13 @@ function TookUp({ adds }: { adds: NonNullable<FeedbackLabData['recommendationAdd
       {adds.waiting.length > 0 && (
         <div className="taste-tookup-waiting">
           <Text size="sm" fw={600} className="taste-tookup-waiting-head">
-            <IconClockPause size={15} aria-hidden />
+            <IconClockPause size={16} aria-hidden />
             <Trans>Waiting to be started</Trans>
           </Text>
           {adds.waiting.map((series) => (
             <Link key={series.seriesId} to={`/series/${series.seriesId}`} className="taste-tookup-row">
               <span className="taste-cover" aria-hidden>
-                {series.coverUrl && <img src={series.coverUrl} alt="" loading="lazy" decoding="async" />}
+                {series.coverUrl && <img src={smallCoverUrl(series.coverUrl)} alt="" loading="lazy" decoding="async" />}
               </span>
               <span className="taste-tookup-title">{series.title}</span>
               <span className="taste-tookup-open">

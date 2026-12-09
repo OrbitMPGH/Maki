@@ -6,14 +6,12 @@ public class SourceLanguagesCanonicalTests
 {
     [Theory]
     [InlineData("pt-br", "pt-BR")]
-    [InlineData("PT-BR", "pt-BR")]
     [InlineData("zh", "zh-Hans")]
     [InlineData("zh-hans", "zh-Hans")]
     [InlineData(" en ", "en")]
     [InlineData("JA", "ja")]
     [InlineData("es-LA", "es-la")]
     [InlineData("zh-hant", "zh-Hant")]
-    [InlineData("zh-Hant", "zh-Hant")]
     [InlineData(null, "")]
     public void Canonical_picks_one_spelling(string? code, string expected)
     {

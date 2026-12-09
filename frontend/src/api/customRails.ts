@@ -97,10 +97,13 @@ function specFilters(spec: SearchDefaults | null | undefined): RecommendationFil
   ) as RecommendationFilters
 }
 
+export const CUSTOM_RAILS_KEY = ['custom-rails', 'all']
+
 export function useCustomRails(placement?: CustomRailPlacement) {
   return useQuery({
-    queryKey: ['custom-rails', placement ?? 'all'],
-    queryFn: () => api<CustomRail[]>(`/rails${placement ? `?placement=${placement}` : ''}`),
+    queryKey: CUSTOM_RAILS_KEY,
+    queryFn: () => api<CustomRail[]>('/rails'),
+    select: placement ? (rails: CustomRail[]) => rails.filter((r) => r.placement === placement) : undefined,
     staleTime: 60 * 60 * 1000,
   })
 }
@@ -128,11 +131,9 @@ export interface SaveCustomRail {
 function usePatchRailLists() {
   const queryClient = useQueryClient()
   return (change: (rails: CustomRail[], placement: string) => CustomRail[]) => {
-    for (const placement of ['all', 'home', 'discover']) {
-      queryClient.setQueryData<CustomRail[]>(['custom-rails', placement], (rails) =>
-        rails ? change(rails, placement) : rails,
-      )
-    }
+    queryClient.setQueryData<CustomRail[]>(['custom-rails', 'all'], (rails) =>
+      rails ? change(rails, 'all') : rails,
+    )
   }
 }
 

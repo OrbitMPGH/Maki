@@ -84,7 +84,7 @@ Only same-origin requests are considered. Everything not listed passes through u
 |---|---|---|
 | Navigation whose path does not start with `/api/`, `/signalr`, `/swagger` | Network raced against 5 s. Rejected fetch, 502, 504 or timeout: the precached `/index.html`. | shell |
 | Precached URL | Cache first, store on miss (an entry that failed during install) | shell |
-| Other `/assets/*` (locale catalogs) | Cache first, store on miss (hashed, so safe). `activate` deletes every entry not in `__CATALOGS__`, the current build's catalog URLs | assets |
+| Other `/assets/*` (lazy routes, locale catalogs, optional fonts) | Cache first, store on miss (hashed, so safe). `activate` deletes every entry not in `__ASSETS__`, the current build's asset URLs | assets |
 | `/source-icons/*` | Cache first, store on miss, cap 500 entries | meta |
 | `/initialize.json` | Network first, cache fallback | meta |
 | `/api/v1/auth/me` | Network first, offline fallback; a live 200 also sets `userId` | data |
@@ -107,7 +107,7 @@ Cache caps are enforced after a write by deleting the first keys `cache.keys()` 
 
 ### Precache and updates
 
-The precache list: `/index.html`, `/manifest.webmanifest`, `/theme-init.js`, `/favicon.svg`, the icon PNGs, and every JS, CSS and font file under `dist/assets/` except the locale catalogs (`catalog-*`). Every route chunk is precached so the reader and series page work offline after an update even if the user never opened them on the new build. Catalogs are runtime-cached: the one in use loads at boot and is then stored.
+The precache list: `/index.html`, `/manifest.webmanifest`, `/favicon.svg`, the icon PNGs, and every JS, CSS and font file under `dist/assets/` (including the content-hashed `/assets/theme-init-<hash>.js`) except the locale catalogs (`catalog-*`). Every route chunk is precached so the reader and series page work offline after an update even if the user never opened them on the new build. Catalogs are runtime-cached: the one in use loads at boot and is then stored.
 
 `install` adds the list to `maki-shell-{buildId}` in chunks of 20 (Safari fails a whole `addAll` on one bad entry) and calls `skipWaiting()`. `activate` deletes other `maki-shell-*` caches and calls `clients.claim()`. This is safe because navigations are network-first: an online page always gets the current `index.html`, and an old page missing a lazy chunk hits the existing `vite:preloadError` reload, as today.
 
@@ -254,7 +254,7 @@ Tests in `Maki.Api.Tests`:
 - Absent fields behave exactly as before.
 - `chapters/versions` omits chapters outside the caller's scope and chapters without a file record, and returns a null `pageVersion` for an unreadable file.
 
-`.claude/rules/reader-progress.md` gets a short section on `clientTime`, `opId` and the stitching rule.
+`docs/agent-notes/reader-progress.md` gets a short section on `clientTime`, `opId` and the stitching rule.
 
 ## Web push
 
@@ -269,7 +269,7 @@ Tests in `Maki.Api.Tests`:
 - Send with TTL 24 h. 404 or 410: delete the subscription. Other failures: increment `FailureCount`, delete at 5, log at Debug.
 - `POST test` sends a localized test message (new key in `locales/en/server.po`, then the sync and validate scripts).
 - Tests: subscription upsert and reassignment, scoping (a user cannot delete another's endpoint), filter defaults, the sender drops a subscription on 410 (HTTP handler stub), the payload carries the recipient's locale.
-- `.claude/rules/stats-notifications.md` paths gain the new push files.
+- `docs/agent-notes/stats-notifications.md` paths gain the new push files.
 
 ### SW (`src/sw/push.ts`)
 
@@ -290,7 +290,7 @@ Tests in `Maki.Api.Tests`:
 ## Docs and rules
 
 - `README.md`: a short "Install as an app and read offline" section: needs HTTPS (reverse proxy); on plain HTTP the manifest still allows "Add to Home Screen" but nothing works offline; on iPhone and iPad, save for offline only in the installed app.
-- New `.claude/rules/pwa.md` with `paths` covering `frontend/src/sw/**`, `frontend/src/pwa/**`, `frontend/src/lib/pwa/**`, `frontend/src/lib/connectivity.ts`, `frontend/vite/sw-plugin.ts`, `Services/*Push*.cs`, `Controllers/PushController.cs`. It records the routing table's pass-through list, the user-keying rule, the queue and replay rules, the 502/504 rule and the secure-context rule. `AGENTS.md`'s rule-file list gains `pwa.md`.
+- New `docs/agent-notes/pwa.md` with `paths` covering `frontend/src/sw/**`, `frontend/src/pwa/**`, `frontend/src/lib/pwa/**`, `frontend/src/lib/connectivity.ts`, `frontend/vite/sw-plugin.ts`, `Services/*Push*.cs`, `Controllers/PushController.cs`. It records the routing table's pass-through list, the user-keying rule, the queue and replay rules, the 502/504 rule and the secure-context rule. `AGENTS.md`'s rule-file list gains `pwa.md`.
 
 ## Implementation lanes
 

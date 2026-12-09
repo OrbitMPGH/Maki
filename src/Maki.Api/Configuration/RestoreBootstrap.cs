@@ -40,7 +40,6 @@ public static class RestoreBootstrap
                 var live = paths.DatabasePath + suffix;
                 if (!File.Exists(live))
                 {
-                    File.Delete(live + PreRestoreSuffix);
                     continue;
                 }
                 File.Move(live, live + PreRestoreSuffix, overwrite: true);
@@ -52,6 +51,26 @@ public static class RestoreBootstrap
             File.Move(stagedDb, paths.DatabasePath, overwrite: true);
             movedIn = true;
             EnsureOpens(paths.DatabasePath);
+
+            // Only drop stale .pre-restore sidecars for missing live files once the new restore is verified.
+            foreach (var suffix in Sidecars)
+            {
+                var live = paths.DatabasePath + suffix;
+                if (renamed.Contains(live))
+                {
+                    continue;
+                }
+
+                // The restore has landed: failing to tidy a leftover must not roll it back.
+                try
+                {
+                    File.Delete(live + PreRestoreSuffix);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogWarning("Could not delete stale {File}: {Error}", live + PreRestoreSuffix, ex.Message);
+                }
+            }
         }
         catch (Exception ex)
         {

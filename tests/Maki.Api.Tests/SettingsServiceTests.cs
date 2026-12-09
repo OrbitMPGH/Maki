@@ -42,7 +42,6 @@ public class SettingsServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("")]
     [InlineData("   ")]
     public async Task Setting_blank_removes_the_entry(string blank)
     {

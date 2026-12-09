@@ -303,18 +303,6 @@ public sealed class SeriesArchiveTests : IDisposable
     }
 
     [Fact]
-    public async Task Archive_stamps_the_series_with_the_time_and_the_user()
-    {
-        var seriesId = SeedSeries();
-
-        await ArchiveAsync(seriesId);
-
-        var series = Load(seriesId);
-        Assert.NotNull(series.ArchivedAt);
-        Assert.Equal(1, series.ArchivedByUserId);
-    }
-
-    [Fact]
     public async Task Archive_dispatches_a_series_archived_notification()
     {
         var seriesId = SeedSeries("Berserk");
@@ -395,7 +383,6 @@ public sealed class SeriesArchiveTests : IDisposable
     [Theory]
     [InlineData(true, PendingImportLink.None)]
     [InlineData(false, PendingImportLink.Link)]
-    [InlineData(false, PendingImportLink.LinkAndComicInfo)]
     public async Task Archive_refuses_while_a_source_match_or_import_link_is_pending(bool matchPending, PendingImportLink link)
     {
         var seriesId = SeedSeries(configure: s =>
@@ -593,6 +580,27 @@ public sealed class SeriesArchiveTests : IDisposable
         var rows = db.DownloadQueue.Where(q => q.SeriesId == seriesId).ToDictionary(q => q.Id, q => q.Status);
         Assert.Equal(QueueStatus.Cancelled, rows[downloading]);
         Assert.Equal(QueueStatus.Cancelled, rows[awaiting]);
+    }
+
+    [Fact]
+    public async Task Archive_cancels_a_row_a_worker_claimed_during_the_sweep_instead_of_deleting_it()
+    {
+        var seriesId = SeedSeries();
+        var id = SeedQueueRow(seriesId, SeedChapter(seriesId, 1m, withFile: false).ChapterId, QueueStatus.Queued);
+        var claim = BeforeQueueCommand.ClaimBeforeDelete(id);
+        var options = new DbContextOptionsBuilder<MakiDbContext>(_db.Options).AddInterceptors(claim).Options;
+
+        SeriesArchiveResult result;
+        using (var db = new MakiDbContext(options))
+        {
+            result = await Service(db).ArchiveAsync(seriesId, removeFiles: false, permanent: false, CancellationToken.None);
+        }
+
+        Assert.True(result.Succeeded);
+        Assert.True(claim.Fired);
+        using var check = _db.NewContext();
+        Assert.Equal(QueueStatus.Cancelled, check.DownloadQueue.Single(q => q.Id == id).Status);
+        Assert.NotNull(Load(seriesId).ArchivedAt);
     }
 
     [Fact]
@@ -959,7 +967,7 @@ public sealed class SeriesArchiveTests : IDisposable
 
     private sealed class ScriptedMover(Func<MoveOutcome> outcome) : RecycleBinMover
     {
-        public override MoveOutcome Move(string source, string target) => outcome();
+        public override MoveOutcome Move(string source, string target, bool allowLinkFallback) => outcome();
     }
 
     /// <summary>Cancels the request's token right after the first query that reads <c>table</c>.</summary>

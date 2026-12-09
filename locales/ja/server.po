@@ -213,7 +213,7 @@ msgstr "セットアップはすでに完了しています"
 
 #. One message for every login failure on purpose — unknown user, wrong password, disabled
 #. account, oidconly refusal, and lockout all answer with this same key. Distinguishing them would
-#. let an attacker enumerate valid usernames; see .claude/rules/auth.md.
+#. let an attacker enumerate valid usernames.
 #. English: Invalid username or password
 #: src/Maki.Api/Controllers/AuthController.cs
 #, fuzzy
@@ -343,6 +343,42 @@ msgstr "章はすでにキューに入っています"
 #, fuzzy
 msgid "error.chapter.differentSeries"
 msgstr "章が異なるシリーズに属しています"
+
+#. English: {label} is already a chapter of this series
+#: src/Maki.Api/Controllers/ChapterController.cs
+#, fuzzy
+msgid "error.chapter.numberTaken"
+msgstr "{label}はこのシリーズですでに章になっています"
+
+#. English: {label} is already a chapter, and the two can't be merged while both have reading progress or one is downloading
+#: src/Maki.Api/Controllers/ChapterController.cs
+#, fuzzy
+msgid "error.chapter.cannotMerge"
+msgstr "{label}はすでに章になっています。両方に読書の進捗があるか、どちらかがダウンロード中のため、2つを統合できません。"
+
+#. English: A chapter number can't be negative
+#: src/Maki.Api/Controllers/ChapterController.cs
+#, fuzzy
+msgid "error.chapter.numberInvalid"
+msgstr "章番号を負の数にすることはできません"
+
+#. English: A volume number can't be negative
+#: src/Maki.Api/Controllers/ChapterController.cs
+#, fuzzy
+msgid "error.chapter.volumeInvalid"
+msgstr "巻番号を負の数にすることはできません"
+
+#. English: A chapter with no number or volume needs a title
+#: src/Maki.Api/Controllers/ChapterController.cs
+#, fuzzy
+msgid "error.chapter.oneShotNeedsTitle"
+msgstr "番号も巻もない章には、タイトルが必要です"
+
+#. English: Choose a shift or a volume to change
+#: src/Maki.Api/Controllers/ChapterController.cs
+#, fuzzy
+msgid "error.chapter.nothingToChange"
+msgstr "変更するずれ、または巻を選んでください"
 
 #. The cause is in the server log.
 #. English: Could not queue the chapter. Details are in the server log.
@@ -1312,6 +1348,12 @@ msgstr "このインポートの取り消しではシリーズを削除します
 msgid "error.libraryImport.undoSeriesGone"
 msgstr "インポート後にシリーズがライブラリから削除されたため、取り消す内容はありません"
 
+#. English: This series already has a MangaBaka match
+#: src/Maki.Api/Controllers/SeriesMetadataController.cs
+#, fuzzy
+msgid "error.metadata.alreadyLinked"
+msgstr "このシリーズには、すでにMangaBakaの一致があります"
+
 #. English: That file is not an image Maki can use. Upload a JPEG, PNG, GIF or WebP no larger than {pixels} pixels on either side.
 #: src/Maki.Api/Controllers/MediaCoverController.cs
 #, fuzzy
@@ -1347,6 +1389,12 @@ msgstr "不明な状態です。"
 #, fuzzy
 msgid "error.metadata.invalidYear"
 msgstr "年は{minYear}から{maxYear}の間で指定してください。"
+
+#. English: Another series in the library already has this MangaBaka match
+#: src/Maki.Api/Controllers/SeriesMetadataController.cs
+#, fuzzy
+msgid "error.metadata.linkTaken"
+msgstr "ライブラリ内の別のシリーズが、このMangaBakaの一致をすでに持っています"
 
 #. English: The provider rates this series above your content rating limit, so its rating can't be reset.
 #: src/Maki.Api/Controllers/SeriesMetadataController.cs
@@ -1671,6 +1719,12 @@ msgstr "このブラウザーのプッシュ購読は無効です"
 #, fuzzy
 msgid "error.push.noSubscription"
 msgstr "このアカウントでプッシュ通知がオンになっている端末はありません"
+
+#. English: This download is being imported. Try again once the import finishes.
+#: src/Maki.Api/Controllers/QueueController.cs
+#, fuzzy
+msgid "error.queue.importInProgress"
+msgstr "このダウンロードはインポート中です。インポートが終わってから、もう一度お試しください。"
 
 #. English: Item has no chapter to resolve
 #: src/Maki.Api/Controllers/QueueController.cs
@@ -2283,26 +2337,6 @@ msgstr "そのサービスの数値IDまたはシリーズURLが必要です"
 msgid "error.scrobble.malNotConfigured"
 msgstr "先にSettingsでMyAnimeListのクライアントIDとシークレットを設定してください"
 
-#. English: OAuth was cancelled or returned no code
-#: src/Maki.Api/Controllers/ScrobbleController.cs
-#, fuzzy
-msgid "error.scrobble.oauthCancelled"
-msgstr "OAuthがキャンセルされたか、コードが返されませんでした"
-
-#. Original English used an em dash ("... expired — retry the connection"); replaced with a comma per house style.
-#. English: OAuth state mismatch or session expired, retry the connection
-#: src/Maki.Api/Controllers/ScrobbleController.cs
-#, fuzzy
-msgid "error.scrobble.oauthStateMismatch"
-msgstr "OAuth状態が一致しないか、セッションの有効期限が切れています。接続を再試行してください"
-
-#. The OAuth callback reached a browser signed in to a different Maki account (or none) than the one that started the connection.
-#. English: This connection was started from another account. Sign in as that account and connect again
-#: src/Maki.Api/Controllers/ScrobbleController.cs
-#, fuzzy
-msgid "error.scrobble.oauthUserMismatch"
-msgstr "この接続は別のアカウントから開始されました。そのアカウントでサインインしてから、もう一度接続してください。"
-
 #. Reused for every "no such tracker/service name" case on the scrobble endpoints (Match, SetPreferences, StartRatingImport, AuthStart, the OAuth callback, Disconnect).
 #. English: unknown service
 #: src/Maki.Api/Controllers/ScrobbleController.cs
@@ -2561,6 +2595,7 @@ msgstr "ルートフォルダーが見つかりません"
 
 #. English: The series' root folder could not be read, so nothing was changed. Check that it is mounted, then rescan.
 #: src/Maki.Api/Controllers/SeriesController.cs
+#: src/Maki.Api/Services/SeriesRenameService.cs
 #, fuzzy
 msgid "error.series.rootUnavailable"
 msgstr "シリーズのルートフォルダーを読み取れなかったため、何も変更していません。マウントされているか確認してから、再スキャンしてください。"
@@ -3827,11 +3862,24 @@ msgstr "形式のトークン内に「<」または「>」があります"
 msgid "error.naming.braceInsideToken"
 msgstr "形式のトークン内に左中括弧は含められません"
 
+#. English: Format must be a single line
+#: src/Maki.Core/Naming/NamingFormatter.cs
+#, fuzzy
+msgid "error.naming.controlCharacters"
+msgstr "形式は1行でなければなりません"
+
 #. English: Format cannot contain ".."
 #: src/Maki.Core/Naming/NamingFormatter.cs
 #, fuzzy
 msgid "error.naming.doubleDot"
 msgstr "形式に「..」は含められません"
+
+#. {block} is the offending optional block as the caller wrote it, markers included, e.g. "<{Chapter Title}|>".
+#. English: {block} has an empty alternative
+#: src/Maki.Core/Naming/NamingFormatter.cs
+#, fuzzy
+msgid "error.naming.emptyAlternative"
+msgstr "{block}に空の候補があります"
 
 #. The library settings save's field label for a bad chapter format, used as {field} in
 #. error.naming.formatInvalid.
@@ -3840,6 +3888,13 @@ msgstr "形式に「..」は含められません"
 #, fuzzy
 msgid "error.naming.fieldChapterFormat"
 msgstr "章の形式"
+
+#. Same, for the chapter display title format.
+#. English: Chapter title format
+#: src/Maki.Api/Controllers/SettingsController.cs
+#, fuzzy
+msgid "error.naming.fieldChapterTitleFormat"
+msgstr "章タイトルの形式"
 
 #. Same, for the series folder format.
 #. English: Series folder format
@@ -3862,6 +3917,19 @@ msgstr "形式を空欄にはできません"
 #, fuzzy
 msgid "error.naming.formatInvalid"
 msgstr "{field}: {reason}"
+
+#. {max} is the maximum character count allowed for a display format.
+#. English: Format must be at most {max} characters
+#: src/Maki.Core/Naming/NamingFormatter.cs
+#, fuzzy
+msgid "error.naming.formatTooLong"
+msgstr "形式は{max}文字以内にしてください"
+
+#. English: Format needs at least one chapter token (number, volume, VolChap, or title)
+#: src/Maki.Core/Naming/NamingFormatter.cs
+#, fuzzy
+msgid "error.naming.needsChapterToken"
+msgstr "形式には、章のトークン（番号、巻、VolChap、タイトルのいずれか）を1つ以上含めてください"
 
 #. "<" and ">" are the literal optional block markers in a naming format; keep them as is.
 #. English: Format has a <...> block inside another one
@@ -3902,6 +3970,13 @@ msgstr "{token}の桁埋めには0を使ってください（例: {example}）"
 #, fuzzy
 msgid "error.naming.pathSeparators"
 msgstr "形式にパス区切り文字は使えません。名前はフォルダーまたはファイル1階層分です。"
+
+#. {token} is a valid token name that cannot be used in the chapter display title format.
+#. English: {token} cannot be used in a chapter title format
+#: src/Maki.Core/Naming/NamingFormatter.cs
+#, fuzzy
+msgid "error.naming.tokenNotAllowedInDisplay"
+msgstr "{token}は章タイトルの形式には使えません"
 
 #. English: Unknown token: {token}
 #: src/Maki.Core/Naming/NamingFormatter.cs
@@ -4784,6 +4859,47 @@ msgstr "アップグレードで章のファイルが失われました"
 #, fuzzy
 msgid "inbox.upgrade.restoreFailed.body"
 msgstr "{series}：{chapter}章を置き換えられず、元に戻せませんでした。元のファイルは{trashPath}にあります"
+
+#. English: Upgrade left a chapter without its file
+#: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+#, fuzzy
+msgid "inbox.upgrade.restoreFailedGone.title"
+msgstr "アップグレードの結果、章にファイルがなくなりました"
+
+#. Admins only. The original file could not be put back, and its copy in the trash is gone too.
+#. English: {series}: chapter {chapter} could not be replaced or put back, and the original is no longer in the trash
+#: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+#, fuzzy
+msgid "inbox.upgrade.restoreFailedGone.body"
+msgstr "{series}の{chapter}章を置き換えることも元に戻すこともできませんでした。元のファイルは、もうゴミ箱にありません。"
+
+#. English: Page conversion left a file changed
+#: src/Maki.Api/Services/PageConversionService.cs
+#, fuzzy
+msgid "inbox.conversion.restoreFailed.title"
+msgstr "ページ変換の結果、ファイルが変更されたままになりました"
+
+#. Admins only. {file} and {trashPath} are paths inside the root folder, shown as they are. The original
+#. file is still in the trash and has to be moved back by hand. The file is not converted again until then.
+#. English: {series}: {file} could not be replaced with its converted copy or put back. The original file is at {trashPath}
+#: src/Maki.Api/Services/PageConversionService.cs
+#, fuzzy
+msgid "inbox.conversion.restoreFailed.body"
+msgstr "{series}: {file}を変換後のコピーで置き換えることも、元に戻すこともできませんでした。元のファイルは{trashPath}にあります。"
+
+#. English: Page conversion left a file changed
+#: src/Maki.Api/Services/PageConversionService.cs
+#, fuzzy
+msgid "inbox.conversion.restoreFailedGone.title"
+msgstr "ページ変換の結果、ファイルが変更されたままになりました"
+
+#. Admins only. {file} is a path inside the root folder, shown as it is. The original could not be put back,
+#. and its copy in the trash is gone too.
+#. English: {series}: {file} could not be replaced with its converted copy or put back, and the original is no longer in the trash
+#: src/Maki.Api/Services/PageConversionService.cs
+#, fuzzy
+msgid "inbox.conversion.restoreFailedGone.body"
+msgstr "{series}: {file}を変換後のコピーで置き換えることも、元に戻すこともできませんでした。元のファイルもゴミ箱からなくなっています。"
 
 #. English: Chapters upgraded
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
@@ -5820,7 +5936,7 @@ msgstr "読んでいる作品の次の未読章です。"
 msgid "opds.recent.title"
 msgstr "最近追加"
 
-#. English: Chapters that arrived in the library most recently.
+#. English: Latest chapters.
 #: src/Maki.Api/Services/OpdsCatalogService.cs
 #, fuzzy
 msgid "opds.recent.description"
@@ -5896,6 +6012,13 @@ msgstr "このシリーズを照合できませんでした：{detail}"
 #, fuzzy
 msgid "scrobble.error.backedOff"
 msgstr "{service}がリクエストを制限またはブロックしているため、同期は一時停止しています。"
+
+#. {service} is the tracker's name. {remote} is the tracker's own id for the entry, which has since been deleted or merged there.
+#. English: {service} has no entry {remote} any more. Syncing this series to it stops until the series is matched to another entry.
+#: src/Maki.Api/Services/ScrobbleService.cs
+#, fuzzy
+msgid "scrobble.error.remoteGone"
+msgstr "{service}に{remote}のエントリがなくなりました。別のエントリに一致させるまで、このシリーズの同期は止まります。"
 
 #. {remote} is the tracker's own id for the entry, which has since been deleted or merged there.
 #. English: Entry {remote} is gone from the tracker. The link was cleared and will be matched again next sync.
@@ -7441,12 +7564,6 @@ msgstr "人気のmanhwa"
 #, fuzzy
 msgid "discover.rail.readerCohorts"
 msgstr "あなたと好みが似た読者が読み終えた作品"
-
-#. English: From readers whose finished series look like yours.
-#: src/Maki.Api/Services/ReaderCohortRailService.cs
-#, fuzzy
-msgid "discover.rail.readerCohortsSubtitle"
-msgstr "読み終えたシリーズがあなたと似ている読者から選んでいます。"
 
 #. English: Based on your recent activity
 #: src/Maki.Api/Services/RecentActivityRailService.cs

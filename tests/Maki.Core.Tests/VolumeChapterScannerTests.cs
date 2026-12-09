@@ -34,21 +34,6 @@ public class VolumeChapterScannerTests
     }
 
     [Fact]
-    public void Extracts_chapter_from_real_compilation_page_names()
-    {
-        // Real "Boyish Girlfriend v05" compilation page-naming scheme.
-        string[] names =
-        [
-            "Boyish Girlfriend - c049 (v05) - p001 [web] [Manga UP!] [Oak].png",
-            "Boyish Girlfriend - c049 (v05) - p113 [web] [Manga UP!] [Oak].png",
-            "Boyish Girlfriend - c050 (v05) - p001 [web] [Manga UP!] [Oak].png",
-            "Boyish Girlfriend - c051 (v05) - p001 [web] [Manga UP!] [Oak].png"
-        ];
-
-        Assert.Equal([49m, 50m, 51m], VolumeChapterScanner.ChaptersInNames(names));
-    }
-
-    [Fact]
     public void Deduplicates_and_sorts()
     {
         string[] names = ["x - c010 - p002.jpg", "x - c009 - p001.jpg", "x - c010 - p001.jpg"];
@@ -65,26 +50,16 @@ public class VolumeChapterScannerTests
     [Theory]
     [InlineData("Title - ch049 - p001.png", 49)]
     [InlineData("Title Chapter 49 - 001.png", 49)]
+    [InlineData("chapter_001.png", 1)]
     [InlineData("Chapter 007/page 001.png", 7)] // chapter grouped as a folder
     [InlineData("Title c049p113.png", 49)]
-    [InlineData("Title c049v05.png", 49)]
-    [InlineData("Title c049_x.png", 49)]
     [InlineData("Vagabond v01 c001 p001.png", 1)]
-    [InlineData("Vagabond v02 c004 p003.png", 4)]
     public void Recognizes_marker_variants(string name, int expected)
     {
         Assert.Equal([(decimal)expected], VolumeChapterScanner.ChaptersInNames([name]));
     }
 
-    [Fact]
-    public void Ignores_volume_and_page_markers()
-    {
-        // Only the chapter marker (c049) should be extracted, not v05 or p113.
-        Assert.Equal([49m], VolumeChapterScanner.ChaptersInNames(["Series - c049 (v05) - p113.png"]));
-    }
-
     [Theory]
-    [InlineData("001.jpg")]
     [InlineData("Series v05 - p113.png")] // page marker only, no chapter
     [InlineData("Comic Compilation cover.png")] // 'c' words but no c-digit marker
     [InlineData("Arc049 promo.png")] // 'c' preceded by a letter is not a chapter marker

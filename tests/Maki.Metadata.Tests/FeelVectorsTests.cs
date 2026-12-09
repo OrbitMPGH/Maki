@@ -135,7 +135,7 @@ public class FeelVectorsTests : IDisposable
             new Dictionary<string, byte>(),
             new Dictionary<string, byte>(),
             new Dictionary<string, int>(),
-            [],
+            new NameMap([]),
             new Dictionary<string, byte>(),
             Taste: null,
             Feel: feel);
@@ -173,13 +173,13 @@ public class FeelVectorsTests : IDisposable
                     description TEXT, status TEXT, rating REAL, total_chapters TEXT, type TEXT,
                     year INTEGER, genres TEXT, authors TEXT, artists TEXT,
                     popularity_global_current INTEGER, content_rating TEXT,
-                    state TEXT, tags_v2 TEXT, cover_raw_url TEXT, cover_x250_x1 TEXT, cover_x250_x2 TEXT, published_start_date TEXT
+                    state TEXT, tags_v2 TEXT, cover_raw_url TEXT, cover_x250_x1 TEXT, cover_x250_x2 TEXT, cover_raw_thumbhash TEXT, published_start_date TEXT
                 );
                 INSERT INTO series VALUES
-                    (1, 'Seed A', NULL, NULL, NULL, 'desc', 'completed', 80, '10', 'manga', 2020, '[]', '[]', '[]', 100, 'safe', 'active', '[]', NULL, NULL, NULL, NULL),
-                    (2, 'Text Match', NULL, NULL, NULL, 'desc', 'completed', 80, '10', 'manga', 2020, '[]', '[]', '[]', 200, 'safe', 'active', '[]', NULL, NULL, NULL, NULL),
-                    (3, 'Feel Match', NULL, NULL, NULL, 'desc', 'completed', 80, '10', 'manga', 2020, '[]', '[]', '[]', 200, 'safe', 'active', '[]', NULL, NULL, NULL, NULL),
-                    (4, 'Cold Seed', NULL, NULL, NULL, 'desc', 'completed', 80, '10', 'manga', 2020, '[]', '[]', '[]', 200, 'safe', 'active', '[]', NULL, NULL, NULL, NULL);
+                    (1, 'Seed A', NULL, NULL, NULL, 'desc', 'completed', 80, '10', 'manga', 2020, '[]', '[]', '[]', 100, 'safe', 'active', '[]', NULL, NULL, NULL, NULL, NULL),
+                    (2, 'Text Match', NULL, NULL, NULL, 'desc', 'completed', 80, '10', 'manga', 2020, '[]', '[]', '[]', 200, 'safe', 'active', '[]', NULL, NULL, NULL, NULL, NULL),
+                    (3, 'Feel Match', NULL, NULL, NULL, 'desc', 'completed', 80, '10', 'manga', 2020, '[]', '[]', '[]', 200, 'safe', 'active', '[]', NULL, NULL, NULL, NULL, NULL),
+                    (4, 'Cold Seed', NULL, NULL, NULL, 'desc', 'completed', 80, '10', 'manga', 2020, '[]', '[]', '[]', 200, 'safe', 'active', '[]', NULL, NULL, NULL, NULL, NULL);
                 """;
             cmd.ExecuteNonQuery();
         }
@@ -469,7 +469,7 @@ public class FeelVectorsTests : IDisposable
                     description TEXT, status TEXT, rating REAL, total_chapters TEXT, type TEXT,
                     year INTEGER, genres TEXT, authors TEXT, artists TEXT,
                     popularity_global_current INTEGER, content_rating TEXT,
-                    state TEXT, tags_v2 TEXT, cover_raw_url TEXT, cover_x250_x1 TEXT, cover_x250_x2 TEXT, published_start_date TEXT
+                    state TEXT, tags_v2 TEXT, cover_raw_url TEXT, cover_x250_x1 TEXT, cover_x250_x2 TEXT, cover_raw_thumbhash TEXT, published_start_date TEXT
                 );
                 """;
             cmd.ExecuteNonQuery();
@@ -478,7 +478,7 @@ public class FeelVectorsTests : IDisposable
                 using var ins = dump.CreateCommand();
                 ins.CommandText = """
                     INSERT INTO series VALUES ($id, $title, NULL, NULL, NULL, 'desc', 'completed', 80, '10', 'manga',
-                        2020, '[]', '[]', '[]', 200, 'safe', 'active', '[]', NULL, NULL, NULL, NULL)
+                        2020, '[]', '[]', '[]', 200, 'safe', 'active', '[]', NULL, NULL, NULL, NULL, NULL)
                     """;
                 ins.Parameters.AddWithValue("$id", id);
                 ins.Parameters.AddWithValue("$title", $"Series {id}");
@@ -538,5 +538,36 @@ public class FeelVectorsTests : IDisposable
             embOptions, dumpOptions, store, cache, recoGraph, RecoGraphTuning.Default, coRead, CoReadTuning.Default,
             NullLogger<SemanticRecommender>.Instance, pageShareCache: textTable, feelPageShare: feelTable);
         return (recommender, cache, store);
+    }
+
+    [Fact]
+    public async Task Full_feel_coverage_still_falls_back_to_text_when_unindexed_seed_carries_most_weight()
+    {
+        // Every indexed row (1, 2, 3, 7) has a feel vector, so index.FeelCoversEveryRow is true.
+        // Seed 99 exists only in embeddings.db (e.g. an unindexed novel/merged row) on text axis 2.
+        var (recommender, cache, store) = Fixture(
+            "full-feel-unindexed-seed",
+            (1, 0, 0),
+            (2, 0, 1),
+            (3, 1, 0),
+            (7, 2, 3));
+
+        var unindexedText = new float[EmbeddingModelProfile.Base.Dimensions];
+        unindexedText[2] = 1f;
+        store.UpsertBatch([(99L, "h99", unindexedText)]);
+
+        var index = await cache.GetAsync();
+        Assert.NotNull(index);
+        Assert.True(index.FeelCoversEveryRow);
+        Assert.False(index.TryGetRow(99L, out _));
+
+        // Seed 99 carries 80% of weight (feel covers 20% < 60%): must fall back to text space.
+        var picks = await recommender.GetSimilarAsync(
+            [1L, 99L], [], limit: 4, seedWeights: new Dictionary<long, double> { [1] = 1, [99] = 4 },
+            coGraph: false, coRead: false, taste: false, ease: false, feel: true);
+        var ids = picks.Select(p => p.ProviderId).ToList();
+        Assert.Contains("7", ids);
+        Assert.Contains("2", ids);
+        Assert.DoesNotContain("3", ids);
     }
 }

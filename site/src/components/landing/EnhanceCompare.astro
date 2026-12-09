@@ -1,0 +1,41 @@
+---
+import { getImage } from 'astro:assets';
+import original from '../../assets/landing/enhance-original.png';
+import upscaled from '../../assets/landing/enhance-maki-2x.png';
+
+const before = await getImage({ src: original, format: 'webp', quality: 95 });
+const after = await getImage({ src: upscaled, format: 'webp', quality: 92 });
+---
+
+<figure class="compare-fig">
+  <div class="compare" data-compare style={`--pos: 50%; aspect-ratio: ${upscaled.width} / ${upscaled.height};`}>
+    <img class="compare-img" src={before.src} width={original.width} height={original.height} alt="A webtoon panel at its source size, stretched to fit" loading="lazy" decoding="async" />
+    <img class="compare-img compare-after" src={after.src} width={upscaled.width} height={upscaled.height} alt="The same panel upscaled with Maki 2x" loading="lazy" decoding="async" />
+    <span class="compare-tag">Original</span>
+    <span class="compare-tag compare-tag-after">Maki 2x</span>
+    <span class="compare-line" aria-hidden="true"><span class="compare-knob"><svg viewBox="0 0 24 24"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span></span>
+    <input type="range" min="0" max="100" step="1" value="50" aria-label="Compare the original page with Maki 2x" />
+  </div>
+  <figcaption>The panel at its source size, stretched by the browser, against the same panel through Maki 2x. Drag to compare.</figcaption>
+</figure>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-compare]').forEach((el) => {
+    const input = el.querySelector<HTMLInputElement>('input')!;
+    const update = () => el.style.setProperty('--pos', `${input.value}%`);
+    input.addEventListener('input', update);
+    const moveTo = (x: number) => {
+      const r = el.getBoundingClientRect();
+      input.value = String(Math.round(Math.min(100, Math.max(0, ((x - r.left) / r.width) * 100))));
+      update();
+    };
+    el.addEventListener('pointerdown', (e) => {
+      el.setPointerCapture(e.pointerId);
+      moveTo(e.clientX);
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (el.hasPointerCapture(e.pointerId)) moveTo(e.clientX);
+    });
+    update();
+  });
+</script>

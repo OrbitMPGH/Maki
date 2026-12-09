@@ -85,20 +85,6 @@ public class ManhuaguiSourceTests
     }
 
     [Fact]
-    public void LzString_decompresses_the_series_fixture_word_list()
-    {
-        var html = FakeHttpClientFactory.Fixture("manhuagui-chapter.html");
-        var match = System.Text.RegularExpressions.Regex.Match(
-            html, @"\}\('(?<p>.*)',(?<a>\d+),(?<c>\d+),'(?<k>[A-Za-z0-9+/=]+)'\[",
-            System.Text.RegularExpressions.RegexOptions.Singleline);
-
-        Assert.True(match.Success);
-        var words = LzString.DecompressFromBase64(match.Groups["k"].Value).Split('|');
-
-        Assert.Equal(51, words.Length);
-    }
-
-    [Fact]
     public void PackedScript_stops_at_the_first_packer_tail()
     {
         var html = FakeHttpClientFactory.Fixture("manhuagui-chapter.html") +

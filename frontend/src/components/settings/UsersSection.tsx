@@ -1,3 +1,4 @@
+import '../../styles/settings.css'
 import { type FormEvent, type ReactNode, useMemo, useState } from 'react'
 import {
   ActionIcon,
@@ -398,9 +399,9 @@ function UserModal({ target, onClose }: { target: UserSummary | 'new'; onClose: 
 
   const grantedCount = granted.size
   const permissionGroups: { key: PermissionGroup; label: ReactNode; icon: ReactNode }[] = [
-    { key: 'library', label: <Trans>Library</Trans>, icon: <IconLibrary size={14} /> },
-    { key: 'downloads', label: <Trans>Downloads</Trans>, icon: <IconDownload size={14} /> },
-    { key: 'sharing', label: <Trans>Reading and sharing</Trans>, icon: <IconBook size={14} /> },
+    { key: 'library', label: <Trans>Library</Trans>, icon: <IconLibrary size={16} /> },
+    { key: 'downloads', label: <Trans>Downloads</Trans>, icon: <IconDownload size={16} /> },
+    { key: 'sharing', label: <Trans>Reading and sharing</Trans>, icon: <IconBook size={16} /> },
   ]
   const cannotSubmit = !username.trim() || (isNew && password.length < 10)
 

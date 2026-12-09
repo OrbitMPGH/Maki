@@ -1202,7 +1202,22 @@ public class TorrentUpgradeService(
     }
 
     private static readonly TimeSpan VolumeMapLifetime = TimeSpan.FromHours(12);
-    private static readonly ConcurrentDictionary<(string Source, string Id), (DateTimeOffset At, IReadOnlyDictionary<decimal, int> Map)> VolumeMaps = new();
+    internal static readonly ConcurrentDictionary<(string Source, string Id), (DateTimeOffset At, IReadOnlyDictionary<decimal, int> Map)> VolumeMaps = new();
+
+    /// <summary>Drops the volume maps past their lifetime, which a read only skips, and returns how many went.</summary>
+    public static int DropExpiredVolumeMaps(DateTimeOffset now)
+    {
+        var dropped = 0;
+        foreach (var pair in VolumeMaps)
+        {
+            if (now - pair.Value.At >= VolumeMapLifetime && VolumeMaps.TryRemove(pair))
+            {
+                dropped++;
+            }
+        }
+
+        return dropped;
+    }
 
     /// <summary>Chapter number to volume from the series' first enabled volume-capable mapping, kept for a while; empty when it cannot be had.</summary>
     private async Task<IReadOnlyDictionary<decimal, int>> VolumeMapAsync(int seriesId, CancellationToken ct)

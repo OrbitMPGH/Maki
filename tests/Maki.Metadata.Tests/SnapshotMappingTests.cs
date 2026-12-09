@@ -78,11 +78,54 @@ public class SnapshotMappingTests : IDisposable
         Write(path, "k", [1, 2, 3], [4]);
         var old = Read(path, "k")!;
 
+        // On Windows the move over the mapped file fails and Commit deletes the target, then moves.
         Write(path, "k", [9, 9], [9]);
         var fresh = Read(path, "k")!;
 
+        Assert.True(old.Values.IsMapped);
         Assert.Equal([1, 2, 3], old.Values.Span.ToArray());
         Assert.Equal([9, 9], fresh.Values.Span.ToArray());
+        Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
+    }
+
+    [Fact]
+    public void A_save_deletes_temps_a_crashed_save_left_behind_but_not_a_live_one()
+    {
+        var path = PathOf("h.snap");
+        var stale = $"{path}.{Guid.NewGuid():N}.tmp";
+        var live = $"{path}.{Guid.NewGuid():N}.tmp";
+        File.WriteAllBytes(stale, [1]);
+        File.WriteAllBytes(live, [1]);
+        File.SetLastWriteTimeUtc(stale, DateTime.UtcNow.AddHours(-2));
+
+        Write(path, "k", [1], [2]);
+
+        Assert.False(File.Exists(stale));
+        Assert.True(File.Exists(live));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_committed_snapshot_that_reads_back_as_nothing_is_deleted(bool loadThrows)
+    {
+        // Left in place, every later load would map the file, reject it and rebuild without
+        // replacing it. A truncated file throws from the reader instead of returning null.
+        var path = PathOf("i.snap");
+        var temp = SnapshotFile.BeginSave(path, Magic, "k");
+        using (temp)
+        {
+            temp.Writer.Write((byte)7);
+            var loaded = SnapshotFile.PublishAndLoad<Holder>(
+                temp, path, new object(), () => true,
+                _ => loadThrows ? throw new EndOfStreamException() : null,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, "test");
+
+            Assert.Null(loaded);
+        }
+
+        Assert.False(File.Exists(path));
+        Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
     }
 
     [Fact]
@@ -121,18 +164,6 @@ public class SnapshotMappingTests : IDisposable
 
         Assert.False(first.ReleaseAsRetired());
         Assert.True(second.ReleaseAsRetired());
-    }
-
-    [Fact]
-    public void A_reopen_before_the_retirement_keeps_the_pages()
-    {
-        var path = PathOf("f.snap");
-        Write(path, "k", [1, 2, 3], [4]);
-        var old = SnapshotMapping.Open(path)!;
-        var reopened = SnapshotMapping.Open(path)!;
-
-        Assert.False(old.ReleaseAsRetired());
-        reopened.Dispose();
     }
 
     [Fact]

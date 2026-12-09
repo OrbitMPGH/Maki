@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.IO.Compression;
 using System.Xml;
@@ -34,8 +35,6 @@ public sealed record ComicInfoProvenance(string? Source, string? Url, QualityTie
 
 public static class ComicInfoPages
 {
-    /// <summary>Bytes read from the start of an archived page to find its size from the header.</summary>
-    private const int HeaderBytes = 64 * 1024;
 
     /// <summary>
     /// The Pages block: every page by its index in reading order, the first marked as the front
@@ -61,44 +60,61 @@ public static class ComicInfoPages
 
     /// <summary>Whether each page file is wider than tall, from its header. An unreadable page counts as not wide.</summary>
     public static List<bool> WideFromFiles(IReadOnlyList<string> pageFiles) =>
-        pageFiles.Select(file =>
+        pageFiles.Select(IsWideFile).ToList();
+
+    /// <summary>Whether one page file is wider than tall, from its header. An unreadable page counts as not wide.</summary>
+    public static bool IsWideFile(string file)
+    {
+        try
         {
-            try
-            {
-                var header = ImageCodec.IdentifyFile(file);
-                return header.Width > header.Height;
-            }
-            catch (Exception)
-            {
-                return false;
-            }
-        }).ToList();
+            var header = ImageCodec.IdentifyFile(file);
+            return header.Width > header.Height;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
 
     /// <summary>
     /// The same for pages already in an archive, reading only the start of each entry: the size sits
     /// in the header, so a whole volume costs a few megabytes rather than every page's bytes.
     /// </summary>
-    public static List<bool> WideFromArchive(ZipArchive archive, IReadOnlyList<string> pageNames) =>
-        pageNames.Select(name =>
+    public static List<bool> WideFromArchive(ZipArchive archive, IReadOnlyList<string> pageNames)
+    {
+        var result = new List<bool>(pageNames.Count);
+        var buffer = ArrayPool<byte>.Shared.Rent(ImageCodec.HeaderPrefixBytes);
+        try
         {
-            try
+            foreach (var name in pageNames)
             {
-                if (archive.GetEntry(name) is not { } entry)
+                try
                 {
-                    return false;
-                }
+                    if (archive.GetEntry(name) is not { } entry)
+                    {
+                        result.Add(false);
+                        continue;
+                    }
 
-                var buffer = new byte[(int)Math.Min(HeaderBytes, entry.Length)];
-                using var stream = entry.Open();
-                var read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
-                var header = ImageCodec.TryIdentify(buffer[..read]);
-                return header is { } h && h.Width > h.Height;
+                    var toRead = (int)Math.Min(ImageCodec.HeaderPrefixBytes, entry.Length);
+                    using var stream = entry.Open();
+                    var read = stream.ReadAtLeast(buffer.AsSpan(0, toRead), toRead, throwOnEndOfStream: false);
+                    var header = ImageCodec.TryIdentify(buffer.AsSpan(0, read));
+                    result.Add(header is { } h && h.Width > h.Height);
+                }
+                catch (Exception)
+                {
+                    result.Add(false);
+                }
             }
-            catch (Exception)
-            {
-                return false;
-            }
-        }).ToList();
+
+            return result;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
 
     /// <summary>
     /// ComicInfo's Notes for a file: the source, the URL and the quality tier, each only when known.

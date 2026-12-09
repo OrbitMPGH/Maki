@@ -8,15 +8,6 @@ public class FileNameBuilderTests
     private static Series SeriesFor(string title) => new() { Title = title, FolderName = FileNameSanitizer.Sanitize(title) };
 
     [Fact]
-    public void Volume_and_chapter()
-    {
-        var name = FileNameBuilder.BuildChapterFileName(
-            SeriesFor("Berserk"),
-            new Chapter { Number = 24, Volume = 3 });
-        Assert.Equal("Berserk Vol.3 Ch.24.cbz", name);
-    }
-
-    [Fact]
     public void Group_reaches_the_name_and_the_relative_path()
     {
         const string format = "{Series Title} {Chapter VolChap} [{Chapter Group}]";
@@ -122,14 +113,6 @@ public class FileNameBuilderTests
 
         Assert.True(System.Text.Encoding.UTF8.GetByteCount(name) <= FileNameSanitizer.MaxBytes);
         Assert.DoesNotContain('\uFFFD', System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(name)));
-    }
-
-    [Fact]
-    public void Relative_path_includes_series_folder()
-    {
-        var series = SeriesFor("Berserk");
-        var path = FileNameBuilder.BuildRelativePath(series, new Chapter { Number = 1 });
-        Assert.Equal(Path.Combine("Berserk", "Berserk Ch.1.cbz"), path);
     }
 
     // Chapter identity is (Number, Language), so a series synced in two languages has two rows

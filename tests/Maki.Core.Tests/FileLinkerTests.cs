@@ -80,15 +80,22 @@ public class FileLinkerTests : IDisposable
     }
 
     [Fact]
-    public void Place_CopyLeavesNoPartialFileAndRefusesAnExistingTarget()
+    public void TryHardlink_HandlesLongPathsOnWindows()
     {
-        var source = Write("source.cbz", "payload");
-        var target = Write("target.cbz", "already here");
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
 
-        Assert.ThrowsAny<IOException>(() => FileLinker.Place(source, target, preferHardlink: false));
+        var nested = Path.Combine(_dir, new string('a', 100), new string('b', 100), new string('c', 60));
+        Directory.CreateDirectory(nested);
+        var source = Path.Combine(nested, "source.cbz");
+        var target = Path.Combine(nested, "linked.cbz");
+        Assert.True(target.Length >= 260);
+        File.WriteAllText(source, "payload");
 
-        Assert.Equal("already here", File.ReadAllText(target));
-        Assert.False(File.Exists(target + ".partial"));
+        Assert.Equal(FilePlacement.Hardlinked, FileLinker.Place(source, target, preferHardlink: true));
+        Assert.Equal("payload", File.ReadAllText(target));
     }
 
     [Fact]

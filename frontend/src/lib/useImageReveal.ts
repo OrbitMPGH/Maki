@@ -1,0 +1,62 @@
+import { useCallback, useLayoutEffect, useRef, type RefObject, type SyntheticEvent } from 'react'
+import { reduceMotion } from './a11yPrefs'
+
+/**
+ * Fades an image in once it finishes loading without flashing cached images or re-rendering per cover.
+ * The fade runs when the image mounts and again whenever `src` changes, so a caller that swaps the
+ * URL for a sharper copy of the same picture passes a key that stays put across the swap instead.
+ * `externalRef`, when given, is kept pointing at the image.
+ */
+export function useImageReveal(
+  src: string | null | undefined,
+  skip = false,
+  externalRef?: RefObject<HTMLImageElement | null>,
+) {
+  const ownRef = useRef<HTMLImageElement | null>(null)
+  const elRef = externalRef ?? ownRef
+  const skipRef = useRef(skip)
+  skipRef.current = skip
+
+  const ref = useCallback(
+    (el: HTMLImageElement | null) => {
+      elRef.current = el
+      if (!skipRef.current) markPending(el)
+    },
+    [elRef],
+  )
+
+  useLayoutEffect(() => {
+    const el = elRef.current
+    if (!el || !src || skip || reduceMotion()) {
+      if (el) delete el.dataset.pending
+      return
+    }
+    if (el.complete) {
+      delete el.dataset.pending
+    } else {
+      el.dataset.pending = ''
+    }
+  }, [src, skip, elRef])
+
+  return { ref, onLoad: revealImage, onError: revealImage } as const
+}
+
+function revealImage(e: SyntheticEvent<HTMLImageElement>) {
+  delete e.currentTarget.dataset.pending
+}
+
+function markPending(el: HTMLImageElement | null) {
+  if (el && !el.complete && !reduceMotion()) el.dataset.pending = ''
+}
+
+/**
+ * Hook-free `useImageReveal` for covers drawn in a loop, with the slower fade meant for crossing
+ * over a ThumbHash painted on the frame behind the image. Covers a list keys by item; a changed
+ * `src` on the same element is not faded. No `onError`: `coverFallback` answers every failure with
+ * another `src`, and revealing on the error would show that one without the fade.
+ */
+export const fadeInImage = {
+  ref: markPending,
+  onLoad: revealImage,
+  'data-fade': '',
+} as const

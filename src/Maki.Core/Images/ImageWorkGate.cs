@@ -74,17 +74,98 @@ public static class ImageWorkGate
     private static readonly WeightedGate BackgroundConversionMemory = new(BackgroundConversionBudgetMegabytes);
 
     /// <summary>
-    /// An AVIF encode runs on <see cref="ImageCodec.EncoderThreads"/> threads, so AVIF pages also take
-    /// one of half the limit, rounded up. WebP is single-threaded and keeps one page per permit.
+    /// Encodes that already parallelize internally across two lanes (AVIF via <see cref="ImageCodec.EncoderThreads"/>,
+    /// multi-threaded JPEG XL via <c>jxl_threads</c>, and two-piece splits) take one of half the conversion limit,
+    /// rounded up. Single-threaded unsplit WebP keeps one page per permit.
     /// </summary>
-    private static readonly WeightedGate AvifConversions = new(AvifLimit(Parallelism));
+    private static readonly WeightedGate MultiThreadedConversions = new(HalfLimit(Parallelism));
+
+    /// <summary>
+    /// Four-lane background splits (AVIF encoding two two-thread pieces, or multi-threaded JPEG XL splits using
+    /// up to four threads) scale with <see cref="QuarterLimit"/> so higher limits still scale while default
+    /// four-core passes keep one decoded strip in memory at a time and never block foreground previews.
+    /// </summary>
+    private static readonly WeightedGate BackgroundQuarterConversions = new(QuarterLimit(Parallelism));
 
     private static int _conversionLimit = Parallelism;
 
-    private static int AvifLimit(int limit) => (limit + 1) / 2;
+    private static int HalfLimit(int limit) => (limit + 1) / 2;
+
+    private static int QuarterLimit(int limit) => (limit + 3) / 4;
 
     /// <summary>How many encodes of one kind run at once at the current limit.</summary>
-    public static int ConversionsInFlight(bool avif) => avif ? AvifLimit(ConversionLimit) : ConversionLimit;
+    public static int ConversionsInFlight(bool avif) => avif ? HalfLimit(ConversionLimit) : ConversionLimit;
+
+    /// <summary>How many pages of this weight can run concurrently in the conversion gate.</summary>
+    internal static int InFlightSlotsFor(ConversionWeight weight, bool background)
+    {
+        var limit = ConversionLimit;
+        var useHalfLane = weight.Avif || (weight.MultiThreaded && HalfLimit(limit) >= 2);
+        var lanes = background && weight.HeavySplit ? QuarterLimit(limit)
+            : useHalfLane ? HalfLimit(limit)
+            : limit;
+        var budget = background ? BackgroundConversionBudgetMegabytes : ConversionBudgetMegabytes;
+        var byBudget = Math.Max(1, budget / Math.Max(1, weight.Megabytes));
+        return Math.Max(1, Math.Min(lanes, byBudget));
+    }
+
+    /// <summary>
+    /// libjxl worker threads for a page conversion encode. At limit &gt;= 3 normal pages share the limit
+    /// as two-thread pairs (cutting concurrent libjxl encoders in half); a tall page that runs alone in its
+    /// budget gets up to four threads so all cores stay saturated. At limit &lt;= 2 small pages stay
+    /// single-threaded so two pages overlap decode and zip I/O without per-page thread-pool overhead.
+    /// </summary>
+    internal static int JxlThreadsFor(ConversionWeight weight, bool background)
+    {
+        if (!JpegXl.ThreadsAvailable)
+        {
+            return 1;
+        }
+
+        var limit = ConversionLimit;
+        if (limit <= 1)
+        {
+            return 1;
+        }
+
+        var budget = background ? BackgroundConversionBudgetMegabytes : ConversionBudgetMegabytes;
+        if (weight.Megabytes > budget / 2 || (background && weight.HeavySplit && limit >= 3))
+        {
+            return Math.Clamp(limit, 1, 4);
+        }
+
+        return HalfLimit(limit) >= 2 ? 2 : 1;
+    }
+
+    /// <summary>Default libjxl threads for standalone conversion calls (previews, estimates, direct API callers).</summary>
+    internal static int DefaultJxlThreads() =>
+        JpegXl.ThreadsAvailable && ConversionLimit >= 2 ? 2 : 1;
+
+    /// <summary>How many split pieces one <see cref="TallPageSplitter.Split"/> call encodes at once for <paramref name="encoding"/>.</summary>
+    internal static int SplitPieceParallelism(PageEncoding encoding, int? limitOverride = null)
+    {
+        var limit = limitOverride ?? ConversionLimit;
+        if (limit < 3)
+        {
+            return 1;
+        }
+
+        return encoding switch
+        {
+            PageEncoding.Jxl when JpegXl.ThreadsAvailable => 1,
+            _ => 2
+        };
+    }
+
+    /// <summary>How many split pieces one <see cref="TallPageSplitter.Split"/> call encodes at once for <paramref name="encoding"/>.</summary>
+    internal static int SplitPieceParallelism(SplitEncoding encoding, int maxPieces) =>
+        Math.Max(1, Math.Min(maxPieces, SplitPieceParallelism(encoding switch
+        {
+            SplitEncoding.Avif => PageEncoding.Avif,
+            SplitEncoding.Jxl => PageEncoding.Jxl,
+            SplitEncoding.Png or SplitEncoding.LosslessWebp => PageEncoding.LosslessWebp,
+            _ => PageEncoding.Webp
+        })));
 
     /// <summary>The highest conversion limit an admin can set.</summary>
     public static int MaxConversionLimit => Math.Max(Environment.ProcessorCount, 1);
@@ -98,11 +179,12 @@ public static class ImageWorkGate
         var next = Math.Clamp(limit ?? Parallelism, 1, MaxConversionLimit);
         var previous = Interlocked.Exchange(ref _conversionLimit, next);
         Conversions.Resize(next - previous);
-        AvifConversions.Resize(AvifLimit(next) - AvifLimit(previous));
+        MultiThreadedConversions.Resize(HalfLimit(next) - HalfLimit(previous));
+        BackgroundQuarterConversions.Resize(QuarterLimit(next) - QuarterLimit(previous));
     }
 
     /// <summary>
-    /// A page conversion encode: one of <see cref="ConversionLimit"/>, for an AVIF page also one of
+    /// A page conversion encode: one of <see cref="ConversionLimit"/>, for an AVIF or multi-threaded page also one of
     /// <see cref="ConversionsInFlight"/>, plus its encoder memory. A page heavier than the whole budget
     /// runs alone. <paramref name="background"/> work (the queue and the library pass) also takes its
     /// memory from <see cref="BackgroundConversionBudgetMegabytes"/>, first, so a page waiting there holds
@@ -112,7 +194,7 @@ public static class ImageWorkGate
         Func<T> work, ConversionWeight weight, CancellationToken ct, bool background = false)
     {
         var megabytes = Math.Clamp(weight.Megabytes, 1, ConversionBudgetMegabytes);
-        var taken = new List<(WeightedGate Gate, int Weight)>(4);
+        var taken = new List<(WeightedGate Gate, int Weight)>(5);
         try
         {
             if (background)
@@ -120,12 +202,18 @@ public static class ImageWorkGate
                 var share = Math.Min(megabytes, BackgroundConversionBudgetMegabytes);
                 await BackgroundConversionMemory.WaitAsync(share, ct);
                 taken.Add((BackgroundConversionMemory, share));
+
+                if (weight.HeavySplit)
+                {
+                    await BackgroundQuarterConversions.WaitAsync(1, ct);
+                    taken.Add((BackgroundQuarterConversions, 1));
+                }
             }
 
-            if (weight.Avif)
+            if (weight.Avif || (weight.MultiThreaded && HalfLimit(ConversionLimit) >= 2))
             {
-                await AvifConversions.WaitAsync(1, ct);
-                taken.Add((AvifConversions, 1));
+                await MultiThreadedConversions.WaitAsync(1, ct);
+                taken.Add((MultiThreadedConversions, 1));
             }
 
             await Conversions.WaitAsync(1, ct);
@@ -152,24 +240,63 @@ public static class ImageWorkGate
     }
 
     /// <summary>
-    /// Peak encoder memory per pixel, measured on 1.8 to 16 MP pages at one thread and rounded up:
-    /// AVIF 24 to 49, lossless WebP 23 to 37, lossy WebP 12 to 24 with sharp YUV and about two thirds
-    /// of that without. A page of fewer than three bands never gets sharp YUV; whether an RGB page is
-    /// grey is only known after the decode, so it is charged as colour. JPEG XL at effort 3 measured 32
-    /// to 34 on upscaled colour pages (research/image-formats/2026-11-12-jpegxl), on one thread like WebP.
+    /// Peak encoder memory per pixel, measured on 1.8 to 14.4 MP pages including rotated, progressive and
+    /// noisy inputs: AVIF up to 50 per tile pixel (large even-sized pages without alpha tile via
+    /// <see cref="AvifGrid"/>), lossless WebP and JPEG XL 36, lossy WebP 16 without sharp YUV.
     /// </summary>
-    public static int BytesPerPixel(PageEncoding encoding, bool sharpYuv) => encoding switch
+    public static int BytesPerPixel(PageEncoding encoding) => encoding switch
     {
         PageEncoding.Avif => 50,
         PageEncoding.LosslessWebp or PageEncoding.Jxl => 36,
-        _ => sharpYuv ? 24 : 16
+        _ => 16
     };
 
-    /// <summary>What encoding a page of this size costs: its megapixels times <see cref="BytesPerPixel"/>, plus 10 MB.</summary>
+    /// <summary>What encoding a page of this size costs: its encoder peak plus 10 MB.</summary>
     public static ConversionWeight WeighConversion(int width, int height, int bands, PageEncoding encoding)
     {
-        var megabytes = (long)width * height * BytesPerPixel(encoding, bands >= 3) / (1 << 20) + EncodeOverheadMegabytes;
-        return new ConversionWeight((int)Math.Clamp(megabytes, 1, ConversionBudgetMegabytes), encoding == PageEncoding.Avif);
+        var megabytes = encoding == PageEncoding.Avif
+            ? AvifGrid.EstimatedPeakMegabytes(width, height, bands, BytesPerPixel(encoding), EncodeOverheadMegabytes)
+            : (long)width * height * BytesPerPixel(encoding) / (1 << 20) + EncodeOverheadMegabytes;
+        var avif = encoding == PageEncoding.Avif;
+        var multiThreaded = encoding == PageEncoding.Jxl && JpegXl.ThreadsAvailable;
+        return new ConversionWeight((int)Math.Clamp(megabytes, 1, ConversionBudgetMegabytes), avif, multiThreaded);
+    }
+
+    /// <summary>
+    /// What splitting a tall strip costs: the full decoded raster plus source-decoder working buffers held
+    /// during <see cref="ImageCodec.LoadForSplit"/>, plus the heaviest legal pieces encoded concurrently
+    /// (up to <paramref name="maxPieceHeight"/> rows each).
+    /// </summary>
+    internal static ConversionWeight WeighSplitConversion(int width, int height, int maxPieceHeight, int bands,
+        PageEncoding encoding, bool heavySourceDecoder)
+    {
+        var rasterBytesPerPixel = Math.Max(bands, 1) + (heavySourceDecoder ? 3 : 0);
+        var stripMb = (long)width * height * rasterBytesPerPixel / (1 << 20);
+        var piece = WeighConversion(width, maxPieceHeight, bands, encoding);
+        if (encoding == PageEncoding.Avif)
+        {
+            // A piece just below the grid ceiling stays single-frame and can weigh more than a taller tiled piece.
+            var untiledHeight = AvifGrid.MaxUntiledHeight(width, maxPieceHeight);
+            if (untiledHeight > 0 && untiledHeight < maxPieceHeight)
+            {
+                var untiled = WeighConversion(width, untiledHeight, bands, encoding);
+                if (untiled.Megabytes > piece.Megabytes)
+                {
+                    piece = untiled;
+                }
+            }
+        }
+
+        var splitPieces = SplitPieceParallelism(encoding);
+        var heavySplit = encoding == PageEncoding.Avif && splitPieces > 1;
+        var multiThreaded = heavySplit || splitPieces > 1 || piece.MultiThreaded;
+        var totalMegabytes = stripMb + (long)piece.Megabytes * splitPieces;
+        return new ConversionWeight(
+            (int)Math.Clamp(totalMegabytes, 1, ConversionBudgetMegabytes),
+            piece.Avif,
+            MultiThreaded: multiThreaded,
+            HeavySplit: heavySplit,
+            SplitPieces: splitPieces);
     }
 
     /// <summary>The weight of a page that is not decoded, or whose header does not parse.</summary>
@@ -194,6 +321,9 @@ public static class ImageWorkGate
 
     private static int _active;
 
+    /// <summary>Whether any image decode or page conversion encode is currently in flight.</summary>
+    public static bool IsBusy => Volatile.Read(ref _active) > 0;
+
     private static readonly Timer IdleTrim = new(_ =>
     {
         if (Volatile.Read(ref _active) == 0)
@@ -217,6 +347,21 @@ public static class ImageWorkGate
         catch (Exception)
         {
             // The decode itself reports what is wrong with the bytes.
+            return 1;
+        }
+    }
+
+    /// <summary>The weight of decoding a seekable <paramref name="stream"/>, read from its header without copying; one when unknown.</summary>
+    public static int Weigh(Stream stream)
+    {
+        try
+        {
+            return ImageCodec.TryStreamShape(stream) is var (width, height, _)
+                ? Weigh(width, height)
+                : 1;
+        }
+        catch (Exception)
+        {
             return 1;
         }
     }
@@ -309,5 +454,6 @@ public static class ImageWorkGate
     }
 }
 
-/// <summary>What one conversion encode takes from <see cref="ImageWorkGate"/>: encoder memory, and whether it is AVIF.</summary>
-public readonly record struct ConversionWeight(int Megabytes, bool Avif);
+/// <summary>What one conversion encode takes from <see cref="ImageWorkGate"/>: encoder memory, whether it is AVIF, its internal parallelism class, and concurrent split pieces.</summary>
+public readonly record struct ConversionWeight(
+    int Megabytes, bool Avif, bool MultiThreaded = false, bool HeavySplit = false, int SplitPieces = 1);

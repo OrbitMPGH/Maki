@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { KeyboardEvent, PointerEvent } from 'react'
 
@@ -58,6 +58,8 @@ export function useColumnWidths<K extends string>(
   live.current = onLive
   const prepare = useRef(onPrepare)
   prepare.current = onPrepare
+  const abortDrag = useRef<(() => void) | null>(null)
+  useEffect(() => () => abortDrag.current?.(), [])
   const prepared = () => prepare.current?.({ ...latest.current }) ?? { ...latest.current }
 
   const persist = (next: Record<K, number>) => {
@@ -117,6 +119,7 @@ export function useColumnWidths<K extends string>(
         const handle = e.currentTarget
         const cell = handle.parentElement
         if (!cell) return
+        abortDrag.current?.()
         const startX = e.clientX
         const startWidth = renderedWidth(key, handle)
         let current = prepared()
@@ -138,14 +141,21 @@ export function useColumnWidths<K extends string>(
           pendingX = ev.clientX
           if (!frame) frame = requestAnimationFrame(apply)
         }
-        const onEnd = () => {
+        const cleanup = () => {
           handle.removeEventListener('pointermove', onMove)
           handle.removeEventListener('pointerup', onEnd)
           handle.removeEventListener('pointercancel', onEnd)
-          if (frame) cancelAnimationFrame(frame)
-          apply()
+          if (frame) {
+            cancelAnimationFrame(frame)
+            frame = 0
+          }
           document.body.classList.remove('column-resizing')
           delete handle.dataset.resizing
+          if (abortDrag.current === cleanup) abortDrag.current = null
+        }
+        const onEnd = () => {
+          cleanup()
+          apply()
           // A click (or the first half of a double-click) changes nothing, so it saves nothing either.
           if (!moved) return
           latest.current = current
@@ -156,6 +166,7 @@ export function useColumnWidths<K extends string>(
           live.current?.(current, key, 0)
         }
 
+        abortDrag.current = cleanup
         handle.setPointerCapture(e.pointerId)
         document.body.classList.add('column-resizing')
         handle.dataset.resizing = 'true'

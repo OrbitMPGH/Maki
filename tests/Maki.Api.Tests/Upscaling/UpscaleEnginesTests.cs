@@ -84,7 +84,6 @@ public sealed class UpscaleEnginesTests : IDisposable
     [Theory]
     [InlineData(null, "onnxruntime")]
     [InlineData("onnxruntime", "openvino")]
-    [InlineData("onnxruntime", "auto")]
     public void Onnx_runtime_by_setting_or_variable_schedules_nothing(string? variable, string setting)
     {
         Passed(Pin, NoPin);
@@ -98,7 +97,6 @@ public sealed class UpscaleEnginesTests : IDisposable
 
     [Theory]
     [InlineData("span-s")]
-    [InlineData("realesrgan-av3")]
     public void Other_models_stay_on_onnx_runtime_and_schedule_nothing(string model)
     {
         var choice = New("openvino").Choose(_catalog.Get(UpscaleModelId.Parse(model)), threads: 2);
@@ -338,7 +336,6 @@ public sealed class UpscaleEnginesTests : IDisposable
     [Theory]
     [InlineData(null, "auto", "auto")]
     [InlineData("openvino", "OpenVINO ", "openvino")]
-    [InlineData("onnxruntime", "gpu:discrete", "auto")]
     [InlineData("cpu", "onnxruntime", "onnxruntime")]
     [InlineData("gpu:integrated", "fast", "auto")]
     public async Task The_two_settings_read_leniently(string? device, string? cpuEngine, string expectedEngine)

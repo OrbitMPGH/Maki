@@ -4,11 +4,14 @@ import type { ReaderPrefs } from '../pages/reader/prefs'
 import type { QualityTierName } from './upgrades'
 import { t } from '@lingui/core/macro'
 import { getConnectivity } from '../lib/connectivity'
+import { avifParam, avifSupport, avifSupportNow, type AvifSupport } from '../lib/avifSupport'
 import { jpegXlSupported, jpegXlSupportedNow } from '../lib/enhance/jpegXl'
 import { randomUUID } from '../lib/uuid'
+import { OFFLINE_HEADER } from '../pwa/contract'
 import { queueOfflineWrite } from '../pwa/progressQueue'
-import { api, ApiError, apiRootNow, apiWithOrigin, authHeaders, getInitialize, trackedFetch } from './client'
-import { optimisticMerge } from './optimistic'
+import { api, ApiError, apiRootNow, apiWithOrigin, authHeaders, getInitialize, takePreload, trackedFetch } from './client'
+import { optimistic, optimisticMerge } from './optimistic'
+import { whenIdle } from '../lib/routePreload'
 
 export interface ReaderManifest {
   chapterId: number
@@ -142,11 +145,26 @@ export interface ChapterProgressDto {
  * This used to append the instance API key, which put it into browser history and into the access log
  * of every proxy the image request passed through.
  */
+export function pageUrlNow(chapterId: number, page: number, thumb = false, version?: string): string | null {
+  const apiRoot = apiRootNow()
+  const avif = thumb ? 'full' : avifSupportNow()
+  if (apiRoot === null || avif === null) return null
+  return buildPageUrl(apiRoot, chapterId, page, thumb, version, avif)
+}
+
 export async function pageUrl(chapterId: number, page: number, thumb = false, version?: string): Promise<string> {
-  const init = await getInitialize()
+  const [init, avif] = await Promise.all([getInitialize(), thumb ? Promise.resolve<AvifSupport>('full') : avifSupport()])
+  return buildPageUrl(init.apiRoot, chapterId, page, thumb, version, avif)
+}
+
+void avifSupport()
+
+// A thumbnail is made on the server, so only full pages ask for AVIF the browser can decode.
+function buildPageUrl(apiRoot: string, chapterId: number, page: number, thumb: boolean, version: string | undefined, avif: AvifSupport): string {
   const kind = thumb ? 'thumb' : 'page'
-  const query = version ? `?v=${encodeURIComponent(version)}` : ''
-  return `${init.apiRoot}/reader/chapter/${chapterId}/${kind}/${page}${query}`
+  const params = [version ? `v=${encodeURIComponent(version)}` : null, avifParam(avif)].filter(Boolean)
+  const query = params.length > 0 ? `?${params.join('&')}` : ''
+  return `${apiRoot}/reader/chapter/${chapterId}/${kind}/${page}${query}`
 }
 
 /**
@@ -241,6 +259,21 @@ export function useReaderManifest(chapterId: number) {
   return useQuery({
     queryKey: ['reader-manifest', chapterId],
     queryFn: async () => {
+      const preloaded = takePreload('reader')
+      if (preloaded && preloaded.id === chapterId) {
+        try {
+          const res = await preloaded.promise
+          if (res && res.ok) {
+            const servedOffline = res.headers.get(OFFLINE_HEADER) === '1'
+            const data = (await res.json()) as ReaderManifest
+            if (servedOffline) offlineManifests.add(chapterId)
+            else offlineManifests.delete(chapterId)
+            return data
+          }
+        } catch {
+          // Fall through to normal fetch on network/parse error.
+        }
+      }
       const { data, servedOffline } = await apiWithOrigin<ReaderManifest>(`/reader/chapter/${chapterId}`)
       if (servedOffline) offlineManifests.add(chapterId)
       else offlineManifests.delete(chapterId)
@@ -327,13 +360,15 @@ const warmed = new Set<number>()
 
 /**
  * Has the server start a chapter's credit page search before the reader asks, from where the next
- * chapter to read is shown (the series page, Home's Continue). The server checks the series' settings
- * and does nothing when credit pages are not hidden. Once per chapter per page load.
+ * chapter to read is shown (the series page, Home's Continue). Deferred until idle so it does not
+ * compete with initial page rendering or API bundles. Once per chapter per page load.
  */
 export function warmReaderCredits(chapterId: number): void {
   if (warmed.has(chapterId)) return
   warmed.add(chapterId)
-  api(`${readerCreditsUrl(chapterId)}/warm`, { method: 'POST' }).catch(() => warmed.delete(chapterId))
+  whenIdle(() => {
+    api(`${readerCreditsUrl(chapterId)}/warm`, { method: 'POST' }).catch(() => warmed.delete(chapterId))
+  })
 }
 
 /**
@@ -350,6 +385,8 @@ export async function prefetchReaderCredits(queryClient: QueryClient, chapterId:
   }
 }
 
+export const READER_USED_KEY = ['reader-used']
+
 /**
  * Whether the built-in reader has ever been used, and whether Kavita is connected. Kavita's state
  * comes from here rather than `useConnectionSettings('kavita')`, which is admin-only and 403s for
@@ -357,7 +394,7 @@ export async function prefetchReaderCredits(queryClient: QueryClient, chapterId:
  */
 export function useReaderUsed() {
   return useQuery({
-    queryKey: ['reader-used'],
+    queryKey: READER_USED_KEY,
     queryFn: () => api<{ used: boolean; kavita?: boolean }>('/reader/used'),
     staleTime: 60_000,
   })
@@ -386,9 +423,11 @@ export function useSeriesReadProgress(seriesId: number, enabled = true) {
   })
 }
 
+export const readerContinueKey = (seriesId: number) => ['reader-continue', seriesId]
+
 export function useContinueReading(seriesId: number, enabled = true) {
   return useQuery({
-    queryKey: ['reader-continue', seriesId],
+    queryKey: readerContinueKey(seriesId),
     queryFn: () =>
       api<{ chapterId: number; page: number } | null>(`/reader/series/${seriesId}/continue`).catch(
         () => null,
@@ -596,9 +635,15 @@ export function useToggleBookmark(chapterId: number) {
   return useMutation({
     mutationFn: (page: number) =>
       api<{ bookmarked: boolean }>(`/reader/chapter/${chapterId}/bookmark/${page}`, { method: 'PUT' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['reader-bookmarks', chapterId] })
-    },
+    ...optimistic<number>(queryClient, (page) => [
+      {
+        key: ['reader-bookmarks', chapterId],
+        update: (old: BookmarkDto[]) =>
+          old.some((b) => b.pageIndex === page)
+            ? old.filter((b) => b.pageIndex !== page)
+            : [...old, { id: -page - 1, chapterId, pageIndex: page, createdAt: new Date().toISOString() }],
+      },
+    ]),
   })
 }
 
@@ -620,6 +665,7 @@ export function useSetChaptersState(seriesId: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['reader-progress', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['reader-continue', seriesId] })
+      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId, 'summary'] })
       void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['series'] })
       void queryClient.invalidateQueries({ queryKey: ['home'] })
@@ -631,14 +677,102 @@ export function useSetChaptersState(seriesId: number) {
   })
 }
 
+interface ChapterReadFlight {
+  token: symbol
+  /** Original progress row before the first overlapping click on this chapter. */
+  baseRow: ChapterProgressDto | undefined
+  chain: Promise<unknown>
+}
+const chapterReadInFlight = new Map<number, ChapterReadFlight>()
+const seriesReadPendingCount = new Map<number, number>()
+
 export function useSetChapterRead(seriesId: number) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ chapterId, read }: { chapterId: number; read: boolean }) =>
-      api(`/reader/chapter/${chapterId}/${read ? 'read' : 'unread'}`, { method: 'POST' }),
-    onSuccess: () => {
+    mutationFn: ({ chapterId, read }: { chapterId: number; read: boolean }) => {
+      const flight = chapterReadInFlight.get(chapterId)
+      const prevChain = flight?.chain ?? Promise.resolve()
+      const next = prevChain
+        .catch(() => {})
+        .then(() => api(`/reader/chapter/${chapterId}/${read ? 'read' : 'unread'}`, { method: 'POST' }))
+      if (flight) flight.chain = next
+      return next
+    },
+    onMutate: async ({ chapterId, read }) => {
+      const token = Symbol('read')
+      seriesReadPendingCount.set(seriesId, (seriesReadPendingCount.get(seriesId) ?? 0) + 1)
+      const key = ['reader-progress', seriesId] as const
+      await queryClient.cancelQueries({ queryKey: key, exact: true })
+      const current = queryClient.getQueryData<ChapterProgressDto[]>(key)
+      const existingFlight = chapterReadInFlight.get(chapterId)
+      const baseRow = existingFlight ? existingFlight.baseRow : current?.find((p) => p.chapterId === chapterId)
+      chapterReadInFlight.set(chapterId, {
+        token,
+        baseRow,
+        chain: existingFlight?.chain ?? Promise.resolve(),
+      })
+      const nowIso = new Date().toISOString()
+      if (current) {
+        queryClient.setQueryData<ChapterProgressDto[]>(key, (old) => {
+          if (!old) return old
+          const idx = old.findIndex((p) => p.chapterId === chapterId)
+          if (read) {
+            const nextRow: ChapterProgressDto =
+              idx >= 0
+                ? { ...old[idx], completed: true, watched: false, unreadAt: null, updatedAt: nowIso }
+                : {
+                    chapterId,
+                    pageIndex: 0,
+                    pageCount: 0,
+                    completed: true,
+                    external: false,
+                    watched: false,
+                    unreadAt: null,
+                    updatedAt: nowIso,
+                  }
+            return idx >= 0 ? old.map((p, i) => (i === idx ? nextRow : p)) : [...old, nextRow]
+          }
+          if (idx < 0) return old
+          const nextRow: ChapterProgressDto = {
+            ...old[idx],
+            pageIndex: 0,
+            completed: false,
+            watched: false,
+            unreadAt: nowIso,
+            updatedAt: nowIso,
+          }
+          return old.map((p, i) => (i === idx ? nextRow : p))
+        })
+      }
+      return { token, chapterId, baseRow }
+    },
+    onError: (_err, _vars, ctx) => {
+      if (!ctx || chapterReadInFlight.get(ctx.chapterId)?.token !== ctx.token) return
+      const key = ['reader-progress', seriesId] as const
+      queryClient.setQueryData<ChapterProgressDto[]>(key, (old) => {
+        if (!old) return old
+        if (ctx.baseRow) {
+          const exists = old.some((p) => p.chapterId === ctx.chapterId)
+          return exists
+            ? old.map((p) => (p.chapterId === ctx.chapterId ? ctx.baseRow! : p))
+            : [...old, ctx.baseRow]
+        }
+        return old.filter((p) => p.chapterId !== ctx.chapterId)
+      })
+    },
+    onSettled: (_data, _err, vars, ctx) => {
+      if (ctx && chapterReadInFlight.get(vars.chapterId)?.token === ctx.token) {
+        chapterReadInFlight.delete(vars.chapterId)
+      }
+      const left = Math.max(0, (seriesReadPendingCount.get(seriesId) ?? 1) - 1)
+      if (left > 0) {
+        seriesReadPendingCount.set(seriesId, left)
+        return
+      }
+      seriesReadPendingCount.delete(seriesId)
       void queryClient.invalidateQueries({ queryKey: ['reader-progress', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['reader-continue', seriesId] })
+      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId, 'summary'] })
       void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['series'] })
       // Both Home rails are derived from ChapterProgress, and marking unread can move a series

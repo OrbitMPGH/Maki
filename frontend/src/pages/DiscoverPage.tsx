@@ -1,6 +1,6 @@
-// Loaded in the shell rather than the tab so it lands once, whichever tab opens first.
+import '../styles/discover.css'
 import { errorText } from '../api/errorText'
-import '@mantine/charts/styles.css'
+import { smallCoverUrl } from '../lib/coverSrcSet'
 import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -55,7 +55,6 @@ import {
   useRecommendations,
   useRootFolders,
   useSaveRecommendationDefaults,
-  useSeries,
   useSeriesIdLookup,
   useUiSettings,
   isRailKey,
@@ -70,7 +69,7 @@ import {
   type RecommendationRequest,
   type RecommendationApplyState,
 } from '../api/hooks'
-import { useLibraryCoverLookup } from '../api/seriesLookup'
+import { useLibraryCoverLookup, useSeriesLookup } from '../api/seriesLookup'
 import {
   CHAPTER_MAX,
   CHAPTER_MIN,
@@ -101,7 +100,8 @@ import { GENRE_LABELS } from '../components/CatalogueFilters'
 import { TagChip } from '../components/ui/TagChip'
 import { RecommenderDials } from '../components/discover/RecommenderDials'
 import { DiscoverSeedStrip } from '../components/discover/DiscoverSeedStrip'
-import { DiscoverDetailModal } from '../components/discover/DiscoverDetailModal'
+import { LazyDiscoverDetailModal } from '../components/discover/LazyDiscoverDetailModal'
+import { useDiscoverBrowseBundle } from '../api/bundles'
 import { FollowingRail } from '../components/discover/FollowingRail'
 import { LuckyButton } from '../components/LuckyButton'
 import { pickRandom } from '../lib/lucky'
@@ -114,7 +114,8 @@ import {
   RecommendationRow,
   type OpenItem,
 } from '../components/ui/DiscoverRail'
-import { type CatalogueSeed, NextPageSkeleton, PosterSkeletons as SharedPosterSkeletons, Results } from '../components/CatalogueBrowser'
+import { type CatalogueSeed, Results } from '../components/CatalogueBrowser'
+import { NextPageSkeleton, PosterSkeletons as SharedPosterSkeletons } from '../components/PosterSkeletons'
 import { FilterMatchCount, useTermFilters } from '../components/CatalogueRules'
 import { PresetMenu } from '../components/DiscoverPresets'
 import { AddRailButton, CustomRailSection } from '../components/rails/CustomRailSection'
@@ -150,7 +151,9 @@ import {
   type DensityPref,
 } from '../components/ui/viewPrefs'
 import { useModalHistory } from '../lib/useModalHistory'
+import { useTabFade } from '../lib/useTabSwitch'
 import { Callout } from '../components/ui/Callout'
+import { realLoad } from '../lib/routePreload'
 
 const DENSITY_VALUES: readonly Density[] = ['compact', 'default', 'comfortable']
 
@@ -204,8 +207,8 @@ function canonicalJson(value: unknown): string {
 }
 
 // Pulls in the charting library, which the Browse tab never needs.
-const TasteTab = lazy(() => import('./discover/TasteTab').then((m) => ({ default: m.TasteTab })))
-const ShortlistTab = lazy(() => import('./discover/ShortlistTab').then((m) => ({ default: m.ShortlistTab })))
+const TasteTab = lazy(realLoad(() => import('./discover/TasteTab').then((m) => ({ default: m.TasteTab }))))
+const ShortlistTab = lazy(realLoad(() => import('./discover/ShortlistTab').then((m) => ({ default: m.ShortlistTab }))))
 
 /** Whether a saved default constrains anything. An empty spec is how "no default" reads back. */
 function hasAnyDefault(d: RecommendationDefaults | undefined): boolean {
@@ -325,7 +328,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
   const { t } = useLingui()
   const renderLabel = useLabel()
   const tabsId = useId()
-  const { data: library } = useSeries()
+  const { data: library } = useSeriesLookup()
   const coverFor = useLibraryCoverLookup()
   const { data: rootFolders } = useRootFolders()
   const { viewMode, density } = prefs
@@ -349,20 +352,19 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
   const [contentRatings, setContentRatings] = usePageState<string[]>(`${MEM}:content-ratings`, [])
   const [credits, setCredits] = usePageState<CatalogueCredit[]>(`${MEM}:credits`, [])
 
-  // MangaBaka id → title, accumulated from the library and every seed search so selected
-  // seeds keep their labels even after the search box clears.
-  // Remembered too, or restored seeds would come back as bare ids until the library query lands.
+  // MangaBaka id → title for picked seeds, kept small in sessionStorage so restored seeds don't
+  // show as bare ids before the library query lands. Library titles stay in memory rather than
+  // serializing the entire library into sessionStorage on every mount/update.
   const [labelCache, setLabelCache] = usePageState<Record<string, string>>(`${MEM}:seed-labels`, {})
   const [coverCache, setCoverCache] = usePageState<Record<string, string | null>>(`${MEM}:seed-covers`, {})
-  useEffect(() => {
-    setLabelCache((prev) => {
-      const next = { ...prev }
-      for (const s of library ?? []) {
-        if (s.mangaBakaId != null) next[String(s.mangaBakaId)] = s.displayTitle
-      }
-      return next
-    })
-  }, [library, setLabelCache])
+  const seedLabels = useMemo(() => {
+    if (!library || library.length === 0) return labelCache
+    const merged: Record<string, string> = {}
+    for (const s of library) {
+      if (s.mangaBakaId != null && s.displayTitle) merged[String(s.mangaBakaId)] = s.displayTitle
+    }
+    return Object.assign(merged, labelCache)
+  }, [library, labelCache])
 
   // The request actually driving the query; `nonce` forces a refetch on Apply/Refresh.
   const [applied, setApplied] = usePageState<RecommendationRequest & { nonce: number }>(
@@ -655,7 +657,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
   const saveAsDefault = () => {
     const spec: RecommendationDefaults = {
       ...currentFilters(),
-      seeds: seedIds.map((id) => ({ id: Number(id), title: labelCache[id] ?? null })),
+      seeds: seedIds.map((id) => ({ id: Number(id), title: seedLabels[id] ?? null })),
       obscurity,
       diversity,
     }
@@ -733,7 +735,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
       luckyItems.map((item) => ({
         key: item.providerId,
         title: item.title,
-        coverUrl: item.thumbUrlHiDpi ?? item.thumbUrl ?? item.coverUrl,
+        coverUrl: smallCoverUrl(item.thumbUrl ?? item.thumbUrlHiDpi ?? item.coverUrl) ?? null,
       })),
     [luckyItems],
   )
@@ -753,7 +755,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
     credits, setCredits,
   }, { creators: true })
   const firstSeed = seedIds[0]
-  const firstSeedTitle = firstSeed == null ? null : (labelCache[firstSeed] ?? firstSeed)
+  const firstSeedTitle = firstSeed == null ? null : (seedLabels[firstSeed] ?? firstSeed)
   const firstSeedCover = firstSeed == null ? null : (coverFor(firstSeed) ?? coverCache[firstSeed] ?? null)
   const extraSeeds = seedIds.length - 1
   const tuningParts = [
@@ -773,7 +775,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
       editor: (
         <SeedPicker
           value={seedIds}
-          labels={labelCache}
+          labels={seedLabels}
           covers={coverCache}
           onPick={(pick) => {
             setLabelCache((prev) => ({ ...prev, [pick.id]: pick.title }))
@@ -846,7 +848,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
             className="series-tab"
             onClick={() => setSection('similar')}
           >
-            <IconCompass size={15} aria-hidden />
+            <IconCompass size={16} aria-hidden />
             <span>{appliedSeeded ? <Trans>Feels like your seeds</Trans> : <Trans>Because of what you collect</Trans>}</span>
             <span className="recommended-tab-count tnum">{formatNumber(totalSimilar)}</span>
           </button>
@@ -861,7 +863,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
             className="series-tab"
             onClick={() => setSection('related')}
           >
-            <IconAffiliate size={15} aria-hidden />
+            <IconAffiliate size={16} aria-hidden />
             <span>{appliedSeeded ? <Trans>Related to your seeds</Trans> : <Trans>Related to your library</Trans>}</span>
             <span className="recommended-tab-count tnum">{formatNumber(related.length)}</span>
           </button>
@@ -886,7 +888,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
               railDraft={() => ({
                 source: 'recommendations',
                 filters: currentFilters(),
-                seeds: seedIds.map((id) => ({ id: Number(id), title: labelCache[id] ?? null })),
+                seeds: seedIds.map((id) => ({ id: Number(id), title: seedLabels[id] ?? null })),
                 obscurity,
                 diversity,
               })}
@@ -984,18 +986,22 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
                 )}
               </WindowedItems>
             ) : (
-              <Stack gap="xs">
-                {similar.map((item) => (
-                  <RecommendationRow
-                    key={item.providerId}
-                    item={item}
-                    inLibrarySeriesId={seriesIdFor(item)}
-                    density={density}
-                    onOpen={setDetailItem}
-                    reasonOverride={engineReason(item)?.text}
-                  />
-                ))}
-              </Stack>
+              <WindowedItems items={similar} enabled={similar.length >= RECOMMENDED_WINDOW_MIN}>
+                {(slice, innerRef) => (
+                  <Stack ref={innerRef} gap="xs">
+                    {slice.map((item) => (
+                      <RecommendationRow
+                        key={item.providerId}
+                        item={item}
+                        inLibrarySeriesId={seriesIdFor(item)}
+                        density={density}
+                        onOpen={setDetailItem}
+                        reasonOverride={engineReason(item)?.text}
+                      />
+                    ))}
+                  </Stack>
+                )}
+              </WindowedItems>
             )}
             {isFetchingNextPage && <NextPageSkeleton density={density} viewMode={viewMode} />}
             {isFetchNextPageError && (
@@ -1017,7 +1023,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
                 <Button
                   variant="subtle"
                   size="xs"
-                  leftSection={<IconRefresh size={14} />}
+                  leftSection={<IconRefresh size={16} />}
                   loading={isFetching}
                   onClick={() => apply(true)}
                 >
@@ -1046,24 +1052,28 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
               )}
             </WindowedItems>
           ) : (
-            <Stack gap="xs">
-              {visibleRelated.map((item) => (
-                <RecommendationRow
-                  key={item.providerId}
-                  item={item}
-                  inLibrarySeriesId={seriesIdFor(item)}
-                  density={density}
-                  onOpen={setDetailItem}
-                  reasonOverride={engineReason(item)?.text}
-                />
-              ))}
-            </Stack>
+            <WindowedItems items={visibleRelated} enabled={visibleRelated.length >= RECOMMENDED_WINDOW_MIN}>
+              {(slice, innerRef) => (
+                <Stack ref={innerRef} gap="xs">
+                  {slice.map((item) => (
+                    <RecommendationRow
+                      key={item.providerId}
+                      item={item}
+                      inLibrarySeriesId={seriesIdFor(item)}
+                      density={density}
+                      onOpen={setDetailItem}
+                      reasonOverride={engineReason(item)?.text}
+                    />
+                  ))}
+                </Stack>
+              )}
+            </WindowedItems>
           )
         )}
       </div>
       </div>
 
-      <DiscoverDetailModal
+      <LazyDiscoverDetailModal
         item={detailItem}
         feedbackContext={{ surface: 'recommended' }}
         inLibrarySeriesId={detailItem ? seriesIdFor(detailItem) : null}
@@ -1411,22 +1421,30 @@ function DiscoverBrowseTab({
   const layout = draft?.sections ?? saved
   const on = (key: DiscoverSectionKey) => layout.find((s) => s.key === key)?.enabled ?? false
 
+  // Fetch the Browse tab rails in one bundle when cache is cold; individual hooks read from the
+  // cache keys seeded by the bundle (or fall back to their own endpoints if the bundle fails).
+  const browseBundlePending = useDiscoverBrowseBundle(refreshNonce, true)
+  const ready = !browseBundlePending
+
   // Every query is gated on the section that shows it, so a switched-off section costs nothing.
   // The hero is the exception that proves it: it borrows the recent-activity picks, and Trending
   // when those run short, so it keeps both of those alive on its own.
   // Start here draws one pick from each personal section, so it keeps those three alive on its own;
   // with no reading history it falls back to the genre rails, then to Trending.
-  const recent = useDiscoverRecentActivity(refreshNonce, on('recent') || on('hero'))
-  const { data: recentRail, isFetching: recentFetching } = recent
-  const { data: sideInterests, isFetching: sideInterestsFetching } = useDiscoverSideInterests(
+  const recent = useDiscoverRecentActivity(refreshNonce, ready && (on('recent') || on('hero')))
+  const { data: recentRail, isFetching: recentQueryFetching } = recent
+  const recentFetching = recentQueryFetching || browseBundlePending
+  const { data: sideInterests, isFetching: sideInterestsQueryFetching } = useDiscoverSideInterests(
     refreshNonce,
-    on('sideinterests') || on('hero'),
+    ready && (on('sideinterests') || on('hero')),
   )
+  const sideInterestsFetching = sideInterestsQueryFetching || browseBundlePending
   const cohortRequest = useMemo(() => ({}), [])
-  const { data: cohortRail, isFetching: cohortFetching, refetch: refetchCohort } = useDiscoverCohort(
+  const { data: cohortRail, isFetching: cohortQueryFetching, refetch: refetchCohort } = useDiscoverCohort(
     cohortRequest,
-    on('cohort') || on('hero'),
+    ready && (on('cohort') || on('hero')),
   )
+  const cohortFetching = cohortQueryFetching || browseBundlePending
   const personalSettled =
     !recentFetching && !sideInterestsFetching && !cohortFetching
   const noHistory =
@@ -1434,15 +1452,17 @@ function DiscoverBrowseTab({
     (recentRail?.items.length ?? 0) === 0 &&
     (cohortRail?.items.length ?? 0) === 0 &&
     (sideInterests ?? []).every((r) => r.items.length === 0)
-  const { data: genreRails, isFetching: genresFetching } = useDiscoverGenres(
+  const { data: genreRails, isFetching: genresQueryFetching } = useDiscoverGenres(
     refreshNonce,
-    on('genres') || (on('hero') && noHistory),
+    ready && (on('genres') || (on('hero') && noHistory)),
   )
+  const genresFetching = genresQueryFetching || browseBundlePending
   const heroNeedsTrending = on('hero') && noHistory && !genresFetching && (genreRails?.length ?? 0) === 0
-  const { data: rails, isFetching, error } = useDiscover(
+  const { data: rails, isFetching: railsQueryFetching, error } = useDiscover(
     refreshNonce,
-    on('trending') || on('catalogue') || heroNeedsTrending,
+    ready && (on('trending') || on('catalogue') || heroNeedsTrending),
   )
+  const isFetching = railsQueryFetching || browseBundlePending
   // The cohort rail has no per-user server cache to bust, and its request body never changes
   // shape, so its query key never changes and bumping refreshNonce wouldn't refetch it the way it
   // does for the rails above. Refetch it directly instead; skip the initial nonce so this doesn't
@@ -1732,7 +1752,7 @@ function DiscoverBrowseTab({
 
     following: (
       <FollowingRail
-        enabled={on('following')}
+        enabled={ready && on('following')}
         limit={40}
         seriesIdFor={seriesIdFor}
         onOpen={openDetail}
@@ -1927,7 +1947,7 @@ function DiscoverBrowseTab({
         />
       )}
 
-      <DiscoverDetailModal
+      <LazyDiscoverDetailModal
         item={detailItem}
         feedbackContext={{ surface: 'browse' }}
         inLibrarySeriesId={detailItem ? seriesIdFor(detailItem) : null}
@@ -1983,6 +2003,7 @@ export default function DiscoverPage() {
   const viewPrefs = useViewPrefs('discover')
   const showTools = (active === 'browse' && !editing) || active === 'recommended'
   const [tabTools, setTabTools] = useState<HTMLDivElement | null>(null)
+  const tabFade = useTabFade(active)
 
   return (
     <SurfaceFrame width="full" pageStyle="editorial">
@@ -2063,25 +2084,27 @@ export default function DiscoverPage() {
         </Tabs.List>
       </Tabs>
 
-      {active === 'recommended' ? (
-        <RecommendedTab prefs={viewPrefs} toolsTarget={tabTools} />
-      ) : active === 'taste' ? (
-        <Suspense fallback={<DelayedLoader />}>
-          <TasteTab />
-        </Suspense>
-      ) : active === 'shortlist' ? (
-        <Suspense fallback={<DelayedLoader />}>
-          <ShortlistTab />
-        </Suspense>
-      ) : (
-        <DiscoverBrowseTab
-          refreshNonce={refreshNonce}
-          onRefresh={refreshRails}
-          density={viewPrefs}
-          editing={editing}
-          onExitEditing={exitEditing}
-        />
-      )}
+      <div className="tab-panel-stage" {...tabFade}>
+        {active === 'recommended' ? (
+          <RecommendedTab prefs={viewPrefs} toolsTarget={tabTools} />
+        ) : active === 'taste' ? (
+          <Suspense fallback={<DelayedLoader />}>
+            <TasteTab />
+          </Suspense>
+        ) : active === 'shortlist' ? (
+          <Suspense fallback={<DelayedLoader />}>
+            <ShortlistTab />
+          </Suspense>
+        ) : (
+          <DiscoverBrowseTab
+            refreshNonce={refreshNonce}
+            onRefresh={refreshRails}
+            density={viewPrefs}
+            editing={editing}
+            onExitEditing={exitEditing}
+          />
+        )}
+      </div>
     </SurfaceFrame>
   )
 }

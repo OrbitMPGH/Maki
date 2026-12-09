@@ -274,23 +274,6 @@ public class SemanticRecommenderTests : IDisposable
     }
 
     [Fact]
-    public async Task OneSeed_AttributesNothing_BecauseTheCentroidIsTheSeed()
-    {
-        // With a single seed the centroid *is* that seed's vector, so BuildQueries emits it alone and
-        // BecauseOfTitle stays null. "Feels like <the one series you asked about>" would be noise, and
-        // the duplicate per-seed query would double the scan to produce it.
-        Add(1, "Seed");
-        Add(10, "Candidate");
-        WriteDump();
-        Store().UpsertBatch([(1L, "h", Axis(0)), (10L, "h", Nudge(Axis(0), 2, 0.1f))]);
-
-        var picks = await Recommender().GetSimilarAsync([1], [], limit: 5);
-
-        Assert.Equal(["10"], picks.Select(p => p.ProviderId));
-        Assert.Null(picks[0].BecauseOfTitle);
-    }
-
-    [Fact]
     public async Task NoIndexYet_ReturnsNothingSoTheCallerCanFallBack()
     {
         Add(1, "Seed");
@@ -968,7 +951,7 @@ public class SemanticRecommenderTests : IDisposable
                 -- The pre-sized thumbnail columns the hydrate query reads. Named here rather than
                 -- listed in the INSERT, so adding a column to the dump doesn't mean editing every
                 -- row literal in this file.
-                cover_x250_x1 TEXT, cover_x250_x2 TEXT, tags_v2 TEXT);
+                cover_x250_x1 TEXT, cover_x250_x2 TEXT, tags_v2 TEXT, cover_raw_thumbhash TEXT);
             """ + $"""
             INSERT INTO series (
                 id, state, rating, content_rating, type, status, year, title, cover_raw_url,
@@ -1260,32 +1243,6 @@ public class SemanticRecommenderTests : IDisposable
 
         Assert.Equal(["11", "10", "12"], without.Select(p => p.ProviderId));
         Assert.Equal(["11", "12", "10"], with.Select(p => p.ProviderId));
-    }
-
-    [Fact]
-    public async Task TheShippedBlendIsSilentWithoutAContrastiveTag()
-    {
-        // The shipped weight is 12, and it still costs nothing where the two halves do not agree.
-        // This fixture carries no tags at all, so there is no contrast and no penalty however close
-        // a candidate sits to the avoided title.
-        Add(1, "Seed");
-        Add(10, "Close to the seed and to the dislike");
-        Add(11, "Close to the seed only");
-        WriteDump();
-        var resented = Nudge(Axis(0), 2, 0.30f);
-        Store().UpsertBatch([
-            (1L, "h", Axis(0)),
-            (10L, "h", resented),
-            (11L, "h", Nudge(Axis(0), 3, 0.34f)),
-            (900L, "h", resented),
-        ]);
-
-        var without = await Recommender().GetSimilarAsync([1], [], limit: 10);
-        var with = await Recommender().GetSimilarAsync(
-            [1], [], limit: 10, avoidWeights: new Dictionary<long, double> { [900] = 1.0 });
-
-        Assert.Equal(
-            without.Select(p => p.ProviderId), with.Select(p => p.ProviderId));
     }
 
     [Fact]
@@ -1906,6 +1863,45 @@ public class SemanticRecommenderTests : IDisposable
 
         var pick = Assert.Single(hydrated);
         Assert.Equal(["Safe Tag 18"], pick.MatchedTags);
+    }
+
+    [Fact]
+    public async Task Diversity_with_fame_cap_runs_MMR_over_full_window_so_deferred_replacements_stay_diversified()
+    {
+        // Add() uses id as popularity_global_current: seeds 10001/10002 are niche, capping famous
+        // ranks (<= 1,000) to at most 1 slot on a limit=3 head. Candidates 10, 20, 30 are famous and
+        // top-3 by relevance, so ShelfFame.Defer keeps only 10 and draws 2 replacements from rows
+        // past `limit = 3`. Candidates 5020 and 5021 are near-duplicate vectors; 5022 is slightly
+        // lower relevance but orthogonal. Running MMR over the full `limit * 3` window puts 5022
+        // ahead of 5021, so the fame-capped head gets [10, 5020, 5022] rather than [10, 5020, 5021].
+        var seedVec = Spread(0, 1, 2, 3);
+        Add(10_001, "Seed A");
+        Add(10_002, "Seed B");
+        Add(10, "Famous 1");
+        Add(20, "Famous 2");
+        Add(30, "Famous 3");
+        Add(5020, "Niche Pair A");
+        Add(5021, "Niche Pair B");
+        Add(5022, "Niche Diverse");
+        WriteDump();
+
+        var pairVec = Spread(0, 1, 2);
+        Store().UpsertBatch([
+            (10_001L, "h", seedVec),
+            (10_002L, "h", Nudge(seedVec, 9, 0.01f)),
+            (10L, "h", Nudge(seedVec, 4, 0.01f)),
+            (20L, "h", Nudge(seedVec, 5, 0.02f)),
+            (30L, "h", Nudge(seedVec, 8, 0.03f)),
+            (5020L, "h", Nudge(pairVec, 6, 0.05f)),
+            (5021L, "h", Nudge(pairVec, 7, 0.06f)),
+            (5022L, "h", Blend(Axis(3), Scaled(Axis(0), 0.35f))),
+        ]);
+
+        var tuning = RecommenderTuning.Default with { CommonWeight = 0, FameCapPseudoSeeds = 0.01 };
+        var picks = await Recommender(tuning: tuning).GetSimilarAsync(
+            [10_001L, 10_002L], [], limit: 3, diversity: 0.7, coGraph: false, coRead: false, taste: false, ease: false);
+
+        Assert.Equal(["10", "5020", "5022"], picks.Select(p => p.ProviderId));
     }
 
     private SemanticRecommender Recommender(

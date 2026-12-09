@@ -39,20 +39,6 @@ public class GigaViewerDescramblerTests
         Assert.False(PixelsEqual(original, scrambled));
     }
 
-    [Fact]
-    public void Descramble_ProducesDecodableJpegBytes()
-    {
-        var colors = BuildDistinctColors();
-        var scrambled = BuildGrid(colors, blockAt: i => (i / 4, i % 4));
-
-        var result = GigaViewerDescrambler.Descramble(scrambled.EncodePng());
-
-        var decoded = ImageCodec.Identify(result);
-        Assert.Equal(Width, decoded.Width);
-        Assert.Equal(Height, decoded.Height);
-        Assert.Equal(ImageFormat.Jpeg, decoded.Format);
-    }
-
     /// <summary>
     /// 100x64 floors to a 24px block (100/32*8), covering only 96 of the 100 columns; the
     /// rightmost 4-column margin sits outside the 4x4 grid and must survive untouched.
@@ -100,6 +86,25 @@ public class GigaViewerDescramblerTests
         var result = GigaViewerDescrambler.Descramble(bytes);
 
         Assert.Equal(bytes, result);
+    }
+
+    [Fact]
+    public void Descramble_bytes_matches_managed_reference_byte_for_byte_including_margins()
+    {
+        var source = new Raster(140, 108, bands: 3);
+        for (var y = 0; y < source.Height; y++)
+        {
+            for (var x = 0; x < source.Width; x++)
+            {
+                source[x, y] = new Rgba((byte)((x * 7 + y) % 256), (byte)((y * 5 + x) % 256), (byte)((x ^ y) % 256));
+            }
+        }
+
+        var encodedInput = source.EncodePng();
+        var expected = GigaViewerDescrambler.Descramble(Raster.Decode(encodedInput, bands: 3)).EncodeJpeg(90);
+        var actual = GigaViewerDescrambler.Descramble(encodedInput);
+
+        Assert.Equal(expected, actual);
     }
 
     private static Rgba[] BuildDistinctColors() =>

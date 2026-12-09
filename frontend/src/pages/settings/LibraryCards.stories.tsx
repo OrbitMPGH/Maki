@@ -251,8 +251,18 @@ export const CreditScan: Story = {
 
 export const Naming: Story = {
   render: () => <NamingSection />,
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(await canvas.findByText('Example: Lanterns Over Kasumi (2021)')).toBeVisible()
+    const titleInput = await canvas.findByRole('textbox', { name: /Chapter title format/ })
+    await userEvent.type(titleInput, 'Chapter {{Chapter Number}')
+    await expect(await canvas.findByText('Titled: Chapter 24', {}, { timeout: 4000 })).toBeVisible()
+    await expect(await canvas.findByText('Untitled: Chapter 24')).toBeVisible()
+    await expect(await canvas.findByText('One-shot: The One-Shot')).toBeVisible()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Chapter title format tokens' }))
+    const dialog = await dialogOf(canvasElement.ownerDocument.body)
+    await expect(await dialog.findByRole('button', { name: '{Series Title}' })).toBeVisible()
+    await expect(dialog.queryByRole('button', { name: '{Source}' })).toBeNull()
+    await userEvent.click(dialog.getByRole('button', { name: 'Done' }))
     const row = await canvas.findByRole('button', { name: /^Folders on import.*Rename the folder/ })
     await userEvent.click(row)
     await waitFor(() => expect(canvas.getByRole('radio', { name: /^Rename the folder/ })).toBeChecked())

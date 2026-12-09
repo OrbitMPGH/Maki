@@ -40,19 +40,19 @@ export function HeroChips({
   return (
     <div className="hero-chips">
       <span className="series-hero-status" style={{ color: `var(--${tone})`, background: `var(--${tone}-soft)` }}>
-        <state.Icon size={14} />
+        <state.Icon size={13} />
         {label(state.label)}
       </span>
       <ContentRatingChip rating={contentRating} tooltipZIndex={tooltipZIndex} />
       {(typeLabel || year != null) && (
         <span className="series-hero-status" data-quiet>
-          {typeLabel ? <IconBooks size={14} /> : <IconCalendar size={14} />}
+          {typeLabel ? <IconBooks size={13} /> : <IconCalendar size={13} />}
           {typeLabel}
           {year != null && <span className="hero-type-year" data-alone={typeLabel ? undefined : true}>{year}</span>}
           {hasAnime && (
             <Tooltip label={animeLabel} withArrow zIndex={tooltipZIndex}>
               <span className="hero-anime-mark" role="img" aria-label={animeLabel} tabIndex={0}>
-                <IconDeviceTv size={14} />
+                <IconDeviceTv size={13} />
               </span>
             </Tooltip>
           )}

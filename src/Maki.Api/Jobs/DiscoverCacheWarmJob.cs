@@ -76,9 +76,23 @@ public class DiscoverCacheWarmJob(
             var staleAfterRestart = !installed && context.PreviousFireTimeUtc is null
                 && stamp != await settings.GetAsync(SettingKeys.DiscoverWarmedStamp, context.CancellationToken);
 
-            // Search's in-memory vector index takes ~8s to build over ~100k series; do it here so
-            // the first natural-language query doesn't wear it.
-            if (searchIndex.IsLoaded || staleAfterRestart || (installed && searchIndex.UsedWithin(RecentUse)))
+            var warmCatalogue = catalogueIndex.IsLoaded || staleAfterRestart || (installed && catalogueIndex.UsedWithin(RecentUse));
+            var warmSearch = searchIndex.IsLoaded || staleAfterRestart || (installed && searchIndex.UsedWithin(RecentUse));
+
+            // Warm the catalogue indexes before pinning VectorIndex so a cold catalogue build never
+            // stacks on top of VectorIndex residency. Drop any stale VectorIndex first as well.
+            if (warmCatalogue)
+            {
+                searchIndex.ReleaseIfStale();
+                if (!catalogueIndex.IsCurrent)
+                {
+                    build.MarkBuilt();
+                }
+
+                await catalogueIndex.GetAsync(context.CancellationToken);
+            }
+
+            if (warmSearch)
             {
                 if (!searchIndex.IsCurrent)
                 {
@@ -86,18 +100,6 @@ public class DiscoverCacheWarmJob(
                 }
 
                 await searchIndex.GetAsync(context.CancellationToken);
-            }
-
-            // Same reasoning for the credit and title-vocabulary indexes: about 9s of scanning the
-            // dump, which would otherwise land on whichever keystroke arrived first.
-            if (catalogueIndex.IsLoaded || staleAfterRestart || (installed && catalogueIndex.UsedWithin(RecentUse)))
-            {
-                if (!catalogueIndex.IsCurrent)
-                {
-                    build.MarkBuilt();
-                }
-
-                await catalogueIndex.GetAsync(context.CancellationToken);
             }
 
             // Saved after every successful run, not only a full one. The stamp exists to catch files that

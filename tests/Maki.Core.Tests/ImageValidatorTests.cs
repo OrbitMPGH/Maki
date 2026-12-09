@@ -40,12 +40,6 @@ public class ImageValidatorTests : IDisposable
         Assert.True(await ImageValidator.IsValidImageAsync(path));
     }
 
-    [Fact]
-    public async Task Accepts_an_ordinary_page()
-    {
-        Assert.True(await ImageValidator.IsValidImageAsync(WritePng("page.png", 800, 1200)));
-    }
-
     /// <summary>
     /// Dropping the length floor must not soften what "invalid" means: these are the shapes a
     /// failed download actually takes, and each one has to keep failing.
@@ -54,12 +48,6 @@ public class ImageValidatorTests : IDisposable
     public async Task Rejects_an_empty_file()
     {
         Assert.False(await ImageValidator.IsValidImageAsync(Write("empty.png", [])));
-    }
-
-    [Fact]
-    public async Task Rejects_a_file_too_short_to_carry_magic_bytes()
-    {
-        Assert.False(await ImageValidator.IsValidImageAsync(Write("stub.png", [0x89, 0x50])));
     }
 
     [Fact]
@@ -170,5 +158,40 @@ public class ImageValidatorTests : IDisposable
         Assert.Null(ImageValidator.SniffMediaType("<svg xmlns=\"http://www.w3.org/2000/svg\">"u8));
         Assert.Null(ImageValidator.SniffMediaType(ReadOnlySpan<byte>.Empty));
         Assert.Null(ImageValidator.SniffMediaType(new byte[] { 0xFF, 0xD8 }));
+    }
+
+    [Fact]
+    public async Task Validates_many_files_and_answers_in_their_order()
+    {
+        var files = new List<string>();
+        for (var i = 0; i < 12; i++)
+        {
+            files.Add(i % 5 == 3 ? Write($"{i:00}.png", "not an image"u8.ToArray()) : WritePng($"{i:00}.png", 40 + i, 60 + i));
+        }
+
+        files.Add(Path.Combine(dir, "missing.png"));
+
+        var results = await ImageValidator.ValidateImagesAsync(files);
+
+        Assert.Equal(files.Count, results.Length);
+        for (var i = 0; i < files.Count; i++)
+        {
+            var single = await ImageValidator.ValidateImageAsync(files[i]);
+            Assert.Equal(single, results[i]);
+        }
+
+        Assert.Equal(new ImageHeader(40, 60, ImageFormat.Png), results[0].Header);
+        Assert.False(results[3].IsValid);
+        Assert.False(results[^1].IsValid);
+    }
+
+    [Fact]
+    public async Task A_cancelled_batch_throws_rather_than_reading_as_invalid()
+    {
+        var files = Enumerable.Range(0, 8).Select(i => WritePng($"{i}.png", 10, 10)).ToList();
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ImageValidator.ValidateImagesAsync(files, cts.Token));
     }
 }

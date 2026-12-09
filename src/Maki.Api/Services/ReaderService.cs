@@ -1,6 +1,9 @@
+using System.Collections.Concurrent;
 using Maki.Core.Entities;
 using Maki.Core.Paths;
+using Maki.Core.Quality;
 using Maki.Core.Reading;
+using Maki.Core.Security;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,7 +22,8 @@ public class ReaderService(
     ReadingSessionService sessions,
     ILogger<ReaderService> logger,
     ReadingAwareQueueBump? queueBump = null,
-    Upscaling.UpscalePrepareService? prepareAhead = null)
+    Upscaling.UpscalePrepareService? prepareAhead = null,
+    ICurrentUser? currentUser = null)
 {
     /// <summary>Where a chapter lives inside its backing archive.</summary>
     public record ChapterSlice(
@@ -33,7 +37,8 @@ public class ReaderService(
         int PageCount,
         long ArchiveStamp = 0,
         string? EdgeKey = null,
-        IReadOnlyList<Maki.Core.Reading.PageEntry>? Entries = null)
+        IReadOnlyList<Maki.Core.Reading.PageEntry>? Entries = null,
+        QualityTier FileTier = QualityTier.Unknown)
     {
         public string ArchiveVersion => ArchiveVersionOf(ArchiveSize, ArchiveStamp);
     }
@@ -82,6 +87,7 @@ public class ReaderService(
     /// </summary>
     public async Task<ChapterSlice?> SliceAsync(int chapterId, CancellationToken ct)
     {
+        var generation = archives.InvalidationGeneration;
         var row = await db.Chapters
             .AsNoTracking()
             .Where(c => c.Id == chapterId && c.ChapterFileId != null)
@@ -118,9 +124,12 @@ public class ReaderService(
 
         var (start, count) = SliceBounds(info, row.Chapter.Number, row.SharesFile);
 
+        var pageSlice = new PageSlice(chapterId, file.Id, absolute, file.Size, info.Pages, start, count, stamp);
+        archives.SetPageSlice(chapterId, pageSlice, row.Series.Id, row.Series.RootFolderId, generation);
+
         return new ChapterSlice(
             row.Chapter, row.Series, file.Id, absolute, file.Size, info.Pages, start, count, stamp, EdgeKeyOf(info, start, count),
-            info.Entries);
+            info.Entries, file.Tier);
     }
 
     /// <summary>Just what serving one page or thumbnail needs: no Chapter or Series entity.</summary>
@@ -145,15 +154,39 @@ public class ReaderService(
     /// </summary>
     public async Task<PageSlice?> PageSliceAsync(int chapterId, CancellationToken ct)
     {
+        var scope = db.Scope;
+        var allFolders = scope.Unrestricted || scope.AllRootFolders;
+        var canCheckCache = allFolders || (currentUser is { IsAuthenticated: true } && currentUser.UserId == scope.UserId);
+
+        if (canCheckCache && archives.TryGetPageSlice(chapterId, out var cached))
+        {
+            if (!allFolders && !(currentUser!.AllRootFolders || currentUser.RootFolderIds.Contains(cached.RootFolderId)))
+            {
+                return null;
+            }
+
+            if (StampAndSizeOf(cached.Slice.ArchivePath) is { } current &&
+                current.Stamp == cached.Slice.ArchiveStamp &&
+                current.Size == cached.Slice.ArchiveSize)
+            {
+                return cached.Slice;
+            }
+
+            archives.InvalidatePageSlice(chapterId);
+        }
+
+        var generation = archives.InvalidationGeneration;
         var row = await db.Chapters
             .AsNoTracking()
             .Where(c => c.Id == chapterId && c.ChapterFileId != null)
             .Select(c => new
             {
+                c.SeriesId,
                 c.Number,
                 File = c.ChapterFile == null
                     ? null
                     : new { c.ChapterFile.Id, c.ChapterFile.RelativePath, c.ChapterFile.Size },
+                RootFolderId = c.Series!.RootFolderId,
                 RootPath = c.Series!.RootFolder!.Path,
                 SharesFile = db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
             })
@@ -178,7 +211,15 @@ public class ReaderService(
         }
 
         var (start, count) = SliceBounds(info, row.Number, row.SharesFile);
-        return new PageSlice(chapterId, file.Id, absolute, file.Size, info.Pages, start, count, stamp);
+        var slice = new PageSlice(chapterId, file.Id, absolute, file.Size, info.Pages, start, count, stamp);
+        archives.SetPageSlice(chapterId, slice, row.SeriesId, row.RootFolderId, generation);
+        return slice;
+    }
+
+    private static (long Stamp, long Size)? StampAndSizeOf(string absolutePath)
+    {
+        var info = new FileInfo(absolutePath);
+        return info.Exists ? (info.LastWriteTimeUtc.Ticks, info.Length) : null;
     }
 
     /// <summary>
@@ -240,6 +281,116 @@ public class ReaderService(
             slices[row.Chapter.Id] = new ChapterSlice(
                 row.Chapter, row.Series, row.File.Id, absolute, row.File.Size, info.Pages, start, count, stamp,
                 EdgeKeyOf(info, start, count), info.Entries);
+        }
+
+        return slices;
+    }
+
+    /// <summary>What a feed entry needs of a chapter's slice: its file, version and page range.</summary>
+    public sealed record FeedSlice(int ChapterFileId, string ArchivePath, long ArchiveSize, int StartPage, int PageCount, long ArchiveStamp)
+    {
+        public string ArchiveVersion => ArchiveVersionOf(ArchiveSize, ArchiveStamp);
+    }
+
+    /// <summary>How many archives <see cref="FeedSlicesAsync"/> opens at once.</summary>
+    internal const int FeedReadParallelism = 4;
+
+    /// <summary>Coarse filesystems (FAT, SMB) round write times to two seconds.</summary>
+    private static readonly TimeSpan FileTimeSlack = TimeSpan.FromSeconds(2);
+
+    private static DateTime Latest(DateTime added, DateTime? measured, DateTime? converted, DateTime? replaced)
+    {
+        var latest = DateTime.SpecifyKind(added, DateTimeKind.Utc);
+        foreach (var at in (ReadOnlySpan<DateTime?>)[measured, converted, replaced])
+        {
+            if (at is { } value && value > latest)
+            {
+                latest = DateTime.SpecifyKind(value, DateTimeKind.Utc);
+            }
+        }
+
+        return latest;
+    }
+
+    /// <summary>
+    /// <see cref="SlicesAsync"/> for an OPDS feed, which needs only each chapter's file, version and page
+    /// range. A file backing one chapter is read whole, so its stored page count
+    /// (<see cref="ChapterFile.SplitPageCount"/> or <see cref="ChapterFile.PageCount"/>) answers without
+    /// opening it, as Komga's book list does, while the file on disk still has the size its row records and was not written after Maki last recorded it; a
+    /// cold feed of a long series otherwise opened every archive on it one after another. The rest (a volume's chapters, a file never measured) are read through
+    /// <see cref="ReaderArchiveCache"/>, a few at a time. Same drops as <see cref="SlicesAsync"/>, except
+    /// that a file with a stored count is not opened to see whether it reads.
+    /// </summary>
+    public async Task<Dictionary<int, FeedSlice>> FeedSlicesAsync(IReadOnlyCollection<int> chapterIds, CancellationToken ct)
+    {
+        if (chapterIds.Count == 0)
+        {
+            return [];
+        }
+
+        var rows = await db.Chapters
+            .AsNoTracking()
+            .Where(c => chapterIds.Contains(c.Id) && c.ChapterFileId != null)
+            .Select(c => new
+            {
+                c.Id,
+                c.Number,
+                FileId = c.ChapterFile!.Id,
+                c.ChapterFile.RelativePath,
+                c.ChapterFile.Size,
+                Pages = c.ChapterFile.SplitPageCount ?? c.ChapterFile.PageCount,
+                c.ChapterFile.DateAdded,
+                c.ChapterFile.MeasuredAtUtc,
+                // A check that skipped the file wrote nothing, so only a conversion vouches for the count.
+                ConvertedAtUtc = c.ChapterFile.OriginalImageFormat != null ? c.ChapterFile.ConversionCheckedAtUtc : null,
+                c.ChapterFile.ReplacedAtUtc,
+                RootPath = c.Series!.RootFolder!.Path,
+                SharesFile = db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
+            })
+            .ToListAsync(ct);
+
+        var slices = new Dictionary<int, FeedSlice>();
+        var misses = new List<(int Id, decimal? Number, int FileId, long Size, bool SharesFile, string Path, long Stamp)>();
+        foreach (var row in rows)
+        {
+            if (string.IsNullOrEmpty(row.RootPath) ||
+                LibraryPaths.Resolve(row.RootPath, row.RelativePath) is not { } absolute ||
+                new FileInfo(absolute) is not { Exists: true } info)
+            {
+                continue;
+            }
+
+            // The stored count describes the file Maki last wrote or measured; one of another size, or
+            // written since, is read.
+            var stamp = info.LastWriteTimeUtc.Ticks;
+            var recorded = Latest(row.DateAdded, row.MeasuredAtUtc, row.ConvertedAtUtc, row.ReplacedAtUtc);
+            if (!row.SharesFile && row.Pages is > 0 and var pages && info.Length == row.Size &&
+                info.LastWriteTimeUtc <= recorded + FileTimeSlack)
+            {
+                slices[row.Id] = new FeedSlice(row.FileId, absolute, row.Size, 0, pages, stamp);
+            }
+            else
+            {
+                misses.Add((row.Id, row.Number, row.FileId, row.Size, row.SharesFile, absolute, stamp));
+            }
+        }
+
+        var read = new ConcurrentDictionary<int, FeedSlice>();
+        await Parallel.ForEachAsync(misses,
+            new ParallelOptions { MaxDegreeOfParallelism = FeedReadParallelism, CancellationToken = ct },
+            async (miss, token) =>
+            {
+                var info = await archives.GetAsync(miss.FileId, miss.Size, miss.Path, token);
+                if (info.Pages.Count > 0)
+                {
+                    var (start, count) = SliceBounds(info, miss.Number, miss.SharesFile);
+                    read[miss.Id] = new FeedSlice(miss.FileId, miss.Path, miss.Size, start, count, miss.Stamp);
+                }
+            });
+
+        foreach (var (id, slice) in read)
+        {
+            slices[id] = slice;
         }
 
         return slices;
@@ -596,11 +747,53 @@ public class ReaderService(
     private async Task<bool> SaveProgressCoreAsync(ChapterSlice slice, int pageIndex, bool? completed,
         TimeReport time, DateTime? clientTime, string? opId, double? pageOffset, CancellationToken ct)
     {
+        if (await WriteProgressAsync(slice, pageIndex, completed, time, clientTime, opId, pageOffset, ct)
+            is not { } written)
+        {
+            return false;
+        }
+
+        var chapter = slice.Chapter;
+        if (!written.Stale)
+        {
+            queueBump?.Notify(chapter.SeriesId, chapter.Id);
+        }
+
+        // Only the save that flipped the row gets here, and only once its write has committed.
+        if (written.JustCompleted)
+        {
+            await OnChapterCompletedAsync(slice.Series, chapter, written.At, CancellationToken.None);
+            await ArmRatingCheckpointAsync(slice.Series, chapter);
+            prepareAhead?.Nudge();
+        }
+
+        return written.JustCompleted;
+    }
+
+    private readonly record struct WrittenProgress(DateTime At, bool Stale, bool JustCompleted);
+
+    /// <summary>
+    /// Reads, changes and commits the progress row in one write transaction. Null when the op id was
+    /// already applied.
+    /// <para>
+    /// BEGIN IMMEDIATE takes SQLite's write lock before the read, so two saves of one chapter (the
+    /// reader's tab-hide flush next to a write still in flight) run one after the other: the second
+    /// reads what the first committed, and only one of them sees the chapter complete. A deferred
+    /// transaction would fail the read-to-write upgrade with SQLITE_BUSY instead of waiting.
+    /// </para>
+    /// </summary>
+    private async Task<WrittenProgress?> WriteProgressAsync(ChapterSlice slice, int pageIndex, bool? completed,
+        TimeReport time, DateTime? clientTime, string? opId, double? pageOffset, CancellationToken ct)
+    {
+        await using var transaction = db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct)
+            : null;
+
         var chapter = slice.Chapter;
         var row = await db.ChapterProgress.FirstOrDefaultAsync(p => p.ChapterId == chapter.Id, ct);
         if (row is not null && opId is not null && HasOpId(row, opId))
         {
-            return false;
+            return null;
         }
 
         var at = clientTime is { } claimed ? ClampClientTime(claimed, DateTime.UtcNow) : DateTime.UtcNow;
@@ -673,6 +866,15 @@ public class ReaderService(
             row.CompletedAt = at;
         }
 
+        // A one-shot has no number to raise the high-water mark to, so nothing absorbs a second
+        // completion: CountedAt is the never-cleared token that it was counted once, and it commits
+        // with its event so no later completion (after a mark-unread) can count it again.
+        if (justCompleted && chapter.Number is null && row.CountedAt is null)
+        {
+            db.StatsEvents.Add(await progress.UnnumberedReadEventAsync(UserId, slice.Series.Id, slice.Series.Title, at, ct));
+            row.CountedAt = DateTime.UtcNow;
+        }
+
         var reportedSeconds = Math.Clamp(time.Seconds, 0, MaxSecondsPerReport);
         row.ReadSeconds += reportedSeconds;
         RememberOpId(row, opId);
@@ -690,20 +892,12 @@ public class ReaderService(
 
         var sessionStaged = await StageSessionAsync(slice.Series, reportedSeconds, justCompleted, at, ct);
         await SaveWithSessionAsync(sessionStaged, ct);
-
-        if (!stale)
+        if (transaction is not null)
         {
-            queueBump?.Notify(chapter.SeriesId, chapter.Id);
+            await transaction.CommitAsync(ct);
         }
 
-        if (justCompleted)
-        {
-            await OnChapterCompletedAsync(slice.Series, chapter, row, at, CancellationToken.None);
-            await ArmRatingCheckpointAsync(slice.Series, chapter);
-            prepareAhead?.Nudge();
-        }
-
-        return justCompleted;
+        return new WrittenProgress(at, stale, justCompleted);
     }
 
     // Never fatal: a sitting is a side stat, so a failure here must not cost the progress write
@@ -1102,8 +1296,7 @@ public class ReaderService(
     // The completion is already committed by the time this runs, so a failure here (the progress
     // gate timing out under a long Kavita pass, say) must not turn a saved read into an error, and
     // a client that hangs up mid-wait must not lose the event.
-    private async Task OnChapterCompletedAsync(Series series, Chapter chapter, ChapterProgress row, DateTime at,
-        CancellationToken ct)
+    private async Task OnChapterCompletedAsync(Series series, Chapter chapter, DateTime at, CancellationToken ct)
     {
         try
         {
@@ -1112,19 +1305,10 @@ public class ReaderService(
                 kavitaPush.QueuePush(UserId, series.Id, chapter.Number);
             }
 
+            // A one-shot's read was counted with the progress write; see ReadingProgressService.
+            // RecordUnnumberedReadAsync for why it never moves the mark.
             if (chapter.Number is null)
             {
-                // A one-shot has no number to raise the high-water mark to, so nothing absorbs a
-                // second completion: CountedAt is the never-cleared token that it was counted once.
-                // See ReadingProgressService.RecordUnnumberedReadAsync for why inventing a number
-                // is wrong.
-                if (row.CountedAt is null)
-                {
-                    await progress.RecordUnnumberedReadAsync(UserId, series.Id, series.Title, ct, at);
-                    row.CountedAt = DateTime.UtcNow;
-                    await db.SaveChangesAsync(ct);
-                }
-
                 return;
             }
 

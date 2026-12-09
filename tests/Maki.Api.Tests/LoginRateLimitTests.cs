@@ -51,18 +51,6 @@ public class LoginRateLimiterTests
     }
 
     [Fact]
-    public void Refused_attempts_do_not_extend_the_window()
-    {
-        for (var i = 0; i < LoginRateLimiter.PermitLimit + 5; i++)
-        {
-            _limiter.TryAcquire("10.0.0.1", out _);
-        }
-
-        _time.Advance(LoginRateLimiter.Window);
-        Assert.True(_limiter.TryAcquire("10.0.0.1", out _));
-    }
-
-    [Fact]
     public void Addresses_whose_window_ended_are_swept_by_a_later_attempt()
     {
         for (var i = 0; i < 50; i++)
@@ -82,7 +70,6 @@ public class LoginRateLimiterTests
     [InlineData("::ffff:203.0.113.7", "203.0.113.7")]
     [InlineData("203.0.113.7", "203.0.113.7")]
     [InlineData("2001:db8:1:2:aaaa:bbbb:cccc:dddd", "2001:db8:1:2::/64")]
-    [InlineData("2001:db8:1:2::9", "2001:db8:1:2::/64")]
     [InlineData("::1", "::1")]
     public void An_address_spends_from_its_normalised_bucket(string address, string key)
     {

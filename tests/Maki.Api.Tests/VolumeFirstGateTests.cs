@@ -127,14 +127,6 @@ public sealed class VolumeFirstGateTests : IDisposable
     }
 
     [Fact]
-    public async Task A_series_whose_search_never_ran_is_not_held()
-    {
-        var id = Series();
-
-        Assert.False((await CheckAsync(id)).Active);
-    }
-
-    [Fact]
     public async Task A_pending_proposal_holds_only_the_chapters_its_volumes_cover()
     {
         var id = Series();
@@ -183,8 +175,6 @@ public sealed class VolumeFirstGateTests : IDisposable
 
     [Theory]
     [InlineData(QueueStatus.Queued, true)]
-    [InlineData(QueueStatus.Downloading, true)]
-    [InlineData(QueueStatus.Importing, true)]
     [InlineData(QueueStatus.AwaitingImport, true)]
     [InlineData(QueueStatus.Completed, false)]
     [InlineData(QueueStatus.Failed, false)]

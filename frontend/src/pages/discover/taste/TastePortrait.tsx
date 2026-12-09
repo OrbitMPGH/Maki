@@ -8,6 +8,7 @@ import { useFeedbackLab } from '../../../api/recommendationFeedback'
 import { DiscoverTasteStrip } from '../../../components/discover/DiscoverTasteStrip'
 import { Panel } from '../../../components/ui/Panel'
 import { formatNumber, formatPercent } from '../../../format'
+import { smallCoverUrl } from '../../../lib/coverSrcSet'
 import { AvoidRow } from '../FeedbackLab'
 import { useManageSignals } from '../useManageSignals'
 
@@ -122,7 +123,7 @@ export function TastePortrait({
       <div className="taste-portrait-main">
         <Group justify="space-between" gap="sm" wrap="wrap">
           <span className="taste-private">
-            <IconLock size={14} aria-hidden />
+            <IconLock size={16} aria-hidden />
             <Trans>Only you can see this</Trans>
           </span>
           <SegmentedControl
@@ -206,7 +207,7 @@ export function TastePortrait({
         <div className="taste-portrait-collage">
           {covers.map((m) => (
             <Link key={m.seriesId} to={`/series/${m.seriesId}`} className="taste-cover" aria-label={m.title}>
-              <img src={m.coverUrl ?? undefined} alt="" loading="lazy" decoding="async" />
+              <img src={m.coverUrl ? smallCoverUrl(m.coverUrl) : undefined} alt="" loading="lazy" decoding="async" />
             </Link>
           ))}
         </div>

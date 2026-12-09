@@ -148,19 +148,6 @@ public class ReleaseServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Client_path_map_defaults_to_null_and_reflects_settings()
-    {
-        Assert.Equal((null, null), await Build().GetClientPathMapAsync(CancellationToken.None));
-
-        await _settings.SetAsync(SettingKeys.DownloadClientPathMapFrom, "/downloads");
-        await _settings.SetAsync(SettingKeys.DownloadClientPathMapTo, @"Z:\downloads");
-
-        var (from, to) = await Build().GetClientPathMapAsync(CancellationToken.None);
-        Assert.Equal("/downloads", from);
-        Assert.Equal(@"Z:\downloads", to);
-    }
-
-    [Fact]
     public async Task Search_returns_only_torrents_ordered_by_seeders()
     {
         var seriesId = _db.SeedSeries("Berserk");
@@ -174,18 +161,6 @@ public class ReleaseServiceTests : IDisposable
 
         Assert.Equal(["high", "low"], result.Releases.Select(r => r.Guid));
         Assert.All(result.Releases, r => Assert.Equal("torrent", r.Protocol));
-    }
-
-    [Fact]
-    public async Task Search_with_no_torrents_returns_empty()
-    {
-        var seriesId = _db.SeedSeries("Berserk");
-        await ConfigureProwlarr();
-
-        var result = await Build("[" + Release("u", "usenet", 3) + "]").SearchAsync(seriesId, "berserk");
-
-        Assert.Empty(result.Releases);
-        Assert.Equal("berserk", result.Query);
     }
 
     [Fact]

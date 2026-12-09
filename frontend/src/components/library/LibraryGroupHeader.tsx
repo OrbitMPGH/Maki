@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode } from 'react'
+import { startTransition, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { VisuallyHidden } from '@mantine/core'
 import { plural } from '@lingui/core/macro'
 import { IconChevronDown } from '../../lib/icons'
@@ -56,9 +56,15 @@ export function LibraryGroupHeader({
   )
 }
 
+const INITIAL_UNWINDOWED_ITEMS = 28
+
 /**
  * One run of items rendered through the windowing hook. Each group gets its own, so a collapsed
  * group costs nothing and a long one only mounts what is on screen.
+ *
+ * When full windowing is off (< 600 items, preserving browser Ctrl+F), the first frame still
+ * mounts only the above-the-fold rows so initial commit/layout stay fast and visible covers do
+ * not queue behind dozens of off-screen images; the rest mount two frames later in a transition.
  */
 export function WindowedItems<T>({
   items,
@@ -70,9 +76,26 @@ export function WindowedItems<T>({
   children: (slice: T[], innerRef: (el: HTMLDivElement | null) => void) => ReactNode
 }) {
   const windowed = useWindowedRows(items.length, enabled)
+  const [expanded, setExpanded] = useState(enabled || items.length <= INITIAL_UNWINDOWED_ITEMS)
+  useEffect(() => {
+    if (expanded || enabled || items.length <= INITIAL_UNWINDOWED_ITEMS) return
+    let raf2 = 0
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => startTransition(() => setExpanded(true)))
+    })
+    return () => {
+      cancelAnimationFrame(raf1)
+      cancelAnimationFrame(raf2)
+    }
+  }, [expanded, enabled, items.length])
+  const slice = enabled
+    ? items.slice(windowed.start, windowed.end)
+    : expanded
+      ? items.slice()
+      : items.slice(0, INITIAL_UNWINDOWED_ITEMS)
   return (
     <div ref={windowed.outerRef} style={{ paddingTop: windowed.padTop, paddingBottom: windowed.padBottom }}>
-      {children(items.slice(windowed.start, windowed.end), windowed.innerRef)}
+      {children(slice, windowed.innerRef)}
     </div>
   )
 }

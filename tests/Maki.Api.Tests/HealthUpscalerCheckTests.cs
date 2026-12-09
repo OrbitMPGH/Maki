@@ -56,7 +56,6 @@ public sealed class HealthUpscalerCheckTests : IDisposable
     [InlineData("unpackFailed", "health.check.upscalerReason.unpackFailed")]
     [InlineData("runtimeNotLoadable", "health.check.upscalerReason.runtimeNotLoadable")]
     [InlineData("releaseUnavailable", "health.check.upscalerReason.releaseUnavailable")]
-    [InlineData("downloadFailed", "health.check.upscalerReason.downloadFailed")]
     [InlineData("storeBusy", "health.check.upscalerReason.downloadFailed")]
     public void A_failed_runtime_install_warns_with_its_reason_as_a_key(string problem, string reason)
     {

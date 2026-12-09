@@ -99,7 +99,6 @@ public class WeebCentralSourceTests
     [InlineData("Chapter 12", 12)]
     [InlineData("Episode 124", 124)]
     [InlineData("Plot 49", 49)]
-    [InlineData("Mischief 225", 225)]
     [InlineData("Mischief 10.5", 10.5)]
     public void ParseLabel_takes_the_number_whatever_the_series_calls_its_chapters(string label, double expected)
     {

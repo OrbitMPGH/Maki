@@ -23,7 +23,7 @@ function daySeconds(secondsByWeekdayHour: number[], day: number): number {
   return sum
 }
 
-export default function RhythmSection({ userId, range, windowLabel }: StatsSectionProps) {
+export default function RhythmSection({ userId, range }: StatsSectionProps) {
   const { t, i18n } = useLingui()
 
   const { data: activity } = useActivityStats(range.from, range.to, userId)
@@ -119,16 +119,6 @@ export default function RhythmSection({ userId, range, windowLabel }: StatsSecti
   const perSittingMedian = sittings ? sittings.chaptersPerSittingMedian : null
   const perSitting = perSittingMedian === null ? '' : formatDecimal(perSittingMedian)
 
-  const bookmarksPanel = (
-    <Panel p="md">
-      <PanelTitle>{t`Bookmarks`}</PanelTitle>
-      <p className="stats-panel-sub">{t`Added in ${windowLabel}`}</p>
-      <span className="figure" style={{ fontSize: '2rem', color: 'var(--ink-hi)' }}>
-        {formatNumber(bookmarksAdded)}
-      </span>
-    </Panel>
-  )
-
   return (
     <>
       {insight && <StatsInsight>{insight}</StatsInsight>}
@@ -139,10 +129,11 @@ export default function RhythmSection({ userId, range, windowLabel }: StatsSecti
           <HourMatrix secondsByWeekdayHour={rhythm.secondsByWeekdayHour} />
         </Panel>
 
-        <Panel p="md">
+        <Panel p="md" className="stats-habits-panel">
           <PanelTitle>{t`Habits in numbers`}</PanelTitle>
           <FigureStrip
             flush
+            className="stats-habits-figures"
             figures={[
               {
                 label: t`Prime time`,
@@ -186,17 +177,16 @@ export default function RhythmSection({ userId, range, windowLabel }: StatsSecti
               },
             ]}
           />
+          <div className="stats-habits-footer">
+            <span className="stats-habits-footer-label">{t`Bookmarks added`}</span>
+            <span className="figure tnum" data-zero={bookmarksAdded === 0 || undefined}>
+              {formatNumber(bookmarksAdded)}
+            </span>
+          </div>
         </Panel>
       </div>
 
-      {progressOn && heatmap && heatmap.length > 0 ? (
-        <div className="stats-grid-main">
-          <ReadingHeatmap days={heatmap} />
-          {bookmarksPanel}
-        </div>
-      ) : (
-        bookmarksPanel
-      )}
+      {progressOn && heatmap && heatmap.length > 0 && <ReadingHeatmap days={heatmap} />}
     </>
   )
 }

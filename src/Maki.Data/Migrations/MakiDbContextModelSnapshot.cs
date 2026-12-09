@@ -166,6 +166,9 @@ namespace Maki.Data.Migrations
                     b.Property<DateTime?>("DelistedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("EditedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("FileAutoRemoved")
                         .HasColumnType("INTEGER");
 

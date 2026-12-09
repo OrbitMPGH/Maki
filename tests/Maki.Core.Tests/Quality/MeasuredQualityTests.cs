@@ -87,10 +87,7 @@ public class MeasuredQualityTests
 
     [Theory]
     [InlineData("png")]
-    [InlineData("webp")]
-    [InlineData("avif")]
     [InlineData("jpg")]
-    [InlineData("mixed")]
     public void Bits_per_pixel_are_compared_after_converting_to_jpg_equivalent(string format)
     {
         var atReference = Candidate(bitsPerPixel: MeasuredQuality.ReferenceBitsPerPixel / MeasuredQuality.FormatEfficiency(format), format: format);

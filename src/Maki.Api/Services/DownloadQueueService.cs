@@ -99,6 +99,9 @@ public class DownloadQueueService(
     /// </summary>
     public bool Busy => !_lastClaimEmpty || !_inFlight.IsEmpty || !_resolving.IsEmpty;
 
+    /// <summary>Whether any download worker or source resolve is currently active.</summary>
+    public bool HasActiveWork => !_inFlight.IsEmpty || !_resolving.IsEmpty;
+
     private long _handedOut;
 
     /// <summary>How many items <see cref="ClaimNextAsync"/> has handed to a worker since startup.</summary>
@@ -1514,6 +1517,7 @@ public class DownloadQueueService(
             eligible.RemoveAll(q => gone.Contains(q.Id));
         }
 
+        var requeued = new List<DownloadQueueItem>();
         foreach (var item in eligible)
         {
             // Land straight in RateLimited, not a "Queued" that never explains itself, if this
@@ -1529,11 +1533,14 @@ public class DownloadQueueService(
             {
                 item.SetError("error.download.rateLimited", new { source = item.SourceMapping!.SourceName });
             }
+
+            if (await SaveRequeueAsync(db, item, ct))
+            {
+                requeued.Add(item);
+            }
         }
 
-        await db.SaveChangesAsync(ct);
-
-        foreach (var item in eligible)
+        foreach (var item in requeued)
         {
             await SignalAsync(item.Id, ct);
             if (item.Series is { } series)
@@ -1543,7 +1550,34 @@ public class DownloadQueueService(
             }
         }
 
-        return eligible.Count;
+        return requeued.Count;
+    }
+
+    /// <summary>
+    /// Writes a retried row's status, next attempt and error columns, set on <paramref name="item"/> by the
+    /// caller, only while the row is still Failed: a sweep, a bulk retry or a worker may have taken it since
+    /// it was read, and a plain save would hand a claimed row to a second worker. False when it is no longer
+    /// Failed, or its chapter went active on another row meanwhile (the one-active-row index).
+    /// </summary>
+    public static async Task<bool> SaveRequeueAsync(MakiDbContext db, DownloadQueueItem item, CancellationToken ct)
+    {
+        var (id, status, nextAttempt) = (item.Id, item.Status, item.NextAttempt);
+        var (key, args, message) = (item.ErrorKey, item.ErrorParamsJson, item.ErrorMessage);
+        try
+        {
+            return await db.DownloadQueue
+                .Where(q => q.Id == id && q.Status == QueueStatus.Failed)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(q => q.Status, status)
+                    .SetProperty(q => q.NextAttempt, nextAttempt)
+                    .SetProperty(q => q.ErrorKey, key)
+                    .SetProperty(q => q.ErrorParamsJson, args)
+                    .SetProperty(q => q.ErrorMessage, message), ct) > 0;
+        }
+        catch (Exception ex) when (DbErrors.IsUniqueViolation(ex))
+        {
+            return false;
+        }
     }
 }
 

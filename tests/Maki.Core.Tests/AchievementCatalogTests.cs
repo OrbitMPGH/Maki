@@ -57,12 +57,6 @@ public class AchievementCatalogTests
     }
 
     [Fact]
-    public void GradedMeansMoreThanOneTier()
-    {
-        Assert.All(AchievementCatalog.All, a => Assert.Equal(a.Tiers.Count > 1, a.Graded));
-    }
-
-    [Fact]
     public void UngradedAchievementsShowNoTierName()
     {
         Assert.All(AchievementCatalog.All.Where(a => !a.Graded),

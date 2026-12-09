@@ -105,8 +105,8 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
             : null;
 
         var fileName = Path.GetFileName(file.RelativePath);
-        var asideRelative = UpgradeTrash.NewRelativePath(rootPath!, history.SeriesId,
-            $"{file.Id.ToString(CultureInfo.InvariantCulture)}-reverted", fileName);
+        var asideRelative = await UpgradeTrash.NewRelativePathAsync(db, rootPath!, history.SeriesId,
+            $"{file.Id.ToString(CultureInfo.InvariantCulture)}-reverted", fileName, ct);
         var asidePath = LibraryPaths.Resolve(rootPath!, asideRelative)!;
         UpgradeTrash.EnsureFolder(rootPath!, history.SeriesId);
 
@@ -273,8 +273,9 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
                 continue;
             }
 
-            var relative = UpgradeTrash.NewRelativePath(rootPath!, seriesId,
-                $"{volume.Id.ToString(CultureInfo.InvariantCulture)}-reverted", Path.GetFileName(volume.RelativePath));
+            var relative = await UpgradeTrash.NewRelativePathAsync(db, rootPath!, seriesId,
+                $"{volume.Id.ToString(CultureInfo.InvariantCulture)}-reverted", Path.GetFileName(volume.RelativePath),
+                CancellationToken.None);
             var aside = LibraryPaths.Resolve(rootPath!, relative)!;
             if (!await UpgradeTrash.MoveIntoTrashAsync(current, aside, logger, CancellationToken.None))
             {

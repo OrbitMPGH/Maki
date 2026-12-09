@@ -41,6 +41,7 @@ jobs:
               - 'Maki.sln'
               - 'scripts/ci/**'
               - 'distribution/libjxl/**'
+              - 'distribution/7zip/**'
               - '.github/actions/libjxl/**'
               - '.github/workflows/ci.yml'
             frontend:
@@ -79,9 +80,15 @@ jobs:
       - name: Put libjxl beside the test assemblies
         run: for dir in tests/*/bin/Release/net10.0; do cp .artifacts/libjxl/* "$dir/"; done
 
+      - name: Fetch 7-Zip and put it beside the test assemblies
+        run: |
+          sh distribution/7zip/fetch.sh linux-x64
+          for dir in tests/*/bin/Release/net10.0; do mkdir -p "$dir/7zip" && cp .artifacts/7zip/linux-x64/* "$dir/7zip/"; done
+
       - run: dotnet test --no-build -c Release --filter 'FullyQualifiedName!~Maki.Api.Tests.'
         env:
           MAKI_REQUIRE_LIBJXL: '1'
+          MAKI_REQUIRE_7ZIP: '1'
 
   # Maki.Api.Tests is most of the backend's test time, and the classes that boot a host run one at a
   # time inside a process (ConfigDirCollection). Four processes on four runners split both.
@@ -129,12 +136,21 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - run: npm run build
-
       # Self-hosters open the app over plain HTTP on a LAN address, where crypto.randomUUID and
       # navigator.clipboard are undefined. It works on localhost, so it only surfaces after release.
       - name: No secure-context-only APIs outside their helpers
         run: npm run check:secure-context
+
+      # Keeps token, mobile modal, and main-thread animation guardrails from drifting back.
+      - name: No UI token or perf drift
+        run: npm run check:design-drift
+
+      - run: npm run build
+
+      # Keeps cold boot lean and prevents lazy routes/libraries from leaking into eager preloads.
+      # Reads the built dist/index.html, so it needs the build step above.
+      - name: Boot bundle stays within budget
+        run: npm run check:boot-budget
 
       # A release must not ship a settings entry whose New tab version was never stamped.
       - name: Settings registry has no unstamped since values
@@ -198,21 +214,16 @@ jobs:
         timeout-minutes: 4
         run: npx playwright install chromium
 
+      # Plain unit tests run once, not per shard.
+      - name: Frontend unit tests
+        if: matrix.shard == 1
+        timeout-minutes: 4
+        run: npm run test-unit
+
       - name: Storybook stories render and pass their play functions
         # A story that wedges its page never times out inside the browser; fail here, not at the job cap.
         timeout-minutes: 8
         run: npm run test-storybook -- --shard=${{ matrix.shard }}/3
-
-  # Antigravity can't read .claude/rules or nested AGENTS.md files, so .agents/rules holds glob
-  # wrappers generated from them. A rule whose paths changed without a regenerate would point
-  # Antigravity at the old files.
-  agent-rules:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v5
-      - name: Antigravity rule wrappers match their sources
-        run: node scripts/agents/sync-antigravity-rules.mjs --check
 
   # Release notes are collected in changes/ as work lands (changes/README.md). A PR that touches the
   # app without an entry is usually fine (refactor, fix to unreleased work), so this warns, never fails.

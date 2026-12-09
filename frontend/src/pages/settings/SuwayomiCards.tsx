@@ -6,7 +6,8 @@ import { notifications } from '../../lib/toast'
 import { SettingsSection } from './SettingsSection'
 import { FieldAction } from '../../components/settings/FieldAction'
 import { savedToast } from './sharedRecord'
-import { ManageSourcesModal } from './ManageSourcesModal'
+import { LazyOverlay } from '../../components/LazyOverlay'
+import { retryableLazy } from '../../lib/retryableLazy'
 import { ConnectionStatus, ConnectionTestDetail } from '../../components/ConnectionSettingsCardStatus'
 import { IconAdjustments } from '../../lib/icons'
 import { useSources } from '../../api/hooks'
@@ -14,6 +15,10 @@ import {
   useSaveSuwayomiConnection, useSuwayomiConnection, useTestSuwayomiConnection,
   type SuwayomiAuthMode, type SuwayomiConnectionInput,
 } from '../../api/suwayomi'
+
+const LazyManageSourcesModal = retryableLazy(() =>
+  import('./ManageSourcesModal').then((m) => ({ default: m.ManageSourcesModal })),
+)
 
 /**
  * The optional Suwayomi connection. Extensions are installed in Suwayomi itself; this card only
@@ -87,7 +92,6 @@ export function SuwayomiCard() {
           />
           <Input.Wrapper
             label={t`Sign-in`}
-            description={t`Match Suwayomi's own auth mode setting.`}
             style={{ flex: '1 1 340px' }}
           >
             <SegmentedControl
@@ -169,7 +173,21 @@ export function SuwayomiCard() {
           </Button>
         </Group>
       </Stack>
-      <ManageSourcesModal opened={managing} onClose={() => setManaging(false)} initialProvider="suwayomi" />
+      <LazyOverlay
+        open={managing}
+        onFailed={() => {
+          LazyManageSourcesModal.reset()
+          setManaging(false)
+        }}
+      >
+        {(committed) => (
+          <LazyManageSourcesModal
+            opened={managing && committed}
+            onClose={() => setManaging(false)}
+            initialProvider="suwayomi"
+          />
+        )}
+      </LazyOverlay>
     </SettingsSection>
   )
 }

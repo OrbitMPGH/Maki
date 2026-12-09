@@ -56,4 +56,4 @@ Browser APIs missing on plain HTTP need the helpers from `lib/`. See [Pull reque
 
 ## Where the detail is
 
-`.claude/rules/` has the most detailed per-subsystem notes (auth, downloads, series matching, the reader, recommendations and more). They are written for AI assistants but hold the same facts a human needs.
+`docs/agent-notes/` has the most detailed per-subsystem notes (auth, downloads, series matching, the reader, recommendations and more): past decisions, rejected approaches and hazards. They are written for AI assistants but hold the same facts a human needs. Rules a machine can check live in `scripts/ci/check-conventions.mjs` and the convention tests in `tests/`.

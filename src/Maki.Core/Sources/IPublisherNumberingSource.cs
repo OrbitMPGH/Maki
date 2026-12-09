@@ -11,4 +11,11 @@ public interface IPublisherNumberingSource
 {
     /// <summary>The publisher's numbers the last listing of this series showed, or null when it showed none.</summary>
     IReadOnlyList<decimal>? PublisherNumbers(string sourceSeriesId);
+
+    /// <summary>False when the series' listing has been evicted from cache so stored numbers must not be overwritten.</summary>
+    bool TryGetPublisherNumbers(string sourceSeriesId, out IReadOnlyList<decimal>? numbers)
+    {
+        numbers = PublisherNumbers(sourceSeriesId);
+        return true;
+    }
 }

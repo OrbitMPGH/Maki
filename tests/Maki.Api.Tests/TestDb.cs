@@ -22,9 +22,16 @@ internal sealed class TestDb : IDisposable
     private readonly SqliteConnection _connection;
     private readonly DbContextOptions<MakiDbContext> _options;
 
-    public TestDb()
+    private readonly string? _file;
+
+    /// <param name="file">
+    /// A database file instead of memory, for a test that needs a second connection of its own
+    /// (<see cref="OpenOtherConnection"/>) to contend with the contexts here. Deleted on dispose.
+    /// </param>
+    public TestDb(string? file = null)
     {
-        _connection = new SqliteConnection("DataSource=:memory:");
+        _file = file;
+        _connection = new SqliteConnection(file is null ? "DataSource=:memory:" : $"Data Source={file};Pooling=False");
         _connection.Open();
         _options = new DbContextOptionsBuilder<MakiDbContext>()
             .UseSqlite(_connection)
@@ -49,10 +56,20 @@ internal sealed class TestDb : IDisposable
     /// holds the folder-name lock while waiting on a series lock can deadlock with another class
     /// that holds "the same" series lock while waiting on the folder-name lock.
     /// </summary>
-    public TestDb WithDistinctSeriesIds()
+    public TestDb WithDistinctSeriesIds() => NumberFromOwnBlock("Series");
+
+    /// <summary>
+    /// Numbers this fixture's queue rows from a block of ids no other fixture uses. The automatic
+    /// import registry in TorrentImportService is process-wide and keyed by queue id, so a fixture
+    /// that registers its row 1 makes every other fixture's row 1 read as in flight.
+    /// </summary>
+    public TestDb WithDistinctQueueIds() => NumberFromOwnBlock("DownloadQueue");
+
+    private TestDb NumberFromOwnBlock(string table)
     {
         using var seq = _connection.CreateCommand();
-        seq.CommandText = "INSERT INTO sqlite_sequence (name, seq) VALUES ('Series', $base)";
+        seq.CommandText = "INSERT INTO sqlite_sequence (name, seq) VALUES ($table, $base)";
+        seq.Parameters.AddWithValue("$table", table);
         seq.Parameters.AddWithValue("$base", Interlocked.Increment(ref _blocks) * 1_000_000L);
         seq.ExecuteNonQuery();
         return this;
@@ -219,5 +236,26 @@ internal sealed class TestDb : IDisposable
         return series.Id;
     }
 
-    public void Dispose() => _connection.Dispose();
+    /// <summary>Another connection to this database file: what a worker's own scope would write through.</summary>
+    public SqliteConnection OpenOtherConnection()
+    {
+        var other = new SqliteConnection($"Data Source={_file ?? throw new InvalidOperationException("an in-memory TestDb has one connection")};Pooling=False");
+        other.Open();
+        return other;
+    }
+
+    public void Dispose()
+    {
+        _connection.Dispose();
+        if (_file is not null)
+        {
+            try
+            {
+                File.Delete(_file);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
 }

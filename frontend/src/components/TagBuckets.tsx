@@ -6,6 +6,9 @@ import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import type { MangaBakaTag } from '../api/hooks'
 import { useLabel } from '../i18n-context'
+import { useGlossaryOptions } from '../lib/glossary/useGlossary'
+import { GlossaryTip } from './glossary/Glossary'
+import { glossName } from './glossary/glossName'
 
 /** MangaBaka's own relevance buckets, most-relevant first, each with the token it is drawn in. */
 const TAG_BUCKETS: { key: string; label: MessageDescriptor; token: string }[] = [
@@ -16,6 +19,26 @@ const TAG_BUCKETS: { key: string; label: MessageDescriptor; token: string }[] = 
 ]
 
 const KNOWN_WEIGHTS = new Set(TAG_BUCKETS.map((b) => b.key))
+
+/** Defers mounting Mantine's Floating UI Tooltip until hovered/focused, avoiding 100+ instances per series. */
+function LazyTagTip({ tip, children }: { tip: string; children: ReactElement }) {
+  const [engaged, setEngaged] = useState(false)
+  if (!engaged) {
+    return (
+      <span
+        onPointerEnter={() => setEngaged(true)}
+        onFocus={() => setEngaged(true)}
+      >
+        {children}
+      </span>
+    )
+  }
+  return (
+    <Tooltip label={tip} withArrow multiline maw={320} openDelay={200} zIndex={1001} defaultOpened>
+      {children}
+    </Tooltip>
+  )
+}
 
 /**
  * A series' tags, grouped by how much they define it.
@@ -31,6 +54,7 @@ export function TagBuckets({ tags }: { tags: MangaBakaTag[] }) {
   const [revealed, setRevealed] = useState<string[]>([])
   const { t } = useLingui()
   const label = useLabel()
+  const gloss = useGlossaryOptions()
 
   // Anything MangaBaka weighted outside the four known buckets still gets shown, in a plain
   // trailing group. Rare, but dropping tags on the floor is worse than an unlabelled colour.
@@ -52,9 +76,9 @@ export function TagBuckets({ tags }: { tags: MangaBakaTag[] }) {
 
         const withTip = (key: string, tip: string | null, chip: ReactElement) =>
           tip ? (
-            <Tooltip key={key} label={tip} withArrow multiline maw={320} openDelay={200} zIndex={1001}>
+            <LazyTagTip key={key} tip={tip}>
               {chip}
-            </Tooltip>
+            </LazyTagTip>
           ) : (
             <span key={key}>{chip}</span>
           )
@@ -73,16 +97,24 @@ export function TagBuckets({ tags }: { tags: MangaBakaTag[] }) {
             </div>
 
             <div className="tag-chips">
-              {plain.map(({ name, description }) =>
-                withTip(
-                  name,
-                  description,
+              {plain.map(({ name, description }) => {
+                const glossed = glossName(name, gloss)
+                const chip = (
                   <span className="tag-chip">
                     <i className="tag-dot" />
-                    <span>{name}</span>
-                  </span>,
-                ),
-              )}
+                    <span>{glossed.label}</span>
+                  </span>
+                )
+                if (glossed.entries.length === 0) return withTip(name, description, chip)
+                // A tag that is one glossary word already has its meaning in the card.
+                const sameWord =
+                  glossed.entries.length === 1 && glossed.entries[0].term.toLowerCase() === name.toLowerCase()
+                return (
+                  <GlossaryTip key={name} entries={glossed.entries} note={sameWord ? null : description}>
+                    {chip}
+                  </GlossaryTip>
+                )
+              })}
 
               {/* One placeholder per bucket, however many spoilers it holds; a click, tap or
                   Enter/Space shows them all and the same button hides them again. */}
@@ -120,17 +152,23 @@ export function TagBuckets({ tags }: { tags: MangaBakaTag[] }) {
                 </Tooltip>
               )}
               {spoilersShown &&
-                spoilers.map(({ name, description }) =>
-                  withTip(
-                    name,
-                    description ? t`Spoiler: ${description}` : null,
+                spoilers.map(({ name, description }) => {
+                  const glossed = glossName(name, gloss)
+                  const tip = description ? t`Spoiler: ${description}` : null
+                  const chip = (
                     <span className="tag-chip spoiler-tag" data-revealed>
                       <i className="tag-dot" />
                       <VisuallyHidden>{t`Spoiler:`} </VisuallyHidden>
-                      <span>{name}</span>
-                    </span>,
-                  ),
-                )}
+                      <span>{glossed.label}</span>
+                    </span>
+                  )
+                  if (glossed.entries.length === 0) return withTip(name, tip, chip)
+                  return (
+                    <GlossaryTip key={name} entries={glossed.entries} note={tip}>
+                      {chip}
+                    </GlossaryTip>
+                  )
+                })}
             </div>
           </div>
         )

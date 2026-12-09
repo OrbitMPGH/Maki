@@ -83,6 +83,7 @@ public static partial class ReleaseTags
     {
         foreach (var tag in tags)
         {
+            if (string.IsNullOrWhiteSpace(tag)) continue;
             if (YearPattern().IsMatch(tag)) continue;
             if (ResolutionPattern().IsMatch(tag)) continue;
             if (tag.Length == 1 && char.IsLetter(tag[0])) continue;

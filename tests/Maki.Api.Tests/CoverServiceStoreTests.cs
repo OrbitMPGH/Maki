@@ -73,7 +73,7 @@ public class CoverServiceStoreTests : IDisposable
 
         Assert.All(paths, p => Assert.Equal(_covers.CoverPathFor(9), p));
         Assert.Equal(
-            ["cover-sm.jpg", "cover.jpg"],
+            ["cover-sm.jpg", "cover-sm.webp", "cover.jpg", "cover.webp"],
             Directory.GetFiles(Path.GetDirectoryName(paths[0])!).Select(f => Path.GetFileName(f)).Order());
     }
 

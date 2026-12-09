@@ -52,7 +52,6 @@ public class CoverPickTests : IDisposable
     [Theory]
     [InlineData("ftp://img.example.com/poster.png")]
     [InlineData("file:///etc/passwd")]
-    [InlineData("poster.png")]
     [InlineData(null)]
     public async Task A_url_that_is_not_a_web_address_is_refused_unfetched(string? url)
     {

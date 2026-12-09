@@ -406,6 +406,44 @@ public class CreditDetectorTests
     }
 
     [Fact]
+    public void Shrink_grey_matches_libvips_bw_bit_for_bit()
+    {
+        var pixels = new byte[128 * 32 * 3];
+        for (var y = 0; y < 32; y++)
+        {
+            for (var x = 0; x < 128; x++)
+            {
+                var at = (y * 128 + x) * 3;
+                if (y < 16)
+                {
+                    var g = (byte)((x * 2 + y * 7) & 0xFF);
+                    (pixels[at], pixels[at + 1], pixels[at + 2]) = (g, g, g);
+                }
+                else if (y == 16)
+                {
+                    (pixels[at], pixels[at + 1], pixels[at + 2]) = (0, 0, 6);
+                }
+                else
+                {
+                    (pixels[at], pixels[at + 1], pixels[at + 2]) = ((byte)((x * 3) & 0xFF), (byte)((y * 11) & 0xFF), (byte)((x + y * 5) & 0xFF));
+                }
+            }
+        }
+
+        using var image = NetVips.Image.NewFromMemory(pixels, 128, 32, 3, NetVips.Enums.BandFormat.Uchar);
+        var encoded = image.PngsaveBuffer();
+        var shrunk = CreditDetector.Shrink(encoded);
+
+        using var thumb = ImageCodec.Thumbnail(encoded, W, 10_000_000, NetVips.Enums.Size.Both);
+        using var srgb = thumb.Colourspace(NetVips.Enums.Interpretation.Srgb);
+        using var exact = srgb.Width == W ? srgb.Copy() : srgb.Resize((double)W / srgb.Width, vscale: 1.0);
+        using var bw = exact.Cast(NetVips.Enums.BandFormat.Uchar).Colourspace(NetVips.Enums.Interpretation.Bw).Cast(NetVips.Enums.BandFormat.Uchar);
+        var reference = bw.WriteToMemory<byte>();
+
+        Assert.Equal(reference, shrunk.Grey.Pixels);
+    }
+
+    [Fact]
     public void A_black_and_white_repeated_page_is_kept()
     {
         var colophon = Colophon(7);

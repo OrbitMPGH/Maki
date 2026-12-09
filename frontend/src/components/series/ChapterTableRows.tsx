@@ -1,9 +1,9 @@
-import { memo, startTransition, useEffect, useId, useState } from 'react'
+import { memo, startTransition, Suspense, useEffect, useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import { plural, t as staticT } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { ActionIcon, Box, Button, Group, Loader, Menu, Popover, Progress, Skeleton, Switch, Table, Text, Tooltip, VisuallyHidden } from '@mantine/core'
+import { Box, Button, Group, Loader, Menu, Popover, Progress, Skeleton, Table, Text, Tooltip, VisuallyHidden } from '@mantine/core'
 import {
   IconBook,
   IconChevronDown,
@@ -15,6 +15,7 @@ import {
   IconDeviceMobileOff,
   IconDeviceMobileX,
   IconDeviceTv,
+  IconDotsVertical,
   IconDownload,
   IconEye,
   IconEyeCheck,
@@ -35,7 +36,7 @@ import {
 } from '../../lib/icons'
 import { OverflowButton } from '../ui/OverflowButton'
 import type { NoteCountDto } from '../../api/notes'
-import { ChapterNotesDropdown } from '../notes/NotesDropdown'
+import { retryableLazy } from '../../lib/retryableLazy'
 import { usePhoneSheet } from '../notes/phone'
 import { queueErrorMessage } from '../../api/queue'
 import type { ChapterProgressDto, ChapterReadState } from '../../api/reader'
@@ -50,9 +51,56 @@ import { MetaList } from '../ui/MetaList'
 import { queueStatusVisual } from '../ui/status'
 import { FileQualityBadge } from './FileQualityBadge'
 import { HoverTooltip } from './HoverTooltip'
-import { LightActionIcon, LightBadge, LightGroup, LightSwitch, LightText } from './lightMantine'
+import { LightActionIcon, LightBadge, LightGroup, LightSwitch, LightTd, LightText, LightTr } from './lightMantine'
 import { chapterLabel, readStateOf, type FileOrigin, type VolumeGroup, type VolumeQueueState } from './chapterTable'
 import { displayChapterTitle } from '../../lib/chapterTitle'
+
+const LazyChapterNotesDropdown = retryableLazy(() =>
+  import('../notes/NotesDropdown').then((m) => ({ default: m.ChapterNotesDropdown })),
+)
+
+/**
+ * Defers mounting Mantine Menu (Floating UI + Popover + Portal + items) until the overflow button
+ * is first clicked. A 600-chapter table otherwise mounts 500+ hidden Menus and OverflowButtons at rest.
+ */
+function LazyRowMenu({
+  ariaLabel,
+  renderDropdown,
+}: {
+  ariaLabel: string
+  renderDropdown: () => ReactNode
+}) {
+  const [mounted, setMounted] = useState(false)
+  const [opened, setOpened] = useState(false)
+
+  if (!mounted) {
+    return (
+      <LightActionIcon
+        variant="subtle"
+        color="var(--neutral)"
+        data-row-action=""
+        aria-label={ariaLabel}
+        aria-haspopup="menu"
+        aria-expanded={false}
+        onClick={() => {
+          setMounted(true)
+          setOpened(true)
+        }}
+      >
+        <IconDotsVertical size={19} />
+      </LightActionIcon>
+    )
+  }
+
+  return (
+    <Menu shadow="md" position="bottom-end" withinPortal opened={opened} onChange={setOpened}>
+      <Menu.Target>
+        <OverflowButton data-row-action="" aria-label={ariaLabel} />
+      </Menu.Target>
+      <Menu.Dropdown>{renderDropdown()}</Menu.Dropdown>
+    </Menu>
+  )
+}
 
 /** Stable for the page's lifetime (see `useStableActions`), so rows never re-render over a handler. */
 export type ChapterRowActions = {
@@ -117,11 +165,13 @@ type ChapterRowProps = {
   offlineSaving: SaveProgress | undefined
   wantedPending: boolean
   readPending: boolean
+  downloadPending?: boolean
   upgradePending: boolean
   upgradingThis: boolean
   fileOrigin: (name: string, releaseName: string | null) => FileOrigin
   renderLabel: (label: string | MessageDescriptor) => string
   actions: ChapterRowActions
+  rowIndex?: number
 }
 
 export const ChapterRow = memo(function ChapterRow({
@@ -146,11 +196,13 @@ export const ChapterRow = memo(function ChapterRow({
   offlineSaving,
   wantedPending,
   readPending,
+  downloadPending = false,
   upgradePending,
   upgradingThis,
   fileOrigin,
   renderLabel,
   actions,
+  rowIndex,
 }: ChapterRowProps) {
   const { t } = useLingui()
   const chapterLbl = chapterLabel(c)
@@ -160,7 +212,8 @@ export const ChapterRow = memo(function ChapterRow({
   const pageCount = rowProgress ? rowProgress.pageCount : null
   const removing = c.hasFile && c.fileDeleteDueAt !== null
   return (
-      <Table.Tr
+      <LightTr
+          data-row-idx={rowIndex}
           data-muted={c.wanted || c.hasFile || c.fileAutoRemoved ? undefined : ''}
           className={[
             watched
@@ -185,18 +238,18 @@ export const ChapterRow = memo(function ChapterRow({
       >
         {/* The controls in this cell stay live in select mode, so its clicks mustn't
             bubble up and toggle the row as well. Same for the actions cell. */}
-        <Table.Td onClick={(e) => e.stopPropagation()}>
+        <LightTd onClick={(e) => e.stopPropagation()}>
           <LightSwitch
               checked={c.wanted}
               disabled={!canEditMetadata || wantedPending}
               aria-label={t`Want ${chapterLbl}`}
               onChange={(e) => actions.toggleWanted(c.id, e.currentTarget.checked)}
           />
-        </Table.Td>
+        </LightTd>
         {/* The marker slot is reserved on every row, not just the ones carrying a badge:
             the season lines run down that slot, and a label free to grow into it on the
             other 200 rows would have the line drawn straight through it. */}
-        <Table.Td className={hasAnimeMarkers ? 'chapter-cell' : undefined} data-chapter-number={c.number ?? undefined}>
+        <LightTd className={hasAnimeMarkers ? 'chapter-cell' : undefined} data-chapter-number={c.number ?? undefined}>
           <LightGroup gap={6} wrap="nowrap">
             {c.fileVolume !== null && !c.isOneShot && c.number !== null && (
                 <span className="chapter-lead-slot">
@@ -215,9 +268,9 @@ export const ChapterRow = memo(function ChapterRow({
                       : chapterLabel(c)}
             </LightText>
           </LightGroup>
-          {hasAnimeMarkers && c.number !== null && (
+          {hasAnimeMarkers && c.number !== null && markers && markers.length > 0 && (
               <div className="chapter-span-markers">
-                {(markers ?? []).map((marker, i) => {
+                {markers.map((marker, i) => {
                   // A marker that starts or ends an included span doubles as its fold
                   // control and as the anchor the overlay measures its line from;
                   // everything else (an unpaired end, or one bumped by the 3-lane cap) is
@@ -277,18 +330,18 @@ export const ChapterRow = memo(function ChapterRow({
                 })}
               </div>
           )}
-        </Table.Td>
-        <Table.Td className="chapter-released">
+        </LightTd>
+        <LightTd className="chapter-released">
           <LightText c="var(--ink-3)" className="tnum chapter-label">
             {c.releaseDate ? formatCalendarDate(c.releaseDate) : '-'}
           </LightText>
-        </Table.Td>
-        <Table.Td>
+        </LightTd>
+        <LightTd>
           <LightText c="var(--ink-3)" lineClamp={1}>
             {displayChapterTitle(c)}
           </LightText>
-        </Table.Td>
-        <Table.Td>
+        </LightTd>
+        <LightTd>
           {/* Where the file on disk actually came from, which is what makes a source
               comparison actionable: the winner is often not what you already have. */}
           {!c.hasFile || !c.fileSourceName ? (
@@ -312,8 +365,8 @@ export const ChapterRow = memo(function ChapterRow({
                 )
               })()
           )}
-        </Table.Td>
-        <Table.Td>
+        </LightTd>
+        <LightTd>
           {/* Wraps rather than clipping: a re-read chapter carries three badges. */}
           <LightGroup gap={6} wrap="wrap">
             {queueItem ? (
@@ -471,8 +524,8 @@ export const ChapterRow = memo(function ChapterRow({
                 </LightBadge>
             )}
           </LightGroup>
-        </Table.Td>
-        <Table.Td onClick={(e) => e.stopPropagation()}>
+        </LightTd>
+        <LightTd onClick={(e) => e.stopPropagation()}>
           <LightGroup gap={2} wrap="nowrap" justify="flex-end">
             {noteCounts && (noteCounts.mine > 0 || noteCounts.shared > 0) && (
                 <ChapterNotesCount
@@ -540,10 +593,11 @@ export const ChapterRow = memo(function ChapterRow({
                   <LightActionIcon
                       variant="subtle"
                       color="brand"
+                      loading={downloadPending}
                       data-disabled={sourceToolsDisabledReason !== null || undefined}
                       aria-disabled={sourceToolsDisabledReason !== null || undefined}
                       onClick={() => {
-                        if (sourceToolsDisabledReason === null) actions.download(c.id, chapterLbl)
+                        if (!downloadPending && sourceToolsDisabledReason === null) actions.download(c.id, chapterLbl)
                       }}
                       aria-label={t`Download ${chapterLbl}`}
                   >
@@ -552,97 +606,97 @@ export const ChapterRow = memo(function ChapterRow({
                 </HoverTooltip>
             )}
             {(canDownload || canDelete || canSaveOffline) && c.hasFile && (
-                <Menu shadow="md" position="bottom-end" withinPortal>
-                  <Menu.Target>
-                    <OverflowButton data-row-action="" aria-label={t`More actions for ${chapterLbl}`} />
-                  </Menu.Target>
-                  <Menu.Dropdown>
-                    {canSaveOffline && (!offline || offline.state === 'error') && (
-                        <Menu.Item
-                            leftSection={<IconDeviceMobileDown size={16} />}
-                            onClick={() => actions.saveOffline(c.id)}
-                        >
-                          <Trans>Save for offline</Trans>
-                        </Menu.Item>
-                    )}
-                    {canSaveOffline && offline && (
-                        <Menu.Item
-                            leftSection={<IconDeviceMobileOff size={16} />}
-                            onClick={() => actions.removeOffline(c.id)}
-                        >
-                          <Trans>Remove from this device</Trans>
-                        </Menu.Item>
-                    )}
-                    {canSaveOffline && (canDownload || canDelete) && <Menu.Divider />}
-                    {canDownload && c.number !== null && canFindBetterCopy && !removing && (
-                        <Tooltip label={sourceToolsDisabledReason} position="left" withArrow disabled={sourceToolsDisabledReason === null} events={{ hover: true, focus: true, touch: true }}>
-                        <Menu.Item
-                            leftSection={<IconPhotoSearch size={16} />}
-                            data-disabled={sourceToolsDisabledReason !== null || undefined}
-                            aria-disabled={sourceToolsDisabledReason !== null || undefined}
-                            closeMenuOnClick={sourceToolsDisabledReason === null}
-                            onClick={() => {
-                              if (sourceToolsDisabledReason !== null) return
-                              actions.pickChapter({
-                                id: c.id,
-                                number: c.number!,
-                                label: chapterLbl,
-                                currentSourceName: c.fileSourceName,
-                              })
-                            }}
-                        >
-                          <Trans>Find better copy</Trans>
-                        </Menu.Item>
-                        </Tooltip>
-                    )}
-                    {canDownload && !removing && (
-                    <Tooltip label={sourceToolsDisabledReason} position="left" withArrow disabled={sourceToolsDisabledReason === null} events={{ hover: true, focus: true, touch: true }}>
-                    <Menu.Item
-                        leftSection={upgradingThis ? <Loader size={16} /> : <IconCircleArrowUp size={16} />}
-                        disabled={upgradePending}
-                        data-disabled={sourceToolsDisabledReason !== null || undefined}
-                        aria-disabled={sourceToolsDisabledReason !== null || undefined}
-                        closeMenuOnClick={sourceToolsDisabledReason === null}
-                        onClick={() => {
-                          if (sourceToolsDisabledReason === null) actions.upgradeNow(c.id)
-                        }}
-                    >
-                      <Trans>Upgrade now</Trans>
-                    </Menu.Item>
-                    </Tooltip>
-                    )}
-                    {canDownload && c.fileQuality && (
-                        <Menu.Item
-                            leftSection={
-                              c.fileQuality.trusted
-                                  ? <IconLockOpen size={16} />
-                                  : <IconLock size={16} />
-                            }
-                            onClick={() => actions.setTrusted(c.fileQuality!.fileId, !c.fileQuality!.trusted)}
-                        >
-                          {c.fileQuality.trusted
-                              ? <Trans>Allow upgrades</Trans>
-                              : <Trans>Protect from upgrades</Trans>}
-                        </Menu.Item>
-                    )}
-                    {canDelete && (
+                <LazyRowMenu
+                    ariaLabel={t`More actions for ${chapterLbl}`}
+                    renderDropdown={() => (
                         <>
-                          {canDownload && <Menu.Divider />}
+                          {canSaveOffline && (!offline || offline.state === 'error') && (
+                              <Menu.Item
+                                  leftSection={<IconDeviceMobileDown size={16} />}
+                                  onClick={() => actions.saveOffline(c.id)}
+                              >
+                                <Trans>Save for offline</Trans>
+                              </Menu.Item>
+                          )}
+                          {canSaveOffline && offline && (
+                              <Menu.Item
+                                  leftSection={<IconDeviceMobileOff size={16} />}
+                                  onClick={() => actions.removeOffline(c.id)}
+                              >
+                                <Trans>Remove from this device</Trans>
+                              </Menu.Item>
+                          )}
+                          {canSaveOffline && (canDownload || canDelete) && <Menu.Divider />}
+                          {canDownload && c.number !== null && canFindBetterCopy && !removing && (
+                              <Tooltip label={sourceToolsDisabledReason} position="left" withArrow disabled={sourceToolsDisabledReason === null} events={{ hover: true, focus: true, touch: true }}>
+                              <Menu.Item
+                                  leftSection={<IconPhotoSearch size={16} />}
+                                  data-disabled={sourceToolsDisabledReason !== null || undefined}
+                                  aria-disabled={sourceToolsDisabledReason !== null || undefined}
+                                  closeMenuOnClick={sourceToolsDisabledReason === null}
+                                  onClick={() => {
+                                    if (sourceToolsDisabledReason !== null) return
+                                    actions.pickChapter({
+                                      id: c.id,
+                                      number: c.number!,
+                                      label: chapterLbl,
+                                      currentSourceName: c.fileSourceName,
+                                    })
+                                  }}
+                              >
+                                <Trans>Find better copy</Trans>
+                              </Menu.Item>
+                              </Tooltip>
+                          )}
+                          {canDownload && !removing && (
+                          <Tooltip label={sourceToolsDisabledReason} position="left" withArrow disabled={sourceToolsDisabledReason === null} events={{ hover: true, focus: true, touch: true }}>
                           <Menu.Item
-                              color="var(--danger)"
-                              leftSection={<IconTrash size={16} />}
-                              onClick={() => actions.deleteFile(c.id)}
+                              leftSection={upgradingThis ? <Loader size={16} /> : <IconCircleArrowUp size={16} />}
+                              disabled={upgradePending}
+                              data-disabled={sourceToolsDisabledReason !== null || undefined}
+                              aria-disabled={sourceToolsDisabledReason !== null || undefined}
+                              closeMenuOnClick={sourceToolsDisabledReason === null}
+                              onClick={() => {
+                                if (sourceToolsDisabledReason === null) actions.upgradeNow(c.id)
+                              }}
                           >
-                            <Trans>Delete file</Trans>
+                            <Trans>Upgrade now</Trans>
                           </Menu.Item>
+                          </Tooltip>
+                          )}
+                          {canDownload && c.fileQuality && (
+                              <Menu.Item
+                                  leftSection={
+                                    c.fileQuality.trusted
+                                        ? <IconLockOpen size={16} />
+                                        : <IconLock size={16} />
+                                  }
+                                  onClick={() => actions.setTrusted(c.fileQuality!.fileId, !c.fileQuality!.trusted)}
+                              >
+                                {c.fileQuality.trusted
+                                    ? <Trans>Allow upgrades</Trans>
+                                    : <Trans>Protect from upgrades</Trans>}
+                              </Menu.Item>
+                          )}
+                          {canDelete && (
+                              <>
+                                {canDownload && <Menu.Divider />}
+                                <Menu.Item
+                                    color="var(--danger)"
+                                    leftSection={<IconTrash size={16} />}
+                                    onClick={() => actions.deleteFile(c.id)}
+                                >
+                                  <Trans>Delete file</Trans>
+                                </Menu.Item>
+                              </>
+                          )}
                         </>
                     )}
-                  </Menu.Dropdown>
-                </Menu>
+                />
             )}
           </LightGroup>
-        </Table.Td>
-      </Table.Tr>
+        </LightTd>
+      </LightTr>
   )
 })
 
@@ -693,6 +747,7 @@ type ChapterSpanRowProps = {
   canEditMetadata: boolean
   wantedPending: boolean
   actions: ChapterSpanRowActions
+  rowIndex?: number
 }
 
 /** The single row a folded span collapses to: the range, what's in it, and what to do with it. */
@@ -705,6 +760,7 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
   canEditMetadata,
   wantedPending,
   actions,
+  rowIndex,
 }: ChapterSpanRowProps) {
   const { t } = useLingui()
   const { label: spanLabel } = span
@@ -726,9 +782,9 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
   const mixed = wantedCount > 0 && !allWanted
 
   return (
-      <Table.Tr className="chapter-span-row">
-        <Table.Td onClick={(e) => e.stopPropagation()}>
-          <Tooltip
+      <LightTr data-row-idx={rowIndex} className="chapter-span-row">
+        <LightTd onClick={(e) => e.stopPropagation()}>
+          <HoverTooltip
               label={
                 mixed
                     ? plural(total, {
@@ -741,10 +797,9 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
               }
               withArrow
           >
-            <Switch
-                size="sm"
+            <LightSwitch
                 checked={allWanted}
-                classNames={mixed ? { track: 'chapter-span-wanted-mixed' } : undefined}
+                trackClassName={mixed ? 'chapter-span-wanted-mixed' : undefined}
                 thumbIcon={mixed ? <IconMinus size={10} /> : undefined}
                 aria-label={plural(total, {
                   one: `Wanted for ${spanLabel}: ${wantedCount} of # chapter`,
@@ -753,10 +808,10 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
                 disabled={!canEditMetadata || wantedPending}
                 onChange={(e) => actions.applyWanted(ids, e.currentTarget.checked)}
             />
-          </Tooltip>
-        </Table.Td>
-        <Table.Td className={hasAnimeMarkers ? 'chapter-cell' : undefined}>
-          <Group gap={6} wrap="nowrap">
+          </HoverTooltip>
+        </LightTd>
+        <LightTd className={hasAnimeMarkers ? 'chapter-cell' : undefined}>
+          <LightGroup gap={6} wrap="nowrap">
             <span className="chapter-lead-slot">
               <LightBadge
                   color="var(--anime)"
@@ -768,13 +823,13 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
                 {span.label}
               </LightBadge>
             </span>
-            <Text size="sm" fw={600} className="tnum chapter-label chapter-number">
+            <LightText fw={600} className="tnum chapter-label chapter-number">
               {spanRangeLabel(span)}
-            </Text>
-          </Group>
-        </Table.Td>
-        <Table.Td />
-        <Table.Td>
+            </LightText>
+          </LightGroup>
+        </LightTd>
+        <LightTd />
+        <LightTd>
           {/* Wanted is spelled out only when the range disagrees with itself: the switch alone can
             show that state but not its size, and hovering for a tooltip is a poor way to find out. */}
           <MetaList
@@ -788,9 +843,9 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
                 mixed && <Trans key="wanted">{wantedCount} wanted</Trans>,
               ]}
           />
-        </Table.Td>
-        <Table.Td />
-        <Table.Td>
+        </LightTd>
+        <LightTd />
+        <LightTd>
           {downloaded.length > 0 && (
               <div>
                 <Text size="xs" fw={600} c="var(--ink-3)" mb={4}>
@@ -807,12 +862,12 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
                 />
               </div>
           )}
-        </Table.Td>
-        <Table.Td onClick={(e) => e.stopPropagation()}>
-          <Group gap={2} wrap="nowrap" justify="flex-end">
+        </LightTd>
+        <LightTd onClick={(e) => e.stopPropagation()}>
+          <LightGroup gap={2} wrap="nowrap" justify="flex-end">
             {/* The menu goes last, in the chapter rows' menu column; without one the chevron keeps its slot. */}
-            <Tooltip label={t`Expand`} withArrow>
-              <ActionIcon
+            <HoverTooltip label={t`Expand`} withArrow>
+              <LightActionIcon
                   variant="subtle"
                   color="var(--neutral)"
                   data-row-action=""
@@ -820,47 +875,47 @@ export const ChapterSpanRow = memo(function ChapterSpanRow({
                   aria-label={t`Expand ${spanLabel}`}
               >
                 <IconChevronDown size={19} />
-              </ActionIcon>
-            </Tooltip>
+              </LightActionIcon>
+            </HoverTooltip>
             {readTracking ? (
-                <Menu shadow="md" position="bottom-end" withinPortal>
-                  <Menu.Target>
-                    <OverflowButton data-row-action="" aria-label={t`Actions for ${spanLabel}`} />
-                  </Menu.Target>
-                  <Menu.Dropdown>
-                    <Menu.Item
-                        leftSection={<IconDeviceTv size={16} />}
-                        onClick={() => actions.applyReadState(ids, 'watched')}
-                    >
-                      <Trans>Mark watched</Trans>
-                    </Menu.Item>
-                    <Menu.Item
-                        leftSection={<IconEyeCheck size={16} />}
-                        onClick={() => actions.applyReadState(ids, 'read')}
-                    >
-                      <Trans>Mark read</Trans>
-                    </Menu.Item>
-                    <Menu.Item
-                        leftSection={<IconEyeOff size={16} />}
-                        onClick={() => actions.applyReadState(ids, 'unread')}
-                    >
-                      <Trans>Mark unread</Trans>
-                    </Menu.Item>
-                    <Menu.Divider />
-                    <Menu.Item
-                        leftSection={<IconListCheck size={16} />}
-                        onClick={() => actions.selectChapters(ids)}
-                    >
-                      <Trans>Select these chapters</Trans>
-                    </Menu.Item>
-                  </Menu.Dropdown>
-                </Menu>
+                <LazyRowMenu
+                    ariaLabel={t`Actions for ${spanLabel}`}
+                    renderDropdown={() => (
+                        <>
+                          <Menu.Item
+                              leftSection={<IconDeviceTv size={16} />}
+                              onClick={() => actions.applyReadState(ids, 'watched')}
+                          >
+                            <Trans>Mark watched</Trans>
+                          </Menu.Item>
+                          <Menu.Item
+                              leftSection={<IconEyeCheck size={16} />}
+                              onClick={() => actions.applyReadState(ids, 'read')}
+                          >
+                            <Trans>Mark read</Trans>
+                          </Menu.Item>
+                          <Menu.Item
+                              leftSection={<IconEyeOff size={16} />}
+                              onClick={() => actions.applyReadState(ids, 'unread')}
+                          >
+                            <Trans>Mark unread</Trans>
+                          </Menu.Item>
+                          <Menu.Divider />
+                          <Menu.Item
+                              leftSection={<IconListCheck size={16} />}
+                              onClick={() => actions.selectChapters(ids)}
+                          >
+                            <Trans>Select these chapters</Trans>
+                          </Menu.Item>
+                        </>
+                    )}
+                />
             ) : (
                 <Box w={32} style={{ flex: 'none' }} aria-hidden />
             )}
-          </Group>
-        </Table.Td>
-      </Table.Tr>
+          </LightGroup>
+        </LightTd>
+      </LightTr>
   )
 })
 
@@ -914,6 +969,8 @@ type ChapterVolumeRowProps = {
   wantedPending: boolean
   downloadPending: boolean
   actions: ChapterVolumeRowActions
+  rowIndex?: number
+  pinned?: boolean
 }
 
 /**
@@ -939,47 +996,67 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
   wantedPending,
   downloadPending,
   actions,
+  rowIndex,
+  pinned = false,
 }: ChapterVolumeRowProps) {
   const { t } = useLingui()
   const { volume, chapters, key } = group
   const total = chapters.length
-  const ids = chapters.map((c) => c.id)
-  const downloaded = chapters.filter((c) => c.hasFile && !c.fileMissing)
-  // Watched in the anime counts as read for every total, but shows in the anime's colour, as on its
-  // row. Marking a season watched also covers chapters never downloaded, so this isn't limited to files.
-  const watchedIds = new Set(chapters.filter((c) => readStateOf(readProgress.get(c.id)).watched).map((c) => c.id))
-  const readIds = new Set(
-      downloaded.filter((c) => !watchedIds.has(c.id) && readStateOf(readProgress.get(c.id)).read).map((c) => c.id),
-  )
-  const readCount = readIds.size
-  const watchedCount = watchedIds.size
-  const downloadedCount = downloaded.length
-  const queuedCount = chapters.filter((c) => queueStates.get(c.id) === 'active').length
-  const failedCount = chapters.filter((c) => queueStates.get(c.id) === 'failed').length
-  const fileMissingCount = chapters.filter((c) => c.hasFile && c.fileMissing).length
-  const notWantedCount = chapters.filter((c) => !c.wanted && !c.hasFile).length
-  const removedCount = chapters.filter((c) => c.wanted && !c.hasFile && c.fileRemovedAt).length
-  // The same rule as the series' "Download wanted": wanted, no file, not removed on purpose and not
-  // in the queue at all. A failed one is retried from its own row.
-  const downloadIds = chapters
-      .filter((c) => c.wanted && !c.hasFile && !c.fileRemovedAt && !queueStates.has(c.id))
-      .map((c) => c.id)
+  const ids: number[] = []
+  const downloadIds: number[] = []
+  const kinds: VolumeStripKind[] = []
+  let downloadedCount = 0
+  let readCount = 0
+  let watchedCount = 0
+  let queuedCount = 0
+  let failedCount = 0
+  let fileMissingCount = 0
+  let notWantedCount = 0
+  let removedCount = 0
+  let wantedCount = 0
+  let minNum = Infinity
+  let maxNum = -Infinity
+
+  for (const c of chapters) {
+    ids.push(c.id)
+    if (c.wanted) wantedCount++
+    if (c.number !== null) {
+      if (c.number < minNum) minNum = c.number
+      if (c.number > maxNum) maxNum = c.number
+    }
+    const isDownloaded = c.hasFile && !c.fileMissing
+    if (isDownloaded) downloadedCount++
+    const st = readStateOf(readProgress.get(c.id))
+    const isWatched = st.watched
+    const isRead = isDownloaded && !isWatched && st.read
+    if (isWatched) watchedCount++
+    if (isRead) readCount++
+    const queued = queueStates.get(c.id)
+    if (queued === 'active') queuedCount++
+    else if (queued === 'failed') failedCount++
+    if (c.hasFile && c.fileMissing) fileMissingCount++
+    if (!c.wanted && !c.hasFile) notWantedCount++
+    if (c.wanted && !c.hasFile && c.fileRemovedAt) removedCount++
+    // The same rule as the series' "Download wanted": wanted, no file, not removed on purpose and not
+    // in the queue at all. A failed one is retried from its own row.
+    if (c.wanted && !c.hasFile && !c.fileRemovedAt && queued === undefined) downloadIds.push(c.id)
+
+    if (queued === 'failed') kinds.push('failed')
+    else if (queued === 'active') kinds.push('active')
+    else if (c.hasFile && c.fileMissing) kinds.push('missing')
+    else if (readTracking && isWatched) kinds.push('watched')
+    else if (c.hasFile) kinds.push(readTracking && isRead ? 'read' : 'downloaded')
+    else if (!c.wanted) kinds.push('unwanted')
+    else kinds.push(c.fileRemovedAt ? 'removed' : 'none')
+  }
+
   // Named missingCount so the tooltip keeps its existing translations.
   const missingCount = downloadIds.length
-  const kinds = chapters.map((c): VolumeStripKind => {
-    const queued = queueStates.get(c.id)
-    if (queued === 'failed') return 'failed'
-    if (queued === 'active') return 'active'
-    if (c.hasFile && c.fileMissing) return 'missing'
-    if (readTracking && watchedIds.has(c.id)) return 'watched'
-    if (c.hasFile) return readTracking && readIds.has(c.id) ? 'read' : 'downloaded'
-    if (!c.wanted) return 'unwanted'
-    return c.fileRemovedAt ? 'removed' : 'none'
-  })
-  const numbers = chapters.flatMap((c) => (c.number === null ? [] : [c.number]))
-  const covering = seasons.filter((s) => numbers.some((n) => n >= s.from && n <= s.to))
+  const hasNumbers = minNum !== Infinity
+  const covering = hasNumbers
+      ? seasons.filter((s) => chapters.some((c) => c.number !== null && c.number >= s.from && c.number <= s.to))
+      : []
   const name = volume === null ? t`No volume` : t`Volume ${volume}`
-  const wantedCount = chapters.filter((c) => c.wanted).length
   const allWanted = wantedCount === total
   const mixed = wantedCount > 0 && !allWanted
   const toggle = () => actions.toggleVolume(key)
@@ -1020,9 +1097,13 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
             <td colSpan={columnCount} />
           </tr>
       )}
-      <Table.Tr className="chapter-volume-row">
-        <Table.Td onClick={(e) => e.stopPropagation()}>
-          <Tooltip
+      <LightTr
+          data-row-idx={rowIndex}
+          data-pinned-volume={pinned ? 'true' : undefined}
+          className="chapter-volume-row"
+      >
+        <LightTd onClick={(e) => e.stopPropagation()}>
+          <HoverTooltip
               label={
                 mixed
                     ? plural(total, {
@@ -1035,10 +1116,9 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
               }
               withArrow
           >
-            <Switch
-                size="sm"
+            <LightSwitch
                 checked={allWanted}
-                classNames={mixed ? { track: 'chapter-span-wanted-mixed' } : undefined}
+                trackClassName={mixed ? 'chapter-span-wanted-mixed' : undefined}
                 thumbIcon={mixed ? <IconMinus size={10} /> : undefined}
                 aria-label={plural(total, {
                   one: `Wanted for ${name}: ${wantedCount} of # chapter`,
@@ -1047,22 +1127,22 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
                 disabled={!canEditMetadata || wantedPending}
                 onChange={(e) => actions.applyWanted(ids, e.currentTarget.checked)}
             />
-          </Tooltip>
-        </Table.Td>
-        <Table.Td colSpan={nameSpan} className="chapter-volume-name">
+          </HoverTooltip>
+        </LightTd>
+        <LightTd colSpan={nameSpan} className="chapter-volume-name">
           <div className="chapter-volume-name-row">
             <div
                 className="chapter-volume-toggle"
                 aria-expanded={!collapsed}
                 aria-label={collapsed ? t`Expand ${name}` : t`Collapse ${name}`}
-                aria-describedby={numbers.length > 0 ? rangeId : undefined}
+                aria-describedby={hasNumbers ? rangeId : undefined}
                 {...pressable(toggle)}
             >
-              {collapsed ? <IconChevronRight size={16} /> : <IconChevronDown size={16} />}
+              <IconChevronRight size={16} className="chapter-volume-chevron" />
               <span className="chapter-volume-title">{name}</span>
-              {numbers.length > 0 && (
+              {hasNumbers && (
                   <span id={rangeId} className="chapter-volume-range tnum">
-                    {chapterRangeLabel(Math.min(...numbers), Math.max(...numbers))}
+                    {chapterRangeLabel(minNum, maxNum)}
                   </span>
               )}
             </div>
@@ -1078,16 +1158,16 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
             ))}
           </div>
           {progressSpan === 0 && progress}
-        </Table.Td>
+        </LightTd>
         {progressSpan > 0 && (
-            <Table.Td colSpan={progressSpan} className="chapter-volume-progress">
+            <LightTd colSpan={progressSpan} className="chapter-volume-progress">
               {progress}
-            </Table.Td>
+            </LightTd>
         )}
-        <Table.Td className="chapter-volume-actions" onClick={(e) => e.stopPropagation()}>
-          <Group gap={2} wrap="nowrap" justify="flex-end">
+        <LightTd className="chapter-volume-actions" onClick={(e) => e.stopPropagation()}>
+          <LightGroup gap={2} wrap="nowrap" justify="flex-end">
             {canDownload ? (
-                <Tooltip label={missingCount > 0 ? t`Download ${missingCount} missing` : t`Nothing to download`} withArrow>
+                <HoverTooltip label={missingCount > 0 ? t`Download ${missingCount} missing` : t`Nothing to download`} withArrow>
                   {missingCount > 0 ? (
                       <Button
                           variant="default"
@@ -1105,7 +1185,7 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
                         {missingCount}
                       </Button>
                   ) : (
-                      <ActionIcon
+                      <LightActionIcon
                           variant="subtle"
                           color="var(--neutral)"
                           data-row-action=""
@@ -1113,42 +1193,42 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
                           disabled
                       >
                         <IconDownload size={19} />
-                      </ActionIcon>
+                      </LightActionIcon>
                   )}
-                </Tooltip>
+                </HoverTooltip>
             ) : (
                 <Box w={32} style={{ flex: 'none' }} aria-hidden />
             )}
-            <Menu shadow="md" position="bottom-end" withinPortal>
-              <Menu.Target>
-                <OverflowButton data-row-action="" aria-label={t`Actions for ${name}`} />
-              </Menu.Target>
-              <Menu.Dropdown>
-                {readTracking && (
+            <LazyRowMenu
+                ariaLabel={t`Actions for ${name}`}
+                renderDropdown={() => (
                     <>
-                      <Menu.Item
-                          leftSection={<IconEyeCheck size={16} />}
-                          onClick={() => actions.applyReadState(ids, 'read')}
-                      >
-                        <Trans>Mark read</Trans>
+                      {readTracking && (
+                          <>
+                            <Menu.Item
+                                leftSection={<IconEyeCheck size={16} />}
+                                onClick={() => actions.applyReadState(ids, 'read')}
+                            >
+                              <Trans>Mark read</Trans>
+                            </Menu.Item>
+                            <Menu.Item
+                                leftSection={<IconEyeOff size={16} />}
+                                onClick={() => actions.applyReadState(ids, 'unread')}
+                            >
+                              <Trans>Mark unread</Trans>
+                            </Menu.Item>
+                            <Menu.Divider />
+                          </>
+                      )}
+                      <Menu.Item leftSection={<IconListCheck size={16} />} onClick={() => actions.selectChapters(ids)}>
+                        <Trans>Select these chapters</Trans>
                       </Menu.Item>
-                      <Menu.Item
-                          leftSection={<IconEyeOff size={16} />}
-                          onClick={() => actions.applyReadState(ids, 'unread')}
-                      >
-                        <Trans>Mark unread</Trans>
-                      </Menu.Item>
-                      <Menu.Divider />
                     </>
                 )}
-                <Menu.Item leftSection={<IconListCheck size={16} />} onClick={() => actions.selectChapters(ids)}>
-                  <Trans>Select these chapters</Trans>
-                </Menu.Item>
-              </Menu.Dropdown>
-            </Menu>
-          </Group>
-        </Table.Td>
-      </Table.Tr>
+            />
+          </LightGroup>
+        </LightTd>
+      </LightTr>
       </>
   )
 })
@@ -1218,13 +1298,13 @@ function ChapterNotesCount({
     >
       {mine > 0 && (
         <span className="chapter-notes-count" data-kind="mine">
-          <IconNote size={15} />
+          <IconNote size={16} />
           {mine}
         </span>
       )}
       {shared > 0 && (
         <span className="chapter-notes-count" data-kind="shared">
-          <IconUsers size={15} />
+          <IconUsers size={16} />
           {shared}
         </span>
       )}
@@ -1243,13 +1323,15 @@ function ChapterNotesCount({
         <Popover.Target>{button}</Popover.Target>
       </HoverTooltip>
       {opened && (
-        <ChapterNotesDropdown
-          chapterId={chapter.id}
-          seriesId={chapter.seriesId}
-          chapterLabel={name}
-          spoilerGuard={spoilerGuard}
-          onClose={() => setOpened(false)}
-        />
+        <Suspense fallback={null}>
+          <LazyChapterNotesDropdown
+            chapterId={chapter.id}
+            seriesId={chapter.seriesId}
+            chapterLabel={name}
+            spoilerGuard={spoilerGuard}
+            onClose={() => setOpened(false)}
+          />
+        </Suspense>
       )}
     </Popover>
   )

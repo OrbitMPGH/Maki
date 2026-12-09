@@ -101,6 +101,100 @@ public class HeadlessBrowserLauncherTests : IDisposable
         Assert.Equal(1, _drops);
     }
 
+    private sealed class Owner(string name) : IIdleBrowser
+    {
+        public readonly SemaphoreSlim Gate = new(1, 1);
+        public readonly List<TimeSpan> Asked = [];
+        public bool Closed;
+        public Func<Task>? OnClose;
+
+        public string BrowserName => name;
+
+        public bool IsRunning { get; set; }
+
+        public async Task<bool> ReleaseIfIdleAsync(TimeSpan idleFor)
+        {
+            Asked.Add(idleFor);
+            if (!await Gate.WaitAsync(0))
+            {
+                return false;
+            }
+
+            try
+            {
+                Closed = IsRunning;
+                IsRunning = false;
+                if (Closed && OnClose is not null)
+                {
+                    await OnClose();
+                }
+
+                return Closed;
+            }
+            finally
+            {
+                Gate.Release();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_launch_closes_another_owners_idle_browser_but_never_one_mid_scrape()
+    {
+        var launcher = Launcher(_ => Task.FromResult(Browser()));
+        var idle = new Owner("idle");
+        var busy = new Owner("busy");
+        var launching = new Owner("launching");
+        await launcher.LaunchAsync(owner: idle);
+        await launcher.LaunchAsync(owner: busy);
+        idle.IsRunning = busy.IsRunning = true;
+        idle.Asked.Clear();
+        busy.Asked.Clear();
+
+        await busy.Gate.WaitAsync();
+        await launcher.LaunchAsync(owner: launching);
+        busy.Gate.Release();
+
+        Assert.True(idle.Closed);
+        Assert.Equal([HeadlessBrowserLauncher.DefaultReleaseOthersIdleFor], idle.Asked);
+        Assert.False(busy.Closed);
+        Assert.True(busy.IsRunning);
+        Assert.Empty(launching.Asked);
+    }
+
+    [Fact]
+    public async Task Closing_the_other_idle_browser_keeps_the_shell_in_the_page_cache_for_the_launch()
+    {
+        var launcher = Launcher(_ => Task.FromResult(Browser()));
+        var idle = new Owner("idle");
+        var browser = await launcher.LaunchAsync(owner: idle);
+        idle.IsRunning = true;
+        idle.OnClose = () => launcher.CloseAsync(browser);
+
+        await launcher.LaunchAsync(owner: new Owner("launching"));
+
+        Assert.True(idle.Closed);
+        Assert.Equal(1, launcher.Running);
+        Assert.Equal(0, _drops);
+    }
+
+    [Fact]
+    public async Task With_idle_closing_off_a_launch_leaves_the_other_browser_alone()
+    {
+        var launcher = new HeadlessBrowserLauncher(_installer, _ => Task.FromResult(Browser()), () => { }, TimeSpan.FromSeconds(5))
+        {
+            ReleaseOthersIdleFor = null
+        };
+        var other = new Owner("other");
+        await launcher.LaunchAsync(owner: other);
+        other.IsRunning = true;
+
+        await launcher.LaunchAsync(owner: new Owner("launching"));
+
+        Assert.Empty(other.Asked);
+        Assert.True(other.IsRunning);
+    }
+
     [Fact]
     public async Task A_failed_launch_is_counted_out()
     {
@@ -145,5 +239,74 @@ public class HeadlessBrowserLauncherTests : IDisposable
         Assert.Equal(1, launcher.Running);
         Assert.Equal(0, _drops);
         await launcher.CloseAsync(second);
+    }
+
+    [Fact]
+    public void Strips_jemalloc_preload_and_malloc_conf_from_browser_environment()
+    {
+        var env = new Dictionary<string, string>();
+        HeadlessBrowserLauncher.StripAllocatorEnvironment(env, [
+            new("LD_PRELOAD", "/usr/lib/x86_64-linux-gnu/libjemalloc.so.2"),
+            new("MALLOC_CONF", "narenas:4,dirty_decay_ms:50,muzzy_decay_ms:0,tcache_max:4096"),
+            new("PATH", "/usr/bin"),
+        ]);
+
+        Assert.Equal(string.Empty, env["LD_PRELOAD"]);
+        Assert.Equal(string.Empty, env["MALLOC_CONF"]);
+        Assert.False(env.ContainsKey("PATH"));
+    }
+
+    [Fact]
+    public void Preserves_other_preloads_and_lookalike_names_across_colon_and_space_separators()
+    {
+        var env = new Dictionary<string, string>();
+        HeadlessBrowserLauncher.StripAllocatorEnvironment(env, [
+            new("LD_PRELOAD", "/opt/libjemalloc-profiler.so /usr/lib/x86_64-linux-gnu/libjemalloc.so.2:/opt/custom.so"),
+            new("MALLOC_CONF", "narenas:4"),
+        ]);
+
+        Assert.Equal("/opt/libjemalloc-profiler.so:/opt/custom.so", env["LD_PRELOAD"]);
+        Assert.Equal(string.Empty, env["MALLOC_CONF"]);
+    }
+
+    [Fact]
+    public void Leaves_browser_environment_untouched_without_jemalloc_preload()
+    {
+        var env = new Dictionary<string, string>();
+        HeadlessBrowserLauncher.StripAllocatorEnvironment(env, [
+            new("LD_PRELOAD", "/opt/libjemalloc-profiler.so:/opt/unrelated.so"),
+            new("MALLOC_CONF", "narenas:4"),
+        ]);
+
+        Assert.Empty(env);
+    }
+
+    [Fact]
+    public async Task Launch_passes_stripped_environment_to_browser_launcher()
+    {
+        var previousPreload = Environment.GetEnvironmentVariable("LD_PRELOAD");
+        var previousConf = Environment.GetEnvironmentVariable("MALLOC_CONF");
+        try
+        {
+            Environment.SetEnvironmentVariable("LD_PRELOAD", "/usr/lib/x86_64-linux-gnu/libjemalloc.so.2");
+            Environment.SetEnvironmentVariable("MALLOC_CONF", "narenas:4,dirty_decay_ms:50");
+            LaunchOptions? seen = null;
+            var launcher = Launcher(options =>
+            {
+                seen = options;
+                return Task.FromResult(Browser());
+            });
+
+            await launcher.LaunchAsync();
+
+            Assert.NotNull(seen);
+            Assert.Equal(string.Empty, seen.Env["LD_PRELOAD"]);
+            Assert.Equal(string.Empty, seen.Env["MALLOC_CONF"]);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("LD_PRELOAD", previousPreload);
+            Environment.SetEnvironmentVariable("MALLOC_CONF", previousConf);
+        }
     }
 }

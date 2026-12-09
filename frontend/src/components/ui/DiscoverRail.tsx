@@ -1,4 +1,4 @@
-import { memo, type CSSProperties } from 'react'
+import { memo, startTransition, useEffect, useState, type CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   IconAffiliate,
@@ -19,6 +19,9 @@ import { Rail } from './Rail'
 import { ScoreInline } from './ScoreInline'
 import { LightBadge } from '../series/lightMantine'
 import { seriesStatusGlyph, seriesStatusVisual, statusColor, statusOnColor } from './status'
+import { recommendationCoverProps, smallCoverUrl } from '../../lib/coverSrcSet'
+import { thumbHashStyle } from '../../lib/thumbhash'
+import { fadeInImage } from '../../lib/useImageReveal'
 import { useLabel } from '../../i18n-context'
 import type { ShortlistSource } from '../../api/shortlist'
 import { useShortlistToggle } from '../discover/shortlistActions'
@@ -91,7 +94,7 @@ function reasonFor(item: RecommendationItem): string {
 }
 
 function posterUrl(item: RecommendationItem): string | null {
-  return item.thumbUrlHiDpi ?? item.thumbUrl ?? item.coverUrl
+  return smallCoverUrl(item.thumbUrl ?? item.thumbUrlHiDpi ?? item.coverUrl) ?? null
 }
 
 function RatingChip({ rating }: { rating: number }) {
@@ -213,21 +216,25 @@ export const RecommendationCard = memo(function RecommendationCard({
         onClick={() => openWith(onOpen, item, savedFrom)}
       />
       {!owned && usable && <CardSaveButton title={title} saved={saved} onToggle={toggle} />}
-      <div className="cover-poster">
-        {/* Use the 334x500 proxy variant as the card baseline: the 167x250 version looks soft on
-            the wider default and comfortable cards. Keep the raw ~460x690 art for the detail card
-            and as a fallback only; using it for every catalogue poster made a 240-card page too
-            expensive to keep decoded. */}
-        {posterUrl(item) ? (
-          <img
-            src={posterUrl(item) ?? undefined}
-            alt=""
-            loading="lazy"
-            decoding="async"
-          />
-        ) : (
-          <div className="cover-placeholder" aria-hidden>{item.title}</div>
-        )}
+      <div
+        className="cover-poster"
+        data-series-cover={inLibrarySeriesId ?? undefined}
+        style={thumbHashStyle(item.thumbHash)}
+      >
+        {(() => {
+          const coverProps = recommendationCoverProps(item)
+          return coverProps ? (
+            <img
+              {...coverProps}
+              {...fadeInImage}
+              alt=""
+              loading="lazy"
+              decoding="async"
+            />
+          ) : (
+            <div className="cover-placeholder" aria-hidden>{item.title}</div>
+          )
+        })()}
         <div className="cover-scrim" />
 
         {item.rating != null && <RatingChip rating={item.rating} />}
@@ -308,6 +315,7 @@ export const RecommendationRow = memo(function RecommendationRow({
       <Thumb
         className="row-cover"
         src={posterUrl(item)}
+        thumbHash={item.thumbHash}
         size="lg"
         width={thumbSize}
         data-series-cover={inLibrarySeriesId ?? undefined}
@@ -385,7 +393,7 @@ function relationLabel(kind: string): string {
   }
 }
 
-type EngineWhy = {
+export type EngineWhy = {
   Glyph: Icon
   /** The whole sentence, for the tooltip and for reasons that name no series. */
   text: string
@@ -517,6 +525,7 @@ export const EngineCard = memo(function EngineCard({
   seedCoverUrl,
   savedFrom,
   reasonInRail = false,
+  why,
 }: {
   item: RecommendationItem
   inLibrarySeriesId: number | null
@@ -526,10 +535,13 @@ export const EngineCard = memo(function EngineCard({
   savedFrom?: ShortlistSource
   /** The rail already states this card's reason, so the footer carries only the matched tags. */
   reasonInRail?: boolean
+  /** A reason the caller knows better than the item's own fields, shown as the footer's one line. */
+  why?: Pick<EngineWhy, 'Glyph' | 'text'>
 }) {
   const { t } = useLingui()
   const owned = inLibrarySeriesId != null
-  const { Glyph, text, seed, brief } = engineWhy(item)
+  const resolved: EngineWhy = why ?? engineWhy(item)
+  const { Glyph, text, seed, brief } = resolved
   const shown = brief ?? text
   const { title } = item
   const { saved, usable, toggle } = useShortlistToggle(item.providerId, title, savedFrom)
@@ -548,17 +560,25 @@ export const EngineCard = memo(function EngineCard({
         onClick={() => openWith(onOpen, item, savedFrom)}
       />
       {!owned && usable && <CardSaveButton title={title} saved={saved} onToggle={toggle} />}
-      <div className="cover-poster">
-        {posterUrl(item) ? (
-          <img
-            src={posterUrl(item) ?? undefined}
-            alt=""
-            loading="lazy"
-            decoding="async"
-          />
-        ) : (
-          <div className="cover-placeholder" aria-hidden>{item.title}</div>
-        )}
+      <div
+        className="cover-poster"
+        data-series-cover={inLibrarySeriesId ?? undefined}
+        style={thumbHashStyle(item.thumbHash)}
+      >
+        {(() => {
+          const coverProps = recommendationCoverProps(item)
+          return coverProps ? (
+            <img
+              {...coverProps}
+              {...fadeInImage}
+              alt=""
+              loading="lazy"
+              decoding="async"
+            />
+          ) : (
+            <div className="cover-placeholder" aria-hidden>{item.title}</div>
+          )
+        })()}
         <div className="cover-scrim" />
 
         {item.rating != null && <RatingChip rating={item.rating} />}
@@ -603,7 +623,7 @@ export const EngineCard = memo(function EngineCard({
           {seed ? (
             <span className="engine-why-seed-row" title={text}>
               {seedCoverUrl && (
-                <img className="engine-why-seed" src={seedCoverUrl} alt="" loading="lazy" decoding="async" />
+                <img className="engine-why-seed" src={smallCoverUrl(seedCoverUrl)} alt="" loading="lazy" decoding="async" />
               )}
               <span className="engine-why-seed-body">
                 <span className="engine-why-kind">
@@ -643,6 +663,21 @@ export const EngineCard = memo(function EngineCard({
  * does the reader-cohort rail, whose items hydrate from the dump and carry none of the per-item
  * grounds this card is built to show.
  */
+/** Cards rendered synchronously on first paint; fills wide viewports while deferring offscreen tail cards. */
+const INITIAL_RAIL_CARDS = 10
+
+function useProgressiveItems<T>(items: T[]): T[] {
+  const [expanded, setExpanded] = useState(items.length <= INITIAL_RAIL_CARDS)
+  useEffect(() => {
+    if (expanded || items.length <= INITIAL_RAIL_CARDS) return
+    const id = requestAnimationFrame(() => {
+      startTransition(() => setExpanded(true))
+    })
+    return () => cancelAnimationFrame(id)
+  }, [expanded, items.length])
+  return expanded || items.length <= INITIAL_RAIL_CARDS ? items : items.slice(0, INITIAL_RAIL_CARDS)
+}
+
 export function EngineRailRow({
   items,
   seriesIdFor,
@@ -658,17 +693,18 @@ export function EngineRailRow({
   const shared = sharedWhy(items)
   const sharedCover = shared ? seedCover(items[0]) : null
   const SharedGlyph = shared?.Glyph
+  const visibleItems = useProgressiveItems(items)
   return (
     <>
       {shared && SharedGlyph && (
         <p className="engine-rail-reason">
-          {sharedCover && <img src={sharedCover} alt="" loading="lazy" decoding="async" />}
-          <SharedGlyph size={14} />
+          {sharedCover && <img src={smallCoverUrl(sharedCover)} alt="" loading="lazy" decoding="async" />}
+          <SharedGlyph size={13} />
           <span className="engine-rail-reason-text" title={shared.rail}>{shared.rail}</span>
         </p>
       )}
       <Rail engine>
-        {items.map((item) => (
+        {visibleItems.map((item) => (
           <div key={item.providerId} className="discover-rail-item">
             <EngineCard
               item={item}
@@ -705,9 +741,10 @@ export function DiscoverRailRow({
    */
   showReason?: boolean
 }) {
+  const visibleItems = useProgressiveItems(items)
   return (
     <Rail>
-      {items.map((item) => (
+      {visibleItems.map((item) => (
         <div key={item.providerId} className="discover-rail-item">
           <RecommendationCard
             item={item}

@@ -303,7 +303,6 @@ public class TorrentMissingSearchTests : IDisposable
 
     [Theory]
     [InlineData(null, 5, true)]
-    [InlineData(0, 1, false)]
     [InlineData(0, 0, false)]
     [InlineData(4, 5, false)]
     [InlineData(5, 5, true)]

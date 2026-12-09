@@ -57,11 +57,11 @@ function TotalsTiles({ totals }: { totals?: LibraryCompositionTotals }) {
  * ignores the reader picker, since root-folder visibility is applied server-side. Only Growth follows
  * the window; the rest describes the library as it is now.
  */
-export default function LibrarySection({ range, windowLabel }: StatsSectionProps) {
+export default function LibrarySection({ range }: StatsSectionProps) {
   const { t, i18n } = useLingui()
   const nameLabel = useNameLabel()
   const { data: stats, isLoading, isError, refetch } = useLibraryComposition()
-  const { data: growth, isLoading: growthLoading } = useLibraryGrowth(range.from, range.to)
+  const { data: growth, isLoading: growthLoading, isPlaceholderData: growthStale } = useLibraryGrowth(range.from, range.to)
   const [growthMetric, setGrowthMetric] = useState<'series' | 'size'>('series')
 
   const growthData = useMemo(
@@ -191,7 +191,12 @@ export default function LibrarySection({ range, windowLabel }: StatsSectionProps
         <TotalsTiles totals={stats.totals} />
 
         <div className="stats-grid-main">
-          <Panel p="md">
+          <Panel
+            p="md"
+            className="stats-windowed-panel"
+            data-stale={growthStale || undefined}
+            aria-busy={growthStale || undefined}
+          >
             <Group justify="space-between" align="flex-start" mb="xs">
               <PanelTitle>{t`Growth`}</PanelTitle>
               <SegmentedControl
@@ -205,7 +210,6 @@ export default function LibrarySection({ range, windowLabel }: StatsSectionProps
                 ]}
               />
             </Group>
-            <p className="stats-panel-sub">{t`Follows ${windowLabel}.`}</p>
             {growthLoading && !growth ? (
               <ChartSkeleton h={240} />
             ) : growthData.length > 0 ? (

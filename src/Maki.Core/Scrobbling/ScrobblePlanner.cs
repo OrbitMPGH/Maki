@@ -96,10 +96,13 @@ public static class ScrobblePlanner
         }
 
         var completed = finished || done;
-        if (entry.TotalChapters is > 0 && newCh >= entry.TotalChapters)
+        if (entry.TotalChapters is > 0)
         {
-            completed = true;
-            newCh = entry.TotalChapters.Value;
+            newCh = Math.Max(entry.ProgressChapter, Math.Min(newCh, entry.TotalChapters.Value));
+            if (newCh >= entry.TotalChapters.Value)
+            {
+                completed = true;
+            }
         }
         else if (entry.TotalVolumes is > 0 && newVol >= entry.TotalVolumes && entry.TotalChapters is null)
         {

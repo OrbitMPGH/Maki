@@ -3,7 +3,6 @@ import {
     ActionIcon,
     Box,
     Group,
-    Paper,
     Skeleton,
     Stack,
     Text,
@@ -19,6 +18,7 @@ import { HeroChips } from './HeroChips'
 import { ChapterCountsInfo } from './ChapterCountsInfo'
 import { useReadTracking } from '../../api/reader'
 import { useChapters } from '../../api/hooks'
+import { useSeriesChapterSummary } from '../../api/bundles'
 import { isProvisional, ratesProvisionally, shownRating } from '../../lib/rating'
 import { RatingPill } from './RatingPill'
 import { RatingPanelOpener } from './RatingPanelOpener'
@@ -31,7 +31,7 @@ import { useLabel } from '../../i18n-context'
 import { useBackTarget } from '../../lib/navHistory'
 import { useCoverTint } from '../../lib/coverTint'
 import {HeroBackdrop} from './HeroBackdrop'
-import { MetadataLock } from './EditMetadataModal'
+import { MetadataLock } from './MetadataLock'
 import { TYPE_LABELS } from '../CatalogueFilters'
 import { Panel } from '../ui/Panel'
 import { PanelTitle } from '../ui/PanelTitle'
@@ -57,7 +57,7 @@ function titleWidth(title: string) {
  *
  * The backdrop is the series' own poster filled to the band and lightly blurred, with a corner
  * falloff and two scrims over it rather than one flat wash. The recipe, and the reason a flat wash
- * looks like a smudge, are in .claude/rules/design-system.md.
+ * looks like a smudge, are in docs/agent-notes/design-system.md.
  */
 export function SeriesHero({
                                series,
@@ -70,6 +70,7 @@ export function SeriesHero({
                                nextChapter = null,
                                noFileCount = 0,
                                progressFoot = null,
+                               bundlePending = false,
                            }: {
     series: SeriesDto
     onRate: (value: number | null) => void
@@ -87,13 +88,16 @@ export function SeriesHero({
     noFileCount?: number
     /** The Progress card's last line: how long you have been reading and how long is left. */
     progressFoot?: ReactNode
+    /** True while the series page bundle is still in flight, so chapter fallback waits. */
+    bundlePending?: boolean
 }) {
     const { t } = useLingui()
     const readTracking = useReadTracking()
     const author = series.authorStory ?? series.authorArt
     const rating = shownRating(series)
     const soFar = isProvisional(series)
-    const { data: chapters } = useChapters(series.id)
+    const { data: chapterSummary, isPending: summaryPending } = useSeriesChapterSummary(series.id, !bundlePending)
+    const { data: chapters } = useChapters(series.id, !bundlePending && !summaryPending && !chapterSummary)
     // Wherever you came from, not a fixed destination: reached from Discover with a panel full of
     // filters, this walks back to that panel with the filters still on it. The library is only the
     // fallback for a series opened cold, from a bookmark or a fresh tab.
@@ -113,38 +117,58 @@ export function SeriesHero({
      */
     const sourceGap = useMemo(() => {
         const total = series?.totalChapters
-        const numbered = (chapters ?? []).map((c) => c.number).filter((n): n is number => n !== null)
-        if (!total || numbered.length === 0) return null
+        let highest: number | null = null
+        if (chapters) {
+            const numbered = chapters.map((c) => c.number).filter((n): n is number => n !== null)
+            if (numbered.length > 0) highest = Math.max(...numbered)
+        } else if (chapterSummary?.lastChapterNumber != null) {
+            highest = chapterSummary.lastChapterNumber
+        }
+        if (!total || highest === null) return null
 
         // Under a whole chapter short is not a gap: a source ending on 6.5 against a listed 7 is the
         // same run, and the warning would otherwise say "roughly 0 chapters" are missing.
-        const highest = Math.max(...numbered)
         const missing = Math.floor(total - highest)
         if (missing < 1) return null
 
         return { highest, total, missing }
-    }, [series, chapters])
+    }, [series, chapters, chapterSummary?.lastChapterNumber])
 
     const numbering = useMemo(() => {
-        const numbered = (chapters ?? []).map((c) => c.number).filter((n): n is number => n !== null)
-        return {
-            highest: numbered.length > 0 ? Math.max(...numbered) : null,
-            offNumbering: (chapters ?? []).filter((c) => c.number === null || !Number.isInteger(c.number)).length,
+        if (chapters) {
+            const numbered = chapters.map((c) => c.number).filter((n): n is number => n !== null)
+            return {
+                highest: numbered.length > 0 ? Math.max(...numbered) : null,
+                offNumbering: chapters.filter((c) => c.number === null || !Number.isInteger(c.number)).length,
+            }
         }
-    }, [chapters])
+        return {
+            highest: chapterSummary?.lastChapterNumber ?? null,
+            offNumbering: chapterSummary?.offNumberingCount ?? 0,
+        }
+    }, [chapters, chapterSummary?.lastChapterNumber, chapterSummary?.offNumberingCount])
 
     // Wanted chapters with no file yet, queued or not; the page's download button excludes the queued ones.
     const missingWanted = useMemo(
-        () => (chapters ?? []).filter((c) => c.wanted && !c.hasFile && !c.fileRemovedAt).length,
-        [chapters],
+        () =>
+            chapters
+                ? chapters.filter((c) => c.wanted && !c.hasFile && !c.fileRemovedAt).length
+                : (chapterSummary?.totalMissingWanted ?? 0),
+        [chapters, chapterSummary?.totalMissingWanted],
     )
 
     // The total also counts chapters that have (or had) a file with Wanted off, so it only says
     // "wanted" when every one of them has the switch on, or it disagrees with the Wanted filter.
-    const wantedSwitches = useMemo(() => (chapters ?? []).filter((c) => c.wanted).length, [chapters])
+    const wantedSwitches = useMemo(
+        () => (chapters ? chapters.filter((c) => c.wanted).length : (chapterSummary?.wantedCount ?? 0)),
+        [chapters, chapterSummary?.wantedCount],
+    )
 
     // The server counts a file the health scan found missing as obtained; the Chapters tab does not.
-    const fileMissing = useMemo(() => (chapters ?? []).filter((c) => c.fileMissing).length, [chapters])
+    const fileMissing = useMemo(
+        () => (chapters ? chapters.filter((c) => c.fileMissing).length : (chapterSummary?.fileMissingCount ?? 0)),
+        [chapters, chapterSummary?.fileMissingCount],
+    )
     const progress = useMemo(
         () =>
             seriesProgressVisual(
@@ -354,7 +378,7 @@ export function SeriesHero({
                             {readTracking && readChapters != null && haveCount > 0 && (
                                 <div className="hero-bar-row">
                                     <span className="hero-bar-label">
-                                        <IconBook size={14} />
+                                        <IconBook size={16} />
                                         <Trans>Read</Trans>
                                     </span>
                                     <span className="hero-bar-figures">
@@ -379,14 +403,14 @@ export function SeriesHero({
                             )}
                             <div className="hero-bar-row">
                                 <span className="hero-bar-label">
-                                    <IconDownload size={14} />
+                                    <IconDownload size={16} />
                                     <Trans>On disk</Trans>
                                 </span>
                                 <span className="hero-bar-figures">
                                     {downloads.complete && series.knownChapterCount > 0 && (
                                         <Tooltip label={t`Every wanted chapter is already on disk`} withArrow>
                                             <span className="hero-bar-done" role="img" aria-label={t`Every wanted chapter is already on disk`} tabIndex={0}>
-                                                <IconCircleCheck size={15} />
+                                                <IconCircleCheck size={16} />
                                             </span>
                                         </Tooltip>
                                     )}
@@ -442,7 +466,7 @@ export function SeriesHero({
                             was the loudest block on the page. The why of the gap is a hover or tap away. */}
                         {(noFileCount > 0 || sourceGap) && (
                             <Text component="div" size="xs" className="series-source-gap tnum">
-                                <IconAlertTriangle size={14} aria-hidden />
+                                <IconAlertTriangle size={16} aria-hidden />
                                 <span>
                                     {noFileCount > 0 && (
                                         <Plural
@@ -548,7 +572,7 @@ export function SeriesHeroSkeleton() {
                             <Skeleton h={36} w={360} maw="100%" mt={20} radius="var(--radius-control)" />
                         </Stack>
                     </Group>
-                    <Paper withBorder radius="lg" p="lg" className="series-hero-aside">
+                    <Panel className="series-hero-aside">
                         <Skeleton h={16} w={110} />
                         {[0, 1].map((i) => (
                             <div key={i}>
@@ -560,7 +584,7 @@ export function SeriesHeroSkeleton() {
                             </div>
                         ))}
                         <Skeleton h={12} w="60%" mt="lg" />
-                    </Paper>
+                    </Panel>
                     <Group gap={28} className="series-hero-tabs" pb={12}>
                         {[72, 86, 64, 58, 70].map((w) => (
                             <Skeleton key={w} h={12} w={w} />
@@ -572,13 +596,13 @@ export function SeriesHeroSkeleton() {
         <div className="series-tab-stage">
         <div className="series-body">
             <div className="series-split">
-                <Paper withBorder radius="lg" p="lg">
+                <Panel>
                     <Skeleton h={16} w={96} mb="lg" />
                     {['96%', '88%', '92%', '80%', '90%', '54%'].map((w, i) => (
                         <Skeleton key={i} h={10} w={w} mb={12} />
                     ))}
-                </Paper>
-                <Paper withBorder radius="lg" p="lg">
+                </Panel>
+                <Panel>
                     <Skeleton h={16} w={84} mb="lg" />
                     {[0, 1, 2].map((i) => (
                         <Group key={i} justify="space-between" py="sm" wrap="nowrap">
@@ -588,7 +612,7 @@ export function SeriesHeroSkeleton() {
                             <Skeleton h={18} w={32} radius="xl" />
                         </Group>
                     ))}
-                </Paper>
+                </Panel>
             </div>
         </div>
         </div>

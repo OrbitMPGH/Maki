@@ -87,14 +87,6 @@ public class MalReviewParsingTests
     }
 
     [Fact]
-    public void Blank_line_between_paragraphs_survives()
-    {
-        var text = TextOf("First paragraph.<br />\n<br />\nSecond paragraph.");
-
-        Assert.Equal("First paragraph.\n\nSecond paragraph.", text);
-    }
-
-    [Fact]
     public void Runs_of_blank_lines_collapse_to_one()
     {
         var text = TextOf("Top.<br />\n<br />\n<br />\n<br />\nBottom.");

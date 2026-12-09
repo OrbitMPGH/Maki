@@ -147,6 +147,7 @@ export default function ChapterEnd({
   onStay,
   onOpenNotes,
   ratingPrompt,
+  leaving = false,
 }: {
   manifest: ReaderManifest
   readingCounted: boolean
@@ -157,6 +158,8 @@ export default function ChapterEnd({
   onOpenNotes: () => void
   /** The "how is it so far?" line, when a checkpoint is waiting. */
   ratingPrompt?: ReactNode
+  /** True while fading back out to the page after "Stay here" or stepping back. */
+  leaving?: boolean
 }) {
   // Read live, so a chapter that finishes downloading while this is up shows as the next one. The
   // manifest stays as it was when the chapter opened; this overlays what has moved since.
@@ -190,15 +193,27 @@ export default function ChapterEnd({
   const forwardKey = rtl ? '←' : '→'
   // Focus lands on the heading, not a button: Space activates a button on key-up, so a button focused
   // by the very page turn that opened this screen would take that key-up as a click.
+  const root = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => heading.current?.focus(), [])
+  useEffect(() => {
+    if (!leaving) {
+      heading.current?.focus()
+      return
+    }
+    const active = document.activeElement
+    if (active instanceof HTMLElement && root.current?.contains(active)) active.blur()
+  }, [leaving])
 
   const tint = useCoverColour(manifest.seriesCoverUrl)
 
   return (
     <div
+      ref={root}
       className="reader-end"
       data-tint={tint ? '' : undefined}
+      data-leaving={leaving || undefined}
+      aria-hidden={leaving || undefined}
+      inert={leaving || undefined}
       style={tint ? ({ '--reader-end-tint': tint } as CSSProperties) : undefined}
     >
       <div className="reader-end-body">
@@ -245,9 +260,6 @@ export default function ChapterEnd({
 
         {hasNext ? (
           <div className="reader-end-next">
-            <span className="reader-end-eyebrow">
-              <Trans>Up next</Trans>
-            </span>
             <span className="reader-end-next-label">{nextChapterLabel}</span>
             {gap && (
               <span className="reader-end-note">

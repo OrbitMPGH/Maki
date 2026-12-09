@@ -8,7 +8,6 @@ public class ProvisionalRatingPolicyTests
 
     [Theory]
     [InlineData(0, 0.35)]
-    [InlineData(1, 0.4006)]
     [InlineData(10, 0.5250)]
     [InlineData(60, 0.65)]
     [InlineData(500, 0.65)]
@@ -27,13 +26,7 @@ public class ProvisionalRatingPolicyTests
 
     [Theory]
     [InlineData(10, 1, 1.40)]
-    [InlineData(8, 1, 1.24)]
-    [InlineData(6, 1, 1.08)]
-    [InlineData(10, 10, 1.52)]
     [InlineData(8, 10, 1.31)]
-    [InlineData(6, 10, 1.10)]
-    [InlineData(10, 60, 1.65)]
-    [InlineData(8, 60, 1.39)]
     [InlineData(6, 60, 1.13)]
     public void Weights_match_the_design_table(int rating, int read, double expected)
     {

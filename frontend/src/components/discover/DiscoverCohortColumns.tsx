@@ -12,6 +12,8 @@ import { ScoreInline } from '../ui/ScoreInline'
 import { MetaList } from '../ui/MetaList'
 import type { OpenItem } from '../ui/DiscoverRail'
 import { formatNumber } from '../../format'
+import { recommendationCoverProps, smallCoverUrl } from '../../lib/coverSrcSet'
+import { FadeCover } from './FadeCover'
 
 /** Rows per column on the page. */
 const ROWS = 3
@@ -99,7 +101,7 @@ function GroupColumn({
         {covers.length > 0 && (
           <span className="discover-cohort-yours" aria-hidden>
             {covers.map((c) => (
-              <img key={c} src={c} alt="" loading="lazy" decoding="async" />
+              <img key={c} src={smallCoverUrl(c)} alt="" loading="lazy" decoding="async" />
             ))}
           </span>
         )}
@@ -118,7 +120,7 @@ function GroupColumn({
       ))}
       <button type="button" className="discover-cohort-more" onClick={onSeeAll}>
         <Trans>See all {formatNumber(group.members.length)}</Trans>
-        <IconChevronRight size={14} />
+        <IconChevronRight size={16} />
       </button>
     </section>
   )
@@ -194,7 +196,7 @@ function CohortRowView({
   const { t } = useLingui()
   const renderLabel = useLabel()
   const { item, share } = row
-  const thumbnail = item.thumbUrl ?? item.coverUrl
+  const coverProps = recommendationCoverProps(item)
   const percent = Math.round(share * 100)
   const owned = seriesIdFor(item) != null
   return (
@@ -204,8 +206,8 @@ function CohortRowView({
       onClick={() => onOpen(item, sectionSource('cohort'))}
       aria-label={owned ? t`${item.title}, in your library` : item.title}
     >
-      {thumbnail ? (
-        <img src={thumbnail} srcSet={item.thumbUrlHiDpi ? `${item.thumbUrlHiDpi} 2x` : undefined} alt="" loading="lazy" decoding="async" />
+      {coverProps ? (
+        <FadeCover {...coverProps} thumbHash={item.thumbHash} className="discover-cohort-cover" loading="lazy" decoding="async" />
       ) : (
         <span className="discover-cohort-blank" aria-hidden />
       )}

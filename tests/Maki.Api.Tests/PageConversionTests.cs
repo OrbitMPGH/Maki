@@ -5,6 +5,7 @@ using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Images;
+using Maki.Core.Inbox;
 using Maki.Core.Kavita;
 using Maki.Core.Quality;
 using Maki.Core.Sources;
@@ -77,15 +78,21 @@ public sealed partial class PageConversionTests : IDisposable
         Action<string, string>? moveOver = null,
         Func<string, string, PageConversionSettings, CancellationToken, Task<ArchiveConversionResult>>? converter = null,
         Func<string, long?>? freeSpace = null, bool? copiesSource = null, ReaderArchiveCache? archives = null,
-        List<string>? dropped = null) =>
+        List<string>? dropped = null, List<IReadOnlyList<ProbedPage>?>? carried = null) =>
         new(db, archives ?? _world.Archives,
             new KavitaScanService(new KavitaClient(new StubHttpClientFactory("{}")), _world.Settings, _world.Db.ScopeFactory(),
                 NullLogger<KavitaScanService>.Instance),
-            _world.Settings, NullLogger<PageConversionService>.Instance)
+            _world.Settings, _world.Inbox, NullLogger<PageConversionService>.Instance)
         {
             Hardlink = hardlink ?? FileLinker.TryHardlink,
-            MoveOver = moveOver ?? ((from, to) => File.Move(from, to, overwrite: true)),
-            Converter = converter ?? ArchivePageConverter.ConvertAsync,
+            MoveOver = moveOver ?? UpgradeTrash.ReplaceFile,
+            Converter = converter is null
+                ? (source, target, settings, probed, ct) =>
+                {
+                    carried?.Add(probed);
+                    return ArchivePageConverter.ConvertAsync(source, target, settings, probed, ct);
+                }
+                : (source, target, settings, _, ct) => converter(source, target, settings, ct),
             FreeSpace = freeSpace ?? DiskSpace.AvailableFor,
             CopiesSource = copiesSource ?? OperatingSystem.IsWindows(),
             DropCache = path => dropped?.Add(Path.GetFullPath(path))
@@ -374,20 +381,6 @@ public sealed partial class PageConversionTests : IDisposable
         Assert.All(Maki.Core.Reading.CbzReader.PageNames(zip), n => Assert.EndsWith(".webp", n));
     }
 
-    [Fact]
-    public async Task A_download_with_conversion_off_is_not_queued()
-    {
-        var (chapterId, fileId) = _world.Chapter(1, onDisk: true);
-        var jpegs = Enumerable.Range(0, 20).Select(i => ScanJpeg(1500, 2250, i, quality: 92)).ToList();
-        _world.OfficialPages = c => new ChapterPages(
-            [.. jpegs.Select((bytes, i) => new PageRequest($"https://official.test/{c.SourceChapterId}/{i}.jpg", Data: bytes))]);
-
-        await _world.ProcessAsync(_world.QueueUpgrade(chapterId, fileId!.Value));
-
-        Assert.Equal("jpg", Row(fileId.Value).ImageFormat);
-        Assert.Null(Row(fileId.Value).ConversionQueuedAtUtc);
-    }
-
     /// <summary>A queued file, as a download leaves it, or without a source chapter id as a torrent import does.</summary>
     private (int ChapterId, int FileId, string Path) QueuedChapter(decimal number, bool torrent = false)
     {
@@ -416,6 +409,51 @@ public sealed partial class PageConversionTests : IDisposable
             BusyRetry = TimeSpan.Zero,
             FailedRetry = TimeSpan.Zero
         };
+    }
+
+    [Fact]
+    public async Task The_pages_the_probe_converted_go_into_the_converted_archive()
+    {
+        var (_, fileId, path) = JpegChapter(1);
+        var carried = new List<IReadOnlyList<ProbedPage>?>();
+        using var db = _world.Db.NewContext();
+
+        var result = await Service(db, carried: carried).ConvertAsync(fileId, Webp, CancellationToken.None);
+
+        Assert.Equal(FileConversionStatus.Converted, result.Status);
+        var probed = Assert.Single(Assert.Single(carried)!);
+        Assert.Equal("002.jpg", probed.Name);
+        using var zip = ZipFile.OpenRead(path);
+        await using var stream = zip.GetEntry("002.webp")!.Open();
+        using var copy = new MemoryStream();
+        await stream.CopyToAsync(copy);
+        Assert.Equal(probed.Page.Bytes, copy.ToArray());
+    }
+
+    [Fact]
+    public async Task The_queue_rests_only_after_a_file_it_encoded()
+    {
+        EnableConversion();
+        foreach (var number in new[] { 1m, 2m, 3m })
+        {
+            _world.Chapter(number, f =>
+            {
+                f.ImageFormat = "webp";
+                f.ConversionQueuedAtUtc = DateTime.UtcNow;
+            }, onDisk: true, pages: 2);
+        }
+
+        var worker = QueueWorker();
+        worker.DelayBetweenFiles = TimeSpan.FromSeconds(30);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+
+        Assert.Equal(3, await worker.RunQueueAsync(timeout.Token));
+
+        Assert.True(PageConversionWorker.Encoded(new FileConversion(FileConversionStatus.Converted, 10)));
+        Assert.True(PageConversionWorker.Encoded(new FileConversion(FileConversionStatus.Unchanged, Outcome: ArchiveConversionOutcome.NotSmaller)));
+        Assert.False(PageConversionWorker.Encoded(new FileConversion(FileConversionStatus.Unchanged)));
+        Assert.False(PageConversionWorker.Encoded(new FileConversion(FileConversionStatus.Hardlinked)));
+        Assert.False(PageConversionWorker.Encoded(new FileConversion(FileConversionStatus.Busy)));
     }
 
     [Fact]
@@ -972,6 +1010,209 @@ public sealed partial class PageConversionTests : IDisposable
         Assert.Equal((before.Size, before.ImageFormat), (after.Size, after.ImageFormat));
         Assert.Null(after.ConversionCheckedAtUtc);
         Assert.Empty(TmpFiles());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_converted_copy_that_vanished_mid_rename_is_not_taken_for_a_landed_swap(bool hardlinks)
+    {
+        var (_, fileId, path) = JpegChapter(1);
+        var originalHash = Hash(path);
+
+        using (var db = _world.Db.NewContext())
+        {
+            var service = Service(db, hardlink: hardlinks ? null : (_, _) => false, moveOver: (from, _) =>
+            {
+                File.Delete(from);
+                throw new FileNotFoundException("quarantined", from);
+            });
+            Assert.Equal(FileConversionStatus.Failed, (await service.ConvertAsync(fileId, Webp, CancellationToken.None)).Status);
+        }
+
+        Assert.Equal(originalHash, Hash(path));
+        Assert.Empty(TrashedOriginals());
+        Assert.Null(Row(fileId).ConversionCheckedAtUtc);
+        using var check = _world.Db.NewContext();
+        Assert.Empty(check.PageConversionHistory);
+    }
+
+    [Fact]
+    public async Task A_queued_download_whose_converted_copy_vanished_is_not_recorded_as_converted()
+    {
+        var (_, fileId, path) = JpegChapter(1);
+        using (var db = _world.Db.NewContext())
+        {
+            db.ChapterFiles.Single(f => f.Id == fileId).SourceChapterId = "s1";
+            db.SaveChanges();
+        }
+
+        var originalHash = Hash(path);
+        using (var db = _world.Db.NewContext())
+        {
+            var service = Service(db, moveOver: (from, _) =>
+            {
+                File.Delete(from);
+                throw new FileNotFoundException("quarantined", from);
+            });
+            Assert.Equal(FileConversionStatus.Failed, (await service.ConvertAsync(fileId, PageConversionPlan.For(Webp),
+                new PageConversionPassCache(), CancellationToken.None, queued: true)).Status);
+        }
+
+        Assert.Equal(originalHash, Hash(path));
+        Assert.Null(Row(fileId).ConversionCheckedAtUtc);
+    }
+
+    [Fact]
+    public async Task A_rename_that_changed_the_library_file_puts_the_original_back_from_the_trash()
+    {
+        var (_, fileId, path) = JpegChapter(1);
+        var originalHash = Hash(path);
+
+        using (var db = _world.Db.NewContext())
+        {
+            var service = Service(db, hardlink: (_, _) => false, moveOver: (from, to) =>
+            {
+                if (from == Path.Combine(_world.Library, ".maki", "tmp", $"{PageConversionService.TrashPrefix}{fileId}.cbz"))
+                {
+                    File.WriteAllBytes(to, [0x50, 0x4B]);
+                    throw new IOException("no space left on device");
+                }
+
+                UpgradeTrash.ReplaceFile(from, to);
+            });
+            Assert.Equal(FileConversionStatus.Failed, (await service.ConvertAsync(fileId, Webp, CancellationToken.None)).Status);
+        }
+
+        Assert.Equal(originalHash, Hash(path));
+        Assert.Empty(TrashedOriginals());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_original_that_cannot_be_put_back_marks_the_file_and_tells_an_admin(bool trashGone)
+    {
+        var (_, fileId, path) = JpegChapter(1);
+        var originalHash = Hash(path);
+        var converted = Path.Combine(_world.Library, ".maki", "tmp", $"{PageConversionService.TrashPrefix}{fileId}.cbz");
+
+        using (var db = _world.Db.NewContext())
+        {
+            var service = Service(db, hardlink: (_, _) => false, moveOver: (from, to) =>
+            {
+                if (from == converted)
+                {
+                    File.WriteAllBytes(to, [0x50, 0x4B]);
+                    if (trashGone)
+                    {
+                        File.Delete(TrashedOriginals().Single());
+                    }
+                }
+
+                throw new IOException("the share went away");
+            });
+            Assert.Equal(FileConversionStatus.Failed, (await service.ConvertAsync(fileId, Webp, CancellationToken.None)).Status);
+        }
+
+        var row = Row(fileId);
+        Assert.Equal(PlanAction.HardSkipName, row.CheckedWith);
+        Assert.NotNull(row.ConversionCheckedAtUtc);
+        var raised = Assert.Single(_world.Inbox.Raised);
+        Assert.Equal(InboxEventType.UpgradeRestoreFailed, raised.Type);
+        Assert.Equal(InboxAudience.Admins, raised.Audience);
+        if (trashGone)
+        {
+            Assert.Equal("inbox.conversion.restoreFailedGone", raised.Message.Key);
+            Assert.False(raised.Message.Params!.ContainsKey("trashPath"));
+            Assert.Empty(TrashedOriginals());
+        }
+        else
+        {
+            Assert.Equal("inbox.conversion.restoreFailed", raised.Message.Key);
+            var trashed = Assert.Single(TrashedOriginals());
+            Assert.Equal(originalHash, Hash(trashed));
+            Assert.True(File.GetLastWriteTimeUtc(trashed) > DateTime.UtcNow.AddMinutes(-5));
+        }
+
+        using var check = _world.Db.NewContext();
+        Assert.Empty(check.PageConversionHistory);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Rows_that_did_not_commit_put_the_original_back_from_the_trash(bool backFails)
+    {
+        var (_, fileId, path) = JpegChapter(1);
+        var originalHash = Hash(path);
+        var converted = Path.Combine(_world.Library, ".maki", "tmp", $"{PageConversionService.TrashPrefix}{fileId}.cbz");
+
+        using (var db = new MakiDbContext(new DbContextOptionsBuilder<MakiDbContext>(_world.Db.Options)
+                   .AddInterceptors(new FailingSave(fileId)).Options))
+        {
+            var service = Service(db, hardlink: (_, _) => false, moveOver: (from, to) =>
+            {
+                if (from != converted && backFails)
+                {
+                    throw new IOException("the share went away");
+                }
+
+                UpgradeTrash.ReplaceFile(from, to);
+            });
+            await Assert.ThrowsAsync<DbUpdateException>(() => service.ConvertAsync(fileId, Webp, CancellationToken.None));
+        }
+
+        var row = Row(fileId);
+        if (backFails)
+        {
+            Assert.Equal(PlanAction.HardSkipName, row.CheckedWith);
+            var raised = Assert.Single(_world.Inbox.Raised);
+            Assert.Equal(InboxEventType.UpgradeRestoreFailed, raised.Type);
+            Assert.Equal("inbox.conversion.restoreFailed", raised.Message.Key);
+            var trashed = Assert.Single(TrashedOriginals());
+            Assert.Equal(originalHash, Hash(trashed));
+            Assert.True(File.GetLastWriteTimeUtc(trashed) > DateTime.UtcNow.AddMinutes(-5));
+        }
+        else
+        {
+            Assert.Equal(originalHash, Hash(path));
+            Assert.Null(row.ConversionCheckedAtUtc);
+            Assert.Empty(_world.Inbox.Raised);
+            Assert.Empty(TrashedOriginals());
+        }
+    }
+
+    [Fact]
+    public async Task The_trash_purge_running_mid_swap_keeps_the_original_no_row_names_yet()
+    {
+        var (_, fileId, path) = JpegChapter(1);
+        var originalHash = Hash(path);
+        var swept = false;
+
+        using (var db = _world.Db.NewContext())
+        {
+            var service = Service(db, moveOver: (from, to) =>
+            {
+                var trashed = Assert.Single(TrashedOriginals());
+                File.SetLastWriteTimeUtc(trashed, DateTime.UtcNow.AddDays(-60));
+                using (var purgeDb = _world.Db.NewContext())
+                {
+                    new UpgradeTrashService(purgeDb, _world.Settings, NullLogger<UpgradeTrashService>.Instance)
+                        .PurgeAsync(CancellationToken.None).GetAwaiter().GetResult();
+                }
+
+                Assert.True(File.Exists(trashed));
+                swept = true;
+                UpgradeTrash.ReplaceFile(from, to);
+            });
+            Assert.Equal(FileConversionStatus.Converted, (await service.ConvertAsync(fileId, Webp, CancellationToken.None)).Status);
+        }
+
+        Assert.True(swept);
+        var kept = Assert.Single(TrashedOriginals());
+        Assert.Equal(originalHash, Hash(kept));
+        Assert.False(UpgradeTrash.IsSwapping(kept));
     }
 
     [Fact]

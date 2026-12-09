@@ -1,5 +1,9 @@
+import '../../styles/shortlist.css'
 import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { heroCoverUrl, recommendationCoverProps } from '../../lib/coverSrcSet'
+import { thumbHashStyle } from '../../lib/thumbhash'
+import { fadeInImage } from '../../lib/useImageReveal'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   ActionIcon,
@@ -47,7 +51,7 @@ import {
 import { useAuth } from '../../auth/AuthProvider'
 import { GENRE_LABELS, TYPE_LABELS } from '../../components/CatalogueFilters'
 import { SortControl, type SortOption } from '../../components/ListControls'
-import { DiscoverDetailModal } from '../../components/discover/DiscoverDetailModal'
+import { LazyDiscoverDetailModal as DiscoverDetailModal } from '../../components/discover/LazyDiscoverDetailModal'
 import { PreviewChapterButton } from '../../components/discover/PreviewChapterButton'
 import { SeriesPreviewReader } from '../../components/discover/SeriesPreviewReader'
 import { useRemoveWithUndo } from '../../components/discover/shortlistActions'
@@ -124,6 +128,8 @@ function useSavedLine() {
       source = t`a series page`
     } else if (kind === 'anime') {
       source = t`Continue from the anime`
+    } else if (kind === 'wherenext') {
+      source = t`Where next`
     } else if (kind === 'importlist') {
       source = detail ? t`your ${detail} list` : t`an import list`
     }
@@ -205,9 +211,10 @@ function ShortlistRow({
     : []
   const genres = item ? item.matchedGenres.slice(0, 3) : []
 
-  const cover = item ? (item.thumbUrlHiDpi ?? item.thumbUrl ?? item.coverUrl) : null
-  const coverNode = cover ? (
-    <img src={cover} alt="" loading="lazy" decoding="async" />
+  const coverProps = item ? recommendationCoverProps(item) : null
+  const hashStyle = item ? thumbHashStyle(item.thumbHash) : undefined
+  const coverNode = coverProps ? (
+    <img {...coverProps} {...fadeInImage} alt="" loading="lazy" decoding="async" />
   ) : (
     <div className="cover-placeholder" aria-hidden>
       {shown}
@@ -217,11 +224,18 @@ function ShortlistRow({
   return (
     <Panel className="shortlist-row" p="md" data-changed={isChanged(entry) || undefined}>
       {item ? (
-        <button type="button" className="shortlist-cover" aria-label={t`View ${title}`} onClick={() => onOpen(item)}>
+        <button
+          type="button"
+          className="shortlist-cover"
+          data-series-cover={ownedId ?? undefined}
+          style={hashStyle}
+          aria-label={t`View ${title}`}
+          onClick={() => onOpen(item)}
+        >
           {coverNode}
         </button>
       ) : (
-        <div className="shortlist-cover" data-gone="true">
+        <div className="shortlist-cover" data-gone="true" data-series-cover={ownedId ?? undefined}>
           {coverNode}
         </div>
       )}
@@ -412,7 +426,8 @@ function Comparison() {
     [t`Notifications of any kind`, t`No`, t`Per chapter`, t`No`],
   ]
   return (
-    <table className="shortlist-compare">
+    <div style={{ overflowX: 'auto' }}>
+      <table className="shortlist-compare">
       <thead>
         <tr>
           <th scope="col">
@@ -441,7 +456,8 @@ function Comparison() {
           </tr>
         ))}
       </tbody>
-    </table>
+      </table>
+    </div>
   )
 }
 
@@ -607,7 +623,7 @@ export function ShortlistTab() {
     <Stack gap="lg">
       <Text c="var(--ink-3)" size="sm">
         <Trans>
-          Titles you want to come back to. Nothing here is downloaded or counted in your taste until you add it.
+          Nothing here is downloaded or counted in your taste until you add it.
         </Trans>
       </Text>
 
@@ -678,7 +694,7 @@ export function ShortlistTab() {
         <SeriesPreviewReader
           providerId={previewItem.providerId}
           title={previewItem.title}
-          coverUrl={previewItem.coverUrl ?? previewItem.thumbUrlHiDpi ?? previewItem.thumbUrl}
+          coverUrl={heroCoverUrl(previewItem)}
           seriesType={preview?.type ?? null}
           onClose={() => setPreview(null)}
         />

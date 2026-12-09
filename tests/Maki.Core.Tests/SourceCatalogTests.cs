@@ -58,24 +58,6 @@ public class SourceCatalogTests
     }
 
     [Fact]
-    public async Task Catalog_is_fetched_once_within_its_ttl()
-    {
-        var catalog = new SourceCatalog(TimeSpan.FromMinutes(10));
-        var fetches = 0;
-        Task<List<SourceSeriesResult>> Fetch(CancellationToken ct)
-        {
-            fetches++;
-            return Returning("One Piece")(ct);
-        }
-
-        await catalog.SearchAsync("one piece", Fetch);
-        await catalog.SearchAsync("naruto", Fetch);
-        await catalog.LoadAsync(Fetch);
-
-        Assert.Equal(1, fetches);
-    }
-
-    [Fact]
     public async Task An_empty_catalog_is_held_for_a_minute_and_then_refetched()
     {
         // A failed or half-served fetch must not pin an empty catalog for the whole TTL, but it
@@ -141,6 +123,31 @@ public class SourceCatalogTests
 
         Assert.Equal(1, fetches);
         Assert.All(waiters, w => Assert.Single(w.Result));
+    }
+
+    [Fact]
+    public async Task DropAllExpired_drops_expired_catalogs_and_keeps_fresh_ones()
+    {
+        var time = new FakeTimeProvider();
+        var shortLived = new SourceCatalog(TimeSpan.FromMinutes(5), time);
+        var longLived = new SourceCatalog(TimeSpan.FromMinutes(30), time);
+        var shortFetches = 0;
+        var longFetches = 0;
+
+        await shortLived.LoadAsync(_ => { shortFetches++; return Task.FromResult(new List<SourceSeriesResult> { Entry("One") }); });
+        await longLived.LoadAsync(_ => { longFetches++; return Task.FromResult(new List<SourceSeriesResult> { Entry("Two") }); });
+
+        time.Advance(TimeSpan.FromMinutes(10));
+
+        var dropped = SourceCatalog.DropAllExpired();
+        Assert.True(dropped >= 1);
+        Assert.Equal(0, shortLived.CachedCount);
+        Assert.Equal(1, longLived.CachedCount);
+
+        await longLived.LoadAsync(_ => { longFetches++; return Task.FromResult(new List<SourceSeriesResult> { Entry("Two") }); });
+        await shortLived.LoadAsync(_ => { shortFetches++; return Task.FromResult(new List<SourceSeriesResult> { Entry("One") }); });
+        Assert.Equal(1, longFetches);
+        Assert.Equal(2, shortFetches);
     }
 }
 

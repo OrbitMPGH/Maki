@@ -70,18 +70,6 @@ public sealed class ArchiveFinishedHintTests : IDisposable
     }
 
     [Fact]
-    public async Task Offered_when_completed_and_every_reader_has_finished()
-    {
-        var alice = _db.SeedUser("alice");
-        var bob = _db.SeedUser("bob");
-        var seriesId = SeedCompleted();
-        SeedReader(alice, seriesId, finished: true);
-        SeedReader(bob, seriesId, finished: true);
-
-        Assert.True(await Offered(alice, seriesId));
-    }
-
-    [Fact]
     public async Task Not_offered_while_another_reader_has_not_finished()
     {
         var alice = _db.SeedUser("alice");

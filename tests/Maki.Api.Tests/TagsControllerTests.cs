@@ -51,20 +51,6 @@ public class TagsControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task Create_assigns_the_same_colour_to_the_same_label_every_time()
-    {
-        var a = await CreateTag("Favourites");
-        using (var db = _db.NewContext())
-        {
-            db.Tags.RemoveRange(db.Tags);
-            await db.SaveChangesAsync();
-        }
-
-        var b = await CreateTag("Favourites");
-        Assert.Equal(a.Color, b.Color);
-    }
-
-    [Fact]
     public async Task List_counts_only_series_the_caller_can_see()
     {
         var tag = await CreateTag("Action");

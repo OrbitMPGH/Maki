@@ -1,3 +1,4 @@
+import '../styles/appearance-picker.css'
 import type { ReactNode } from 'react'
 import { UnstyledButton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -68,11 +69,9 @@ export function AppearancePicker({
                     </span>
                   </span>
                   <span className="ground-tile-name">
-                    {active && (
-                      <span className="ground-tile-check" aria-hidden>
-                        <IconCheck size={10} />
-                      </span>
-                    )}
+                    <span className="ground-tile-check" aria-hidden>
+                      <IconCheck size={10} />
+                    </span>
                     {renderLabel(b.label)}
                   </span>
                   {hint && (

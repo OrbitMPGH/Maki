@@ -4,8 +4,8 @@ namespace Maki.Metadata.Embedding;
 
 /// <summary>
 /// Everything a <see cref="VectorIndex"/> is built from except what is cheap to read live (the tag
-/// vocabulary, the behavioural layer, the franchise components), as <see cref="VectorIndexCache"/>
-/// either scans it or reads it back from a snapshot.
+/// vocabulary and, when the dump has no prebuilt <c>maki_franchise</c> table, the franchise
+/// components), as <see cref="VectorIndexCache"/> either scans it or reads it back from a snapshot.
 /// </summary>
 internal sealed record VectorIndexParts(
     Column<long> Ids,
@@ -16,10 +16,12 @@ internal sealed record VectorIndexParts(
     Dictionary<string, byte> Types,
     Dictionary<string, byte> Statuses,
     Dictionary<string, int> Genres,
-    string[] AuthorsById,
+    NameMap Authors,
     Dictionary<string, byte> ContentRatings,
     TasteLayer? Taste = null,
-    TasteLayer? Feel = null);
+    TasteLayer? Feel = null,
+    IReadOnlyDictionary<string, int[]>? TagVocab = null,
+    IReadOnlyDictionary<string, int[]>? TagSubtrees = null);
 
 /// <summary>
 /// The built search vector index on disk (<see cref="SnapshotFile"/>), so a reload after an idle
@@ -29,9 +31,12 @@ internal sealed record VectorIndexParts(
 /// </summary>
 internal static class VectorIndexSnapshot
 {
-    private const ulong Magic = 0x3258444E4B49414D; // "MAKINDX2"
+    internal const ulong SnapshotMagic = 0x3358444E4B49414D; // "MAKINDX3"
 
-    public static void Write(string path, string key, VectorIndexParts parts) => Save(path, Magic, key, writer =>
+    public static void Write(string path, string key, VectorIndexParts parts) =>
+        Save(path, SnapshotMagic, key, writer => WriteBody(writer, parts));
+
+    internal static void WriteBody(BinaryWriter writer, VectorIndexParts parts)
     {
         var rows = parts.Ids.Length;
         var columns = parts.Columns;
@@ -50,7 +55,7 @@ internal static class VectorIndexSnapshot
         Jagged(writer, columns.Authors);
         Jagged(writer, columns.Artists);
         WriteArray(writer, columns.Popularity.AsSpan());
-        WriteArray(writer, columns.Tags.Data.AsSpan());
+        WriteArray(writer, columns.Tags.Data.AsSpan(0, columns.Tags.Offsets[^1]));
         WriteArray(writer, columns.Tags.Offsets.AsSpan());
         WriteArray(writer, columns.ContentRatings.AsSpan());
         WriteArray(writer, columns.StartDays.Span);
@@ -58,11 +63,7 @@ internal static class VectorIndexSnapshot
         Vocabulary(writer, parts.Types, (w, v) => w.Write(v));
         Vocabulary(writer, parts.Statuses, (w, v) => w.Write(v));
         Vocabulary(writer, parts.Genres, (w, v) => w.Write(v));
-        writer.Write(parts.AuthorsById.Length);
-        foreach (var name in parts.AuthorsById)
-        {
-            writer.Write(name);
-        }
+        parts.Authors.WriteTo(writer);
 
         Vocabulary(writer, parts.ContentRatings, (w, v) => w.Write(v));
 
@@ -83,10 +84,93 @@ internal static class VectorIndexSnapshot
             WriteArray(writer, feel.Data.Span);
             WriteArray(writer, feel.Scales.Span);
         }
-    });
+
+        var hasFranchise = columns.Franchise.Length == rows;
+        writer.Write(hasFranchise);
+        if (hasFranchise)
+        {
+            WriteArray(writer, columns.Franchise.AsSpan());
+        }
+
+        if ((parts.TagVocab is { Count: > 0 }) || (parts.TagSubtrees is { Count: > 0 }))
+        {
+            WriteTagVocab(writer, parts.TagVocab, parts.TagSubtrees);
+        }
+    }
+
+    internal static void WriteTagVocab(
+        BinaryWriter writer,
+        IReadOnlyDictionary<string, int[]>? tags,
+        IReadOnlyDictionary<string, int[]>? subtrees)
+    {
+        WriteIntArrayMap(writer, tags);
+        WriteIntArrayMap(writer, subtrees);
+    }
+
+    private static void WriteIntArrayMap(BinaryWriter writer, IReadOnlyDictionary<string, int[]>? map)
+    {
+        writer.Write(map?.Count ?? 0);
+        if (map is null)
+        {
+            return;
+        }
+
+        foreach (var (name, ids) in map)
+        {
+            writer.Write(name);
+            writer.Write(ids.Length);
+            for (var i = 0; i < ids.Length; i++)
+            {
+                writer.Write(ids[i]);
+            }
+        }
+    }
+
+    private static Dictionary<string, int[]>? ReadIntArrayMap(BinaryReader reader)
+    {
+        var payloadEnd = reader.BaseStream.Length - sizeof(ulong);
+        var count = ReadCount(reader);
+        var remaining = payloadEnd - reader.BaseStream.Position;
+        if (count < 0 || remaining < 0 || count > remaining / (1 + sizeof(int)))
+        {
+            return null;
+        }
+
+        var map = new Dictionary<string, int[]>(count, StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < count; i++)
+        {
+            if (reader.BaseStream.Position >= payloadEnd)
+            {
+                return null;
+            }
+
+            var name = reader.ReadString();
+            if (reader.BaseStream.Position + sizeof(int) > payloadEnd)
+            {
+                return null;
+            }
+
+            var len = ReadCount(reader);
+            remaining = payloadEnd - reader.BaseStream.Position;
+            if (len < 0 || remaining < 0 || (long)len * sizeof(int) > remaining)
+            {
+                return null;
+            }
+
+            var ids = new int[len];
+            for (var j = 0; j < len; j++)
+            {
+                ids[j] = reader.ReadInt32();
+            }
+
+            map[name] = ids;
+        }
+
+        return map;
+    }
 
     /// <summary>The parts stored under <paramref name="key"/>, or null when there are none.</summary>
-    public static VectorIndexParts? TryRead(string path, string key) => Load(path, Magic, key, reader =>
+    public static VectorIndexParts? TryRead(string path, string key) => Load(path, SnapshotMagic, key, reader =>
     {
         var rows = reader.ReadInt32();
         var dimensions = reader.ReadInt32();
@@ -109,10 +193,10 @@ internal static class VectorIndexSnapshot
         var typeIds = Vocabulary(reader, r => r.ReadByte());
         var statusIds = Vocabulary(reader, r => r.ReadByte());
         var genreIds = Vocabulary(reader, r => r.ReadInt32());
-        var authorsById = new string[ReadCount(reader)];
-        for (var i = 0; i < authorsById.Length; i++)
+        var authorsMap = NameMap.ReadFrom(reader);
+        if (authorsMap is null)
         {
-            authorsById[i] = reader.ReadString();
+            return null;
         }
 
         var contentRatingIds = Vocabulary(reader, r => r.ReadByte());
@@ -146,6 +230,33 @@ internal static class VectorIndexSnapshot
             feel = new TasteLayer(slots, feelData, feelScales, feelDimensions);
         }
 
+        Column<int> franchise = default;
+        if (reader.ReadBoolean())
+        {
+            franchise = ReadArray<int>(reader);
+            if (franchise.Length != rows)
+            {
+                return null;
+            }
+        }
+
+        IReadOnlyDictionary<string, int[]>? tagVocab = null;
+        IReadOnlyDictionary<string, int[]>? tagSubtrees = null;
+        if (reader.BaseStream.Position < reader.BaseStream.Length - sizeof(ulong))
+        {
+            tagVocab = ReadIntArrayMap(reader);
+            if (tagVocab is null)
+            {
+                return null;
+            }
+
+            tagSubtrees = ReadIntArrayMap(reader);
+            if (tagSubtrees is null)
+            {
+                return null;
+            }
+        }
+
         if (ids.Length != rows || scales.Length != rows || years.Length != rows || ratings.Length != rows
             || chapters.Length != rows || types.Length != rows || statuses.Length != rows
             || popularity.Length != rows || contentRatings.Length != rows
@@ -160,8 +271,8 @@ internal static class VectorIndexSnapshot
             ids, data, scales, dimensions,
             new VectorIndexColumns(
                 years, ratings, chapters, types, statuses, genres, authors, artists, popularity, tags,
-                contentRatings, [], startDays),
-            typeIds, statusIds, genreIds, authorsById, contentRatingIds, taste, feel);
+                contentRatings, franchise, startDays),
+            typeIds, statusIds, genreIds, authorsMap, contentRatingIds, taste, feel, tagVocab, tagSubtrees);
     });
 
     private static void Jagged(BinaryWriter writer, JaggedInts column)
@@ -174,7 +285,7 @@ internal static class VectorIndexSnapshot
         JaggedInts.FromParts(ReadArray<int>(reader), ReadArray<int>(reader));
 
     /// <summary>In the dictionary's own order, so a reloaded vocabulary enumerates as the built one did.</summary>
-    private static void Vocabulary<T>(BinaryWriter writer, Dictionary<string, T> vocabulary, Action<BinaryWriter, T> write)
+    internal static void Vocabulary<T>(BinaryWriter writer, Dictionary<string, T> vocabulary, Action<BinaryWriter, T> write)
     {
         writer.Write(vocabulary.Count);
         foreach (var (name, id) in vocabulary)

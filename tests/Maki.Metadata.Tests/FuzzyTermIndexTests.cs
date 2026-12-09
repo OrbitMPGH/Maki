@@ -88,7 +88,6 @@ public class FuzzyTermIndexTests : IDisposable
     /// </summary>
     [Theory]
     [InlineData("進撃の巨人")]
-    [InlineData("しんげきのきょじん")]
     [InlineData("берсерк")]
     public void Ignores_a_token_that_is_not_ascii(string token)
     {

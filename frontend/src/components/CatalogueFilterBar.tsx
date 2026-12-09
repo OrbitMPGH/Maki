@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { afterPaint } from '../lib/afterPaint'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { ActionIcon, Button, Menu, NumberInput, Popover, RangeSlider, TextInput, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useDebouncedValue, useElementSize } from '@mantine/hooks'
@@ -14,6 +15,7 @@ import {
   IconPlus,
   IconRuler,
   IconShield,
+  IconSitemap,
   IconStar,
   IconTag,
   IconUsers,
@@ -25,12 +27,13 @@ import {
   useMetadataSearch,
   useSeries,
   type CatalogueRule,
+  type CatalogueTerm,
 } from '../api/hooks'
 import { useLibraryCoverLookup } from '../api/seriesLookup'
 import { useAuth } from '../auth/AuthProvider'
 import { useLabel } from '../i18n-context'
 import { formatFixedDecimal } from '../format'
-import { liveRules, TermFilters } from './CatalogueRules'
+import { levelOf, liveRules, TermFilters, TermPageNest, TierDot, useLevelLabels } from './CatalogueRules'
 import { CreditPicker } from './CreditPicker'
 import { HiddenContentMenuItem, HiddenContentModal } from './DiscoverPresets'
 import { MinRatingSlider } from './MinRatingSlider'
@@ -116,27 +119,34 @@ export function CatalogueFilterBar({
   // How many unset buttons fit after the set ones; the rest go behind "Add filter". Widths are
   // remembered from the last time each button was drawn, since a folded one is not on the page,
   // and kept apart for the set and unset forms so a cleared filter is not sized by its old value.
-  const { ref: sizeRef } = useElementSize<HTMLDivElement>()
+  const { ref: sizeRef, width: rowWidth } = useElementSize<HTMLDivElement>()
   const rowRef = useRef<HTMLDivElement | null>(null)
   const widths = useRef<Record<string, number>>({})
   const [shown, setShown] = useState(trailing.length)
-  useLayoutEffect(() => {
+  const trailingKey = trailing.map((s) => s.id).join(',')
+  const leadingKey = leading.map((s) => s.id).join(',')
+  useEffect(() => {
     const row = rowRef.current
     if (!row || openId !== null) return
-    row.querySelectorAll<HTMLElement>('[data-slot]').forEach((el) => {
-      widths.current[el.dataset.slot!] = el.offsetWidth
+    return afterPaint(() => {
+      row.querySelectorAll<HTMLElement>('[data-slot]').forEach((el) => {
+        widths.current[el.dataset.slot!] = el.offsetWidth
+      })
+      const widthOf = (id: string) => (widths.current[id] ?? 110) + BAR_GAP
+      const leadingIds = leadingKey ? leadingKey.split(',') : []
+      const trailingIds = trailingKey ? trailingKey.split(',') : []
+      let used = leadingIds.reduce((sum, id) => sum + widthOf(`${id}:set`), 0) + DIVIDER_WIDTH
+      let fit = 0
+      const available = row.clientWidth
+      for (let i = 0; i < trailingIds.length; i++) {
+        const needsAdd = i < trailingIds.length - 1
+        if (used + widthOf(trailingIds[i]) + (needsAdd ? ADD_WIDTH : 0) > available) break
+        used += widthOf(trailingIds[i])
+        fit++
+      }
+      setShown((prev) => (prev === fit ? prev : fit))
     })
-    const widthOf = (id: string) => (widths.current[id] ?? 110) + BAR_GAP
-    let used = leading.reduce((sum, s) => sum + widthOf(`${s.id}:set`), 0) + DIVIDER_WIDTH
-    let fit = 0
-    for (let i = 0; i < trailing.length; i++) {
-      const needsAdd = i < trailing.length - 1
-      if (used + widthOf(trailing[i].id) + (needsAdd ? ADD_WIDTH : 0) > row.clientWidth) break
-      used += widthOf(trailing[i].id)
-      fit++
-    }
-    setShown((prev) => (prev === fit ? prev : fit))
-  })
+  }, [leadingKey, trailingKey, openId, rowWidth])
   // Stable, or React re-attaches it every render and Mantine's observer reports a fresh size each time.
   const rowCallbackRef = useCallback(
     (node: HTMLDivElement | null) => {
@@ -319,7 +329,7 @@ function FilterButton({
           ) : (
             <span>{slot.label}</span>
           )}
-          <IconChevronDown size={14} aria-hidden className="filter-bar-button-chevron" />
+          <IconChevronDown size={16} aria-hidden className="filter-bar-button-chevron" />
         </UnstyledButton>
       </Popover.Target>
       <Popover.Dropdown ref={dropdownRef} className="filter-bar-pop">
@@ -370,6 +380,7 @@ function AddFilterButton({
     [slots],
   )
   const drill = useDrillPages<string>('root', parents)
+  const [termPage, setTermPage] = useState(false)
   const current = slots.find((s) => s.id === drill.page)
   const close = () => {
     onClose()
@@ -409,8 +420,11 @@ function AddFilterButton({
         <DrillPanes page={drill.page} depth={drill.depth}>
           {current ? (
             <div>
-              <DrillBack ref={drill.backRef} title={current.title ?? current.label} onBack={drill.back} />
-              <div className="filter-bar-pop-body">{current.editor}</div>
+              {/* A tag page inside the editor has its own back header, one level further down. */}
+              {!termPage && <DrillBack ref={drill.backRef} title={current.title ?? current.label} onBack={drill.back} />}
+              <div className="filter-bar-pop-body">
+                <TermPageNest.Provider value={setTermPage}>{current.editor}</TermPageNest.Provider>
+              </div>
             </div>
           ) : (
             <div className="filter-bar-drill-rows">
@@ -633,24 +647,61 @@ const STATUS_VISUAL: Record<string, string> = {
 /** The genre-and-tag rules as button text: required names, then excluded ones struck through. */
 function TermsValue({ rules, renderGenre }: { rules: CatalogueRule[]; renderGenre: (name: string) => string }) {
   const { t } = useLingui()
-  const names = (rule: CatalogueRule) =>
-    rule.terms.map((term) => (term.kind === 'genre' ? renderGenre(term.name) : term.name))
-  const kept = rules.filter((r) => r.mode !== 'none')
-  const dropped = rules.filter((r) => r.mode === 'none')
+  const levels = useLevelLabels()
+  const label = (term: CatalogueTerm) => (term.kind === 'genre' ? renderGenre(term.name) : term.name)
+
+  // A genre and the tag of the same name are one filter in the simple view: name it once per
+  // side, keeping the tag so its level and subtags still show. Include and exclude never merge.
+  const side = (terms: { term: CatalogueTerm; any: boolean }[]) => {
+    const byName = new Map<string, { term: CatalogueTerm; any: boolean }>()
+    for (const entry of terms) {
+      const key = entry.term.name.toLowerCase()
+      const seen = byName.get(key)
+      if (!seen || (seen.term.kind === 'genre' && entry.term.kind === 'tag')) byName.set(key, { ...entry, any: seen?.any ?? entry.any })
+    }
+    return [...byName.values()]
+  }
+  const flat = (mode: (m: CatalogueRule['mode']) => boolean) =>
+    rules.filter((r) => mode(r.mode)).flatMap((r) => r.terms.map((term, i) => ({ term, any: r.mode === 'any' && i > 0 })))
+  const kept = side(flat((m) => m !== 'none'))
+  const dropped = side(flat((m) => m === 'none'))
+
+  const marks = (term: CatalogueTerm) => {
+    if (term.kind !== 'tag') return null
+    const level = levelOf(term)
+    const spoken = [level === 'any' ? null : levels[level], term.subtags ? t`with subtags` : null].filter(Boolean).join(', ')
+    return (
+      <>
+        <TierDot level={level} />
+        {term.subtags && <IconSitemap size={12} aria-hidden className="filter-bar-term-mark" />}
+        {spoken && <VisuallyHidden> ({spoken})</VisuallyHidden>}
+      </>
+    )
+  }
+  const excluded = dropped.map((d) => label(d.term)).join(', ')
   return (
     <>
-      {kept.map((r) => names(r).join(r.mode === 'any' ? ' / ' : ', ')).join(', ')}
-      {dropped.map((r, i) => {
-        const excluded = names(r).join(', ')
-        return (
-          <span key={i}>
-            <s className="filter-bar-excluded" aria-hidden>
-              {excluded}
-            </s>
-            <VisuallyHidden>{t`not ${excluded}`}</VisuallyHidden>
+      {kept.map(({ term, any }, i) => (
+        <span key={`in:${term.kind}:${term.name}`} className="filter-bar-term">
+          {i > 0 && (any ? ' / ' : ', ')}
+          {label(term)}
+          {marks(term)}
+        </span>
+      ))}
+      {dropped.length > 0 && (
+        <span>
+          <span aria-hidden>
+            {dropped.map(({ term }, i) => (
+              <span key={`out:${term.kind}:${term.name}`} className="filter-bar-term">
+                {i > 0 && ', '}
+                <s className="filter-bar-excluded">{label(term)}</s>
+                <TierDot level={term.kind === 'tag' ? levelOf(term) : 'any'} />
+              </span>
+            ))}
           </span>
-        )
-      })}
+          <VisuallyHidden>{t`not ${excluded}`}</VisuallyHidden>
+        </span>
+      )}
     </>
   )
 }
@@ -893,7 +944,7 @@ export function SeedPicker({
       <TextInput
         size="xs"
         data-autofocus
-        leftSection={<IconSearch size={14} />}
+        leftSection={<IconSearch size={16} />}
         placeholder={t`Search series`}
         aria-label={t`Search series`}
         value={query}

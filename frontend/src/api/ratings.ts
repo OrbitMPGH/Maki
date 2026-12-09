@@ -4,7 +4,7 @@ import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useLingui } from '@lingui/react/macro'
 import { api } from './client'
-import { optimisticMerge } from './optimistic'
+import { optimistic, optimisticMerge } from './optimistic'
 import type { SeriesDto } from './types'
 import { formatRating, type RatingCategory, type RatingPrecision } from '../lib/rating'
 import { ratingWordFor } from '../lib/ratingWords'
@@ -37,13 +37,14 @@ const DEFAULT_SETTINGS: RatingSettings = {
   categories: Object.keys(BUILTIN_LABELS).map((key, i) => ({ key, name: null, enabled: i < 4, weight: 1 })),
 }
 
-const settingsKey = ['settings', 'ratings']
+export const RATING_SETTINGS_KEY = ['settings', 'ratings']
 
-export function useRatingSettings() {
+export function useRatingSettings(enabled = true) {
   const query = useQuery({
-    queryKey: settingsKey,
+    queryKey: RATING_SETTINGS_KEY,
     queryFn: () => api<RatingSettings>('/settings/ratings'),
     staleTime: Infinity,
+    enabled,
   })
   return { ...query, settings: query.data ?? DEFAULT_SETTINGS }
 }
@@ -53,17 +54,17 @@ export function useSaveRatingSettings() {
   return useMutation({
     mutationFn: (settings: RatingSettings) =>
       api<RatingSettings>('/settings/ratings', { method: 'PUT', body: JSON.stringify(settings) }),
-    ...optimisticMerge(queryClient, settingsKey, (settings: RatingSettings) => settings, { seededBySave: true }),
+    ...optimisticMerge(queryClient, RATING_SETTINGS_KEY, (settings: RatingSettings) => settings, { seededBySave: true }),
     onSuccess: (saved) => {
-      queryClient.setQueryData(settingsKey, saved)
+      queryClient.setQueryData(RATING_SETTINGS_KEY, saved)
       void queryClient.invalidateQueries({ queryKey: ['series'] })
     },
   })
 }
 
 /** The reader's rating precision and a formatter for it. Whole until the setting loads. */
-export function useRatingFormat() {
-  const { settings } = useRatingSettings()
+export function useRatingFormat(enabled = true) {
+  const { settings } = useRatingSettings(enabled)
   const precision = settings.precision
   const format = useCallback((value: number) => formatRating(value, precision), [precision])
   return { precision, format }
@@ -110,10 +111,13 @@ export function useSetRatingBreakdown() {
       }),
     // Written ahead of the request, since each save replaces the whole map: a panel reopened before
     // the answer must start from these scores, not the ones the series loaded with.
-    onMutate: ({ seriesId, scores }) => {
-      const ratingBreakdown = Object.keys(scores).length ? scores : null
-      queryClient.setQueryData<SeriesDto>(['series', seriesId], (old) => (old ? { ...old, ratingBreakdown } : old))
-    },
+    ...optimistic(queryClient, ({ seriesId, scores }: { seriesId: number; scores: Record<string, number> }) => [
+      {
+        key: ['series', seriesId],
+        refetchOnSuccess: false,
+        update: (old: SeriesDto) => ({ ...old, ratingBreakdown: Object.keys(scores).length ? scores : null }),
+      },
+    ]),
     onSuccess: ({ ratingBreakdown }, { seriesId }) => {
       queryClient.setQueryData<SeriesDto>(['series', seriesId], (old) => (old ? { ...old, ratingBreakdown } : old))
     },

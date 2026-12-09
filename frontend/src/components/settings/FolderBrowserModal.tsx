@@ -1,3 +1,4 @@
+import '../../styles/folder-browser.css'
 import { useEffect, useState } from 'react'
 import {
   ActionIcon,

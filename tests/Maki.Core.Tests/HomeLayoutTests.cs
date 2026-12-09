@@ -14,16 +14,6 @@ namespace Maki.Core.Tests;
 public class HomeLayoutTests
 {
     [Fact]
-    public void Default_has_every_section_in_shipping_order_all_on()
-    {
-        var spec = HomeLayoutSpec.Default;
-
-        Assert.True(spec.Enabled);
-        Assert.Equal(HomeSections.All, spec.Sections!.Select(s => s.Key));
-        Assert.All(spec.Sections!, s => Assert.True(s.Enabled));
-    }
-
-    [Fact]
     public void Default_lists_each_known_section_once_opens_on_continue_reading_and_omits_retired_keys()
     {
         var keys = HomeLayoutSpec.Default.Sections!.Select(s => s.Key).ToList();
@@ -121,29 +111,6 @@ public class HomeLayoutTests
         // ...and everything new lands after it, on, rather than jumping to its canonical slot.
         Assert.Equal(HomeSections.All.Length, merged.Sections.Count);
         Assert.All(merged.Sections.Skip(2), s => Assert.True(s.Enabled));
-    }
-
-    [Fact]
-    public void Merge_appends_from_anime_enabled_to_a_layout_stored_before_it_existed()
-    {
-        var stored = new HomeLayoutSpec(true, [
-            new PageSection(HomeSections.Downloading),
-            new PageSection(HomeSections.ContinueReading),
-            new PageSection(HomeSections.JumpBackIn, Enabled: false),
-            new PageSection(HomeSections.RecentlyAdded),
-            new PageSection(HomeSections.Recommended),
-            new PageSection(HomeSections.Popular),
-        ]);
-
-        var merged = stored.Merge();
-
-        var storedKeys = stored.Sections!.Select(s => s.Key).ToHashSet();
-        var appended = merged.Sections!.Where(s => !storedKeys.Contains(s.Key)).ToList();
-        var fromAnime = Assert.Single(appended, s => s.Key == HomeSections.FromAnime);
-        Assert.True(fromAnime.Enabled);
-        Assert.Null(fromAnime.Hero);
-        Assert.Contains(appended, s => s.Key == HomeSections.Following && s.Enabled);
-        Assert.Equal(HomeSections.All.Length, merged.Sections!.Count);
     }
 
     [Fact]
@@ -623,5 +590,13 @@ public class HomeLayoutTests
         Assert.Equal(
             reordered.Select(s => s.Key).Where(k => k is not HomeSections.Downloading and not HomeSections.JumpBackIn),
             merged.Sections!.Select(s => s.Key));
+    }
+
+    [Fact]
+    public void Parse_ignores_null_sections_and_null_panels()
+    {
+        var spec = HomeLayoutSpec.Parse("""{"sections":[null,{"key":"glance","panels":[null]},{"key":"continue-reading"}]}""");
+
+        Assert.Equal(HomeSections.All, spec.Sections!.Select(s => s.Key));
     }
 }

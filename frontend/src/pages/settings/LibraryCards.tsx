@@ -477,6 +477,7 @@ export function CreditScanSection() {
           credit pages. Never delays a download or import, and pauses while anyone reads.
         </Trans>
       }
+      savedAt={save.isSuccess ? save.submittedAt : 0}
     >
       <Switch
         label={t`Find credit pages in the background`}
@@ -521,7 +522,11 @@ export function WatermarkSection() {
   const moving = working != null && !working.holding
 
   return (
-    <SettingsSection id="watermarks" title={<Trans>Watermarks</Trans>}>
+    <SettingsSection
+      id="watermarks"
+      title={<Trans>Watermarks</Trans>}
+      savedAt={save.isSuccess ? save.submittedAt : 0}
+    >
       <Switch
         label={t`Remove aggregator watermarks`}
         description={t`Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are.`}
@@ -546,7 +551,7 @@ export function WatermarkSection() {
                 striped={moving}
                 aria-label={t`Watermark search progress`}
               />
-              <Text size="sm" c="dimmed" mt="xs">
+              <Text size="sm" c="var(--ink-3)" mt="xs">
                 {working == null ? (
                   left === 0 ? (
                     <Trans>Every chapter file has been searched. New files are searched as they arrive.</Trans>
@@ -573,7 +578,7 @@ export function WatermarkSection() {
               </Text>
             </>
           )}
-          <Text size="sm" c="dimmed" mt={total > 0 ? 4 : 0}>
+          <Text size="sm" c="var(--ink-3)" mt={total > 0 ? 4 : 0}>
             {files > 0 ? (
               <Trans>
                 Found in {fileCount} <Plural value={files} one="chapter file" other="chapter files" /> of {seriesCount}{' '}
@@ -616,38 +621,61 @@ export function NamingSection() {
   // stay editable while a save is in flight without the response yanking the caret back.
   const [folderDraft, setFolderDraft] = useState<string | null>(null)
   const [chapterDraft, setChapterDraft] = useState<string | null>(null)
+  const [chapterTitleDraft, setChapterTitleDraft] = useState<string | null>(null)
   const folderFormat = folderDraft ?? settings?.seriesFolderFormat ?? ''
   const chapterFormat = chapterDraft ?? settings?.chapterFormat ?? ''
+  const chapterTitleFormat = chapterTitleDraft ?? settings?.chapterTitleFormat ?? ''
+  const chapterTitleMark = useNewControlMark('chapter-title-format')
 
   const [debouncedFolder] = useDebouncedValue(folderFormat, 350)
   const [debouncedChapter] = useDebouncedValue(chapterFormat, 350)
-  const preview = useNamingPreview(debouncedFolder, debouncedChapter)
+  const [debouncedChapterTitle] = useDebouncedValue(chapterTitleFormat, 350)
+  const preview = useNamingPreview(debouncedFolder, debouncedChapter, debouncedChapterTitle)
   const folderError = preview.data?.seriesFolderErrors.join('; ') || undefined
   const chapterError = preview.data?.chapterErrors.join('; ') || undefined
-  const stale = debouncedFolder !== folderFormat || debouncedChapter !== chapterFormat
+  const chapterTitleError = preview.data?.chapterTitleErrors?.join('; ') || undefined
+  const stale =
+    debouncedFolder !== folderFormat ||
+    debouncedChapter !== chapterFormat ||
+    debouncedChapterTitle !== chapterTitleFormat
 
   const saveFormats = () => {
     // A stale preview doesn't block the save: the server validates too, and a commit that lands
     // inside the debounce window (closing the token picker right after inserting one) would
     // otherwise be dropped silently.
-    if (!settings || (!stale && (folderError || chapterError))) {
+    if (!settings || (!stale && (folderError || chapterError || chapterTitleError))) {
       return
     }
 
+    const storedTitleFormat = settings.chapterTitleFormat ?? ''
     if (
       folderFormat === settings.seriesFolderFormat &&
-      chapterFormat === settings.chapterFormat
+      chapterFormat === settings.chapterFormat &&
+      chapterTitleFormat.trim() === storedTitleFormat
     ) {
       return
     }
 
-    patch({ seriesFolderFormat: folderFormat, chapterFormat: chapterFormat })
+    patch({
+      seriesFolderFormat: folderFormat,
+      chapterFormat: chapterFormat,
+      chapterTitleFormat: chapterTitleFormat.trim(),
+    })
   }
+
+  const chapterTitleExamples =
+    chapterTitleFormat.trim().length > 0 && preview.data?.chapterTitleTitled
+      ? [
+          { label: t`Titled`, value: preview.data.chapterTitleTitled },
+          { label: t`Untitled`, value: preview.data.chapterTitleUntitled ?? '' },
+          { label: t`One-shot`, value: preview.data.chapterTitleOneShot ?? '' },
+        ].filter((e) => e.value.length > 0)
+      : undefined
 
   return (
     <SettingsSection
       id="naming"
-      title={<Trans>Folder &amp; file naming</Trans>}
+      title={<Trans>Naming</Trans>}
       description={<Trans>Files already on disk keep their names until you rename them.</Trans>}
     >
       <Stack gap="md" mb="md">
@@ -667,6 +695,20 @@ export function NamingSection() {
           onChange={setChapterDraft}
           onCommit={saveFormats}
         />
+        <div id="setting-chapter-title-format" {...chapterTitleMark}>
+          <NamingFormatInput
+            label={t`Chapter title format`}
+            labelExtra={<NewSettingPill id="chapter-title-format" />}
+            description={t`Used by Komga and OPDS clients and written to ComicInfo.xml. Leave blank for Automatic.`}
+            placeholder={t`Automatic`}
+            mode="display"
+            value={chapterTitleFormat}
+            examples={chapterTitleExamples}
+            error={chapterTitleError}
+            onChange={setChapterTitleDraft}
+            onCommit={saveFormats}
+          />
+        </div>
       </Stack>
 
       <Button
@@ -919,7 +961,6 @@ export function AutoTagRulesSection() {
     <SettingsSection
       id="auto-tag-rules"
       title={<Trans>Auto-tag rules</Trans>}
-      description={<Trans>Tag new series by genre, type, rating, folder or source.</Trans>}
     >
       <SettingsSummaryRow
         label={<Trans>Rules</Trans>}

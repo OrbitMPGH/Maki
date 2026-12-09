@@ -94,16 +94,6 @@ public class EmbeddingStoreTests : IDisposable
     }
 
     [Fact]
-    public void CountAndHashes_ReflectContents()
-    {
-        _store.UpsertBatch([(1L, "a", [1f, 0f]), (2L, "b", [0f, 1f])]);
-        Assert.Equal(2, _store.Count());
-        var hashes = _store.GetHashes();
-        Assert.Equal("a", hashes[1]);
-        Assert.Equal("b", hashes[2]);
-    }
-
-    [Fact]
     public void GetMeanVector_AveragesPresentIdsAndSkipsMissing()
     {
         _store.UpsertBatch([(1L, "a", [1f, 0f]), (2L, "b", [0f, 1f])]);
@@ -137,6 +127,77 @@ public class EmbeddingStoreTests : IDisposable
         var vocab = _store.GetVocab();
         Assert.Equal(new TagInfo("Time Travel", 800, false), vocab[1]);
         Assert.True(vocab[2].IsSpoiler);
+
+        var counts = _store.GetTagSeriesCounts();
+        Assert.True(counts.TryGetSeriesCount(1, out var c1));
+        Assert.Equal(800, c1);
+        Assert.True(counts.TryGetSeriesCount(2, out var c2));
+        Assert.Equal(300, c2);
+        Assert.False(counts.TryGetSeriesCount(999, out _));
+
+        var names = _store.GetTagNames([2, 1, 999]);
+        Assert.Equal("Time Travel", names[1]);
+        Assert.Equal("Dead Friends", names[2]);
+        Assert.False(names.ContainsKey(999));
+    }
+
+    [Fact]
+    public void CompactTagVectors_MatchesDequantizedCosineAcrossChunks()
+    {
+        var rng = new Random(42);
+        var inputs = new List<(int Id, float[] Vec)>();
+        const int dim = 256;
+        // 300 tags * 256 bytes = 76.8 KB -> spans multiple 64 KB SOH chunks.
+        for (var i = 1; i <= 300; i++)
+        {
+            var v = new float[dim];
+            for (var d = 0; d < dim; d++)
+            {
+                v[d] = (float)((rng.NextDouble() * 2) - 1);
+            }
+
+            EmbeddingMath.NormalizeInPlace(v);
+            inputs.Add((i * 3, v));
+        }
+
+        _store.UpsertTagVectors(inputs);
+        var query = inputs[17].Vec;
+
+        var full = _store.GetTagVectors();
+        var compact = _store.GetTagVectorsCompact(dim);
+
+        Assert.Equal(full.Count, compact.Count);
+        Assert.Equal(dim, compact.Dimensions);
+        for (var i = 0; i < compact.Count; i++)
+        {
+            var tagId = compact.IdAt(i);
+            var expected = EmbeddingMath.Cosine(query, full[tagId]);
+            var actual = EmbeddingMath.DotFloatSbyte(query, compact.VectorAt(i), compact.ScaleAt(i));
+            Assert.Equal(expected, actual);
+        }
+    }
+
+    [Fact]
+    public void CompactTagVectors_PreservesCompatibleRowsWhenWrongWidthRowComesFirst()
+    {
+        const int dim = 16;
+        var valid = Enumerable.Range(0, dim).Select(i => (i + 1) / 16f).ToArray();
+        EmbeddingMath.NormalizeInPlace(valid);
+        var wrongWidth = new[] { 1f, 0f, 0f, 0f };
+
+        _store.UpsertTagVectors([(1, wrongWidth), (2, valid), (3, valid)]);
+        var full = _store.GetTagVectors();
+        var compact = _store.GetTagVectorsCompact(dim);
+
+        Assert.Equal(full.Count, compact.Count);
+        Assert.Equal(3, compact.Count);
+        for (var i = 0; i < compact.Count; i++)
+        {
+            var tagId = compact.IdAt(i);
+            var expected = EmbeddingMath.Cosine(valid, full[tagId]);
+            var actual = EmbeddingMath.DotFloatSbyte(valid, compact.VectorAt(i), compact.ScaleAt(i));
+            Assert.Equal(expected, actual);
+        }
     }
 
     [Fact]

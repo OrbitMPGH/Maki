@@ -184,16 +184,194 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
     }
 
     [Theory]
-    [InlineData("maki-2x", 32, 14, 14)]
-    [InlineData("maki-2x", 4, 14, 4)]
-    [InlineData("maki-2x", 32, 2, 2)]
-    [InlineData("maki-2x", 32, 32, 18)]
-    public void Streams_are_the_least_of_threads_cores_and_the_worker_budget(string model, int threads, int cores, int streams)
+    [InlineData("maki-2x", 32, 14, 7, 14)]
+    [InlineData("maki-2x", 4, 14, 4, 4)]
+    [InlineData("maki-2x", 32, 2, 2, 2)]
+    [InlineData("maki-2x", 32, 32, 9, 18)]
+    [InlineData("maki-2x", 12, 12, 6, 12)]
+    [InlineData("maki-2x", 9, 9, 3, 9)]
+    [InlineData("maki-2x", 7, 7, 7, 7)]
+    public void Streams_are_decoupled_from_inference_threads_and_bounded_by_budget(string model, int threads, int cores, int streams, int inferenceThreads)
     {
         var choice = UpscaleEngines.OpenVinoCpu(_catalog.Get(UpscaleModelId.Parse(model)), threads, cores, pinned: true);
 
-        Assert.Equal((UpscaleEngineKind.OpenVinoCpu, UpscaleTiling.TileSize, true, streams, true),
-            (choice.Kind, choice.TileSize, choice.SquareContext, choice.Streams, choice.Pinned));
+        Assert.Equal((UpscaleEngineKind.OpenVinoCpu, UpscaleTiling.TileSize, true, streams, inferenceThreads, true),
+            (choice.Kind, choice.TileSize, choice.SquareContext, choice.Streams, choice.InferenceThreads, choice.Pinned));
+    }
+
+    [Fact]
+    public void Cache_dir_is_versioned_per_prefix_respects_prune_grace_and_enforces_lru_cap()
+    {
+        var cacheRoot = Path.Combine(_configDir, "cache", "openvino");
+
+        var cpuV1 = OpenVinoRuntime.PrepareCacheDir(cacheRoot, "cpu", "ov-v1", pruneMinAge: TimeSpan.Zero);
+        var gpuV1 = OpenVinoRuntime.PrepareCacheDir(cacheRoot, "gpu", "ov-v1|driver-1", pruneMinAge: TimeSpan.Zero);
+        Assert.NotNull(cpuV1);
+        Assert.NotNull(gpuV1);
+        Assert.True(Directory.Exists(cpuV1));
+        Assert.True(Directory.Exists(gpuV1));
+
+        // Same key reuses the same folder.
+        Assert.Equal(cpuV1, OpenVinoRuntime.PrepareCacheDir(cacheRoot, "cpu", "ov-v1", pruneMinAge: TimeSpan.Zero));
+
+        // Default prune grace keeps recently modified sibling folders alive during concurrent runtime switches.
+        var cpuRecent = OpenVinoRuntime.PrepareCacheDir(cacheRoot, "cpu", "ov-v2");
+        Assert.NotNull(cpuRecent);
+        Assert.True(Directory.Exists(cpuV1));
+        Assert.True(Directory.Exists(cpuRecent));
+
+        // Once older than the prune grace (here TimeSpan.Zero), stale cpu-* siblings are removed while gpu-* stays.
+        var cpuV3 = OpenVinoRuntime.PrepareCacheDir(cacheRoot, "cpu", "ov-v3", pruneMinAge: TimeSpan.Zero);
+        Assert.NotNull(cpuV3);
+        Assert.False(Directory.Exists(cpuV1));
+        Assert.False(Directory.Exists(cpuRecent));
+        Assert.True(Directory.Exists(cpuV3));
+        Assert.True(Directory.Exists(gpuV1));
+
+        // LRU cap evicts the oldest cached blobs while keeping the newest ones.
+        var f1 = Path.Combine(gpuV1, "a.blob");
+        var f2 = Path.Combine(gpuV1, "b.blob");
+        var f3 = Path.Combine(gpuV1, "c.blob");
+        File.WriteAllBytes(f1, new byte[64]);
+        File.WriteAllBytes(f2, new byte[64]);
+        File.WriteAllBytes(f3, new byte[64]);
+        File.SetLastWriteTimeUtc(f1, DateTime.UtcNow.AddHours(-3));
+        File.SetLastWriteTimeUtc(f2, DateTime.UtcNow.AddHours(-2));
+        File.SetLastWriteTimeUtc(f3, DateTime.UtcNow.AddHours(-1));
+
+        _ = OpenVinoRuntime.PrepareCacheDir(cacheRoot, "gpu", "ov-v1|driver-1", pruneMinAge: TimeSpan.Zero, maxFiles: 2, maxBytes: 1024, activeFileGrace: TimeSpan.Zero);
+        Assert.False(File.Exists(f1));
+        Assert.True(File.Exists(f2));
+        Assert.True(File.Exists(f3));
+
+        // New GPU driver key prunes only the old gpu-* folder.
+        var gpuV2 = OpenVinoRuntime.PrepareCacheDir(cacheRoot, "gpu", "ov-v1|driver-2", pruneMinAge: TimeSpan.Zero);
+        Assert.NotNull(gpuV2);
+        Assert.False(Directory.Exists(gpuV1));
+        Assert.True(Directory.Exists(gpuV2));
+        Assert.True(Directory.Exists(cpuV3));
+    }
+
+    [Fact]
+    public void Upgrading_cpu_config_version_resets_cpu_probes_and_calibration_while_keeping_gpu_state()
+    {
+        var path = Path.Combine(_configDir, UpscaleEngineState.FileName);
+        Directory.CreateDirectory(_configDir);
+        // Simulate a v1 state file written before CpuConfigVersion=2 (no cpuConfigVersion field -> 0).
+        const string legacyJson = """
+        {
+          "version": 1,
+          "openVino": "ov-id",
+          "cpu": "cpu-sig",
+          "probes": {
+            "ovcpu|maki-2x|s8|pin": { "ok": true, "at": "2026-11-30T00:00:00Z", "model": "sha-1" }
+          },
+          "calibration": {
+            "maki-2x": {
+              "threads": 8,
+              "model": "sha-1",
+              "winner": "ovcpu|s8|pin",
+              "tilesPerSecond": { "ort": 100.0, "ovcpu|s8|pin": 140.0 },
+              "at": "2026-11-30T00:00:00Z"
+            }
+          },
+          "gpuRuntime": "intel:26.44",
+          "gpuProbes": {
+            "ovgpu|0000:03:00.0|maki-2x": { "ok": true, "at": "2026-11-30T00:00:00Z", "model": "sha-1" }
+          }
+        }
+        """;
+        File.WriteAllText(path, legacyJson);
+
+        using var state = new UpscaleEngineState(path, () => "ov-id", () => "cpu-sig", NullLogger.Instance);
+        Assert.Null(state.Probe("ovcpu|maki-2x|s8|pin"));
+        Assert.Null(state.Calibration(UpscaleModelId.Maki2x));
+        Assert.True(state.Gpu("intel:26.44").Probes["ovgpu|0000:03:00.0|maki-2x"].Ok);
+    }
+
+    [Fact]
+    public void Auto_mode_requests_recalibration_when_saved_calibration_lacks_current_candidate()
+    {
+        var modelPath = Fixture("identity-2x-crop12.onnx");
+        var fingerprint = ModelFingerprint.Of(modelPath)!;
+        var statePath = Path.Combine(_configDir, UpscaleEngineState.FileName);
+        var runtime = new OpenVinoRuntime(NullLogger<OpenVinoRuntime>.Instance, FakeLibraryFolder());
+        using var state = new UpscaleEngineState(statePath, () => runtime.Identity, () => "cpu-8", NullLogger.Instance);
+        var probe = new FakeCalibrationProbe();
+        using var calibration = new UpscaleCalibration(probe, state, _catalog, _ => modelPath, _settings, null, runtime,
+            null, () => new CpuTopology.Snapshot(8, true, "8 cores"), NullLogger.Instance)
+        {
+            QuietBefore = TimeSpan.FromMinutes(10),
+        };
+        // Saved calibration has old s8 key, while current 8-core candidate is s4t8.
+        state.SetCalibration(UpscaleModelId.Maki2x, new UpscaleCalibrationEntry(
+            8, fingerprint, "ovcpu|s8|pin",
+            new Dictionary<string, double> { [UpscaleEngines.OrtKey] = 100, ["ovcpu|s8|pin"] = 140 },
+            DateTimeOffset.UtcNow));
+
+        var engines = new UpscaleEngines(runtime, _engineLog, null,
+            () => new CpuTopology.Snapshot(8, true, "8 cores"), state: state, calibration: calibration, modelPath: _ => modelPath);
+        var chosen = engines.Choose(_catalog.Get(UpscaleModelId.Maki2x), threads: 8, cpuEngine: UpscaleOptions.Auto);
+
+        Assert.Same(EngineChoice.OnnxRuntime, chosen);
+        if (OpenVinoRuntime.Shipped)
+        {
+            Assert.Contains(UpscaleModelId.Maki2x, calibration.Due);
+        }
+    }
+
+    [Fact]
+    public void Gpu_worker_launch_wires_versioned_cache_dir_into_options()
+    {
+        var cacheRoot = Path.Combine(_configDir, "cache", "openvino");
+        var cacheDir = OpenVinoRuntime.PrepareCacheDir(cacheRoot, "gpu", "ov-1|intel:26.44", pruneMinAge: TimeSpan.Zero);
+        Assert.NotNull(cacheDir);
+        var options = new GpuWorkerOptions(UpscaleOptions.OpenVinoEngine, "GPU.0", "map", InFlight: 2, CacheDir: cacheDir);
+        var json = System.Text.Json.JsonSerializer.Serialize(options, GpuWorkerJsonContext.Default.GpuWorkerOptions);
+        var roundTrip = System.Text.Json.JsonSerializer.Deserialize(json, GpuWorkerJsonContext.Default.GpuWorkerOptions);
+        Assert.NotNull(roundTrip);
+        Assert.Equal(cacheDir, roundTrip.CacheDir);
+    }
+
+    [OpenVinoFact]
+    public void Openvino_cpu_compile_preserves_subnormal_floating_point_on_calling_thread()
+    {
+        var (upscaler, _) = New(UpscaleModelId.Maki2x, "identity-2x-crop12.onnx");
+        var info = _catalog.Get(UpscaleModelId.Maki2x);
+        var source = Pattern(160, 160);
+
+        Assert.True(SubnormalSurvives());
+        _ = upscaler.Run(source, info, threads: 2, luma: false, CancellationToken.None);
+        Assert.True(SubnormalSurvives());
+
+        static bool SubnormalSurvives()
+        {
+            var tiny = BitConverter.Int64BitsToDouble(1); // double.Epsilon (smallest positive subnormal)
+            return (tiny + tiny) > 0.0;
+        }
+    }
+
+    [OpenVinoFact]
+    public void Decoupled_openvino_narrow_run_scales_active_streams_by_threads_per_stream()
+    {
+        var (upscaler, _) = New(UpscaleModelId.Maki2x, "identity-2x-crop12.onnx",
+            topology: () => new CpuTopology.Snapshot(12, false, "12 cores"));
+        var info = _catalog.Get(UpscaleModelId.Maki2x);
+        var source = Pattern(900, 900);
+        var startedWorkers = 0;
+        upscaler.WorkerStarted = _ => Interlocked.Increment(ref startedWorkers);
+
+        var run = new UpscaleRun { Narrow = true, Widen = CancellationToken.None };
+        _ = upscaler.Run(source, info, threads: 12, luma: false, CancellationToken.None, run);
+
+        // 12 threads -> 6 streams (2 threads/stream); narrow budget is NarrowWorkers(12)/2 = 3 active streams, not 6.
+        Assert.InRange(startedWorkers, 1, 3);
+    }
+
+    private sealed class FakeCalibrationProbe : IUpscaleProbe
+    {
+        public Task<UpscaleProbeResult> RunAsync(UpscaleProbeRequest request, CancellationToken ct) =>
+            Task.FromResult(new UpscaleProbeResult(true, null, new UpscaleProbeOutput(true, TilesPerSecond: 100), null));
     }
 
     [Theory]
@@ -202,7 +380,6 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
     [InlineData("openvino", false, "maki-2x", false)]
     [InlineData(" OpenVINO ", true, "maki-2x", true)]
     [InlineData("openvino", true, "span-s", false)]
-    [InlineData("openvino", true, "realesrgan-av3", false)]
     public void Only_the_variable_and_the_shipped_libraries_put_maki_models_on_openvino(
         string? engine, bool shipped, string model, bool openVino)
     {
@@ -270,7 +447,9 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
         Assert.False(runtime.HasCore);
         Assert.Equal(TileConformanceTests.Reference(info, TileConformanceTests.Plan.Cpu, source, Fixture("identity-2x-crop12.onnx")),
             page.Pixels);
+        Assert.False(upscaler.HoldsWorkingMemory);
         Assert.False(upscaler.ReleaseWorkingMemory());
+        Assert.False(upscaler.ReleaseTileBuffers());
     }
 
     [OpenVinoFact]
@@ -359,6 +538,7 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(("3", "3", "NO", "f32"),
             (effective["NUM_STREAMS"], effective["INFERENCE_NUM_THREADS"], effective["ENABLE_HYPER_THREADING"],
                 effective["INFERENCE_PRECISION_HINT"]));
+        Assert.Equal("YES", effective["CPU_DENORMALS_OPTIMIZATION"]);
         Assert.Equal(pinned ? "YES" : "NO", effective["ENABLE_CPU_PINNING"]);
         using var page = model.Prepare(120, 120, info.ModelScale, workers: 8);
         Assert.Equal(3, page.Concurrency);

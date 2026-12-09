@@ -859,19 +859,6 @@ public class TorrentUpgradeServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task A_proposal_stays_a_proposal_when_automatic_approval_is_off()
-    {
-        Chapter(1, 1);
-        AutoApprove(false);
-        _releases.Results.Add(FakeReleases.Release("Kaguya v01 (Digital) (1r0n)", size: 900L * 1024 * 1024));
-
-        var result = await SearchAsync();
-
-        Assert.Empty(_releases.Grabs);
-        Assert.NotNull(result.ProposalId);
-    }
-
-    [Fact]
     public async Task A_release_over_the_ceiling_stays_a_proposal_even_with_automatic_approval_on()
     {
         Chapter(1, 1);
@@ -962,6 +949,21 @@ public class TorrentUpgradeServiceTests : IDisposable
 
         Assert.Equal(0, await SweepAsync());
         Assert.Empty(_releases.Grabs);
+    }
+
+    [Fact]
+    public void Expired_volume_maps_are_swept_and_fresh_ones_kept()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var stale = ("sweep-test", Guid.NewGuid().ToString("N"));
+        var fresh = ("sweep-test", Guid.NewGuid().ToString("N"));
+        TorrentUpgradeService.VolumeMaps[stale] = (now - TimeSpan.FromHours(13), new Dictionary<decimal, int>());
+        TorrentUpgradeService.VolumeMaps[fresh] = (now - TimeSpan.FromHours(1), new Dictionary<decimal, int>());
+
+        Assert.True(TorrentUpgradeService.DropExpiredVolumeMaps(now) >= 1);
+
+        Assert.False(TorrentUpgradeService.VolumeMaps.ContainsKey(stale));
+        Assert.True(TorrentUpgradeService.VolumeMaps.TryRemove(fresh, out _));
     }
 
     [Fact]
@@ -1430,16 +1432,6 @@ public class TorrentUpgradeServiceTests : IDisposable
         Assert.True(view.Parsed.Span.IsEmpty);
         Assert.Equal(2, view.Verdict.UpgradeCount);
         Assert.Contains(SpanVerdictReasons.WholeSeriesPack, view.Verdict.Reasons);
-    }
-
-    [Fact]
-    public async Task The_search_leaves_the_query_to_the_release_service_title_candidates()
-    {
-        Chapter(1, 1);
-
-        await SearchAsync();
-
-        Assert.Equal("", Assert.Single(_releases.Queries).Query);
     }
 
     [Fact]

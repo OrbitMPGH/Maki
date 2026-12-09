@@ -2,11 +2,43 @@ import { KnownDevices } from 'puppeteer-core'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-// Requests that are POSTs but only read: recommendation queries and page-conversion previews.
-const READ_ONLY_POST = /^\/api\/v1\/(recommendations(\/(discover\/(feed|search|count|cohort)|creator))?|pageconversion\/(scope|samples\/row|estimate))$/
+// Requests that are POSTs but only read: recommendation queries, page-conversion and naming previews.
+const READ_ONLY_POST = /^\/api\/v1\/(recommendations(\/(discover\/(feed|search|count|cohort)|creator))?|pageconversion\/(scope|samples\/row|estimate)|settings\/naming\/preview)$/
 
 // Images and pages go straight through; only JSON is scrubbed and rewritten.
 const BINARY = /\/(mediacover|covers?|pages?|thumbnails?|image)(\/|$)|\.(jpe?g|png|webp|avif|jxl|gif)$/i
+
+// Bundles answer several endpoints in one request on first load. Each key maps to the endpoint it
+// stands in for, so a rewrite written for that endpoint also edits its part of the bundle.
+const BUNDLES = [
+  {
+    match: /^\/api\/v1\/bootstrap$/,
+    parts: () => ({
+      setup: '/api/v1/settings/setup',
+      systemStatus: '/api/v1/system/status',
+      updateStatus: '/api/v1/system/update',
+      announcements: '/api/v1/settings/announcements',
+      metadata: '/api/v1/settings/metadata',
+      dumpProgress: '/api/v1/settings/metadata/dump-progress',
+      readerUsed: '/api/v1/reader/used',
+      queueSummary: '/api/v1/queue/summary',
+      unreadCount: '/api/v1/inbox/unread-count',
+    }),
+  },
+  {
+    match: /^\/api\/v1\/series\/(\d+)\/page$/,
+    parts: ([, id]) => ({
+      series: `/api/v1/series/${id}`,
+      queue: `/api/v1/queue?page=1&pageSize=200&seriesId=${id}`,
+      sourceMappings: `/api/v1/sourcemapping?seriesId=${id}`,
+      sourceQuality: `/api/v1/sourcemapping/quality?seriesId=${id}`,
+      nearMisses: `/api/v1/sourcemapping/nearmisses?seriesId=${id}`,
+      conversionHistory: `/api/v1/series/${id}/pageconversion/history`,
+      shortlistIds: '/api/v1/shortlist/ids',
+    }),
+  },
+  { match: /^\/api\/v1\/(home\/bundle|recommendations\/discover\/browse)$/, parts: () => ({ shortlistIds: '/api/v1/shortlist/ids' }) },
+]
 
 const HIDE_NOISE = `
   .mantine-Notifications-root, [data-sonner-toaster], .star-nudge { display: none !important; }
@@ -67,6 +99,17 @@ export async function openPage(browser, ctx, shot) {
 
   const cookieHeader = signedIn ? (ctx.cookies ?? []).map((c) => `${c.name}=${c.value}`).join('; ') : ''
   const upstreamHeaders = useCookie ? { Cookie: cookieHeader } : signedIn ? { 'X-Api-Key': ctx.key } : {}
+  async function rewriteBundle(body, [bundle, params], url) {
+    for (const [key, path] of Object.entries(bundle.parts(params))) {
+      if (!(key in body)) continue
+      const part = new URL(path, url)
+      const rewrite = rewrites.find((r) => (r.method ?? 'GET') === 'GET' && r.match.test(part.pathname + part.search))
+      if (!rewrite) continue
+      body[key] = rewrite.respond ? await rewrite.respond({ url: part, method: 'GET', ...ctx.data }) : await rewrite.apply(body[key], { url: part, ...ctx.data })
+    }
+    return body
+  }
+
   await page.setRequestInterception(true)
   page.on('request', async (req) => {
     const url = new URL(req.url())
@@ -93,7 +136,8 @@ export async function openPage(browser, ctx, shot) {
       // A 204 rather than an abort: an aborted fetch reads as offline to the PWA build.
       return req.respond({ status: 204, body: '' })
     }
-    if (method !== 'GET' || (!isApi && !rewrite) || BINARY.test(url.pathname)) return req.continue()
+    const binary = BINARY.test(url.pathname) && !BUNDLES.some((b) => b.match.test(url.pathname))
+    if (method !== 'GET' || (!isApi && !rewrite) || binary) return req.continue()
     try {
       const res = await fetch(req.url(), { headers: upstreamHeaders })
       if (!(res.headers.get('content-type') ?? '').includes('json')) {
@@ -102,6 +146,8 @@ export async function openPage(browser, ctx, shot) {
       let text = await res.text()
       // The showcase lives under the repo, so its paths would show the machine's user folder.
       for (const [from, to] of ctx.scrub) text = text.split(from).join(to)
+      const bundle = !rewrite && res.ok ? BUNDLES.map((b) => [b, url.pathname.match(b.match)]).find(([, m]) => m) : null
+      if (bundle) return req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(await rewriteBundle(JSON.parse(text), bundle, url)) })
       if (!rewrite || !res.ok) return req.respond({ status: res.status, contentType: 'application/json', body: text })
       const body = await rewrite.apply(JSON.parse(text), { url, ...ctx.data })
       await req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })

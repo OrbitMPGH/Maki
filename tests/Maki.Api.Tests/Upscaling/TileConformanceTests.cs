@@ -398,7 +398,10 @@ public class TileConformanceTests : IDisposable
 
             if (info.ModelScale != scale)
             {
-                (rgb, resultWidth, _) = ImageCodec.ResizeRgb(rgb, resultWidth, resultHeight, (double)scale / info.ModelScale);
+                Assert.Equal(scale * 2, info.ModelScale);
+                var halved = new byte[Lanczos3.HalfLength(resultWidth) * Lanczos3.HalfLength(resultHeight) * 3];
+                (resultWidth, _) = Lanczos3.DownscaleHalfRgb(rgb, resultWidth, resultHeight, halved);
+                rgb = halved;
             }
 
             var offset = (tile.Pad - crop) * scale;

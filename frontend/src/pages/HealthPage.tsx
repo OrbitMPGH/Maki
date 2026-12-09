@@ -1,6 +1,8 @@
+import '../styles/health.css'
 import { SearchInput } from '../components/ui/SearchInput'
 import { TagChip, TagChips } from '../components/ui/TagChip'
 import { FilterMenuButton } from '../components/ListControls'
+import { useTabSwitched } from '../lib/useTabSwitch'
 import {
   ActionIcon,
   Anchor,
@@ -8,6 +10,7 @@ import {
   Box,
   Button,
   Checkbox,
+  Collapse,
   Divider,
   Group,
   Image,
@@ -15,6 +18,7 @@ import {
   Modal,
   Pagination,
   Popover,
+  Progress,
   Select,
   SimpleGrid,
   Skeleton,
@@ -65,7 +69,7 @@ import {
   type Icon,
 } from '../lib/icons'
 import { Fragment, useMemo, useState, type ReactNode } from 'react'
-import { useDebouncedValue } from '@mantine/hooks'
+import { useDebouncedValue, useMediaQuery } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useImageCache, usePauseQueue, useRebuildImageCache, useResumeQueue } from '../api/hooks'
@@ -457,6 +461,7 @@ export default function HealthPage() {
   const issuesTone = openChecks.some((c) => c.status !== 'warning') ? 'danger' : issues > 0 ? 'warn' : undefined
   const partialScanError = overview.data?.scans.find((s) => s.error)?.error
   const selectedCount = selected.size
+  const tabSwitched = useTabSwitched(tab)
 
   return (
     <SurfaceFrame pageStyle="operational" className="health-surface">
@@ -558,24 +563,45 @@ export default function HealthPage() {
           const scanTitle = scan.verify
             ? t`Verify scan ${scanId}: ${scanStatus}`
             : t`Index scan ${scanId}: ${scanStatus}`
+          const indeterminate = scanStatus === 'pending' || total <= 0
+          const progressValue = indeterminate ? 100 : Math.min(100, (completed / total) * 100)
           return (
             <Panel key={scan.id} p="sm" mb="lg">
-              <Group justify="space-between" wrap="nowrap" gap="md">
-                <Group gap="sm" wrap="wrap" style={{ minWidth: 0 }}>
-                  <StatusDot tone="info" live>
-                    {scanTitle}
-                  </StatusDot>
-                  <Text size="sm" c="var(--ink-3)" className="tnum">
-                    {plural(total, {
-                      one: `${completed} / # file inspected`,
-                      other: `${completed} / # files inspected`,
-                    })}
-                  </Text>
+              <Stack gap="xs">
+                <Group justify="space-between" wrap="nowrap" gap="md">
+                  <Group gap="sm" wrap="wrap" style={{ minWidth: 0 }}>
+                    <StatusDot tone="info" live>
+                      {scanTitle}
+                    </StatusDot>
+                    <Text size="sm" c="var(--ink-3)" className="tnum">
+                      {plural(total, {
+                        one: `${completed} / # file inspected`,
+                        other: `${completed} / # files inspected`,
+                      })}
+                    </Text>
+                  </Group>
+                  <Button size="xs" variant="default" onClick={() => run(`/scans/${scan.id}/cancel`)}>
+                    <Trans>Cancel scan</Trans>
+                  </Button>
                 </Group>
-                <Button size="xs" variant="default" onClick={() => run(`/scans/${scan.id}/cancel`)}>
-                  <Trans>Cancel scan</Trans>
-                </Button>
-              </Group>
+                {indeterminate ? (
+                  <Progress.Root
+                    size="sm"
+                    radius="xl"
+                    data-indeterminate=""
+                    role="progressbar"
+                    aria-label={scanTitle}
+                  >
+                    <Progress.Section value={0} color="var(--info)" withAria={false} />
+                  </Progress.Root>
+                ) : (
+                  <Progress
+                    value={progressValue}
+                    animated={scanStatus === 'running'}
+                    aria-label={scanTitle}
+                  />
+                )}
+              </Stack>
             </Panel>
           )
         })}
@@ -589,6 +615,8 @@ export default function HealthPage() {
         value={tab}
         onChange={(value) => setParams({ tab: value ?? 'overview' })}
         variant="unstyled"
+        className="tab-stage"
+        data-tab-switched={tabSwitched || undefined}
         classNames={{ list: 'series-tabs page-tabs', tab: 'series-tab' }}
       >
         <Tabs.List>
@@ -1601,10 +1629,6 @@ function ChecksPanel({
                 compact
                 mood="pleased"
                 title={t`Everything is passing`}
-                description={plural(totalChecks, {
-                  one: 'Turn on Show passing to see the # check.',
-                  other: 'Turn on Show passing to see all # checks.',
-                })}
               />
             )}
 
@@ -1755,7 +1779,7 @@ function CheckGroup({
         mt={4}
         px={0}
         aria-expanded={open}
-        rightSection={<IconChevronDown size={12} style={{ transform: open ? 'rotate(180deg)' : undefined }} />}
+        rightSection={<IconChevronDown size={12} className="health-disclosure-chevron" data-open={open || undefined} />}
         onClick={() => setOpen((o) => !o)}
       >
         {open ? <Trans>Hide the list</Trans> : <Plural value={count} one="Show # check" other="Show all # checks" />}
@@ -1792,12 +1816,14 @@ function CheckGroup({
       </Button>
     </div>
   )
-  const body = open && (
-    <div className="health-check-group-body">
-      {checks.map((check) => (
-        <CheckRow key={check.id} check={check} run={run} variant="row" />
-      ))}
-    </div>
+  const body = (
+    <Collapse expanded={open} keepMounted={false} className="health-check-group-collapse">
+      <div className="health-check-group-body">
+        {checks.map((check) => (
+          <CheckRow key={check.id} check={check} run={run} variant="row" />
+        ))}
+      </div>
+    </Collapse>
   )
 
   if (card) {
@@ -1878,8 +1904,9 @@ function CheckRow({
           variant="subtle"
           mt={4}
           px={0}
+          aria-expanded={open}
           rightSection={
-            <IconChevronDown size={12} style={{ transform: open ? 'rotate(180deg)' : undefined }} />
+            <IconChevronDown size={12} className="health-disclosure-chevron" data-open={open || undefined} />
           }
           onClick={() => setOpen((o) => !o)}
         >
@@ -1929,19 +1956,21 @@ function CheckRow({
       )}
     </div>
   )
-  const series = source !== null && open && (
-    <div className="health-source-series">
-      {affected.map((m) => (
-        <div key={m.id}>
-          <Anchor component={Link} to={`/series/${m.seriesId}`} className="series-title" underline="hover">
-            {m.title}
-          </Anchor>
-          <Text size="xs" c="var(--ink-4)" lineClamp={2}>
-            {m.error}
-          </Text>
-        </div>
-      ))}
-    </div>
+  const series = source !== null && count > 0 && (
+    <Collapse expanded={open} keepMounted={false} className="health-source-series-collapse">
+      <div className="health-source-series">
+        {affected.map((m) => (
+          <div key={m.id}>
+            <Anchor component={Link} to={`/series/${m.seriesId}`} className="series-title" underline="hover">
+              {m.title}
+            </Anchor>
+            <Text size="xs" c="var(--ink-4)" lineClamp={2}>
+              {m.error}
+            </Text>
+          </div>
+        ))}
+      </div>
+    </Collapse>
   )
 
   if (card) {
@@ -2002,6 +2031,7 @@ function FileReview({
   // A lead panel already answers what to do; picking a source by hand or deleting through a review
   // is the exception, so it waits behind a toggle.
   const [moreOpen, setMoreOpen] = useState(false)
+  const phone = useMediaQuery('(max-width: 48em)') ?? false
   const showActions = !lead || moreOpen
   // When the file it would compete with is this file's own twin, the unlinked comparison only
   // repeats the duplicate panel.
@@ -2016,6 +2046,7 @@ function FileReview({
       onClose={close}
       title={<ModalHeading title={t`Review archive`} />}
       size={MODAL_SIZE.xwide}
+      fullScreen={phone}
     >
       <Stack gap="lg">
         {(error ?? action.error) && <Note tone="danger" role="alert">{(error ?? action.error)?.message}</Note>}
@@ -2153,7 +2184,7 @@ function FileReview({
                     px={0}
                     aria-expanded={moreOpen}
                     rightSection={
-                      <IconChevronDown size={16} style={{ transform: moreOpen ? 'rotate(180deg)' : undefined }} />
+                      <IconChevronDown size={16} className="health-disclosure-chevron" data-open={moreOpen || undefined} />
                     }
                     onClick={() => setMoreOpen((open) => !open)}
                   >
@@ -2166,8 +2197,8 @@ function FileReview({
                   </Text>
                 </Panel>
               )}
-              {showActions && (
-              <>
+              <Collapse expanded={showActions} keepMounted={false}>
+              <Stack gap="md">
               <Panel p="md">
                 <Box mb="sm">
                   <PanelTitle icon={IconCloudDownload}>
@@ -2258,8 +2289,8 @@ function FileReview({
                   {gone ? <Trans>Review record removal</Trans> : <Trans>Review permanent deletion</Trans>}
                 </Button>
               </Panel>
-              </>
-              )}
+              </Stack>
+              </Collapse>
             </div>
           </div>
           </>
@@ -3363,6 +3394,7 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
   const action = useHealthAction()
   const [confirm, setConfirm] = useState(false)
   const [reset, setReset] = useState(false)
+  const phone = useMediaQuery('(max-width: 48em)') ?? false
   const chaptersCount = data?.chapters.length ?? 0
   const finished = !!data && FINISHED_STATES.includes(data.operation.status)
   const chapterLabel =
@@ -3375,6 +3407,7 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
       onClose={close}
       title={<ModalHeading title={finished ? t`Operation details` : t`Review operation`} />}
       size={MODAL_SIZE.xwide}
+      fullScreen={phone}
     >
       <Stack gap="lg">
         {(error ?? action.error) && <Note tone="danger" role="alert">{(error ?? action.error)?.message}</Note>}

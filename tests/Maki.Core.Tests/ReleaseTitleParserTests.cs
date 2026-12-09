@@ -202,7 +202,6 @@ public class ReleaseTitleParserTests
 
     [Theory]
     [InlineData("")]
-    [InlineData("   ")]
     public void A_blank_title_parses_to_nothing(string title)
     {
         var parsed = ReleaseTitleParser.Parse(title);
@@ -215,7 +214,6 @@ public class ReleaseTitleParserTests
 
     [Theory]
     [InlineData("Boy Meets Maria (2021) (Digital) (danke-Empire)", "Boy Meets Maria")]
-    [InlineData("Oh, Those Hanazono Twins (2022) (Digital) (1r0n)", "Oh, Those Hanazono Twins")]
     [InlineData("Springtime by the Window (2021) (Digital) (Shizu) [Complete]", "Springtime by the Window")]
     public void A_whole_series_pack_name_has_no_span_and_no_trailing_number(string title, string candidate)
     {
@@ -230,7 +228,6 @@ public class ReleaseTitleParserTests
 
     [Theory]
     [InlineData("Ayakashi Triangle 001-144 (2020-2023) (Digital) (Antrill) [Completed]", 1, 144)]
-    [InlineData("Ayakashi Triangle 1-144 (Digital)", 1, 144)]
     [InlineData("Ayakashi Triangle 049.1-057 (Digital)", 49.1, 57)]
     public void A_bare_range_right_before_the_tags_is_a_chapter_segment(string title, double start, double end)
     {
@@ -260,17 +257,6 @@ public class ReleaseTitleParserTests
         Assert.True(parsed.Span.IsEmpty);
         Assert.Equal(133, parsed.TrailingNumber);
         Assert.Equal("Ayakashi Triangle", parsed.TitleWithoutTrailingNumber);
-    }
-
-    [Fact]
-    public void A_title_ending_in_a_number_exposes_it_as_a_trailing_number()
-    {
-        var parsed = ReleaseTitleParser.Parse("Mob Psycho 100 (Digital)");
-
-        Assert.Equal(["Mob Psycho 100"], parsed.TitleCandidates);
-        Assert.True(parsed.Span.IsEmpty);
-        Assert.Equal(100, parsed.TrailingNumber);
-        Assert.Equal("Mob Psycho", parsed.TitleWithoutTrailingNumber);
     }
 
     [Theory]

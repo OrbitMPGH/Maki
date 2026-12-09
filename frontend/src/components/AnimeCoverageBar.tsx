@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Collapse, Group, Text, Tooltip, UnstyledButton } from '@mantine/core'
 import { IconChevronDown } from '../lib/icons'
 import {
@@ -12,6 +12,7 @@ import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { msg, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useLabel } from '../i18n-context'
+import { afterPaint } from '../lib/afterPaint'
 
 /** More than the chapter-table stripe can fit, but the bar stacks downwards and has the room. */
 const BAR_LANES = 6
@@ -145,13 +146,21 @@ export function AnimeCoverageBar({
     })
   }, [])
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     const track = trackRef.current
     if (!track) return
-    measureLabels()
-    const observer = new ResizeObserver(measureLabels)
-    observer.observe(track)
-    return () => observer.disconnect()
+    let cancel = () => {}
+    const schedule = () => {
+      cancel()
+      cancel = afterPaint(measureLabels)
+    }
+    schedule()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
+    observer?.observe(track)
+    return () => {
+      cancel()
+      observer?.disconnect()
+    }
   }, [model, measureLabels, i18n.locale])
 
   const raw = (

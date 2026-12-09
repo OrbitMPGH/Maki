@@ -1,5 +1,6 @@
 import { errorText } from '../api/errorText'
 import { Badge, Button, Group, Modal, Stack, Table, Text, Tooltip, VisuallyHidden } from '@mantine/core'
+import { useMediaQuery } from '@mantine/hooks'
 import { notifications } from '../lib/toast'
 import { useEffect, useRef, useState } from 'react'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -56,6 +57,7 @@ export function ReleaseSearchModal({
   const renderLabel = useLabel()
   const [input, setInput] = useState('')
   const [manualQuery, setManualQuery] = useState<string | undefined>(undefined)
+  const phone = useMediaQuery('(max-width: 48em)') ?? false
   const inputRef = useRef<HTMLInputElement>(null)
   const { data, isFetching, error } = useReleaseSearch(seriesId, opened, manualQuery)
   const releases = data?.releases
@@ -96,10 +98,10 @@ export function ReleaseSearchModal({
       opened={opened}
       onClose={onClose}
       size={narrow ? MODAL_SIZE.default : MODAL_SIZE.xwide}
+      fullScreen={phone}
       title={
         <ModalHeading
           title={<Trans>Search releases</Trans>}
-          description={<Trans>Grab sends a release to your download client.</Trans>}
         />
       }
     >
@@ -166,13 +168,7 @@ export function ReleaseSearchModal({
               compact
               mood="asleep"
               title={t`No releases found`}
-              description={
-                tried.length > 1 ? (
-                  <Trans>Searched for {triedList}. Try a shorter or alternative query.</Trans>
-                ) : (
-                  <Trans>Try a shorter or alternative query.</Trans>
-                )
-              }
+              description={tried.length > 1 ? <Trans>Searched for {triedList}.</Trans> : undefined}
             />
           )}
 

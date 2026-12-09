@@ -10,8 +10,6 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const SiteIcon: Story = {}
-
 export const AllSites: Story = {
   render: (args) => (
     <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>

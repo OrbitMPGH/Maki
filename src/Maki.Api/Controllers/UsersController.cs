@@ -391,6 +391,14 @@ public class UsersController(
             }
         }
 
+        if (user.Id == currentUser.UserId)
+        {
+            await signInManager.RefreshSignInAsync(user);
+        }
+
+        await WebPushSender.DropSubscriptionsAsync(db, user.Id, ct);
+        await EventsHub.DisconnectUserAsync(hub, user.Id);
+
         await auditLog.LogAsync(AuthEventType.UserUpdated, currentUser.UserName, currentUser.UserId,
             HttpContext, detail: $"removed single sign-on login from \"{user.UserName}\"", ct: ct);
 

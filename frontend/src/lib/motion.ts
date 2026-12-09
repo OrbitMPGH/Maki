@@ -1,12 +1,12 @@
 import { motionPace } from './motionPrefs'
 
 /**
- * The house motion for script: motion/react, the Web Animations calls and Mantine's overlays
- * (theme.ts). Mirrors `--ease`, `--ease-loop` and `--dur-*` at the top of theme.css, and the two must
+ * The house motion for script: Web Animations calls and Mantine's overlays (theme.ts).
+ * Mirrors `--ease`, `--ease-loop` and `--dur-*` at the top of theme.css, and the two must
  * stay in step.
  */
 
-/** `--ease` as bezier points, which motion/react takes. */
+/** `--ease` as bezier points. */
 export const EASE = [0.16, 1, 0.3, 1] as const
 /** `--ease` as a CSS timing function, for element.animate() and Mantine's transitions. */
 export const EASE_CSS = 'cubic-bezier(0.16, 1, 0.3, 1)'

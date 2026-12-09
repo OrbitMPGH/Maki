@@ -1,9 +1,10 @@
-import { Center, Group, Loader, Modal, ScrollArea, Stack, Text, TextInput } from '@mantine/core'
+import { Group, Modal, ScrollArea, Stack, Text, TextInput } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { IconAdjustments, IconArchive, IconBell, IconBooks, IconPlus, IconSearch, IconSend } from '../lib/icons'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
 import { DUR, EASE_CSS, pacedMs } from '../lib/motion'
+import { reduceMotion } from '../lib/a11yPrefs'
 import { useNavigate } from 'react-router-dom'
 import { useSeries } from '../api/hooks'
 import { useAuth } from '../auth/AuthProvider'
@@ -15,11 +16,13 @@ import { msg } from '@lingui/core/macro'
 import { useLabel } from '../i18n-context'
 import { seriesStatusVisual } from './ui/status'
 import { Thumb } from './ui/Thumb'
+import { DelayedLoader } from './ui/DelayedLoader'
 import type { SettingsTabKey } from '../pages/settings/registry'
 import type { NavItem } from '../nav'
 import { MODAL_SIZE } from './ui/modalSizes'
-import { ariaKeyShortcuts, useShortcut, useShortcutBindings } from '../lib/shortcuts'
-import { useFormatCombo } from '../lib/shortcutLabels'
+import { useShortcut } from '../lib/shortcuts'
+import { preloadRoute } from '../lib/routePreload'
+import { CommandPaletteTrigger } from './CommandPaletteTrigger'
 
 const LIST_MAX_HEIGHT = 360
 
@@ -29,7 +32,6 @@ interface Props {
 
 interface ModalProps extends Props {
   opened: boolean
-  onOpen: () => void
   onClose: () => void
 }
 
@@ -64,6 +66,8 @@ function markMatches(label: string, terms: string[]): ReactNode {
   return parts.map((part, i) => (i % 2 === 1 ? <mark key={i}>{part}</mark> : part))
 }
 
+const pathOf = (path: string) => new URL(path, window.location.origin).pathname
+
 function containsTerm(text: string, terms: string[]) {
   const lower = text.toLowerCase()
   return terms.some((term) => lower.includes(term.toLowerCase()))
@@ -80,48 +84,18 @@ function matchingAltTitle(label: string, others: (string | null | undefined)[], 
   )
 }
 
-/** The search pill. `icon` is the bare circle the phone's top bar has room for. */
-export function CommandPaletteTrigger({
-  onOpen,
-  variant = 'bar',
-}: {
-  onOpen: () => void
-  variant?: 'bar' | 'icon'
-}) {
-  const searchKeys = useShortcutBindings()['app.search']
-  const searchKey = searchKeys[0]
-  const formatCombo = useFormatCombo()
-  return (
-    <button
-      type="button"
-      className={
-        variant === 'icon'
-          ? 'command-palette-trigger command-palette-trigger-icon'
-          : 'command-palette-trigger'
-      }
-      onClick={onOpen}
-      aria-keyshortcuts={searchKeys.length > 0 ? ariaKeyShortcuts(searchKeys) : undefined}
-    >
-      <IconSearch size={16} />
-      <span className="command-palette-trigger-label">
-        <Trans>Search</Trans>
-      </span>
-      {searchKey && <span className="command-palette-trigger-kbd">{formatCombo(searchKey, { compact: true })}</span>}
-    </button>
-  )
-}
-
 export default function CommandPalette({ navItems }: Props) {
   const [opened, { open, close }] = useDisclosure(false)
+  useShortcut('app.search', open, { inFields: true })
   return (
     <>
       <CommandPaletteTrigger onOpen={open} />
-      <CommandPaletteModal navItems={navItems} opened={opened} onOpen={open} onClose={close} />
+      <CommandPaletteModal navItems={navItems} opened={opened} onClose={close} />
     </>
   )
 }
 
-export function CommandPaletteModal({ navItems, opened, onOpen: open, onClose: close }: ModalProps) {
+export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalProps) {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(0)
   const navigate = useNavigate()
@@ -138,8 +112,6 @@ export function CommandPaletteModal({ navItems, opened, onOpen: open, onClose: c
   const listId = useId()
   const optionId = (i: number) => `${listId}-option-${i}`
   const visibleSettings = useVisibleSettingsEntries()
-
-  useShortcut('app.search', open, { inFields: true })
 
   useEffect(() => {
     if (!opened) {
@@ -275,13 +247,20 @@ export function CommandPaletteModal({ navItems, opened, onOpen: open, onClose: c
     return [...navMatches, ...notificationsNav, ...archivedNav, ...settingMatches, ...seriesMatches, ...searchFallback]
   }, [query, navItems, series, seriesTitles, visibleSettings, canAdd, renderLabel, highlightTerms, _, i18n.locale])
 
-  useEffect(() => {
+  const resultIdentity = useMemo(() => results.map((r) => r.key).join('\0'), [results])
+  const [prevResultIdentity, setPrevResultIdentity] = useState(resultIdentity)
+  if (prevResultIdentity !== resultIdentity) {
+    setPrevResultIdentity(resultIdentity)
     setSelected(0)
-  }, [results.length])
+  }
 
   // The list stops at the last row that fits whole under the cap, so the panel never ends on half
   // a row. Rows differ in height (an alternate title adds a line), so it is measured, not fixed.
   const rowsRef = useRef<HTMLDivElement | null>(null)
+  const rowsWrapRef = useRef<HTMLDivElement | null>(null)
+  const highlightRef = useRef<HTMLDivElement | null>(null)
+  const highlightIdentityRef = useRef<string | null>(null)
+  const highlightEnableFrameRef = useRef(0)
   const [listMax, setListMax] = useState<number>()
   const fitList = useCallback(() => {
     const stack = rowsRef.current
@@ -297,14 +276,91 @@ export function CommandPaletteModal({ navItems, opened, onOpen: open, onClose: c
     }
     setListMax(Math.round(fit))
   }, [])
+  const syncHighlight = useCallback(
+    (animate: boolean) => {
+      const wrap = rowsWrapRef.current
+      const stack = rowsRef.current
+      const bar = highlightRef.current
+      if (!wrap || !stack || !bar) return
+      if (highlightEnableFrameRef.current) {
+        cancelAnimationFrame(highlightEnableFrameRef.current)
+        highlightEnableFrameRef.current = 0
+      }
+      const active = stack.querySelector<HTMLElement>('[data-active="true"]')
+      if (!active || results.length === 0) {
+        delete wrap.dataset.highlightReady
+        delete bar.dataset.animated
+        bar.style.opacity = '0'
+        return
+      }
+      const height = active.offsetHeight
+      if (height === 0) return
+      let top = active.offsetTop
+      let parent = active.offsetParent as HTMLElement | null
+      while (parent && parent !== wrap && wrap.contains(parent)) {
+        top += parent.offsetTop
+        parent = parent.offsetParent as HTMLElement | null
+      }
+      if (animate) {
+        bar.dataset.animated = ''
+      } else {
+        delete bar.dataset.animated
+      }
+      bar.style.transform = `translate3d(0, ${top}px, 0)`
+      bar.style.height = `${height}px`
+      bar.style.opacity = '1'
+      wrap.dataset.highlightReady = ''
+      if (!animate) {
+        highlightEnableFrameRef.current = requestAnimationFrame(() => {
+          highlightEnableFrameRef.current = 0
+          if (bar.isConnected) bar.dataset.animated = ''
+        })
+      }
+    },
+    [results.length],
+  )
   const rowsRefCallback = useCallback(
     (el: HTMLDivElement | null) => {
       rowsRef.current = el
       fitList()
+      if (el) syncHighlight(false)
     },
-    [fitList],
+    [fitList, syncHighlight],
   )
   useLayoutEffect(fitList, [fitList, results])
+  useLayoutEffect(() => {
+    if (!opened) {
+      highlightIdentityRef.current = null
+      return
+    }
+    const sameList = highlightIdentityRef.current === resultIdentity
+    highlightIdentityRef.current = resultIdentity
+    if (!sameList && listRef.current) {
+      listRef.current.scrollTop = 0
+    }
+    syncHighlight(sameList)
+  }, [opened, selected, resultIdentity, syncHighlight])
+  useEffect(() => {
+    if (!opened) return
+    const resync = () => {
+      fitList()
+      syncHighlight(false)
+    }
+    window.addEventListener('resize', resync)
+    const stack = rowsRef.current
+    const observer = typeof ResizeObserver !== 'undefined' && stack ? new ResizeObserver(resync) : null
+    if (observer && stack) observer.observe(stack)
+    return () => {
+      window.removeEventListener('resize', resync)
+      observer?.disconnect()
+    }
+  }, [opened, fitList, syncHighlight])
+  useEffect(
+    () => () => {
+      if (highlightEnableFrameRef.current) cancelAnimationFrame(highlightEnableFrameRef.current)
+    },
+    [],
+  )
 
   // Only a keyboard move scrolls: a mouse hover is already on a visible row, and scrolling under
   // the pointer would make the list chase it.
@@ -316,7 +372,14 @@ export function CommandPaletteModal({ navItems, opened, onOpen: open, onClose: c
       ?.scrollIntoView({ block: 'nearest' })
   }, [selected])
 
+  // The highlighted row's page chunk loads ahead, so picking it lands with its page transition.
+  const highlightedPath = opened ? results[selected]?.path : undefined
+  useEffect(() => {
+    if (highlightedPath) preloadRoute(pathOf(highlightedPath))
+  }, [highlightedPath])
+
   function go(result: Result) {
+    preloadRoute(pathOf(result.path))
     navigate(result.path)
     close()
   }
@@ -345,10 +408,16 @@ export function CommandPaletteModal({ navItems, opened, onOpen: open, onClose: c
       <Modal
         opened={opened}
         onClose={close}
+        centered={false}
+        yOffset="min(14dvh, 112px)"
         withCloseButton={false}
         padding={0}
         size={MODAL_SIZE.default}
-        transitionProps={{ transition: 'pop', duration: pacedMs(DUR.fast), timingFunction: EASE_CSS }}
+        transitionProps={{
+          transition: reduceMotion() ? 'fade' : 'pop',
+          duration: reduceMotion() ? 0 : pacedMs(DUR.fast),
+          timingFunction: EASE_CSS,
+        }}
         zIndex={1100}
         attributes={{ content: { 'aria-label': t`Search` } }}
       >
@@ -379,69 +448,70 @@ export function CommandPaletteModal({ navItems, opened, onOpen: open, onClose: c
             viewportRef={listRef}
             className="command-palette-list"
           >
-            <Stack ref={rowsRefCallback} gap={2} p="xs" id={listId} role={results.length > 0 ? 'listbox' : undefined}>
-              {results.length === 0 && (
-                // On a cold cache the library is still loading, so an empty list is not an answer yet.
-                seriesLoading && !series ? (
-                  <Center py="lg">
-                    <Loader size="sm" />
-                  </Center>
-                ) : (
-                  <Text c="var(--ink-3)" size="sm" ta="center" py="lg">
-                    <Trans>No matches.</Trans>
-                  </Text>
-                )
-              )}
-              {results.map((r, i) => (
-                <Group
-                  key={r.key}
-                  id={optionId(i)}
-                  role="option"
-                  aria-selected={i === selected}
-                  gap="sm"
-                  wrap="nowrap"
-                  px="sm"
-                  py={8}
-                  className="command-palette-item"
-                  data-active={i === selected}
-                  onMouseEnter={() => setSelected(i)}
-                  onClick={() => go(r)}
-                  style={{ cursor: 'pointer', borderRadius: 'var(--radius-thumb)' }}
-                >
-                  {r.kind === 'nav' ? (
-                    <r.icon size={18} />
-                  ) : r.kind === 'setting' ? (
-                    <IconAdjustments size={18} />
-                  ) : r.kind === 'search' ? (
-                    canAdd ? (
-                      <IconPlus size={18} />
-                    ) : (
-                      <IconSend size={18} />
-                    )
-                  ) : r.coverUrl ? (
-                    <Thumb src={r.coverUrl} size="sm" aria-hidden />
+            <div ref={rowsWrapRef} className="command-palette-rows-wrap">
+              <div ref={highlightRef} className="command-palette-highlight" aria-hidden />
+              <Stack ref={rowsRefCallback} gap={2} p="xs" id={listId} role={results.length > 0 ? 'listbox' : undefined}>
+                {results.length === 0 && (
+                  // On a cold cache the library is still loading, so an empty list is not an answer yet.
+                  seriesLoading && !series ? (
+                    <DelayedLoader py={24} size="sm" />
                   ) : (
-                    <IconBooks size={18} />
-                  )}
-                  <Stack gap={0} style={{ minWidth: 0 }}>
-                    <Text
-                      {...(r.kind === 'series' ? { className: 'series-title', 'data-lines': 1 } : { size: 'sm', fw: 600, truncate: true })}
-                    >
-                      {/* The fallback's label is the query itself, so marking it would mark all of it. */}
-                      {r.kind === 'search' ? r.label : markMatches(r.label, highlightTerms)}
+                    <Text c="var(--ink-3)" size="sm" ta="center" py="lg">
+                      <Trans>No matches.</Trans>
                     </Text>
-                    {r.kind === 'series' && r.alt && (
-                      <Text size="xs" c="var(--ink-3)" truncate>
-                        {markMatches(r.alt, highlightTerms)}
-                      </Text>
+                  )
+                )}
+                {results.map((r, i) => (
+                  <Group
+                    key={r.key}
+                    id={optionId(i)}
+                    role="option"
+                    aria-selected={i === selected}
+                    gap="sm"
+                    wrap="nowrap"
+                    px="sm"
+                    py={8}
+                    className="command-palette-item"
+                    data-active={i === selected}
+                    onMouseEnter={() => setSelected(i)}
+                    onClick={() => go(r)}
+                    style={{ cursor: 'pointer', borderRadius: 'var(--radius-thumb)' }}
+                  >
+                    {r.kind === 'nav' ? (
+                      <r.icon size={18} />
+                    ) : r.kind === 'setting' ? (
+                      <IconAdjustments size={18} />
+                    ) : r.kind === 'search' ? (
+                      canAdd ? (
+                        <IconPlus size={18} />
+                      ) : (
+                        <IconSend size={18} />
+                      )
+                    ) : r.coverUrl ? (
+                      <Thumb src={r.coverUrl} size="sm" aria-hidden />
+                    ) : (
+                      <IconBooks size={18} />
                     )}
-                    <Text size="xs" c="var(--ink-3)" truncate>
-                      {r.sub}
-                    </Text>
-                  </Stack>
-                </Group>
-              ))}
-            </Stack>
+                    <Stack gap={0} style={{ minWidth: 0 }}>
+                      <Text
+                        {...(r.kind === 'series' ? { className: 'series-title', 'data-lines': 1 } : { size: 'sm', fw: 600, truncate: true })}
+                      >
+                        {/* The fallback's label is the query itself, so marking it would mark all of it. */}
+                        {r.kind === 'search' ? r.label : markMatches(r.label, highlightTerms)}
+                      </Text>
+                      {r.kind === 'series' && r.alt && (
+                        <Text size="xs" c="var(--ink-3)" truncate>
+                          {markMatches(r.alt, highlightTerms)}
+                        </Text>
+                      )}
+                      <Text size="xs" c="var(--ink-3)" truncate>
+                        {r.sub}
+                      </Text>
+                    </Stack>
+                  </Group>
+                ))}
+              </Stack>
+            </div>
           </ScrollArea.Autosize>
         </Stack>
       </Modal>

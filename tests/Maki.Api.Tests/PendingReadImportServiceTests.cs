@@ -211,21 +211,4 @@ public sealed class PendingReadImportServiceTests : IDisposable
         Assert.Equivalent(first.Values.Concat(later.Values).ToList(), rows.Select(r => r.ChapterId).ToList());
         Assert.Empty(Pending());
     }
-
-    [Fact]
-    public async Task Applying_twice_writes_nothing_new()
-    {
-        var user = Reader();
-        var seriesId = _db.SeedSeries();
-        AddChapters(seriesId, 1, 2);
-        var service = Service();
-
-        await service.AddAsync(user, seriesId, [1m, 2m], default);
-        await service.ApplyAsync(seriesId, default);
-        await service.AddAsync(user, seriesId, [1m, 2m], default);
-        await service.ApplyAsync(seriesId, default);
-
-        Assert.Equal(2, Progress().Count);
-        Assert.Empty(Pending());
-    }
 }

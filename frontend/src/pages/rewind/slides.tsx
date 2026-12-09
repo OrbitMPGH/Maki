@@ -1,27 +1,42 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Badge, Group, SimpleGrid, Stack, Text } from '@mantine/core'
-import { animate, motion } from 'motion/react'
 import { useReduceMotion } from '../../lib/a11yPrefs'
-import { CINEMATIC, EASE, paced } from '../../lib/motion'
+import { CINEMATIC, EASE_CSS, pacedMs } from '../../lib/motion'
 import { Trans, Plural } from '@lingui/react/macro'
 import type { ActivityStats } from '../../api/hooks'
 import { formatNumber, formatTimeSpent, monthName } from '../../format'
 import { GENRE_LABELS } from '../../components/CatalogueFilters'
+import { smallCoverUrl } from '../../lib/coverSrcSet'
 import { useLabel } from '../../i18n-context'
 import { IconBrandMark } from '../../components/IconBrandMark'
 
 /** Staggered fade-up wrapper used by every slide; collapses to instant cuts under reduced motion. */
 function Reveal({ children, delay = 0 }: { children: ReactNode; delay?: number }) {
   const reduced = useReduceMotion()
-  return (
-    <motion.div
-      initial={reduced ? false : { opacity: 0, y: 26 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: paced(delay), duration: paced(CINEMATIC.fade), ease: EASE }}
-    >
-      {children}
-    </motion.div>
-  )
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (reduced || !el || typeof el.animate !== 'function') return
+    const anim = el.animate(
+      [
+        { opacity: 0, transform: 'translateY(26px)' },
+        { opacity: 1, transform: 'translateY(0)' },
+      ],
+      {
+        delay: pacedMs(delay),
+        duration: pacedMs(CINEMATIC.fade),
+        easing: EASE_CSS,
+        fill: 'backwards',
+      },
+    )
+    return () => anim.cancel()
+  }, [delay, reduced])
+  return <div ref={ref}>{children}</div>
+}
+
+// Fast-out ease matching `--ease` (`cubic-bezier(0.16, 1, 0.3, 1)`).
+function easeOutExpoish(t: number): number {
+  return t >= 1 ? 1 : 1 - (1 - t) ** 4
 }
 
 function useCountUp(target: number): number {
@@ -32,12 +47,20 @@ function useCountUp(target: number): number {
       setValue(target)
       return
     }
-    const controls = animate(0, target, {
-      duration: paced(CINEMATIC.countUp),
-      ease: EASE,
-      onUpdate: (v) => setValue(Math.round(v)),
-    })
-    return () => controls.stop()
+    const duration = pacedMs(CINEMATIC.countUp)
+    if (duration <= 0) {
+      setValue(target)
+      return
+    }
+    let frame = 0
+    const start = performance.now()
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - start) / duration)
+      setValue(Math.round(target * easeOutExpoish(progress)))
+      if (progress < 1) frame = requestAnimationFrame(step)
+    }
+    frame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frame)
   }, [target, reduced])
   return value
 }
@@ -51,12 +74,6 @@ function BigNumber({ value, suffix }: { value: number; suffix: ReactNode }) {
     </div>
   )
 }
-
-const eyebrow = (text: ReactNode) => (
-  <Text className="rewind-eyebrow">
-    {text}
-  </Text>
-)
 
 /** Genre names are wire values matched against the central `GENRE_LABELS` table; a tag has no such
  * table and is rendered as-is, same split as `TasteTab`'s composition cards. */
@@ -87,8 +104,10 @@ function CoverFan({ urls, muted }: { urls: (string | null)[]; muted?: boolean })
       {shown.map((url, i) => (
         <img
           key={url}
-          src={url}
+          src={smallCoverUrl(url)}
           alt=""
+          loading="lazy"
+          decoding="async"
           style={{
             transform: `rotate(${(i - mid) * step}deg) translateY(${Math.abs(i - mid) * 8}px)`,
             zIndex: 10 - Math.abs(Math.round(i - mid)),
@@ -100,7 +119,7 @@ function CoverFan({ urls, muted }: { urls: (string | null)[]; muted?: boolean })
 }
 
 function Thumb({ url }: { url: string | null }) {
-  return url ? <img className="rewind-thumb" src={url} alt="" /> : <span className="rewind-thumb" />
+  return url ? <img className="rewind-thumb" src={smallCoverUrl(url)} alt="" loading="lazy" decoding="async" /> : <span className="rewind-thumb" />
 }
 
 /** Every distinct cover in the period, most-read first, for the opening wall. */
@@ -144,7 +163,6 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
               <IconBrandMark />
             </span>
           </Reveal>
-          <Reveal>{eyebrow(<Trans>Maki Rewind</Trans>)}</Reveal>
           <Reveal delay={0.25}>
             <h2 className="auth-wordmark">
               <Trans>Your {label}</Trans>
@@ -434,32 +452,33 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
     })
   }
 
-  slides.push({
-    key: 'summary',
-    node: (
-      <Stack align="center" gap="lg">
-        <Reveal>{eyebrow(<Trans>That was your {label}</Trans>)}</Reveal>
-        <Reveal delay={0.3}>
-          <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xl" className="rewind-summary-grid">
-            {(
-              [
-                // `shown` overrides the plain number for figures that are not counts. `id` is the
-                // stable key: `label` below renders as translated markup and must never be one.
-                { id: 'chapters-read', value: t.chaptersRead },
-                { id: 'volumes-read', value: t.volumesRead },
-                {
-                  id: 'in-the-reader',
-                  value: t.readingSeconds,
-                  shown: formatTimeSpent(t.readingSeconds),
-                },
-                { id: 'downloaded', value: t.chaptersDownloaded },
-                { id: 'series-added', value: t.seriesAdded },
-                { id: 'finished', value: t.seriesFinished },
-                { id: 'dropped', value: t.seriesDropped },
-              ] as const
-            )
-              .filter((entry) => entry.value > 0)
-              .map((entry) => (
+  const summary = (
+    [
+      // `shown` overrides the plain number for figures that are not counts. `id` is the
+      // stable key: `label` below renders as translated markup and must never be one.
+      { id: 'chapters-read', value: t.chaptersRead },
+      { id: 'volumes-read', value: t.volumesRead },
+      {
+        id: 'in-the-reader',
+        value: t.readingSeconds,
+        shown: formatTimeSpent(t.readingSeconds),
+      },
+      { id: 'downloaded', value: t.chaptersDownloaded },
+      { id: 'series-added', value: t.seriesAdded },
+      { id: 'finished', value: t.seriesFinished },
+      { id: 'dropped', value: t.seriesDropped },
+    ] as const
+  ).filter((entry) => entry.value > 0)
+
+  // A year whose only activity was removing series has no figure to show, so it ends on the title.
+  if (summary.length > 0) {
+    slides.push({
+      key: 'summary',
+      node: (
+        <Stack align="center" gap="lg">
+          <Reveal>
+            <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xl" className="rewind-summary-grid">
+              {summary.map((entry) => (
                 <div key={entry.id}>
                   <Text className="rewind-summary-number tnum">
                     {'shown' in entry ? entry.shown : formatNumber(entry.value)}
@@ -469,11 +488,12 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
                   </Text>
                 </div>
               ))}
-          </SimpleGrid>
-        </Reveal>
-      </Stack>
-    ),
-  })
+            </SimpleGrid>
+          </Reveal>
+        </Stack>
+      ),
+    })
+  }
 
   return slides
 }

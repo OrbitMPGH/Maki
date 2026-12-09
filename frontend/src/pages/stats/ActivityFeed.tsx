@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, Group, Stack, Text, ThemeIcon } from '@mantine/core'
+import { Button, Group, Text, ThemeIcon } from '@mantine/core'
 import {
   IconChecks,
   IconBan,
@@ -11,7 +11,7 @@ import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { msg, plural, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useRootFolders, type ActivityStats, type RecommendationItem } from '../../api/hooks'
-import { DiscoverDetailModal } from '../../components/discover/DiscoverDetailModal'
+import { LazyDiscoverDetailModal as DiscoverDetailModal } from '../../components/discover/LazyDiscoverDetailModal'
 import { Panel } from '../../components/ui/Panel'
 import { formatDate } from '../../format'
 import { useLabel } from '../../i18n-context'
@@ -160,12 +160,12 @@ export function ActivityFeed({ stats }: { stats: ActivityStats }) {
 
   return (
     <Panel p="md">
-      <Stack gap={2}>
+      <div className="stats-feed">
         {shown.map((e, i) => {
           const kind = KIND[e.kind]
           const KindIcon = kind.icon
           return (
-            <Group key={`${e.kind}-${e.title}-${i}`} gap={10} wrap="nowrap" py={4}>
+            <Group key={`${e.kind}-${e.title}-${i}`} className="stats-feed-row" gap={10} wrap="nowrap" py={6}>
               <ThemeIcon
                 size={26}
                 radius="md"
@@ -197,7 +197,7 @@ export function ActivityFeed({ stats }: { stats: ActivityStats }) {
             </Group>
           )
         })}
-      </Stack>
+      </div>
       {entries.length > PAGE && (
         <Button variant="subtle" size="compact-xs" mt="sm" onClick={() => setExpanded((v) => !v)}>
           {expanded ? (

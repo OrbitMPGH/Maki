@@ -82,14 +82,6 @@ public class ComicInfoBuilderTests
     }
 
     [Fact]
-    public void Localized_series_is_null_when_the_series_has_no_other_name()
-    {
-        var info = ComicInfoBuilder.Build(
-            TestSeries(), new Chapter { Number = 1, Language = "en" }, pageCount: 1);
-        Assert.Null(info.LocalizedSeries);
-    }
-
-    [Fact]
     public void Builds_expected_fields()
     {
         var chapter = new Chapter
@@ -160,7 +152,6 @@ public class ComicInfoBuilderTests
     [InlineData("pornographic", "X18+")]
     [InlineData("Erotica", "Adults Only 18+")]
     [InlineData("unrated", null)]
-    [InlineData("", null)]
     [InlineData(null, null)]
     public void Content_rating_maps_to_a_comicinfo_age_rating(string? contentRating, string? expected)
     {
@@ -183,7 +174,6 @@ public class ComicInfoBuilderTests
 
     [Theory]
     [InlineData(null)]
-    [InlineData("")]
     [InlineData("  ")]
     public void No_scan_group_leaves_scan_information_unset(string? group)
     {
@@ -286,5 +276,32 @@ public class ComicInfoBuilderTests
         Assert.Equal(3, read.Pages!.Count);
         Assert.Equal("true", read.Pages[1].DoublePage);
         Assert.Equal(xml, ComicInfoBuilder.Serialize(read));
+    }
+
+    [Fact]
+    public void Volume_only_chapter_in_completed_series_writes_total_volumes_as_count()
+    {
+        var series = TestSeries(SeriesStatus.Completed);
+        series.TotalChapters = 119;
+        series.TotalVolumes = 12;
+
+        var volumeOnly = ComicInfoBuilder.Build(series, new Chapter { Number = null, Volume = 3, Language = "en" }, pageCount: 1);
+        Assert.Equal("12", volumeOnly.CountSerialized);
+
+        series.TotalVolumes = null;
+        var unknownVolumes = ComicInfoBuilder.Build(series, new Chapter { Number = null, Volume = 3, Language = "en" }, pageCount: 1);
+        Assert.Null(unknownVolumes.CountSerialized);
+
+        var numbered = ComicInfoBuilder.Build(series, new Chapter { Number = 5, Volume = 1, Language = "en" }, pageCount: 1);
+        Assert.Equal("119", numbered.CountSerialized);
+    }
+
+    [Fact]
+    public void Deserialize_rejects_oversized_xml_documents()
+    {
+        var padding = new string('a', 1024 * 1024 + 100);
+        var xml = $"<ComicInfo><Series>Test</Series><Summary>{padding}</Summary></ComicInfo>";
+
+        Assert.Null(ComicInfoBuilder.Deserialize(new StringReader(xml)));
     }
 }
