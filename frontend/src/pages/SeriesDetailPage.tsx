@@ -27,6 +27,7 @@ import {
   Paper,
   Radio,
   Select,
+  Skeleton,
   Spoiler,
   Stack,
   Table,
@@ -236,6 +237,7 @@ import { useColumnWidths, type ColumnSpec } from '../lib/useColumnWidths'
 import { useStableActions } from '../lib/useStableActions'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { EmptyState } from '../components/ui/EmptyState'
+import { ListError } from '../components/ui/ListState'
 import { FigureStripReveal, HintLabel } from '../components/ui/FigureStrip'
 import { Panel } from '../components/ui/Panel'
 import { PanelTitle } from '../components/ui/PanelTitle'
@@ -578,7 +580,12 @@ function SeriesDetailBody() {
     return () => cancelAnimationFrame(id)
   }, [seriesId])
   const chaptersTabOpen = tab === 'chapters'
-  const { data: chapters, isError: chaptersFailed } = useChapters(seriesId, chaptersTabOpen)
+  const {
+    data: chapters,
+    isError: chaptersFailed,
+    error: chaptersError,
+    refetch: refetchChapters,
+  } = useChapters(seriesId, chaptersTabOpen)
   const { data: chapterSummary } = useSeriesChapterSummary(seriesId, bundleReady && !chapters)
   const { data: series, isLoading: seriesQueryLoading, error: seriesError } = useSeriesDetail(seriesId, bundleReady)
   const isLoading = (seriesQueryLoading || pageBundlePending) && !series
@@ -4288,14 +4295,19 @@ function SeriesDetailBody() {
                 confirmDisabled={!deleteFilesPlan || deleteFilesPlan.files === 0 || binRefused === 'files'}
             >
               <Stack gap="md">
-                {deleteFilesPlan && deleteFilesPlan.files === 0 ? (
+                {!deleteFilesPlan ? (
+                    <Stack gap={6} aria-hidden>
+                      <Skeleton h={12} w="90%" radius="sm" />
+                      <Skeleton h={12} w="60%" radius="sm" />
+                    </Stack>
+                ) : deleteFilesPlan.files === 0 ? (
                     <Text size="sm" c="var(--ink-3)">
                       <Trans>None of these chapters has a file on disk.</Trans>
                     </Text>
                 ) : (
                     <Text size="sm" c="var(--ink-3)">
                       <Plural
-                          value={deleteFilesPlan?.files ?? 0}
+                          value={deleteFilesPlan.files}
                           one="Moves # file to the recycle bin."
                           other="Moves # files to the recycle bin."
                       />{' '}
@@ -4353,7 +4365,17 @@ function SeriesDetailBody() {
               </Suspense>
             )}
 
-            {(chapters === undefined && chaptersFailed) || chapters?.length === 0 ? (
+            {chapters === undefined && chaptersFailed ? (
+                isOfflineUnavailable(chaptersError) ? (
+                    <EmptyState compact framed title={t`Not available offline`} />
+                ) : (
+                    <ListError
+                        title={t`Couldn't load the chapters`}
+                        error={chaptersError}
+                        onRetry={refetchChapters}
+                    />
+                )
+            ) : chapters?.length === 0 ? (
                 <EmptyState
                     compact
                     framed

@@ -56,6 +56,9 @@ export const InstanceDisabled: Story = {
 
 export const Loading: Story = {
   parameters: { msw: discoverPage(http.get(api('/recommendations/anime-signals'), () => neverResolve())) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Anime you've watched")).toBeVisible()
+  },
 }
 
 export const LoadError: Story = {
@@ -63,7 +66,8 @@ export const LoadError: Story = {
     msw: discoverPage(http.get(api('/recommendations/anime-signals'), () => failWith(500, 'Tracker sync is unavailable'))),
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/Could not load anime signals/)).toBeVisible()
+    await expect(await canvas.findByText("Couldn't load anime signals")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 

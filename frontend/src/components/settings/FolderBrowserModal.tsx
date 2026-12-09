@@ -6,6 +6,7 @@ import {
   Group,
   Modal,
   ScrollArea,
+  Skeleton,
   Stack,
   Text,
   TextInput,
@@ -14,8 +15,12 @@ import {
 import { IconArrowUp, IconChevronRight, IconFolder, IconServer } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useBrowseFolders } from '../../api/hooks'
+import { isOfflineUnavailable } from '../../api/client'
+import { errorText } from '../../api/errorText'
+import { Callout } from '../ui/Callout'
 import { EmptyState } from '../ui/EmptyState'
-import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
+import { listState } from '../ui/ListState'
+import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { StatusDot } from '../ui/StatusDot'
 import { MODAL_SIZE } from '../ui/modalSizes'
 
@@ -59,6 +64,7 @@ export function FolderBrowserModal({
   }
 
   const listing = error ? null : data
+  const phase = error ? (isOfflineUnavailable(error) ? 'offline' : 'error') : listState({ data }, data?.folders.length)
   const atDriveList = listing?.path === ''
   const current = listing && !isPlaceholderData ? listing.path : ''
 
@@ -101,14 +107,35 @@ export function FolderBrowserModal({
         </Group>
 
         <ScrollArea h={320} className="folder-browser-list" type="auto">
-          {error ? (
-            <Stack gap="xs" p="md" align="flex-start">
-              <ModalNote tone="danger">{error.message}</ModalNote>
-              <Button size="xs" variant="default" onClick={() => go(previous)}>
-                <Trans>Go back</Trans>
-              </Button>
+          {phase === 'pending' ? (
+            <div className="delayed-fallback" aria-busy>
+              {[48, 64, 36, 56].map((w) => (
+                <div key={w} className="folder-browser-row" aria-hidden>
+                  <Skeleton h={16} w={16} radius="sm" />
+                  <Skeleton h={10} w={`${w}%`} radius="sm" />
+                </div>
+              ))}
+            </div>
+          ) : phase === 'offline' ? (
+            <div className="folder-browser-empty">
+              <EmptyState compact title={t`Not available offline`} />
+            </div>
+          ) : phase === 'error' ? (
+            <Stack p="md">
+              <Callout
+                tone="danger"
+                role="alert"
+                title={t`Couldn't open this folder`}
+                actions={
+                  <Button size="xs" variant="default" onClick={() => go(previous)}>
+                    <Trans>Go back</Trans>
+                  </Button>
+                }
+              >
+                {errorText(error)}
+              </Callout>
             </Stack>
-          ) : listing && listing.folders.length === 0 ? (
+          ) : phase === 'empty' ? (
             <div className="folder-browser-empty">
               <EmptyState
                 compact

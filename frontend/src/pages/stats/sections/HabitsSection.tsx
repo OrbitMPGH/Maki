@@ -6,6 +6,8 @@ import { useActivityStats, useLibraryComposition } from '../../../api/hooks'
 import type { BehaviourSeries } from '../../../api/hooks'
 import { useStatsStanding } from '../../../api/stats'
 import { EmptyState } from '../../../components/ui/EmptyState'
+import { listState } from '../../../components/ui/ListState'
+import { StatsFailed } from '../StatsFailed'
 import { FigureStrip } from '../../../components/ui/FigureStrip'
 import { Panel } from '../../../components/ui/Panel'
 import { PanelTitle } from '../../../components/ui/PanelTitle'
@@ -64,23 +66,15 @@ function BehaviourRow({
 
 export default function HabitsSection({ userId, range }: StatsSectionProps) {
   const { t } = useLingui()
-  const { data: activity, isError: activityError, refetch: refetchActivity } = useActivityStats(range.from, range.to, userId)
-  const {
-    data: standing,
-    isError: standingError,
-    refetch: refetchStanding,
-  } = useStatsStanding(userId, !!activity?.readTrackingAvailable)
+  const activityQuery = useActivityStats(range.from, range.to, userId)
+  const { data: activity } = activityQuery
+  const standingQuery = useStatsStanding(userId, !!activity?.readTrackingAvailable)
+  const { data: standing } = standingQuery
   const { data: library } = useLibraryComposition(!!activity?.readTrackingAvailable)
 
-  if (activityError || standingError) {
-    return (
-      <EmptyState
-        compact
-        title={t`Could not load your habits. The server logs will say why.`}
-        actionLabel={t`Try again`}
-        onAction={() => void (activityError ? refetchActivity() : refetchStanding())}
-      />
-    )
+  const activityPhase = listState(activityQuery)
+  if (activityPhase === 'error' || activityPhase === 'offline') {
+    return <StatsFailed title={t`Couldn't load your habits`} query={activityQuery} />
   }
 
   if (!activity) {
@@ -91,6 +85,11 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
     return (
       <ReadTrackingEmpty />
     )
+  }
+
+  const standingPhase = listState(standingQuery)
+  if (standingPhase === 'error' || standingPhase === 'offline') {
+    return <StatsFailed title={t`Couldn't load your habits`} query={standingQuery} />
   }
 
   if (!standing) {

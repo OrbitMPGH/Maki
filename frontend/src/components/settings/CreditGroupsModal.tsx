@@ -48,6 +48,7 @@ import {
 } from '../../api/creditGroups'
 import { DrillBack } from '../ui/DrillPanel'
 import { EmptyState } from '../ui/EmptyState'
+import { ListError, listState } from '../ui/ListState'
 import { MetaList } from '../ui/MetaList'
 import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
@@ -115,7 +116,9 @@ export function CreditGroupsModal({ opened, onClose }: { opened: boolean; onClos
   const [applying, setApplying] = useState<CreditGroup | null>(null)
   const [layers, setLayers] = useState(0)
   const reportLayer = useCallback((open: boolean) => setLayers((n) => Math.max(0, n + (open ? 1 : -1))), [])
-  const { data: groups, isLoading, isError, refetch } = useCreditGroups(all, opened)
+  const groupsQuery = useCreditGroups(all, opened)
+  const groups = groupsQuery.data
+  const phase = listState(groupsQuery)
   const titleOf = useGroupTitle()
 
   // A rename moves a group to a new key, so fall back to whichever group now holds its notices.
@@ -168,11 +171,13 @@ export function CreditGroupsModal({ opened, onClose }: { opened: boolean; onClos
         </div>
       )}
 
-      {isLoading ? (
+      {phase === 'pending' ? (
         <GroupsSkeleton />
-      ) : isError ? (
-        <EmptyState compact title={t`Couldn't load the release groups`} actionLabel={t`Retry`} onAction={() => void refetch()} />
-      ) : (groups ?? []).length === 0 ? (
+      ) : phase === 'offline' ? (
+        <EmptyState compact title={t`Not available offline`} />
+      ) : phase === 'error' ? (
+        <ListError title={t`Couldn't load the release groups`} error={groupsQuery.error} onRetry={groupsQuery.refetch} />
+      ) : phase === 'empty' ? (
         <EmptyState
           compact
           mood="asleep"
@@ -334,7 +339,9 @@ function GroupDetail({ group, groups }: { group: CreditGroup; groups: CreditGrou
   const { t } = useLingui()
   const renderLabel = useLabel()
   const titleOf = useGroupTitle()
-  const { data, isLoading, isError, refetch } = useCreditGroupDetail(group.noticeIds)
+  const detail = useCreditGroupDetail(group.noticeIds)
+  const { data } = detail
+  const detailPhase = listState(detail)
   const knownNames = groups.filter((g) => g.kind === 'group' && g.name && g.key !== group.key).map((g) => g.name!)
   const groupTitle = titleOf(group)
   const { notices, series, chapters } = group
@@ -386,13 +393,15 @@ function GroupDetail({ group, groups }: { group: CreditGroup; groups: CreditGrou
         )}
       </section>
 
-      {isLoading ? (
-        <Stack gap="sm" aria-hidden>
+      {detailPhase === 'pending' ? (
+        <Stack gap="sm" aria-hidden className="delayed-fallback">
           <Skeleton h={140} radius="md" />
           <Skeleton h={140} radius="md" />
         </Stack>
-      ) : isError || !data ? (
-        <EmptyState compact title={t`Couldn't load these notices`} actionLabel={t`Retry`} onAction={() => void refetch()} />
+      ) : detailPhase === 'offline' ? (
+        <EmptyState compact title={t`Not available offline`} />
+      ) : detailPhase === 'error' || !data ? (
+        <ListError title={t`Couldn't load these notices`} error={detail.error} onRetry={detail.refetch} />
       ) : (
         <>
           <section aria-label={t`Notices`}>

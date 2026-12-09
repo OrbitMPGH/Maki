@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api } from '../../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import { IgnoredFoldersModal } from './IgnoredFoldersModal'
 
 const meta = {
@@ -28,5 +28,23 @@ export const Empty: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
     await waitFor(async () => expect(await body.findByText('No folders are ignored in this root folder.')).toBeVisible())
+  },
+}
+
+export const Loading: Story = {
+  parameters: { msw: [http.get(api('/libraryimport/ignored'), () => neverResolve())] },
+  play: async ({ canvasElement }) => {
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Ignored folders' })
+    await expect(within(dialog).queryByText('No folders are ignored in this root folder.')).toBeNull()
+    await expect(within(dialog).queryByText(/ignored$/)).toBeNull()
+  },
+}
+
+export const LoadFailed: Story = {
+  parameters: { msw: [http.get(api('/libraryimport/ignored'), () => failWith(500))] },
+  play: async ({ canvasElement }) => {
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Ignored folders' })
+    await expect(await within(dialog).findByText("Couldn't load the ignored folders")).toBeVisible()
+    await expect(within(dialog).getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }

@@ -4,6 +4,7 @@ import { IconRefresh, IconTrash } from '../../lib/icons'
 import { ModalFooter, ModalHeading, ModalNote } from '../../components/ui/ModalShell'
 import { Panel } from '../../components/ui/Panel'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { ListState, SkeletonRows } from '../../components/ui/ListState'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { errorText } from '../../api/errorText'
 import { languageName } from '../../api/titles'
@@ -297,7 +298,8 @@ function RepositoryCard({ repository, onUpdate }: { repository: CustomRepository
  */
 export function CustomRepositoriesPanel({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const { t } = useLingui()
-  const { data: repositories, error } = useCustomRepositories(opened)
+  const repositoriesQuery = useCustomRepositories(opened)
+  const repositories = repositoriesQuery.data
   const add = useAddRepository()
   const [url, setUrl] = useState('')
   const [updating, setUpdating] = useState<string | null>(null)
@@ -333,13 +335,18 @@ export function CustomRepositoriesPanel({ opened, onClose }: { opened: boolean; 
           </Button>
         </Group>
         {add.error && <ModalNote tone="danger">{errorText(add.error)}</ModalNote>}
-        {error && <ModalNote tone="danger">{errorText(error)}</ModalNote>}
-        {repositories?.length === 0 && (
-          <EmptyState compact title={t`No repositories yet`} />
-        )}
-        {repositories?.map((repository) => (
-          <RepositoryCard key={repository.url} repository={repository} onUpdate={setUpdating} />
-        ))}
+        <ListState
+          query={repositoriesQuery}
+          skeleton={<SkeletonRows rows={2} height={120} gap={16} />}
+          errorTitle={t`Couldn't load your repositories`}
+          empty={<EmptyState compact mood="asleep" title={t`No repositories yet`} />}
+        >
+          <Stack gap="md">
+            {repositories?.map((repository) => (
+              <RepositoryCard key={repository.url} repository={repository} onUpdate={setUpdating} />
+            ))}
+          </Stack>
+        </ListState>
       </Stack>
       <ModalFooter
         status={

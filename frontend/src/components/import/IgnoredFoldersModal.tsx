@@ -4,13 +4,15 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { formatDate } from '../../format'
 import { useIgnoredImportFolders, useUnignoreImportFolder } from '../../api/libraryImport'
 import { EmptyState } from '../ui/EmptyState'
+import { ListState } from '../ui/ListState'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
 
 /** The folders of one root that the import scan skips, each of which can be brought back. */
 export function IgnoredFoldersModal({ rootFolderId, onClose }: { rootFolderId: number; onClose: () => void }) {
   const { t } = useLingui()
-  const { data: ignored } = useIgnoredImportFolders(rootFolderId)
+  const ignoredQuery = useIgnoredImportFolders(rootFolderId)
+  const ignored = ignoredQuery.data
   const unignore = useUnignoreImportFolder(rootFolderId)
   const [restored, setRestored] = useState(0)
   const count = ignored?.length ?? 0
@@ -26,24 +28,27 @@ export function IgnoredFoldersModal({ rootFolderId, onClose }: { rootFolderId: n
         />
       }
     >
-      {!ignored && (
-        <div className="modal-rows" aria-hidden>
-          {[62, 44].map((w) => (
-            <div key={w} className="modal-row">
-              <Skeleton h={10} w={`${w}%`} />
-            </div>
-          ))}
-        </div>
-      )}
-      {ignored && count === 0 && (
-        <EmptyState
-          compact
-          mood="asleep"
-          title={t`No folders are ignored in this root folder.`}
-          description={restored > 0 ? <Trans>Scan again to list the folders you brought back.</Trans> : undefined}
-        />
-      )}
-      {count > 0 && (
+      <ListState
+        query={ignoredQuery}
+        skeleton={
+          <div className="modal-rows" aria-hidden>
+            {[62, 44].map((w) => (
+              <div key={w} className="modal-row">
+                <Skeleton h={10} w={`${w}%`} />
+              </div>
+            ))}
+          </div>
+        }
+        errorTitle={t`Couldn't load the ignored folders`}
+        empty={
+          <EmptyState
+            compact
+            mood="asleep"
+            title={t`No folders are ignored in this root folder.`}
+            description={restored > 0 ? <Trans>Scan again to list the folders you brought back.</Trans> : undefined}
+          />
+        }
+      >
         <div className="modal-rows">
           {ignored?.map((f) => {
             const { folderName } = f
@@ -70,11 +75,11 @@ export function IgnoredFoldersModal({ rootFolderId, onClose }: { rootFolderId: n
             )
           })}
         </div>
-      )}
+      </ListState>
       <ModalFooter
         status={
           <>
-            {ignored && <Plural value={count} one="# ignored" other="# ignored" />}
+            {count > 0 && <Plural value={count} one="# ignored" other="# ignored" />}
             {restored > 0 && count > 0 && (
               <span style={{ color: 'var(--ok)', marginInlineStart: 12 }}>
                 <Trans>Scan again to list the folders you brought back.</Trans>

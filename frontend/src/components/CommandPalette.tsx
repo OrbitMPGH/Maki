@@ -1,4 +1,4 @@
-import { Group, Modal, ScrollArea, Stack, Text, TextInput } from '@mantine/core'
+import { Box, Group, Modal, ScrollArea, Stack, Text, TextInput } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { IconAdjustments, IconArchive, IconBell, IconBooks, IconPlus, IconSearch, IconSend } from '../lib/icons'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -11,12 +11,13 @@ import { useAuth } from '../auth/AuthProvider'
 import { SETTINGS_TABS, matchesSettingsQuery, settingsPath } from '../pages/settings/registry'
 import { useVisibleSettingsEntries } from '../pages/settings/useVisibleSettingsEntries'
 import { useLingui } from '@lingui/react'
-import { Trans, useLingui as useLinguiMacro } from '@lingui/react/macro'
+import { useLingui as useLinguiMacro } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
 import { useLabel } from '../i18n-context'
 import { seriesStatusVisual } from './ui/status'
 import { Thumb } from './ui/Thumb'
-import { DelayedLoader } from './ui/DelayedLoader'
+import { EmptyState } from './ui/EmptyState'
+import { ListError, SkeletonRows, listState } from './ui/ListState'
 import type { SettingsTabKey } from '../pages/settings/registry'
 import type { NavItem } from '../nav'
 import { MODAL_SIZE } from './ui/modalSizes'
@@ -101,7 +102,9 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
   const navigate = useNavigate()
   // The full library list is only needed once the palette is open; the cache still serves it
   // from other pages while closed.
-  const { data: series, isFetching: seriesLoading } = useSeries(opened)
+  const seriesQuery = useSeries(opened)
+  const { data: series } = seriesQuery
+  const seriesPhase = listState(seriesQuery)
   const { can } = useAuth()
   const { _, i18n } = useLingui()
   const { t } = useLinguiMacro()
@@ -451,15 +454,8 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
             <div ref={rowsWrapRef} className="command-palette-rows-wrap">
               <div ref={highlightRef} className="command-palette-highlight" aria-hidden />
               <Stack ref={rowsRefCallback} gap={2} p="xs" id={listId} role={results.length > 0 ? 'listbox' : undefined}>
-                {results.length === 0 && (
-                  // On a cold cache the library is still loading, so an empty list is not an answer yet.
-                  seriesLoading && !series ? (
-                    <DelayedLoader py={24} size="sm" />
-                  ) : (
-                    <Text c="var(--ink-3)" size="sm" ta="center" py="lg">
-                      <Trans>No matches.</Trans>
-                    </Text>
-                  )
+                {results.length === 0 && seriesPhase !== 'pending' && (
+                  <EmptyState compact mood="asking" title={t`No matches`} />
                 )}
                 {results.map((r, i) => (
                   <Group
@@ -513,6 +509,17 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
               </Stack>
             </div>
           </ScrollArea.Autosize>
+          {/* Series are the one part of the list that waits on the server; pages and settings are local. */}
+          {query.trim() && seriesPhase === 'pending' && (
+            <Box px="md" pb="xs" aria-busy className="delayed-fallback">
+              <SkeletonRows rows={2} height={44} gap={2} />
+            </Box>
+          )}
+          {query.trim() && seriesPhase === 'error' && (
+            <Box px="xs" pb="xs">
+              <ListError title={t`Couldn't search your library`} error={seriesQuery.error} onRetry={seriesQuery.refetch} />
+            </Box>
+          )}
         </Stack>
       </Modal>
     </>

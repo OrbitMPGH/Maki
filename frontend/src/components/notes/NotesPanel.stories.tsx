@@ -147,7 +147,8 @@ export const FailsToLoad: Story = {
     msw: [http.get(api('/chapters/:id/notes'), () => failWith(500))],
   },
   play: async ({ canvasElement }) => {
-    await expect(await panel(canvasElement).findByText('Could not load the notes.')).toBeVisible()
+    await expect(await panel(canvasElement).findByText("Couldn't load the notes")).toBeVisible()
+    await expect(panel(canvasElement).getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 

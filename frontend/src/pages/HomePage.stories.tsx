@@ -228,6 +228,22 @@ export const LibraryFailed: Story = {
   },
 }
 
+export const LibraryFailedHasRetry: Story = {
+  parameters: { msw: homePage(http.get(api('/series'), () => failWith(500))) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible()
+  },
+}
+
+export const LayoutFailed: Story = {
+  parameters: { msw: homePage(http.get(api('/settings/ui'), () => failWith(500))) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/Couldn't load your Home layout/)).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
+    await expect(canvas.queryByText('Nothing to pick up yet')).toBeNull()
+  },
+}
+
 export const EverySectionOff: Story = {
   parameters: {
     msw: homePage(

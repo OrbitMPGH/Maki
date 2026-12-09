@@ -10,6 +10,7 @@ import {
   Group,
   Modal,
   Select,
+  Skeleton,
   Stack,
   Switch,
   Text,
@@ -50,6 +51,8 @@ import {
   type UpscalingSettings,
 } from '../../api/upscaling'
 import { MetaList } from '../../components/ui/MetaList'
+import { EmptyState } from '../../components/ui/EmptyState'
+import { ListError, SkeletonRows, listState } from '../../components/ui/ListState'
 import { NewSettingPill } from '../../components/settings/NewSettingPill'
 import { useNewControlMark } from './newSettings'
 import { UpscalingSetupSummary, UpscalingSetupWizard } from './UpscalingSectionSetup'
@@ -90,7 +93,9 @@ export function UpscalingSection() {
   const { t } = useLingui()
   const label = useLabel()
   const [wizard, setWizard] = useState<{ opened: boolean; rerun: boolean }>({ opened: false, rerun: false })
-  const { data: state } = useUpscaling(wizard.opened)
+  const stateQuery = useUpscaling(wizard.opened)
+  const state = stateQuery.data
+  const phase = listState(stateQuery)
   const save = useSaveUpscaling()
   const [draft, setDraft] = useState<UpscalingSettings | null>(null)
   const [modelsOpen, setModelsOpen] = useState(false)
@@ -166,6 +171,26 @@ export function UpscalingSection() {
       }}
       onDiscard={() => setDraft(null)}
     >
+      {phase === 'pending' && (
+        <Stack className="delayed-fallback" aria-busy>
+          <Group gap="sm" wrap="nowrap" align="flex-start">
+            <Skeleton h={20} w={36} radius="xl" />
+            <Stack gap={6} style={{ flex: 1 }}>
+              <Skeleton h={12} w={180} radius="sm" />
+              <Skeleton h={10} w="70%" radius="sm" />
+            </Stack>
+          </Group>
+          <SkeletonRows rows={3} height={44} />
+        </Stack>
+      )}
+      {phase === 'offline' && <EmptyState compact title={t`Not available offline`} />}
+      {phase === 'error' && (
+        <ListError
+          title={t`Couldn't load the upscaling settings`}
+          error={stateQuery.error}
+          onRetry={stateQuery.refetch}
+        />
+      )}
       {current && state && (
         <Stack>
           <div {...(current.enabled ? {} : offMark)}>

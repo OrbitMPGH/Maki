@@ -499,7 +499,9 @@ export function RelinkFilesModal({
             leftSection={deleting ? <IconTrash size={16} /> : undefined}
             onClick={confirm}
           >
-            {total === 0 && deleting ? (
+            {!plan ? (
+              <Trans>Relink</Trans>
+            ) : total === 0 && deleting ? (
               <Plural value={emptied} one="Delete # file" other="Delete # files" />
             ) : total === 0 ? (
               <Trans>Nothing to relink</Trans>

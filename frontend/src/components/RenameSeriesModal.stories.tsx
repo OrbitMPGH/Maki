@@ -59,4 +59,9 @@ export const Loading: Story = {
 
 export const PreviewFails: Story = {
   parameters: { msw: seriesMsw(http.get(api('/series/:id/rename/preview'), () => failWith(500, 'The series folder is missing'))) },
+  play: async ({ canvasElement }) => {
+    const dialog = within(await dialogOf(canvasElement))
+    await expect(await dialog.findByText("Couldn't preview the renames")).toBeVisible()
+    await expect(dialog.getByText('The series folder is missing')).toBeVisible()
+  },
 }

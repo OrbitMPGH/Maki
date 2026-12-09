@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
+import { http } from 'msw'
+import { api, failWith } from '../../.storybook/mocks/api'
 import { chaptersFor, scenarios, seriesMsw } from '../../.storybook/mocks/series'
 import SeriesDetailPage from './SeriesDetailPage'
 
@@ -22,6 +24,18 @@ export const ChaptersTab: Story = {
     await expect(await canvas.findByRole('heading', { name: 'Chapters' })).toBeVisible()
     await userEvent.type(await canvas.findByRole('textbox', { name: 'Search chapters' }), '52')
     await waitFor(() => expect(canvas.getAllByText(/52/).length).toBeGreaterThan(0))
+  },
+}
+
+export const ChaptersLoadFailed: Story = {
+  parameters: {
+    ...at(1, '?tab=chapters'),
+    msw: seriesMsw(http.get(api('/chapter'), () => failWith(500, 'The database is busy'))),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load the chapters")).toBeVisible()
+    await expect(canvas.getByText('The database is busy')).toBeVisible()
+    await expect(canvas.queryByText('No chapters known.')).toBeNull()
   },
 }
 

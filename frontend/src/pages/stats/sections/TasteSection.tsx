@@ -4,6 +4,8 @@ import { Select, Trans, useLingui } from '@lingui/react/macro'
 import { useActivityStats } from '../../../api/hooks'
 import { useStatsInsights, useStatsStanding } from '../../../api/stats'
 import { EmptyState } from '../../../components/ui/EmptyState'
+import { listState } from '../../../components/ui/ListState'
+import { StatsFailed } from '../StatsFailed'
 import { Panel } from '../../../components/ui/Panel'
 import { PanelTitle } from '../../../components/ui/PanelTitle'
 import { TagChip, TagChips } from '../../../components/ui/TagChip'
@@ -31,9 +33,12 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
   const { t, i18n } = useLingui()
   const label = useNameLabel()
 
-  const { data: activity } = useActivityStats(range.from, range.to, userId)
-  const { data: insights } = useStatsInsights(range.from, range.to, userId, !!activity?.readTrackingAvailable)
-  const { data: standing } = useStatsStanding(userId, !!activity?.readTrackingAvailable)
+  const activityQuery = useActivityStats(range.from, range.to, userId)
+  const { data: activity } = activityQuery
+  const insightsQuery = useStatsInsights(range.from, range.to, userId, !!activity?.readTrackingAvailable)
+  const { data: insights } = insightsQuery
+  const standingQuery = useStatsStanding(userId, !!activity?.readTrackingAvailable)
+  const { data: standing } = standingQuery
 
   const taste = insights?.taste
 
@@ -119,6 +124,26 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
   if (activity && activity.readTrackingAvailable === false) {
     return (
       <ReadTrackingEmpty />
+    )
+  }
+
+  // Every panel here reads one of three queries; one that failed would leave its panels skeletons
+  // for good, so the section says so once and Retry asks again for each that failed.
+  const failed = [activityQuery, insightsQuery, standingQuery].filter((q) => {
+    const phase = listState(q)
+    return phase === 'error' || phase === 'offline'
+  })
+  if (failed.length > 0) {
+    return (
+      <StatsFailed
+        title={t`Couldn't load your taste`}
+        query={{
+          data: undefined,
+          isError: true,
+          error: failed[0].error,
+          refetch: () => Promise.all(failed.map((q) => q.refetch())),
+        }}
+      />
     )
   }
 

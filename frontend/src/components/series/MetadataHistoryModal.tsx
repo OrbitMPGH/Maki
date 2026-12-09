@@ -12,6 +12,7 @@ import { useLabel } from '../../i18n-context'
 import { formatDateTime } from '../../format'
 import { IconArrowRight } from '../../lib/icons'
 import { EmptyState } from '../ui/EmptyState'
+import { ListState } from '../ui/ListState'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 
 const FIELD_LABELS: Record<MetadataField, MessageDescriptor> = {
@@ -60,7 +61,8 @@ export function MetadataHistoryModal({
   onClose: () => void
 }) {
   const { t } = useLingui()
-  const { data, isLoading } = useSeriesMetadataHistory(seriesId, opened)
+  const history = useSeriesMetadataHistory(seriesId, opened)
+  const { data } = history
   const groups = useMemo(() => groupChanges(data ?? []), [data])
 
   return (
@@ -73,24 +75,27 @@ export function MetadataHistoryModal({
         />
       }
     >
-      {isLoading ? (
-        <Stack gap="md" aria-hidden>
-          {[0, 1, 2].map((i) => (
-            <Stack key={i} gap={6}>
-              <Skeleton h={12} w="40%" />
-              <Skeleton h={10} w="75%" />
-            </Stack>
-          ))}
-        </Stack>
-      ) : !data || data.length === 0 ? (
-        <EmptyState compact mood="asleep" title={t`No changes recorded yet.`} />
-      ) : (
+      <ListState
+        query={history}
+        skeleton={
+          <Stack gap="md" aria-hidden>
+            {[0, 1, 2].map((i) => (
+              <Stack key={i} gap={6}>
+                <Skeleton h={12} w="40%" />
+                <Skeleton h={10} w="75%" />
+              </Stack>
+            ))}
+          </Stack>
+        }
+        errorTitle={t`Couldn't load the metadata history`}
+        empty={<EmptyState compact mood="asleep" title={t`No changes recorded yet.`} />}
+      >
         <ol className="metadata-timeline">
           {groups.map((group) => (
             <ChangeEvent key={group.key} changes={group.changes} />
           ))}
         </ol>
-      )}
+      </ListState>
 
       <ModalFooter
         status={data && data.length > 0 ? <Plural value={data.length} one="# change" other="# changes" /> : null}

@@ -43,6 +43,7 @@ export const Loading: Story = {
   parameters: { msw: homePage(http.get(api('/rails/:id/items'), () => neverResolve())) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { level: 2, name: 'Unread favourites' })).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Show more' })).toBeNull()
   },
 }
 
@@ -55,7 +56,7 @@ export const NothingMatches: Story = {
     ),
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Nothing matches this rail right now.')).toBeVisible()
+    await expect(await canvas.findByText('Nothing matches this rail right now')).toBeVisible()
     await expect(canvas.queryByRole('button', { name: 'Show more' })).toBeNull()
   },
 }
@@ -94,6 +95,7 @@ export const LoadFailed: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/couldn't load this rail/i)).toBeVisible()
     await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Show more' })).toBeNull()
   },
 }
 

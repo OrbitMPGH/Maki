@@ -7,6 +7,7 @@ import {
   NumberInput,
   SegmentedControl,
   Select,
+  Skeleton,
   Stack,
   Switch,
   Text,
@@ -27,6 +28,8 @@ import type { MessageDescriptor } from '@lingui/core'
 import { useAuth } from '../../auth/AuthProvider'
 import { SettingsSection } from '../../pages/settings/SettingsSection'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { EmptyState } from '../ui/EmptyState'
+import { ListError, listState } from '../ui/ListState'
 
 /**
  * Descriptors, not strings: this table is built once when the module loads, so a rendered string
@@ -86,11 +89,34 @@ function browserTimeZone(): string {
   }
 }
 
+/** The card's switches, time zone field and goal builder as bars while the settings load. */
+function ProgressSkeleton() {
+  return (
+    <Stack gap="md" className="delayed-fallback" aria-busy>
+      {[220, 180].map((w) => (
+        <Group key={w} gap="sm" wrap="nowrap">
+          <Skeleton h={20} w={36} radius="xl" />
+          <Skeleton h={12} w={w} radius="sm" />
+        </Group>
+      ))}
+      <Stack gap={6}>
+        <Skeleton h={12} w={90} radius="sm" />
+        <Skeleton h={36} radius="sm" />
+      </Stack>
+      <Stack gap="xs">
+        <Skeleton h={12} w={110} radius="sm" />
+        <Skeleton h={36} radius="sm" />
+      </Stack>
+    </Stack>
+  )
+}
+
 export function ProgressSection() {
   const { t } = useLinguiMacro()
   const periods = usePeriodOptions()
   const metrics = useMetricOptions()
-  const { data: settings } = useProgressSettings()
+  const settingsQuery = useProgressSettings()
+  const settings = settingsQuery.data
   const { data: summary } = useProgressSummary()
   const save = useSaveProgressSettings()
   const saveGoal = useSaveReadingGoal()
@@ -116,7 +142,22 @@ export function ProgressSection() {
   }, [settings?.timeZone])
 
   if (!settings) {
-    return null
+    const phase = listState(settingsQuery)
+    return (
+      <SettingsSection id="progress" title={<Trans>Progress & achievements</Trans>}>
+        {phase === 'error' ? (
+          <ListError
+            title={t`Couldn't load your progress settings`}
+            error={settingsQuery.error}
+            onRetry={settingsQuery.refetch}
+          />
+        ) : phase === 'offline' ? (
+          <EmptyState compact title={t`Not available offline`} />
+        ) : (
+          <ProgressSkeleton />
+        )}
+      </SettingsSection>
+    )
   }
 
   const patch = (changes: Partial<ProgressSettings>) => save.mutate(changes)

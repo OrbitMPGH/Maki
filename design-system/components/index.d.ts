@@ -397,6 +397,30 @@ export declare function Callout(props: {
   children: ReactNode
 }): JSX.Element
 
+export type ListPhase = 'pending' | 'offline' | 'error' | 'empty' | 'ready'
+export interface ListQuery {
+  data: unknown
+  isError?: boolean
+  error?: unknown
+  refetch?: () => unknown
+}
+/** Where a list stands: pending, offline, failed, empty or ready. */
+export declare function listState(query: ListQuery, count?: number): ListPhase
+/** Skeleton while pending, ListError when failed, `empty` once resolved empty, otherwise the rows. */
+export declare function ListState(props: {
+  query: ListQuery
+  count?: number
+  skeleton: ReactNode
+  errorTitle: string
+  empty: ReactNode
+  offline?: ReactNode
+  children: ReactNode
+}): JSX.Element
+/** A danger Callout: what could not load, the reason, and Retry. */
+export declare function ListError(props: { title: string; error?: unknown; onRetry?: () => unknown }): JSX.Element
+/** Row-height bars for a plain list while it loads. */
+export declare function SkeletonRows(props: { rows?: number; height?: number; gap?: number }): JSX.Element
+
 export type NoteTone = 'warn' | 'info' | 'danger' | 'ok' | 'neutral'
 export declare function Note(props: {
   tone?: NoteTone

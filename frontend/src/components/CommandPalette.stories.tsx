@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, neverResolve } from '../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import { paletteSeries } from '../../.storybook/mocks/shell/series'
 import { ALL_ITEMS } from '../nav'
 import CommandPalette from './CommandPalette'
@@ -145,7 +145,18 @@ export const LibraryStillLoading: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: /^Search/ }))
     const body = within(canvasElement.ownerDocument.body)
     await body.findByRole('combobox', { name: INPUT_NAME })
-    await expect(body.queryByText('No matches.')).toBeNull()
+    await expect(body.queryByText('No matches')).toBeNull()
+  },
+}
+
+export const LibraryFailed: Story = {
+  parameters: { msw: [http.get(api('/series'), () => failWith(500))] },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Search/ }))
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.type(await body.findByRole('combobox', { name: INPUT_NAME }), 'lantern')
+    await expect(await body.findByText("Couldn't search your library")).toBeVisible()
+    await expect(body.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 

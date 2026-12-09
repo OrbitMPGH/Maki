@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
+import { http } from 'msw'
+import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import { Panel } from '../ui/Panel'
 import {
   announcedOutlook,
@@ -110,5 +112,22 @@ export const Fetched: StoryObj<typeof ReleaseOutlookSummary> = {
   render: () => <ReleaseOutlookSummary seriesId={1} />,
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/MANGA Plus has it scheduled for/)).toBeVisible()
+  },
+}
+
+export const FetchLoading: StoryObj<typeof ReleaseOutlookSummary> = {
+  parameters: { msw: [http.get(api('/series/:id/outlook'), () => neverResolve())] },
+  render: () => <ReleaseOutlookSummary seriesId={1} />,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Next chapter')).toBeVisible()
+  },
+}
+
+export const FetchFailed: StoryObj<typeof ReleaseOutlookSummary> = {
+  parameters: { msw: [http.get(api('/series/:id/outlook'), () => failWith(500))] },
+  render: () => <ReleaseOutlookSummary seriesId={1} />,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load the release outlook.")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }

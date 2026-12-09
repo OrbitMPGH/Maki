@@ -60,6 +60,8 @@ import { RecentlyAddedRail } from '../components/home/RecentlyAddedRail'
 import { DiscoverRailRow, EngineRailRow, type OpenItem } from '../components/ui/DiscoverRail'
 import { ANIME_SOURCE, OTHER_SOURCE, homeSectionSource, type ShortlistSource } from '../api/shortlist'
 import { EmptyState } from '../components/ui/EmptyState'
+import { ListError } from '../components/ui/ListState'
+import { Note } from '../components/ui/Note'
 import { RailSkeleton } from '../components/ui/RailSkeleton'
 import { SectionHeader, SectionTagContext } from '../components/ui/SectionHeader'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
@@ -96,7 +98,9 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
   const { records: offlineRecords } = useOfflineChapters()
   const { data: metadata } = useMetadataSettings()
   const { data: rootFolders } = useRootFolders()
-  const { data: ui, isLoading: uiLoading, isError: uiFailed } = useUiSettings()
+  const { data: ui, isLoading: uiLoading, isError: uiFailed, error: uiError, refetch: refetchUi } = useUiSettings()
+  // A layout that failed to load falls back to the default one rather than hiding every section.
+  const layoutKnown = Boolean(ui) || uiFailed
   const readTracking = useReadTracking()
   const { editing, enter: enterEditing, exit: exitEditing } = useLayoutEditMode()
   const { can } = useAuth()
@@ -129,7 +133,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
   // Before `ui` has loaded, `layout` is the reconciled fallback, which enables every canonical
   // section (see `reconcileLayout`). A disabled rail must not fetch just because the setting that
   // disables it has not arrived yet.
-  const on = (key: HomeSectionKey) => Boolean(ui) && (sectionOf(key)?.enabled ?? false)
+  const on = (key: HomeSectionKey) => layoutKnown && (sectionOf(key)?.enabled ?? false)
   const heroOn = (key: HomeSectionKey) => sectionOf(key)?.hero ?? HOME_HERO_DEFAULTS[key] ?? false
   const optionOn = (key: HomeSectionKey, option: string) =>
     sectionOf(key)?.options?.[option] ?? HOME_SECTION_OPTIONS[key]?.[option] ?? false
@@ -139,7 +143,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
 
   const needsReading = on('continue')
   const needsDiscover = discoverAvailable && hasLibrary
-  const homeBundlePending = useHomeBundle(Boolean(ui) && hasLibrary)
+  const homeBundlePending = useHomeBundle(layoutKnown && hasLibrary)
 
   const {
     data: reading,
@@ -148,17 +152,22 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     refetch: refetchReading,
   } = useHomeReading(undefined, needsReading && !homeBundlePending)
   const readingLoading = readingQueryLoading || (needsReading && homeBundlePending)
+  // list-state: the section hides when empty or failed, and a first-load failure toasts
   const { data: recent, isLoading: recentQueryLoading } = useHomeRecentlyAdded(undefined, on('recent') && !homeBundlePending)
   const recentLoading = recentQueryLoading || (on('recent') && homeBundlePending)
+  // list-state: the section hides when empty or failed, and a first-load failure toasts
   const { data: fromAnime, isLoading: fromAnimeQueryLoading } = useHomeFromAnime(on('fromanime') && !homeBundlePending)
   const fromAnimeLoading = fromAnimeQueryLoading || (on('fromanime') && homeBundlePending)
+  // list-state: the section hides when empty or failed, and a first-load failure toasts
   const { data: rails, isLoading: railsQueryLoading } = useDiscover(0, needsDiscover && on('popular') && !homeBundlePending, 'popular')
   const railsLoading = railsQueryLoading || (needsDiscover && on('popular') && homeBundlePending)
   // An empty request object is deliberate: it hits the same server-side cache slot as Discover's
   // default Recommended tab, so this rail can never thrash that shared pool with different seeds.
   const recommendations = useRecommendations({}, needsDiscover && on('recommended') && !homeBundlePending)
   // Fetched in the layout editor too, which says why the glance would be hidden.
+  // list-state: the glance hides without progress data; it never draws an empty state
   const { data: progress, isLoading: progressLoading } = useProgressSummary(undefined, glanceOn || editing)
+  // list-state: the glance hides without heatmap data; it never draws an empty state
   const { data: heatmap, isLoading: heatmapQueryLoading } = useReadingHeatmap(undefined, glanceOn && Boolean(progress?.enabled) && !homeBundlePending, 42)
   const heatmapLoading = heatmapQueryLoading || (glanceOn && Boolean(progress?.enabled) && homeBundlePending)
 
@@ -236,11 +245,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     return (
       <SurfaceFrame width="full" pageStyle="editorial">
         {homeTitle}
-        <EmptyState
-          title={t`Couldn't load your library`}
-          actionLabel={t`Retry`}
-          onAction={() => void refetchSeries()}
-        />
+        <ListError title={t`Couldn't load your library`} error={seriesError} onRetry={refetchSeries} />
       </SurfaceFrame>
     )
   }
@@ -503,6 +508,19 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
       onTouchStart={warmDiscoverDetailModal}
     >
       {homeTitle}
+      {!editing && uiFailed && !ui && !isOfflineUnavailable(uiError) && (
+        <Note
+          role="alert"
+          mb
+          action={
+            <Button size="xs" variant="subtle" onClick={() => void refetchUi()}>
+              <Trans>Retry</Trans>
+            </Button>
+          }
+        >
+          <Trans>Couldn't load your Home layout. Showing the default one.</Trans>
+        </Note>
+      )}
       {visible.length === 0 && !editing ? (
         <EmptyState
           title={t`Every section is switched off`}

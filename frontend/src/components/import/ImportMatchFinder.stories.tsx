@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
+import { http } from 'msw'
+import { api, failWith } from '../../../.storybook/mocks/api'
 import { ImportMatchFinder } from './ImportMatchFinder'
 
 const meta = {
@@ -31,6 +33,17 @@ export const NothingFound: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
     await waitFor(async () => expect(await body.findByText('Nothing found for that title.', undefined, { timeout: 4000 })).toBeVisible())
+  },
+}
+
+export const SearchFails: Story = {
+  parameters: { msw: [http.get(api('/search/metadata'), () => failWith(502, 'MangaBaka did not answer'))] },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const title = await body.findByText("Couldn't search for that title", undefined, { timeout: 4000 })
+    await expect(title).toBeVisible()
+    await expect(within(title.closest('.callout') as HTMLElement).getByText('MangaBaka did not answer')).toBeVisible()
+    await expect(body.queryByText('Nothing found for that title.')).toBeNull()
   },
 }
 

@@ -8,6 +8,8 @@ import { useRenameSeries, useSeriesRenamePreview } from '../api/hooks'
 import { ApiError } from '../api/client'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 import { MODAL_SIZE } from './ui/modalSizes'
+import { EmptyState } from './ui/EmptyState'
+import { ListError, listState } from './ui/ListState'
 
 const NAMING_SETTINGS = '/settings?tab=library&s=naming'
 
@@ -52,7 +54,9 @@ export function RenameSeriesModal({
   onClose: () => void
 }) {
   const { t } = useLingui()
-  const { data: plan, isLoading, refetch } = useSeriesRenamePreview(seriesId, opened)
+  const preview = useSeriesRenamePreview(seriesId, opened)
+  const { data: plan, isLoading, refetch } = preview
+  const phase = listState(preview)
   const rename = useRenameSeries(seriesId)
 
   const conflicted = (plan?.conflicts.length ?? 0) > 0
@@ -80,6 +84,11 @@ export function RenameSeriesModal({
               <Skeleton key={i} h={12} w={i % 2 ? '70%' : '85%'} />
             ))}
           </Stack>
+        )}
+
+        {phase === 'offline' && <EmptyState compact title={t`Not available offline`} />}
+        {phase === 'error' && (
+          <ListError title={t`Couldn't preview the renames`} error={preview.error} onRetry={refetch} />
         )}
 
         {plan && !plan.hasChanges && (

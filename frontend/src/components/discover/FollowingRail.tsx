@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Anchor, Button, Group, Modal, Stack, Text } from '@mantine/core'
+import { Anchor, Button, Group, Modal, Stack } from '@mantine/core'
 import { IconBell, IconChevronRight, IconSettings } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { useDiscoverFeed, type CatalogueCredit, type DiscoverRail, type RecommendationItem } from '../../api/hooks'
@@ -16,6 +16,8 @@ import { CREDIT_ROLE_LABELS } from '../CreditPicker'
 import { DiscoverRailRow, type OpenItem } from '../ui/DiscoverRail'
 import { sectionSource } from '../../api/shortlist'
 import { EmptyState } from '../ui/EmptyState'
+import { ListError } from '../ui/ListState'
+import { isOfflineUnavailable } from '../../api/client'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
@@ -47,10 +49,12 @@ export function FollowingRail({
 }) {
   const { t } = useLingui()
   const [managing, setManaging] = useState(false)
-  const { data: followed, isLoading: followedLoading } = useFollowedCreators(enabled)
+  const followedQuery = useFollowedCreators(enabled)
+  const { data: followed, isLoading: followedLoading } = followedQuery
   const creators = followed?.creators ?? []
   const request = enabled ? followingFeedRequest(creators, limit) : null
-  const { data: items, isLoading } = useDiscoverFeed(request, true)
+  const feed = useDiscoverFeed(request, true)
+  const { data: items, isLoading } = feed
 
   if (!enabled) return null
 
@@ -67,10 +71,21 @@ export function FollowingRail({
     releasedWithinMonths: FOLLOWING_RAIL_MONTHS,
   }
 
+  const failed = (followedQuery.isError && !followed) ? followedQuery : (request && feed.isError && !items) ? feed : null
+
   return (
     <>
       {followedLoading || (request && isLoading) ? (
         <RailSkeleton title />
+      ) : failed ? (
+        <div>
+          <SectionHeader icon={IconBell} title={title} />
+          {isOfflineUnavailable(failed.error) ? (
+            <EmptyState compact framed title={t`Not available offline`} />
+          ) : (
+            <ListError title={t`Couldn't load new titles from creators you follow`} error={failed.error} onRetry={failed.refetch} />
+          )}
+        </div>
       ) : creators.length > 0 ? (
         <div>
           <SectionHeader
@@ -101,9 +116,12 @@ export function FollowingRail({
           {items && items.length > 0 ? (
             <DiscoverRailRow items={items} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={sectionSource('following')} />
           ) : (
-            <Text c="var(--ink-3)" size="sm">
-              <Trans>Nothing new from them in the last {FOLLOWING_RAIL_MONTHS} months that you have not seen already.</Trans>
-            </Text>
+            <EmptyState
+              compact
+              framed
+              mood="asleep"
+              title={t`Nothing new from them in the last ${FOLLOWING_RAIL_MONTHS} months that you have not seen already.`}
+            />
           )}
         </div>
       ) : null}
@@ -166,7 +184,7 @@ function FollowingManager({
             })}
           </div>
         )}
-        <ModalFooter status={<Plural value={creators.length} one="# creator" other="# creators" />}>
+        <ModalFooter status={creators.length > 0 && <Plural value={creators.length} one="# creator" other="# creators" />}>
           <Button variant="default" onClick={onClose}>
             <Trans>Close</Trans>
           </Button>

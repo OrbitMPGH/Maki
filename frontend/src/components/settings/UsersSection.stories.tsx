@@ -50,6 +50,8 @@ export const LoadFailed: Story = {
   parameters: { msw: settingsMsw(http.get(api('/users'), () => failWith(500))) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('button', { name: 'Add user' })).toBeVisible()
+    await expect(await canvas.findByText("Couldn't load the accounts")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
     await expect(canvas.queryByText('Noa')).toBeNull()
   },
 }

@@ -743,7 +743,7 @@ msgstr "{0, plural, other {已标记为看过：# 个章节}}"
 msgid "{0, plural, one {Moved # file to the recycle bin} other {Moved # files to the recycle bin}}"
 msgstr "{0, plural, other {已将 # 个文件移入回收站}}"
 
-#. placeholder {0}: deleteFilesPlan?.files ?? 0
+#. placeholder {0}: deleteFilesPlan.files
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "{0, plural, one {Moves # file to the recycle bin.} other {Moves # files to the recycle bin.}}"
@@ -9131,6 +9131,7 @@ msgid "Clear default"
 msgstr "清除默认设置"
 
 #: src/pages/ActivityPage.tsx
+#: src/pages/discover/ManageSignalsModal.tsx
 #, fuzzy
 msgid "Clear filters"
 msgstr "清除筛选"
@@ -9174,6 +9175,7 @@ msgstr "清除 {chapterLbl} 的阅读进度"
 msgid "Clear records"
 msgstr "清除记录"
 
+#: src/components/LinkChaptersModal.tsx
 #: src/components/ui/SearchInput.tsx
 #, fuzzy
 msgid "Clear search"
@@ -10039,12 +10041,6 @@ msgstr "无法将该登录方式关联到新账户"
 msgid "Could not link that single sign-on account"
 msgstr "无法关联该单点登录账户"
 
-#: src/pages/discover/AnimeSignalsSection.tsx
-#: src/pages/discover/ManageSignalsModal.tsx
-#, fuzzy
-msgid "Could not load anime signals: {reason}"
-msgstr "无法加载动画信号：{reason}"
-
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Could not load indexers from {backendName}: {indexersErrorMessage}"
@@ -10055,30 +10051,15 @@ msgstr "无法从 {backendName} 加载索引器：{indexersErrorMessage}"
 msgid "Could not load libraries from Kavita: {kavitaLibrariesErrorMessage}"
 msgstr "无法从 Kavita 加载图书馆：{kavitaLibrariesErrorMessage}"
 
-#: src/pages/stats/sections/LibrarySection.tsx
-#, fuzzy
-msgid "Could not load library stats"
-msgstr "无法加载资料库统计数据"
-
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Could not load more recommendations."
 msgstr "无法加载更多推荐。"
 
-#: src/components/notes/NotesPanel.tsx
-#, fuzzy
-msgid "Could not load the notes."
-msgstr "无法加载笔记。"
-
 #: src/pages/reader/ReaderPage.tsx
 #, fuzzy
 msgid "Could not load this chapter."
 msgstr "无法加载此章节。"
-
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Could not load your habits. The server logs will say why."
-msgstr "无法加载你的阅读习惯。服务器日志会说明原因。"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -10089,11 +10070,6 @@ msgstr "无法加载你的进度。服务器日志会说明原因。"
 #, fuzzy
 msgid "Could not load your shortlist"
 msgstr "无法加载你的待读清单"
-
-#: src/pages/discover/FeedbackLab.tsx
-#, fuzzy
-msgid "Could not load your signals"
-msgstr "无法加载你的偏好信号"
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -10124,11 +10100,6 @@ msgstr "无法读取 {seriesFailed, plural, other {# 个系列}} 的阅读进度
 #, fuzzy
 msgid "Could not read the groups on {unreachable} just now. You can still type a name."
 msgstr "暂时无法读取 {unreachable} 上的组。你仍可以输入名称。"
-
-#: src/pages/discover/TasteTab.tsx
-#, fuzzy
-msgid "Could not read your profile"
-msgstr "无法读取你的资料"
 
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/home/ReadingCardMenu.tsx
@@ -10183,25 +10154,107 @@ msgstr "无法应用规则"
 msgid "Couldn't be measured"
 msgstr "无法测量"
 
+#: src/pages/discover/AnimeSignalsSection.tsx
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "Couldn't load anime signals"
+msgstr ""
+
+#: src/components/settings/DeclinedReleasesModal.tsx
+msgid "Couldn't load declined releases"
+msgstr ""
+
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "Couldn't load library growth"
+msgstr ""
+
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "Couldn't load library stats"
+msgstr ""
+
+#: src/components/discover/FollowingRail.tsx
+msgid "Couldn't load new titles from creators you follow"
+msgstr ""
+
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "Couldn't load notification connections"
 msgstr "无法加载通知连接"
+
+#: src/components/NotificationBell.tsx
+msgid "Couldn't load notifications"
+msgstr ""
+
+#: src/pages/settings/PageConversionSection.tsx
+msgid "Couldn't load page conversion"
+msgstr ""
+
+#: src/components/settings/UpgradeProfilesSection.tsx
+msgid "Couldn't load quality formats"
+msgstr ""
+
+#: src/components/settings/UpgradeProfilesSection.tsx
+msgid "Couldn't load quality profiles"
+msgstr ""
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Couldn't load requests"
 msgstr "无法加载请求"
 
+#: src/components/discover/DiscoverReviews.tsx
+msgid "Couldn't load reviews"
+msgstr ""
+
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "Couldn't load scrobbling"
 msgstr "无法加载阅读记录"
 
+#: src/pages/stats/sections/ReadingSection.tsx
+msgid "Couldn't load series read mid-way"
+msgstr ""
+
+#: src/components/settings/UsersSection.tsx
+msgid "Couldn't load the accounts"
+msgstr ""
+
+#: src/components/series/CoverPicker.tsx
+#: src/pages/SeriesDetailPage.tsx
+msgid "Couldn't load the chapters"
+msgstr ""
+
 #: src/components/discover/DiscoverDetailModal.tsx
 #, fuzzy
 msgid "Couldn't load the details for this title."
 msgstr "无法加载此条目的详情。"
+
+#: src/components/import/IgnoredFoldersModal.tsx
+msgid "Couldn't load the ignored folders"
+msgstr ""
+
+#: src/components/series/CoverPicker.tsx
+msgid "Couldn't load the linked sources"
+msgstr ""
+
+#: src/components/series/MetadataHistoryModal.tsx
+msgid "Couldn't load the metadata history"
+msgstr ""
+
+#: src/components/settings/SecuritySection.tsx
+msgid "Couldn't load the network settings"
+msgstr ""
+
+#: src/components/notes/NotesPanel.tsx
+msgid "Couldn't load the notes"
+msgstr ""
+
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "Couldn't load the page image."
+msgstr ""
+
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "Couldn't load the preview"
+msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -10212,6 +10265,31 @@ msgstr "无法加载回收站"
 #, fuzzy
 msgid "Couldn't load the release groups"
 msgstr "无法加载发布组"
+
+#: src/components/releases/ReleaseOutlookSummary.tsx
+msgid "Couldn't load the release outlook."
+msgstr ""
+
+#: src/components/LinkChaptersModal.tsx
+#: src/components/SeriesFilesSection.tsx
+msgid "Couldn't load the series folder"
+msgstr ""
+
+#: src/components/settings/SecuritySection.tsx
+msgid "Couldn't load the sign-in page settings"
+msgstr ""
+
+#: src/components/settings/SecuritySection.tsx
+msgid "Couldn't load the sign-in policy"
+msgstr ""
+
+#: src/components/settings/SecuritySection.tsx
+msgid "Couldn't load the single sign-on settings"
+msgstr ""
+
+#: src/pages/settings/UpscalingSection.tsx
+msgid "Couldn't load the upscaling settings"
+msgstr ""
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -10237,10 +10315,22 @@ msgstr "无法加载此部分"
 msgid "Couldn't load this series' chapters"
 msgstr "无法加载此系列的章节"
 
+#: src/components/SourceCompareModal.tsx
+msgid "Couldn't load this source's pages."
+msgstr ""
+
 #: src/components/discover/DiscoverDetailModal.tsx
 #, fuzzy
 msgid "Couldn't load this title"
 msgstr "无法加载此条目"
+
+#: src/pages/stats/sections/HabitsSection.tsx
+msgid "Couldn't load your habits"
+msgstr ""
+
+#: src/pages/HomePage.tsx
+msgid "Couldn't load your Home layout. Showing the default one."
+msgstr ""
 
 #: src/pages/HomePage.tsx
 #, fuzzy
@@ -10252,15 +10342,53 @@ msgstr "无法加载你的资料库"
 msgid "Couldn't load your notifications"
 msgstr "无法加载你的通知"
 
+#: src/components/settings/ProgressSection.tsx
+msgid "Couldn't load your progress settings"
+msgstr ""
+
+#: src/pages/stats/sections/ReadingSection.tsx
+msgid "Couldn't load your reading"
+msgstr ""
+
 #: src/pages/HomePage.tsx
 #, fuzzy
 msgid "Couldn't load your reading progress"
 msgstr "无法加载你的阅读进度"
 
+#: src/pages/stats/sections/RhythmSection.tsx
+msgid "Couldn't load your reading rhythm"
+msgstr ""
+
+#: src/pages/settings/CustomRepositoriesPanel.tsx
+msgid "Couldn't load your repositories"
+msgstr ""
+
+#: src/components/settings/AutoTagRulesModal.tsx
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Couldn't load your rules"
+msgstr ""
+
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
 msgid "Couldn't load your shortcuts."
 msgstr "无法加载你的快捷键。"
+
+#: src/pages/discover/FeedbackLab.tsx
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "Couldn't load your signals"
+msgstr ""
+
+#: src/components/TagManagerModal.tsx
+msgid "Couldn't load your tags"
+msgstr ""
+
+#: src/pages/stats/sections/TasteSection.tsx
+msgid "Couldn't load your taste"
+msgstr ""
+
+#: src/components/settings/FolderBrowserModal.tsx
+msgid "Couldn't open this folder"
+msgstr ""
 
 #: src/components/QueuePause.tsx
 #: src/components/series/SeriesQueuePause.tsx
@@ -10269,10 +10397,26 @@ msgstr "无法加载你的快捷键。"
 msgid "Couldn't pause the downloads"
 msgstr "无法暂停下载"
 
+#: src/components/RenameSeriesModal.tsx
+msgid "Couldn't preview the renames"
+msgstr ""
+
 #: src/components/RatingImportModal.tsx
 #, fuzzy
 msgid "Couldn't reach {label}."
 msgstr "无法连接到 {label}。"
+
+#: src/pages/discover/TasteTab.tsx
+msgid "Couldn't read your profile"
+msgstr ""
+
+#: src/components/ui/ListState.tsx
+msgid "Couldn't refresh this list. Showing what was loaded before."
+msgstr ""
+
+#: src/pages/discover/FeedbackLab.tsx
+msgid "Couldn't refresh your signals. Showing what was loaded before."
+msgstr ""
 
 #: src/components/QueueActions.tsx
 #, fuzzy
@@ -10316,6 +10460,14 @@ msgstr "无法保存规则"
 #, fuzzy
 msgid "Couldn't save the shortcuts"
 msgstr "无法保存快捷键"
+
+#: src/components/import/ImportMatchFinder.tsx
+msgid "Couldn't search for that title"
+msgstr ""
+
+#: src/components/CommandPalette.tsx
+msgid "Couldn't search your library"
+msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -12782,7 +12934,6 @@ msgstr "预期关联为 <0/>"
 msgid "Export"
 msgstr "导出"
 
-#: src/components/SourceCompareModal.tsx
 #: src/components/ui/status.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/HealthPage.tsx
@@ -19313,9 +19464,8 @@ msgid "No feedback yet"
 msgstr "暂无反馈"
 
 #: src/components/LinkChaptersModal.tsx
-#, fuzzy
-msgid "No file matches that."
-msgstr "没有匹配的文件。"
+msgid "No file matches \"{query}\""
+msgstr ""
 
 #: src/components/LinkChaptersModal.tsx
 #, fuzzy
@@ -19497,6 +19647,7 @@ msgstr "未找到匹配项。"
 
 #: src/components/CatalogueBrowser.tsx
 #: src/components/CatalogueRules.tsx
+#: src/components/CommandPalette.tsx
 #: src/components/CreditPicker.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #: src/components/library/LibraryFilterPanel.tsx
@@ -19507,11 +19658,6 @@ msgstr "未找到匹配项。"
 #, fuzzy
 msgid "No matches"
 msgstr "没有匹配项"
-
-#: src/components/CommandPalette.tsx
-#, fuzzy
-msgid "No matches."
-msgstr "没有匹配项。"
 
 #: src/components/import/ManualImport.tsx
 #, fuzzy
@@ -19558,6 +19704,7 @@ msgstr "此页面没有笔记。"
 msgid "No notices yet"
 msgstr "尚无提示"
 
+#: src/components/NotificationBell.tsx
 #: src/pages/NotificationsPage.tsx
 #, fuzzy
 msgid "No notifications yet"
@@ -19609,9 +19756,8 @@ msgid "No outside tools connected. That's fine, sources download on their own."
 msgstr "尚未连接外部工具。没关系，Maki 可以直接从来源下载。"
 
 #: src/components/pageconversion/SplitPreview.tsx
-#, fuzzy
-msgid "No page to preview yet. The preview uses the tallest page in your library."
-msgstr "暂无可预览的页面。预览使用资料库中最高的页面。"
+msgid "No page to preview yet."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -19644,9 +19790,8 @@ msgid "No quality profile assigned yet"
 msgstr "尚未指定质量配置"
 
 #: src/components/settings/UpgradeProfilesSection.tsx
-#, fuzzy
-msgid "No quality profiles yet. Series without one use whatever the instance default is set to."
-msgstr "还没有质量配置。没有指定配置的系列会使用实例默认配置。"
+msgid "No quality profiles yet"
+msgstr ""
 
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
@@ -19688,6 +19833,14 @@ msgstr "尚无常看的创作者"
 #, fuzzy
 msgid "No repositories yet"
 msgstr "尚无仓库"
+
+#: src/pages/RequestsPage.tsx
+msgid "No requests yet"
+msgstr ""
+
+#: src/pages/RequestsPage.tsx
+msgid "No resolved requests"
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -19771,9 +19924,16 @@ msgid "No series use this root folder yet."
 msgstr "尚无系列使用此根文件夹。"
 
 #: src/pages/discover/ManageSignalsModal.tsx
-#, fuzzy
-msgid "No shows match."
-msgstr "没有匹配的动画。"
+msgid "No shows in this role"
+msgstr ""
+
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "No shows match \"{search}\""
+msgstr ""
+
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "No shows yet"
+msgstr ""
 
 #: src/pages/settings/IntegrationCards.tsx
 #, fuzzy
@@ -19877,9 +20037,16 @@ msgid "No timed reading yet"
 msgstr "尚无阅读时长数据"
 
 #: src/pages/discover/ManageSignalsModal.tsx
-#, fuzzy
-msgid "No titles match."
-msgstr "没有匹配的标题。"
+msgid "No titles match \"{search}\""
+msgstr ""
+
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "No titles under {filterLabel}"
+msgstr ""
+
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "No titles yet"
+msgstr ""
 
 #: src/components/SeriesScrobbleSection.tsx
 #, fuzzy
@@ -20053,12 +20220,37 @@ msgid "Not available"
 msgstr "不可用"
 
 #: src/api/client.ts
+#: src/components/discover/FollowingRail.tsx
+#: src/components/import/ImportMatchFinder.tsx
 #: src/components/library/LibraryTable.tsx
+#: src/components/LinkChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
+#: src/components/NotificationBell.tsx
+#: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/SplitPreview.tsx
+#: src/components/rails/CustomRailSection.tsx
+#: src/components/releases/ReleaseOutlookSummary.tsx
+#: src/components/RenameSeriesModal.tsx
+#: src/components/series/CoverPicker.tsx
 #: src/components/SeriesFilesSection.tsx
+#: src/components/settings/CreditGroupsModal.tsx
+#: src/components/settings/FolderBrowserModal.tsx
+#: src/components/settings/ProgressSection.tsx
+#: src/components/settings/SecuritySection.tsx
+#: src/components/settings/UpgradeProfilesSection.tsx
+#: src/components/settings/UsersSection.tsx
 #: src/components/ui/CoverCard.tsx
+#: src/components/ui/ListState.tsx
 #: src/components/ui/SeriesRow.tsx
+#: src/pages/discover/AnimeSignalsSection.tsx
+#: src/pages/discover/FeedbackLab.tsx
+#: src/pages/NotificationsPage.tsx
 #: src/pages/reader/ReaderPage.tsx
+#: src/pages/RequestsPage.tsx
 #: src/pages/SeriesDetailPage.tsx
+#: src/pages/settings/PageConversionSection.tsx
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/stats/StatsFailed.tsx
 #, fuzzy
 msgid "Not available offline"
 msgstr "离线时不可用"
@@ -20534,7 +20726,6 @@ msgid "Nothing from this series. Admins still get download failures."
 msgstr "不接收此系列的任何内容。管理员仍会收到下载失败通知。"
 
 #: src/components/CatalogueBrowser.tsx
-#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Nothing here"
 msgstr "这里没有内容"
@@ -20636,9 +20827,8 @@ msgid "Nothing matches these filters"
 msgstr "没有内容符合这些筛选条件"
 
 #: src/components/rails/CustomRailSection.tsx
-#, fuzzy
-msgid "Nothing matches this rail right now."
-msgstr "当前没有符合此推荐栏条件的内容。"
+msgid "Nothing matches this rail right now"
+msgstr ""
 
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -20816,11 +21006,6 @@ msgstr "未恢复任何内容"
 #, fuzzy
 msgid "Nothing worth grabbing in the results"
 msgstr "结果中没有值得抓取的内容"
-
-#: src/components/NotificationBell.tsx
-#, fuzzy
-msgid "Nothing yet"
-msgstr "暂时没有"
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -23188,6 +23373,10 @@ msgstr "为此系列评分"
 msgid "Rate this series so far"
 msgstr "为此系列目前的进度评分"
 
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "Rate, thumb or hide a title and it shows here."
+msgstr ""
+
 #: src/pages/discover/taste/TastePortrait.tsx
 #, fuzzy
 msgid "rated"
@@ -24331,6 +24520,7 @@ msgstr "你忽略的发布，以及停滞或消失的种子，会列在这里。
 msgid "Releasing"
 msgstr "发布中"
 
+#: src/components/RelinkFilesModal.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Relink"
@@ -25482,24 +25672,22 @@ msgstr "重试次数"
 #: src/components/import/RecentImports.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/ImportReviewModal.tsx
-#: src/components/LinkFileToChaptersModal.tsx
-#: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/SplitPreview.tsx
 #: src/components/QueueActions.tsx
-#: src/components/rails/CustomRailSection.tsx
 #: src/components/RatingImportModal.tsx
+#: src/components/releases/ReleaseOutlookSummary.tsx
 #: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
-#: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/settings/RecycleBinModal.tsx
+#: src/components/ui/ListState.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/CreatorPage.tsx
+#: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/NotificationsPage.tsx
-#: src/pages/RequestsPage.tsx
 #: src/pages/ScrobblePage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -25529,7 +25717,6 @@ msgstr "重试失败的下载"
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/RequestsPage.tsx
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "Retrying…"
@@ -25646,11 +25833,6 @@ msgstr "审核更新"
 #, fuzzy
 msgid "Reviews"
 msgstr "评论"
-
-#: src/components/discover/DiscoverReviews.tsx
-#, fuzzy
-msgid "Reviews couldn't be loaded right now."
-msgstr "暂时无法加载评价。"
 
 #: src/components/settings/AccountSection.tsx
 #, fuzzy
@@ -27443,6 +27625,10 @@ msgstr "有独立设置的系列"
 #, fuzzy
 msgid "Series without a year drop out once one is set."
 msgstr "没有年份的系列在设置年份后会被排除。"
+
+#: src/components/settings/UpgradeProfilesSection.tsx
+msgid "Series without one use whatever the instance default is set to."
+msgstr ""
 
 #: src/components/home/homeSectionDefs.ts
 #, fuzzy
@@ -30333,6 +30519,10 @@ msgstr "这些页面看起来是从约 {from}px 宽的页面放大而来。"
 msgid "The preview expired. Try again."
 msgstr "预览已过期，请重试。"
 
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "The preview uses the tallest page in your library."
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
 msgid "The profile and its reader settings are removed. This can't be undone."
@@ -30494,11 +30684,6 @@ msgstr "服务器正在下载。完成后，此页面会自动打开 Maki。"
 #, fuzzy
 msgid "The server keeps working through every page of the open chapter, not only the next few, so fast stretches don't catch up with it. Pages left when you leave the chapter are cancelled."
 msgstr "服务器会处理已打开章节的每一页，而不只是接下来几页，因此快速翻阅时不会追不上它。离开章节时仍未处理的页面会被取消。"
-
-#: src/pages/stats/sections/LibrarySection.tsx
-#, fuzzy
-msgid "The server logs will say why."
-msgstr "服务器日志会说明原因。"
 
 #: src/api/client.ts
 #: src/api/reader.ts
@@ -31755,7 +31940,6 @@ msgstr "受信任的代理"
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/home/OfflineHome.tsx
 #: src/components/MetadataDumpProgress.tsx
-#: src/components/notes/NotesPanel.tsx
 #: src/components/pageconversion/PlanEstimate.tsx
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #: src/components/settings/OfflineReadingSection.tsx
@@ -31765,8 +31949,6 @@ msgstr "受信任的代理"
 #: src/pages/reader/ReaderPage.tsx
 #: src/pages/settings/UpscalingSection.tsx
 #: src/pages/settings/UpscalingSectionSetup.tsx
-#: src/pages/stats/sections/HabitsSection.tsx
-#: src/pages/stats/sections/LibrarySection.tsx
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
 msgid "Try again"

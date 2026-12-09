@@ -102,6 +102,11 @@ export const Reader: Story = {
 
 export const FolderNotFound: Story = {
   parameters: { msw: seriesMsw(http.get(api('/series/:id/files'), () => failWith(404, 'Series folder not found'))) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load the series folder")).toBeVisible()
+    await expect(canvas.getByText('Series folder not found')).toBeVisible()
+    await expect(canvas.queryByText('No files in the series folder.')).toBeNull()
+  },
 }
 
 /** Offline with no saved copy of the listing: the folder is not empty, this device just cannot see it. */

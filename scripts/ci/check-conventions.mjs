@@ -111,6 +111,28 @@ for (const f of present.filter((f) => f.startsWith('src/') && f.endsWith('.cs'))
   }
 }
 
+// --- List state grammar (design-system/components/ListState/README.md): a list that waits for a
+// query also handles its failure, so a failed or pending load never reads as an empty list.
+// A `list-state: <why>` comment on the line above a query, or anywhere in a file for the file-wide
+// rule, records a deliberate exception (rows from props, a query whose failure a parent shows).
+for (const f of present.filter((f) => /^frontend\/src\/.*\.tsx$/.test(f) && !/\.(stories|test)\.tsx$/.test(f))) {
+  const raw = read(f)
+  if (!/<EmptyState\b/.test(raw)) continue
+  const lines = raw.split('\n')
+  for (const m of raw.matchAll(/const\s*\{([^}]*\bdata\b[^}]*)\}\s*=\s*(use[A-Z]\w*)\(/g)) {
+    if (!/\b(isLoading|isPending)\b/.test(m[1]) || /\b(isError|error|status)\b/.test(m[1])) continue
+    const line = raw.slice(0, m.index).split('\n').length
+    if (/list-state:/.test(lines[line - 2] ?? '')) continue
+    fail('list-state', `${f}:${line}: ${m[2]}() handles pending but not failure; read isError and show ListError (or use ListState)`)
+  }
+  if (/list-state:/.test(raw)) continue
+  const code = stripComments(raw)
+  if (!/<EmptyState\b[^>]*\bmood=/.test(code) || !/const\s*\{[^}]*\bdata\b[^}]*\}\s*=\s*use[A-Z]\w*\(/.test(code)) continue
+  const failure = /\b(isError|listState|ListState)\b|\berror\s*[:,}]|\.error\b/.test(code)
+  const pending = /\b(isPending|isLoading|listState|ListState)\b|===\s*undefined/.test(code)
+  if (!failure || !pending) fail('list-state', `${f}: renders an empty state but never reads the query's ${!failure ? 'failure' : 'pending state'}; use ListState or listState()`)
+}
+
 // --- Diff-based: what this branch adds.
 const base = resolveBase()
 if (base) {

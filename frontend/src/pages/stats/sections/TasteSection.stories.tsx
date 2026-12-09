@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, neverResolve } from '../../../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../../../.storybook/mocks/api'
 import {
   activityHandler,
   insightsFor,
@@ -139,5 +139,13 @@ export const Loading: Story = {
       http.get(api('/stats/insights'), () => neverResolve()),
       http.get(api('/stats/standing'), () => neverResolve()),
     ],
+  },
+}
+
+export const LoadFailed: Story = {
+  parameters: { msw: [http.get(api('/stats/insights'), () => failWith(500))] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load your taste")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }

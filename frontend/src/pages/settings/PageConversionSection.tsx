@@ -1,5 +1,5 @@
 import '../../styles/page-conversion.css'
-import { Button, Divider, Group, Select, Stack, Text } from '@mantine/core'
+import { Button, Divider, Group, Select, Skeleton, Stack, Text } from '@mantine/core'
 import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle'
 import { IconPlayerPause, IconPlayerPlay, IconSettings } from '../../lib/icons'
 import { Link } from 'react-router-dom'
@@ -9,6 +9,8 @@ import { t as now } from '@lingui/core/macro'
 import { SettingsSection } from './SettingsSection'
 import { useSettingsSummary } from '../../components/pageconversion/labels'
 import { formatBytes, formatDateTime, formatNumber } from '../../format'
+import { EmptyState } from '../../components/ui/EmptyState'
+import { ListError, listState } from '../../components/ui/ListState'
 import {
   usePageConversion,
   usePausePageConversion,
@@ -19,7 +21,10 @@ import {
 
 /** Converts stored pages to WebP, AVIF or JPEG XL: the current choice, the pass over the existing library, and the way into the wizard that changes either. */
 export function PageConversionSection() {
-  const { data: status } = usePageConversion()
+  const { t } = useLingui()
+  const statusQuery = usePageConversion()
+  const status = statusQuery.data
+  const phase = listState(statusQuery)
   const summarize = useSettingsSummary()
 
   return (
@@ -27,6 +32,15 @@ export function PageConversionSection() {
       id="page-conversion"
       title={<Trans>Page conversion</Trans>}
     >
+      {phase === 'pending' && <PageConversionSkeleton />}
+      {phase === 'offline' && <EmptyState compact title={t`Not available offline`} />}
+      {phase === 'error' && (
+        <ListError
+          title={t`Couldn't load page conversion`}
+          error={statusQuery.error}
+          onRetry={statusQuery.refetch}
+        />
+      )}
       {status && (
         <Stack>
           <Group justify="space-between" wrap="wrap" gap="sm">
@@ -85,6 +99,33 @@ export function PageConversionSection() {
         </Stack>
       )}
     </SettingsSection>
+  )
+}
+
+/** The card's group titles with bars where the values go, while the status loads. */
+function PageConversionSkeleton() {
+  return (
+    <Stack className="delayed-fallback" aria-busy>
+      <Stack gap={6}>
+        <SettingsGroupTitle>
+          <Trans>Current setting</Trans>
+        </SettingsGroupTitle>
+        <Skeleton h={12} w={240} maw="100%" radius="sm" />
+      </Stack>
+      <Divider />
+      <Stack gap={6}>
+        <SettingsGroupTitle>
+          <Trans>Existing library</Trans>
+        </SettingsGroupTitle>
+        <Skeleton h={12} w={220} maw="100%" radius="sm" />
+        <Skeleton h={12} w={280} maw="100%" radius="sm" />
+      </Stack>
+      <Divider />
+      <Stack gap={6}>
+        <Skeleton h={12} w={160} radius="sm" />
+        <Skeleton h={36} w={200} radius="sm" />
+      </Stack>
+    </Stack>
   )
 }
 

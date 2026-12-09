@@ -67,13 +67,16 @@ export const RemoveAGoal: Story = {
 export const Loading: Story = {
   parameters: { msw: settingsMsw(http.get(api('/progress/settings'), () => neverResolve())) },
   play: async ({ canvas }) => {
-    await expect(canvas.queryByRole('heading', { name: /Progress/ })).toBeNull()
+    await expect(await canvas.findByRole('heading', { name: /Progress/ })).toBeVisible()
+    await expect(canvas.queryByRole('switch')).toBeNull()
   },
 }
 
 export const LoadFailed: Story = {
   parameters: { msw: settingsMsw(http.get(api('/progress/settings'), () => failWith(500))) },
   play: async ({ canvas }) => {
-    await expect(canvas.queryByRole('heading', { name: /Progress/ })).toBeNull()
+    await expect(await canvas.findByRole('heading', { name: /Progress/ })).toBeVisible()
+    await expect(await canvas.findByText("Couldn't load your progress settings")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }

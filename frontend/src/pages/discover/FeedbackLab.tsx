@@ -1,4 +1,5 @@
 import { errorText } from '../../api/errorText'
+import { isOfflineUnavailable } from '../../api/client'
 import { useMemo, useState } from 'react'
 import { randomUUID } from '../../lib/uuid'
 import {
@@ -23,7 +24,8 @@ import { PanelTitle } from '../../components/ui/PanelTitle'
 import { TagChip } from '../../components/ui/TagChip'
 import { Panel } from '../../components/ui/Panel'
 import { EmptyState } from '../../components/ui/EmptyState'
-import { ErrorMessage } from '../../components/ErrorMessage'
+import { ListError, listState } from '../../components/ui/ListState'
+import { Note } from '../../components/ui/Note'
 import { SignalStatus, type SignalStatusInfo } from './SignalStatus'
 import { Callout } from '../../components/ui/Callout'
 
@@ -48,7 +50,9 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
   const { t } = useLingui()
   const phrase = usePhrase()
   const untitled = (id: number) => t`Catalogue title ${id}`
-  const { data: lab, isLoading, error } = useFeedbackLab()
+  const labQuery = useFeedbackLab()
+  const { data: lab, isError, error, refetch } = labQuery
+  const phase = listState(labQuery)
   const undo = useUndoFeedback()
   const { open: setManage, modal: manageModal } = useManageSignals()
   const full = layout === 'full'
@@ -220,10 +224,19 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
           </Panel>
         </Collapse>
 
-        {error && (
-          <Callout tone="danger" role="alert" title={t`Could not load your signals`}>
-            <ErrorMessage error={error} />
-          </Callout>
+        {phase === 'error' && <ListError title={t`Couldn't load your signals`} error={error} onRetry={refetch} />}
+        {phase === 'offline' && <EmptyState compact framed title={t`Not available offline`} />}
+        {phase === 'ready' && isError && !isOfflineUnavailable(error) && (
+          <Note
+            role="alert"
+            action={
+              <Button size="xs" variant="subtle" onClick={() => void refetch()}>
+                <Trans>Retry</Trans>
+              </Button>
+            }
+          >
+            <Trans>Couldn't refresh your signals. Showing what was loaded before.</Trans>
+          </Note>
         )}
         {actionError && (
           <Callout tone="danger" role="alert">
@@ -231,7 +244,7 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
           </Callout>
         )}
 
-        {isLoading && <SignalsSkeleton figures={full} />}
+        {phase === 'pending' && <SignalsSkeleton figures={full} />}
 
         {lab && summary && (
           <>

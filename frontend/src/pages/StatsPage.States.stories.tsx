@@ -102,6 +102,6 @@ export const ServerError: Story = {
     ],
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Could not load library stats')).toBeVisible()
+    await expect(await canvas.findByText("Couldn't load library stats")).toBeVisible()
   },
 }

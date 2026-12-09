@@ -9,6 +9,7 @@ import {
   NumberInput,
   PasswordInput,
   Select,
+  Skeleton,
   Stack,
   Switch,
   Text,
@@ -52,6 +53,7 @@ import type { MessageDescriptor } from '@lingui/core'
 import { SettingsSection } from '../pages/settings/SettingsSection'
 import { SettingsRow, SettingsRows, SettingsRowsBlock, type RowStatus } from './settings/SettingsRow'
 import { EmptyState } from './ui/EmptyState'
+import { ListError, listState } from './ui/ListState'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
 import { useLabel } from '../i18n-context'
@@ -371,6 +373,24 @@ function TypeIcon({ type }: { type: NotificationType }) {
   )
 }
 
+/** Connection rows while the list loads: the row's name, badge and summary lines as bars. */
+function ConnectionRowsSkeleton() {
+  return (
+    <div className="settings-rows delayed-fallback" aria-busy>
+      {[0, 1].map((i) => (
+        <div key={i} className="settings-row">
+          <div className="settings-row-head">
+            <div className="settings-row-text">
+              <Skeleton h={16} w={180} maw="100%" radius="sm" />
+              <Skeleton h={12} w={260} maw="100%" radius="sm" />
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function TypeBadge({ type }: { type: NotificationType }) {
   const renderLabel = useLabel()
   const { icon: Icon, color } = typeStyle(type)
@@ -387,7 +407,9 @@ export function NotificationsSection() {
   const renderLabel = useLabel()
   const { singleUser } = useAuth()
   const { data: providers } = useNotificationProviders()
-  const { data: connections, isError: connectionsError, refetch: refetchConnections } = useNotifications()
+  const connectionsQuery = useNotifications()
+  const connections = connectionsQuery.data
+  const phase = listState(connectionsQuery)
   const { data: tags } = useTags()
   const tagOptions = useTagOptions()
   const create = useCreateNotification()
@@ -468,12 +490,18 @@ export function NotificationsSection() {
       }
     >
 
-      {connectionsError ? (
+      {phase === 'pending' ? (
+        <ConnectionRowsSkeleton />
+      ) : phase === 'offline' ? (
         <SettingsRowsBlock>
-          <EmptyState
+          <EmptyState compact title={t`Not available offline`} />
+        </SettingsRowsBlock>
+      ) : phase === 'error' ? (
+        <SettingsRowsBlock>
+          <ListError
             title={t`Couldn't load notification connections`}
-            actionLabel={t`Retry`}
-            onAction={() => void refetchConnections()}
+            error={connectionsQuery.error}
+            onRetry={connectionsQuery.refetch}
           />
         </SettingsRowsBlock>
       ) : connections && connections.length > 0 ? (

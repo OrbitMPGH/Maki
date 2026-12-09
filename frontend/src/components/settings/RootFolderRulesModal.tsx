@@ -31,6 +31,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { DrillPanes } from '../ui/DrillPanes'
 import { DrillBack, DrillChoices, DrillRow, useDrillPages } from '../ui/DrillPanel'
 import { EmptyState } from '../ui/EmptyState'
+import { ListState, SkeletonRows } from '../ui/ListState'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { ConditionFieldPage, ConditionGroupRows } from './RuleConditions'
 import { conditionParents, savedGroups, useGroupsSummary } from './conditionGroups'
@@ -116,7 +117,8 @@ function RuleList({
 }) {
   const { t } = useLingui()
   const moveButton = useReorderFocus()
-  const { data: rules, isLoading } = useRootFolderRules()
+  const rulesQuery = useRootFolderRules()
+  const rules = rulesQuery.data
   const { data: folders } = useRootFolders()
   const summary = useGroupsSummary()
   const save = useSaveRootFolderRule()
@@ -137,13 +139,13 @@ function RuleList({
 
   return (
     <Stack gap="sm">
-      {!isLoading && list.length === 0 ? (
-        <EmptyState
-          compact
-          title={t`No rules yet`}
-        />
-      ) : (
-        list.map((rule, index) => {
+      <ListState
+        query={rulesQuery}
+        skeleton={<SkeletonRows rows={2} height={44} />}
+        errorTitle={t`Couldn't load your rules`}
+        empty={<EmptyState compact mood="asleep" title={t`No rules yet`} />}
+      >
+        {list.map((rule, index) => {
           const position = index + 1
           return (
             <Group key={rule.id} gap="sm" wrap="nowrap" align="flex-start">
@@ -200,8 +202,8 @@ function RuleList({
               </Group>
             </Group>
           )
-        })
-      )}
+        })}
+      </ListState>
 
       <ModalFooter>
         {list.length > 0 && (

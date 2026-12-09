@@ -33,6 +33,7 @@ import { useLabel } from '../i18n-context'
 import { NotificationVisual, RepeatPill, UnreadMark } from '../components/NotificationBell'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EmptyState } from '../components/ui/EmptyState'
+import { ListError, listState } from '../components/ui/ListState'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
 import { relativeTime } from '../components/ui/time'
@@ -112,8 +113,8 @@ export default function NotificationsPage() {
   const [category, setCategory] = useState<string | null>(null)
   const [clearing, setClearing] = useState(false)
 
-  const { data, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
-    useInbox({ unreadOnly })
+  const inbox = useInbox({ unreadOnly })
+  const { data, error, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = inbox
   const markRead = useMarkInboxRead()
   const markAll = useMarkAllInboxRead()
   const dismiss = useDismissInbox()
@@ -218,6 +219,7 @@ export default function NotificationsPage() {
   const groups = groupNotifications(items, i18n)
   const unread = data?.pages[0]?.unread ?? 0
   // A category only narrows the pages loaded so far, so an empty result may still have older matches.
+  const phase = listState(inbox, items.length)
   const olderMayMatch = category !== null && hasNextPage
 
   function open(item: InboxItem) {
@@ -289,15 +291,15 @@ export default function NotificationsPage() {
       </div>
 
       <div className="tab-panel-stage" {...tabFade}>
-        {isLoading ? (
+        {phase === 'pending' ? (
           <FeedSkeleton />
-        ) : isError ? (
-          <EmptyState
-            title={t`Couldn't load your notifications`}
-            actionLabel={t`Retry`}
-            onAction={() => void refetch()}
-          />
-        ) : items.length === 0 ? (
+        ) : phase === 'offline' ? (
+          <EmptyState compact framed title={t`Not available offline`} />
+        ) : phase === 'error' ? (
+          <Panel className="notifications-feed" p="md">
+            <ListError title={t`Couldn't load your notifications`} error={error} onRetry={refetch} />
+          </Panel>
+        ) : phase === 'empty' ? (
           <EmptyState
             compact
             framed

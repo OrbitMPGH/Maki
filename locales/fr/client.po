@@ -743,7 +743,7 @@ msgstr "{0, plural, one {Marqué comme regardé : # chapitre} many {Marqués com
 msgid "{0, plural, one {Moved # file to the recycle bin} other {Moved # files to the recycle bin}}"
 msgstr "{0, plural, one {# fichier déplacé vers la corbeille} many {# fichiers déplacés vers la corbeille} other {# fichiers déplacés vers la corbeille}}"
 
-#. placeholder {0}: deleteFilesPlan?.files ?? 0
+#. placeholder {0}: deleteFilesPlan.files
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "{0, plural, one {Moves # file to the recycle bin.} other {Moves # files to the recycle bin.}}"
@@ -9261,6 +9261,7 @@ msgid "Clear default"
 msgstr "Effacer la valeur par défaut"
 
 #: src/pages/ActivityPage.tsx
+#: src/pages/discover/ManageSignalsModal.tsx
 #, fuzzy
 msgid "Clear filters"
 msgstr "Effacer les filtres"
@@ -9304,6 +9305,7 @@ msgstr "Effacer la progression de lecture de {chapterLbl}"
 msgid "Clear records"
 msgstr "Effacer les enregistrements"
 
+#: src/components/LinkChaptersModal.tsx
 #: src/components/ui/SearchInput.tsx
 #, fuzzy
 msgid "Clear search"
@@ -10172,12 +10174,6 @@ msgstr "Impossible de lier cette connexion à un nouveau compte"
 msgid "Could not link that single sign-on account"
 msgstr "Impossible de lier ce compte d'authentification unique"
 
-#: src/pages/discover/AnimeSignalsSection.tsx
-#: src/pages/discover/ManageSignalsModal.tsx
-#, fuzzy
-msgid "Could not load anime signals: {reason}"
-msgstr "Impossible de charger les signaux de l'animé : {reason}"
-
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Could not load indexers from {backendName}: {indexersErrorMessage}"
@@ -10188,30 +10184,15 @@ msgstr "Impossible de charger les indexeurs depuis {backendName} : {indexersErro
 msgid "Could not load libraries from Kavita: {kavitaLibrariesErrorMessage}"
 msgstr "Impossible de charger les bibliothèques depuis Kavita : {kavitaLibrariesErrorMessage}"
 
-#: src/pages/stats/sections/LibrarySection.tsx
-#, fuzzy
-msgid "Could not load library stats"
-msgstr "Impossible de charger les statistiques de la bibliothèque"
-
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Could not load more recommendations."
 msgstr "Impossible de charger d'autres recommandations."
 
-#: src/components/notes/NotesPanel.tsx
-#, fuzzy
-msgid "Could not load the notes."
-msgstr "Impossible de charger les notes."
-
 #: src/pages/reader/ReaderPage.tsx
 #, fuzzy
 msgid "Could not load this chapter."
 msgstr "Impossible de charger ce chapitre."
-
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Could not load your habits. The server logs will say why."
-msgstr "Impossible de charger vos habitudes. Les journaux du serveur indiqueront pourquoi."
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -10222,11 +10203,6 @@ msgstr "Impossible de charger votre progression. Les journaux du serveur en indi
 #, fuzzy
 msgid "Could not load your shortlist"
 msgstr "Impossible de charger votre sélection"
-
-#: src/pages/discover/FeedbackLab.tsx
-#, fuzzy
-msgid "Could not load your signals"
-msgstr "Impossible de charger vos signaux"
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -10257,11 +10233,6 @@ msgstr "Impossible de lire la progression de {seriesFailed, plural, one {# séri
 #, fuzzy
 msgid "Could not read the groups on {unreachable} just now. You can still type a name."
 msgstr "Impossible de lire les groupes sur {unreachable} pour l'instant. Vous pouvez quand même taper un nom."
-
-#: src/pages/discover/TasteTab.tsx
-#, fuzzy
-msgid "Could not read your profile"
-msgstr "Impossible de lire votre profil"
 
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/home/ReadingCardMenu.tsx
@@ -10316,25 +10287,107 @@ msgstr "Impossible d'appliquer la règle"
 msgid "Couldn't be measured"
 msgstr "Mesure impossible"
 
+#: src/pages/discover/AnimeSignalsSection.tsx
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "Couldn't load anime signals"
+msgstr ""
+
+#: src/components/settings/DeclinedReleasesModal.tsx
+msgid "Couldn't load declined releases"
+msgstr ""
+
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "Couldn't load library growth"
+msgstr ""
+
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "Couldn't load library stats"
+msgstr ""
+
+#: src/components/discover/FollowingRail.tsx
+msgid "Couldn't load new titles from creators you follow"
+msgstr ""
+
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "Couldn't load notification connections"
 msgstr "Impossible de charger les connexions de notification"
+
+#: src/components/NotificationBell.tsx
+msgid "Couldn't load notifications"
+msgstr ""
+
+#: src/pages/settings/PageConversionSection.tsx
+msgid "Couldn't load page conversion"
+msgstr ""
+
+#: src/components/settings/UpgradeProfilesSection.tsx
+msgid "Couldn't load quality formats"
+msgstr ""
+
+#: src/components/settings/UpgradeProfilesSection.tsx
+msgid "Couldn't load quality profiles"
+msgstr ""
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Couldn't load requests"
 msgstr "Impossible de charger les demandes"
 
+#: src/components/discover/DiscoverReviews.tsx
+msgid "Couldn't load reviews"
+msgstr ""
+
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "Couldn't load scrobbling"
 msgstr "Impossible de charger le scrobbling"
 
+#: src/pages/stats/sections/ReadingSection.tsx
+msgid "Couldn't load series read mid-way"
+msgstr ""
+
+#: src/components/settings/UsersSection.tsx
+msgid "Couldn't load the accounts"
+msgstr ""
+
+#: src/components/series/CoverPicker.tsx
+#: src/pages/SeriesDetailPage.tsx
+msgid "Couldn't load the chapters"
+msgstr ""
+
 #: src/components/discover/DiscoverDetailModal.tsx
 #, fuzzy
 msgid "Couldn't load the details for this title."
 msgstr "Impossible de charger les détails de ce titre."
+
+#: src/components/import/IgnoredFoldersModal.tsx
+msgid "Couldn't load the ignored folders"
+msgstr ""
+
+#: src/components/series/CoverPicker.tsx
+msgid "Couldn't load the linked sources"
+msgstr ""
+
+#: src/components/series/MetadataHistoryModal.tsx
+msgid "Couldn't load the metadata history"
+msgstr ""
+
+#: src/components/settings/SecuritySection.tsx
+msgid "Couldn't load the network settings"
+msgstr ""
+
+#: src/components/notes/NotesPanel.tsx
+msgid "Couldn't load the notes"
+msgstr ""
+
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "Couldn't load the page image."
+msgstr ""
+
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "Couldn't load the preview"
+msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -10345,6 +10398,31 @@ msgstr "Impossible de charger la corbeille"
 #, fuzzy
 msgid "Couldn't load the release groups"
 msgstr "Impossible de charger les groupes"
+
+#: src/components/releases/ReleaseOutlookSummary.tsx
+msgid "Couldn't load the release outlook."
+msgstr ""
+
+#: src/components/LinkChaptersModal.tsx
+#: src/components/SeriesFilesSection.tsx
+msgid "Couldn't load the series folder"
+msgstr ""
+
+#: src/components/settings/SecuritySection.tsx
+msgid "Couldn't load the sign-in page settings"
+msgstr ""
+
+#: src/components/settings/SecuritySection.tsx
+msgid "Couldn't load the sign-in policy"
+msgstr ""
+
+#: src/components/settings/SecuritySection.tsx
+msgid "Couldn't load the single sign-on settings"
+msgstr ""
+
+#: src/pages/settings/UpscalingSection.tsx
+msgid "Couldn't load the upscaling settings"
+msgstr ""
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -10370,10 +10448,22 @@ msgstr "Impossible de charger cette section"
 msgid "Couldn't load this series' chapters"
 msgstr "Impossible de charger les chapitres de cette série"
 
+#: src/components/SourceCompareModal.tsx
+msgid "Couldn't load this source's pages."
+msgstr ""
+
 #: src/components/discover/DiscoverDetailModal.tsx
 #, fuzzy
 msgid "Couldn't load this title"
 msgstr "Impossible de charger ce titre"
+
+#: src/pages/stats/sections/HabitsSection.tsx
+msgid "Couldn't load your habits"
+msgstr ""
+
+#: src/pages/HomePage.tsx
+msgid "Couldn't load your Home layout. Showing the default one."
+msgstr ""
 
 #: src/pages/HomePage.tsx
 #, fuzzy
@@ -10385,15 +10475,53 @@ msgstr "Impossible de charger votre bibliothèque"
 msgid "Couldn't load your notifications"
 msgstr "Impossible de charger vos notifications"
 
+#: src/components/settings/ProgressSection.tsx
+msgid "Couldn't load your progress settings"
+msgstr ""
+
+#: src/pages/stats/sections/ReadingSection.tsx
+msgid "Couldn't load your reading"
+msgstr ""
+
 #: src/pages/HomePage.tsx
 #, fuzzy
 msgid "Couldn't load your reading progress"
 msgstr "Impossible de charger votre progression de lecture"
 
+#: src/pages/stats/sections/RhythmSection.tsx
+msgid "Couldn't load your reading rhythm"
+msgstr ""
+
+#: src/pages/settings/CustomRepositoriesPanel.tsx
+msgid "Couldn't load your repositories"
+msgstr ""
+
+#: src/components/settings/AutoTagRulesModal.tsx
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Couldn't load your rules"
+msgstr ""
+
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
 msgid "Couldn't load your shortcuts."
 msgstr "Impossible de charger vos raccourcis."
+
+#: src/pages/discover/FeedbackLab.tsx
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "Couldn't load your signals"
+msgstr ""
+
+#: src/components/TagManagerModal.tsx
+msgid "Couldn't load your tags"
+msgstr ""
+
+#: src/pages/stats/sections/TasteSection.tsx
+msgid "Couldn't load your taste"
+msgstr ""
+
+#: src/components/settings/FolderBrowserModal.tsx
+msgid "Couldn't open this folder"
+msgstr ""
 
 #: src/components/QueuePause.tsx
 #: src/components/series/SeriesQueuePause.tsx
@@ -10402,10 +10530,26 @@ msgstr "Impossible de charger vos raccourcis."
 msgid "Couldn't pause the downloads"
 msgstr "Impossible de mettre les téléchargements en pause"
 
+#: src/components/RenameSeriesModal.tsx
+msgid "Couldn't preview the renames"
+msgstr ""
+
 #: src/components/RatingImportModal.tsx
 #, fuzzy
 msgid "Couldn't reach {label}."
 msgstr "Impossible de joindre {label}."
+
+#: src/pages/discover/TasteTab.tsx
+msgid "Couldn't read your profile"
+msgstr ""
+
+#: src/components/ui/ListState.tsx
+msgid "Couldn't refresh this list. Showing what was loaded before."
+msgstr ""
+
+#: src/pages/discover/FeedbackLab.tsx
+msgid "Couldn't refresh your signals. Showing what was loaded before."
+msgstr ""
 
 #: src/components/QueueActions.tsx
 #, fuzzy
@@ -10449,6 +10593,14 @@ msgstr "Impossible d'enregistrer la règle"
 #, fuzzy
 msgid "Couldn't save the shortcuts"
 msgstr "Impossible d'enregistrer les raccourcis"
+
+#: src/components/import/ImportMatchFinder.tsx
+msgid "Couldn't search for that title"
+msgstr ""
+
+#: src/components/CommandPalette.tsx
+msgid "Couldn't search your library"
+msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -12917,7 +13069,6 @@ msgstr "devrait être lié comme <0/>"
 msgid "Export"
 msgstr "Exporter"
 
-#: src/components/SourceCompareModal.tsx
 #: src/components/ui/status.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/HealthPage.tsx
@@ -19470,9 +19621,8 @@ msgid "No feedback yet"
 msgstr "Aucun avis pour l'instant"
 
 #: src/components/LinkChaptersModal.tsx
-#, fuzzy
-msgid "No file matches that."
-msgstr "Aucun fichier ne correspond."
+msgid "No file matches \"{query}\""
+msgstr ""
 
 #: src/components/LinkChaptersModal.tsx
 #, fuzzy
@@ -19654,6 +19804,7 @@ msgstr "Aucune association trouvée."
 
 #: src/components/CatalogueBrowser.tsx
 #: src/components/CatalogueRules.tsx
+#: src/components/CommandPalette.tsx
 #: src/components/CreditPicker.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #: src/components/library/LibraryFilterPanel.tsx
@@ -19664,11 +19815,6 @@ msgstr "Aucune association trouvée."
 #, fuzzy
 msgid "No matches"
 msgstr "Aucune correspondance"
-
-#: src/components/CommandPalette.tsx
-#, fuzzy
-msgid "No matches."
-msgstr "Aucune correspondance."
 
 #: src/components/import/ManualImport.tsx
 #, fuzzy
@@ -19715,6 +19861,7 @@ msgstr "Aucune note sur cette page."
 msgid "No notices yet"
 msgstr "Aucune mention pour l'instant"
 
+#: src/components/NotificationBell.tsx
 #: src/pages/NotificationsPage.tsx
 #, fuzzy
 msgid "No notifications yet"
@@ -19766,9 +19913,8 @@ msgid "No outside tools connected. That's fine, sources download on their own."
 msgstr "Aucun outil externe n'est connecté. Ce n'est pas un problème, les sources téléchargent directement."
 
 #: src/components/pageconversion/SplitPreview.tsx
-#, fuzzy
-msgid "No page to preview yet. The preview uses the tallest page in your library."
-msgstr "Pas encore de page à prévisualiser. L'aperçu utilise la page la plus haute de votre bibliothèque."
+msgid "No page to preview yet."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -19801,9 +19947,8 @@ msgid "No quality profile assigned yet"
 msgstr "Aucun profil de qualité attribué pour l'instant"
 
 #: src/components/settings/UpgradeProfilesSection.tsx
-#, fuzzy
-msgid "No quality profiles yet. Series without one use whatever the instance default is set to."
-msgstr "Aucun profil de qualité pour l'instant. Les séries sans profil utilisent la valeur par défaut de l'instance."
+msgid "No quality profiles yet"
+msgstr ""
 
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
@@ -19845,6 +19990,14 @@ msgstr "Aucun créateur récurrent pour l'instant"
 #, fuzzy
 msgid "No repositories yet"
 msgstr "Aucun dépôt pour l'instant"
+
+#: src/pages/RequestsPage.tsx
+msgid "No requests yet"
+msgstr ""
+
+#: src/pages/RequestsPage.tsx
+msgid "No resolved requests"
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -19928,9 +20081,16 @@ msgid "No series use this root folder yet."
 msgstr "Aucune série n'utilise encore ce dossier racine."
 
 #: src/pages/discover/ManageSignalsModal.tsx
-#, fuzzy
-msgid "No shows match."
-msgstr "Aucune série ne correspond."
+msgid "No shows in this role"
+msgstr ""
+
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "No shows match \"{search}\""
+msgstr ""
+
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "No shows yet"
+msgstr ""
 
 #: src/pages/settings/IntegrationCards.tsx
 #, fuzzy
@@ -20034,9 +20194,16 @@ msgid "No timed reading yet"
 msgstr "Aucune lecture chronométrée pour l'instant"
 
 #: src/pages/discover/ManageSignalsModal.tsx
-#, fuzzy
-msgid "No titles match."
-msgstr "Aucun titre ne correspond."
+msgid "No titles match \"{search}\""
+msgstr ""
+
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "No titles under {filterLabel}"
+msgstr ""
+
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "No titles yet"
+msgstr ""
 
 #: src/components/SeriesScrobbleSection.tsx
 #, fuzzy
@@ -20210,12 +20377,37 @@ msgid "Not available"
 msgstr "Non disponible"
 
 #: src/api/client.ts
+#: src/components/discover/FollowingRail.tsx
+#: src/components/import/ImportMatchFinder.tsx
 #: src/components/library/LibraryTable.tsx
+#: src/components/LinkChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
+#: src/components/NotificationBell.tsx
+#: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/SplitPreview.tsx
+#: src/components/rails/CustomRailSection.tsx
+#: src/components/releases/ReleaseOutlookSummary.tsx
+#: src/components/RenameSeriesModal.tsx
+#: src/components/series/CoverPicker.tsx
 #: src/components/SeriesFilesSection.tsx
+#: src/components/settings/CreditGroupsModal.tsx
+#: src/components/settings/FolderBrowserModal.tsx
+#: src/components/settings/ProgressSection.tsx
+#: src/components/settings/SecuritySection.tsx
+#: src/components/settings/UpgradeProfilesSection.tsx
+#: src/components/settings/UsersSection.tsx
 #: src/components/ui/CoverCard.tsx
+#: src/components/ui/ListState.tsx
 #: src/components/ui/SeriesRow.tsx
+#: src/pages/discover/AnimeSignalsSection.tsx
+#: src/pages/discover/FeedbackLab.tsx
+#: src/pages/NotificationsPage.tsx
 #: src/pages/reader/ReaderPage.tsx
+#: src/pages/RequestsPage.tsx
 #: src/pages/SeriesDetailPage.tsx
+#: src/pages/settings/PageConversionSection.tsx
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/stats/StatsFailed.tsx
 #, fuzzy
 msgid "Not available offline"
 msgstr "Indisponible hors ligne"
@@ -20691,7 +20883,6 @@ msgid "Nothing from this series. Admins still get download failures."
 msgstr "Rien de cette série. Les administrateurs reçoivent toujours les échecs de téléchargement."
 
 #: src/components/CatalogueBrowser.tsx
-#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Nothing here"
 msgstr "Rien ici"
@@ -20793,9 +20984,8 @@ msgid "Nothing matches these filters"
 msgstr "Aucun résultat pour ces filtres"
 
 #: src/components/rails/CustomRailSection.tsx
-#, fuzzy
-msgid "Nothing matches this rail right now."
-msgstr "Aucun élément ne correspond à ce rail pour l'instant."
+msgid "Nothing matches this rail right now"
+msgstr ""
 
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -20973,11 +21163,6 @@ msgstr "Rien n'a été rétabli"
 #, fuzzy
 msgid "Nothing worth grabbing in the results"
 msgstr "Rien d'intéressant à récupérer dans les résultats"
-
-#: src/components/NotificationBell.tsx
-#, fuzzy
-msgid "Nothing yet"
-msgstr "Rien pour le moment"
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -23346,6 +23531,10 @@ msgstr "Noter cette série"
 msgid "Rate this series so far"
 msgstr "Noter cette série pour l'instant"
 
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "Rate, thumb or hide a title and it shows here."
+msgstr ""
+
 #: src/pages/discover/taste/TastePortrait.tsx
 #, fuzzy
 msgid "rated"
@@ -24490,6 +24679,7 @@ msgstr "Les versions que vous ignorez, et les torrents qui bloquent ou disparais
 msgid "Releasing"
 msgstr "En cours de publication"
 
+#: src/components/RelinkFilesModal.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Relink"
@@ -25641,24 +25831,22 @@ msgstr "Nouvelles tentatives"
 #: src/components/import/RecentImports.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/ImportReviewModal.tsx
-#: src/components/LinkFileToChaptersModal.tsx
-#: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/SplitPreview.tsx
 #: src/components/QueueActions.tsx
-#: src/components/rails/CustomRailSection.tsx
 #: src/components/RatingImportModal.tsx
+#: src/components/releases/ReleaseOutlookSummary.tsx
 #: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
-#: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/settings/RecycleBinModal.tsx
+#: src/components/ui/ListState.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/CreatorPage.tsx
+#: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/NotificationsPage.tsx
-#: src/pages/RequestsPage.tsx
 #: src/pages/ScrobblePage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -25688,7 +25876,6 @@ msgstr "Relancer les téléchargements en échec"
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/RequestsPage.tsx
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "Retrying…"
@@ -25805,11 +25992,6 @@ msgstr "Examiner la mise à jour"
 #, fuzzy
 msgid "Reviews"
 msgstr "Avis"
-
-#: src/components/discover/DiscoverReviews.tsx
-#, fuzzy
-msgid "Reviews couldn't be loaded right now."
-msgstr "Impossible de charger les avis pour l'instant."
 
 #: src/components/settings/AccountSection.tsx
 #, fuzzy
@@ -27610,6 +27792,10 @@ msgstr "Séries avec leur propre réglage"
 #, fuzzy
 msgid "Series without a year drop out once one is set."
 msgstr "Les séries sans année sont exclues dès qu'une année est définie."
+
+#: src/components/settings/UpgradeProfilesSection.tsx
+msgid "Series without one use whatever the instance default is set to."
+msgstr ""
 
 #: src/components/home/homeSectionDefs.ts
 #, fuzzy
@@ -30534,6 +30720,10 @@ msgstr "Les pages semblent agrandies à partir de pages d'environ {from}px de la
 msgid "The preview expired. Try again."
 msgstr "L'aperçu a expiré. Réessayez."
 
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "The preview uses the tallest page in your library."
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
 msgid "The profile and its reader settings are removed. This can't be undone."
@@ -30696,11 +30886,6 @@ msgstr "Le serveur le télécharge en ce moment. Cette page ouvre Maki automatiq
 #, fuzzy
 msgid "The server keeps working through every page of the open chapter, not only the next few, so fast stretches don't catch up with it. Pages left when you leave the chapter are cancelled."
 msgstr "Le serveur traite chaque page du chapitre ouvert, pas seulement les prochaines, pour que les passages rapides ne le rattrapent pas. Les pages restantes sont annulées quand vous quittez le chapitre."
-
-#: src/pages/stats/sections/LibrarySection.tsx
-#, fuzzy
-msgid "The server logs will say why."
-msgstr "Les journaux du serveur indiqueront la raison."
 
 #: src/api/client.ts
 #: src/api/reader.ts
@@ -31969,7 +32154,6 @@ msgstr "Proxys approuvés"
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/home/OfflineHome.tsx
 #: src/components/MetadataDumpProgress.tsx
-#: src/components/notes/NotesPanel.tsx
 #: src/components/pageconversion/PlanEstimate.tsx
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #: src/components/settings/OfflineReadingSection.tsx
@@ -31979,8 +32163,6 @@ msgstr "Proxys approuvés"
 #: src/pages/reader/ReaderPage.tsx
 #: src/pages/settings/UpscalingSection.tsx
 #: src/pages/settings/UpscalingSectionSetup.tsx
-#: src/pages/stats/sections/HabitsSection.tsx
-#: src/pages/stats/sections/LibrarySection.tsx
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
 msgid "Try again"

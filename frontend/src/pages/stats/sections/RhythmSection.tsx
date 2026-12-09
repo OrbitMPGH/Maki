@@ -4,6 +4,8 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { useActivityStats, useProgressSummary, useReadingHeatmap } from '../../../api/hooks'
 import { useStatsInsights, useStatsStanding } from '../../../api/stats'
 import { EmptyState } from '../../../components/ui/EmptyState'
+import { listState } from '../../../components/ui/ListState'
+import { StatsFailed } from '../StatsFailed'
 import { FigureStrip } from '../../../components/ui/FigureStrip'
 import { Panel } from '../../../components/ui/Panel'
 import { PanelTitle } from '../../../components/ui/PanelTitle'
@@ -26,13 +28,15 @@ function daySeconds(secondsByWeekdayHour: number[], day: number): number {
 export default function RhythmSection({ userId, range }: StatsSectionProps) {
   const { t, i18n } = useLingui()
 
-  const { data: activity } = useActivityStats(range.from, range.to, userId)
-  const { data: insights, isLoading } = useStatsInsights(
+  const activityQuery = useActivityStats(range.from, range.to, userId)
+  const { data: activity } = activityQuery
+  const insightsQuery = useStatsInsights(
     range.from,
     range.to,
     userId,
     !!activity?.readTrackingAvailable,
   )
+  const { data: insights } = insightsQuery
   const { data: standing } = useStatsStanding(userId, !!activity?.readTrackingAvailable)
   const { data: summary } = useProgressSummary(userId)
   const progressOn = summary?.enabled === true
@@ -75,7 +79,15 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
     )
   }
 
-  if (isLoading || !insights) {
+  const failed = [activityQuery, insightsQuery].find((q) => {
+    const phase = listState(q)
+    return phase === 'error' || phase === 'offline'
+  })
+  if (failed) {
+    return <StatsFailed title={t`Couldn't load your reading rhythm`} query={failed} />
+  }
+
+  if (!insights) {
     return (
       <div className="stats-grid-main" aria-hidden>
         <Panel p="md">

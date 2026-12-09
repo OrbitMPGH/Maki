@@ -60,7 +60,8 @@ export const ProfileError: Story = {
     msw: discoverPage(http.get(api('/recommendations/taste-profile'), () => failWith(500, 'The profile service is down'))),
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Could not read your profile')).toBeVisible()
+    await expect(await canvas.findByText("Couldn't read your profile")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 

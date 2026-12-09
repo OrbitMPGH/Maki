@@ -49,6 +49,7 @@ import { RestoreArchivedButton } from '../components/discover/ArchivedRestore'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
 import { EmptyState } from '../components/ui/EmptyState'
+import { ListError, listState } from '../components/ui/ListState'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
 import { okButtonVars } from '../components/ui/status'
@@ -80,7 +81,9 @@ export default function RequestsPage() {
   const renderLabel = useLabel()
 
   const [filter, setFilter] = useState<RequestFilter>('pending')
-  const { data: requests, isPending, error, refetch, isRefetching } = useSeriesRequests(filter)
+  const requestsQuery = useSeriesRequests(filter)
+  const { data: requests, error, refetch } = requestsQuery
+  const phase = listState(requestsQuery)
   const { data: rootFolders } = useRootFolders()
   const { data: librarySettings } = useLibrarySettings()
 
@@ -244,7 +247,7 @@ export default function RequestsPage() {
       )}
 
       <div className="tab-panel-stage" {...tabFade}>
-        {isPending ? (
+        {phase === 'pending' ? (
           <Stack gap="xs" aria-hidden>
             {[0, 1, 2].map((i) => (
               <Panel key={i} p="sm">
@@ -252,19 +255,22 @@ export default function RequestsPage() {
               </Panel>
             ))}
           </Stack>
-        ) : error && !requests ? (
-          <EmptyState
-            title={t`Couldn't load requests`}
-            description={error instanceof Error ? error.message : String(error)}
-            actionLabel={isRefetching ? t`Retrying…` : t`Retry`}
-            onAction={() => void refetch()}
-          />
-        ) : (requests?.length ?? 0) === 0 ? (
+        ) : phase === 'offline' ? (
+          <EmptyState compact framed title={t`Not available offline`} />
+        ) : phase === 'error' ? (
+          <ListError title={t`Couldn't load requests`} error={error} onRetry={refetch} />
+        ) : phase === 'empty' ? (
           <EmptyState
             compact
             framed
-            mood="asleep"
-            title={filter === 'pending' ? t`No pending requests` : t`Nothing here`}
+            mood={filter === 'pending' && isAdmin ? 'pleased' : 'asleep'}
+            title={
+              filter === 'pending'
+                ? t`No pending requests`
+                : filter === 'resolved'
+                  ? t`No resolved requests`
+                  : t`No requests yet`
+            }
           />
         ) : (
           <Stack gap="xs">

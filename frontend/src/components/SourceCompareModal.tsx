@@ -45,6 +45,7 @@ import type { QualityTierName } from '../api/upgrades'
 import { formatBytes } from '../format'
 import { useLabel } from '../i18n-context'
 import { MetaList } from './ui/MetaList'
+import { Note } from './ui/Note'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 
 const COLUMN_WIDTH = 300
@@ -691,9 +692,9 @@ export function SourceCompareModal({
                       )}
 
                       {panel.status === 'failed' ? (
-                        <Text size="xs" c="var(--ink-3)">
-                          {panel.error ?? <Trans>Failed</Trans>}
-                        </Text>
+                        <Note tone="danger">
+                          {panel.error ?? <Trans>Couldn't load this source's pages.</Trans>}
+                        </Note>
                       ) : panel.status === 'ready' ? (
                         <Stack gap="xs">
                           {panel.pages.map((page, pageIndex) =>

@@ -29,6 +29,8 @@ export const ThreeSources: Story = {
     const dialog = await dialogOf(canvasElement)
     await expect(await within(dialog).findByText('Source A')).toBeVisible()
     await expect(await within(dialog).findByText('Source B')).toBeVisible()
+    const failed = await within(dialog).findByText('The source did not answer in time')
+    await expect(failed.closest('.note')).toHaveAttribute('data-tone', 'danger')
   },
 }
 
