@@ -3,17 +3,24 @@ import { mswLoader } from 'msw-storybook-addon/csf3'
 import { configure } from 'storybook/test'
 import { notifications } from '../src/lib/toast'
 import { reloadA11yPrefs } from '../src/lib/a11yPrefs'
+import { resetSeriesPageWidths } from '../src/pages/reader/pageWidth'
 import '@mantine/core/styles.css'
-import '@fontsource-variable/onest'
-import '@fontsource-variable/bricolage-grotesque/opsz.css'
 import '../src/theme.css'
 import '../src/lib/tabIndicator'
+const isVitestBrowser = Boolean((globalThis as { __vitest_browser__?: boolean }).__vitest_browser__)
+if (!isVitestBrowser) {
+  void import('@fontsource-variable/onest')
+  void import('@fontsource-variable/bricolage-grotesque/opsz.css')
+}
 import { ACCENTS, BACKGROUNDS, DEFAULT_ACCENT, DEFAULT_BACKGROUND } from '../src/theme-context'
 import { loadFullLocale, SUPPORTED_LOCALES, type LocaleCode } from '../src/i18n'
-import { StoryProviders } from './StoryProviders'
+import { mountDefaultMantineStyles, StoryProviders } from './StoryProviders'
+import { getInitialize } from '../src/api/client'
 import type { MemoryRouterProps } from 'react-router-dom'
 import { NOW, readerMe, signedInAs } from './mocks/api'
 import { defaultHandlers, unmockedRequests } from './mocks'
+import { resetSettingsMockState } from './mocks/settings'
+import { resetDiscoverMockState } from './mocks/discover'
 
 /**
  * Story parameters this preview understands, on top of Storybook's own:
@@ -81,6 +88,10 @@ function resetBrowserState() {
   for (const node of document.querySelectorAll('body > .sr-live')) node.remove()
   // The Accessibility choices live on the root element, which every story in a file shares.
   reloadA11yPrefs()
+  // Reader page widths are cached per seriesId in a module-level Map across isolate: false stories.
+  resetSeriesPageWidths()
+  resetSettingsMockState()
+  resetDiscoverMockState()
 }
 
 // AppThemeProvider reads the choice from localStorage once on mount, so the toolbar writes it there
@@ -93,7 +104,9 @@ const withProviders: Decorator = (Story, { globals, parameters }) => {
     // Storage blocked: the defaults still render.
   }
   return (
-    <StoryProviders key={`${globals.background}-${globals.accent}-${globals.locale}`} router={parameters.router}
+    <StoryProviders
+      key={`${globals.background}-${globals.accent}-${globals.locale}`}
+      router={parameters.router}
       realMotion={parameters.realMotion}
     >
       <Story />
@@ -111,15 +124,16 @@ const preview: Preview = {
       // script"). msw patches fetch and XHR in the page when the API is missing, so hide it before
       // msw looks. Probed up front because a failed `worker.start()` leaves WebSocket patched and
       // cannot be started again. Images never go through fetch; main.ts serves those.
-      if ('serviceWorker' in navigator) {
+      const swDesc = Object.getOwnPropertyDescriptor(Navigator.prototype, 'serviceWorker')
+      if (navigator.webdriver) {
+        // Under Vitest browser mode, intercept fetch/XHR in-page instead of funneling 20 workers
+        // through Service Worker IPC, then restore navigator.serviceWorker for PWA feature checks.
+        delete (Navigator.prototype as { serviceWorker?: unknown }).serviceWorker
+      } else if ('serviceWorker' in navigator) {
         const sw = navigator.serviceWorker
         try {
           await sw.register('/mockServiceWorker.js')
-          // msw reloads the page if its worker is registered but not yet in control. On a fresh
-          // profile (every CI run) this registration is still installing when msw looks, and the
-          // reload kills whichever test file is running ("The iframe was reloaded during a test").
-          // The timeout covers a page that will never be controlled (a hard reload), where msw's
-          // own reload is the way out.
+          // Wait for controllerchange so msw's first-install location.reload() does not fire mid-test.
           if (!sw.controller) {
             await Promise.race([
               new Promise((resolve) => sw.addEventListener('controllerchange', resolve, { once: true })),
@@ -135,13 +149,28 @@ const preview: Preview = {
       // story and then applies `parameters.msw`, which therefore wins.
       const worker = setupWorker(...defaultHandlers)
       await worker.start({ quiet: true, onUnhandledRequest: 'bypass' })
+      if (navigator.webdriver && swDesc) {
+        Object.defineProperty(Navigator.prototype, 'serviceWorker', swDesc)
+      }
+      if (navigator.webdriver) {
+        // Warm /initialize.json and persistent Mantine stylesheets once per worker page.
+        mountDefaultMantineStyles()
+        await getInitialize().catch(() => {})
+      }
       return worker
     }),
     // main.tsx awaits the catalogue before the first render; without it every string renders as its id.
-    async ({ globals }) => {
-      await loadFullLocale(globals.locale as LocaleCode)
-      return {}
-    },
+    (() => {
+      let loadedLocale: LocaleCode | null = null
+      return async ({ globals }: { globals: Record<string, unknown> }) => {
+        const locale = globals.locale as LocaleCode
+        if (loadedLocale !== locale) {
+          await loadFullLocale(locale)
+          loadedLocale = locale
+        }
+        return {}
+      }
+    })(),
   ],
   async beforeEach({ msw, parameters }) {
     unmockedRequests.length = 0
@@ -198,7 +227,9 @@ const preview: Preview = {
       // 'todo' - show a11y violations in the test UI only
       // 'error' - fail CI on a11y violations
       // 'off' - skip a11y checks entirely
-      test: 'todo',
+      // Standalone `vitest run` (`VITEST_STORYBOOK === 'false'`) discards 'todo' reports after
+      // running axe-core on every story, so skip it there while keeping 'todo' in the Storybook UI.
+      test: import.meta.env.VITEST_STORYBOOK === 'false' ? 'off' : 'todo',
     },
   },
 }

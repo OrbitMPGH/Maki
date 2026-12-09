@@ -27,6 +27,7 @@ interface InitializeInfo {
 
 let initialize: Promise<InitializeInfo> | null = null
 let knownApiRoot: string | null = null
+let knownInitialize: InitializeInfo | null = null
 
 export interface MakiPreloadBag {
   init?: Promise<Response> | null
@@ -52,6 +53,11 @@ export function apiRootNow(): string | null {
   return knownApiRoot
 }
 
+/** The bootstrap payload once loaded, so remounts do not wait a render cycle to read it. */
+export function initializeNow(): InitializeInfo | null {
+  return knownInitialize
+}
+
 /**
  * Pre-authentication bootstrap. Carries no credential: it used to return the instance API key to
  * any anonymous caller, which made the key that guarded the API readable by anyone who could load
@@ -67,6 +73,7 @@ export function getInitialize(): Promise<InitializeInfo> {
     if (!res.ok) throw new Error(t`Failed to initialize`)
     const info = (await res.json()) as InitializeInfo
     knownApiRoot = info.apiRoot
+    knownInitialize = info
     return info
   })()
   initialize = pending
@@ -79,6 +86,7 @@ export function getInitialize(): Promise<InitializeInfo> {
 /** Forgets the bootstrap payload so the next caller re-reads it, for state that can change under a signed-out tab (SSO setup). */
 export function invalidateInitialize(): void {
   initialize = null
+  knownInitialize = null
 }
 
 /** Raised for a 401 so callers can distinguish "signed out" from a genuine request failure. */

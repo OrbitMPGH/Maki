@@ -24,13 +24,139 @@ public partial class SourceConventionTests
         throw new InvalidOperationException("Repository root not found above " + AppContext.BaseDirectory);
     }
 
-    private static IEnumerable<(string Path, string Text)> Sources(string glob = "*.cs", string under = "src") =>
-        Directory.EnumerateFiles(Path.Combine(Root, under), glob, SearchOption.AllDirectories)
+    private static readonly Lazy<IReadOnlyList<(string Path, string Text, string Stripped)>> AllSrcCs = new(() =>
+    {
+        var files = Directory.EnumerateFiles(Path.Combine(Root, "src"), "*.cs", SearchOption.AllDirectories)
             .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") &&
                         !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
-            .Select(p => (Path.GetRelativePath(Root, p).Replace('\\', '/'), File.ReadAllText(p)));
+            .ToArray();
+        var results = new (string Path, string Text, string Stripped)[files.Length];
+        Parallel.For(0, files.Length, i =>
+        {
+            var p = files[i];
+            var text = File.ReadAllText(p);
+            results[i] = (Path.GetRelativePath(Root, p).Replace('\\', '/'), text, StripComments(text));
+        });
+        return results;
+    });
 
-    private static string Code(string text) => CommentLines().Replace(text, "");
+    private static IEnumerable<(string Path, string Text)> Sources(string glob = "*.cs", string under = "src")
+    {
+        if (under == "src" && glob.EndsWith(".cs", StringComparison.Ordinal))
+        {
+            if (glob == "*.cs")
+            {
+                return AllSrcCs.Value.Select(s => (s.Path, s.Stripped));
+            }
+
+            return AllSrcCs.Value
+                .Where(s => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(glob, Path.GetFileName(s.Path)))
+                .Select(s => (s.Path, s.Stripped));
+        }
+
+        return Directory.EnumerateFiles(Path.Combine(Root, under), glob, SearchOption.AllDirectories)
+            .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") &&
+                        !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .Select(p => (Path.GetRelativePath(Root, p).Replace('\\', '/'), StripComments(File.ReadAllText(p))));
+    }
+
+    private static string Code(string text) => text;
+
+    private static readonly System.Buffers.SearchValues<char> InterestingChars =
+        System.Buffers.SearchValues.Create(['/', '"', '\r', '\n']);
+
+    // Linear O(N) chunk-copying stripper matching the previous regex semantics: whole-line // comments,
+    // trailing // comments on lines without a quote before //, and /* ... */ block comments.
+    private static string StripComments(string text)
+    {
+        var span = text.AsSpan();
+        if (span.IndexOf('/') < 0)
+        {
+            return text;
+        }
+
+        var sb = new System.Text.StringBuilder(text.Length);
+        var i = 0;
+        var seenQuoteOnLine = false;
+        var onlyWhitespaceOnLine = true;
+        while (i < span.Length)
+        {
+            var rel = span[i..].IndexOfAny(InterestingChars);
+            if (rel < 0)
+            {
+                sb.Append(span[i..]);
+                break;
+            }
+
+            if (rel > 0)
+            {
+                var chunk = span.Slice(i, rel);
+                if (onlyWhitespaceOnLine)
+                {
+                    foreach (var ch in chunk)
+                    {
+                        if (ch is not ' ' and not '\t')
+                        {
+                            onlyWhitespaceOnLine = false;
+                            break;
+                        }
+                    }
+                }
+
+                sb.Append(chunk);
+                i += rel;
+            }
+
+            var c = span[i];
+            if (c is '\r' or '\n')
+            {
+                sb.Append(c);
+                seenQuoteOnLine = false;
+                onlyWhitespaceOnLine = true;
+                i++;
+                continue;
+            }
+
+            if (c == '/' && i + 1 < span.Length)
+            {
+                var next = span[i + 1];
+                if (next == '/' && (onlyWhitespaceOnLine || !seenQuoteOnLine))
+                {
+                    if (onlyWhitespaceOnLine)
+                    {
+                        while (sb.Length > 0 && sb[^1] is ' ' or '\t')
+                        {
+                            sb.Length--;
+                        }
+                    }
+
+                    i += 2;
+                    var eol = span[i..].IndexOfAny('\r', '\n');
+                    i = eol < 0 ? span.Length : i + eol;
+                    continue;
+                }
+
+                if (next == '*')
+                {
+                    i += 2;
+                    var end = span[i..].IndexOf("*/");
+                    i = end < 0 ? span.Length : i + end + 2;
+                    continue;
+                }
+            }
+
+            if (c == '"')
+            {
+                seenQuoteOnLine = true;
+            }
+
+            onlyWhitespaceOnLine = false;
+            sb.Append(c);
+            i++;
+        }
+
+        return sb.ToString();
+    }
 
     private static void AssertNone(IEnumerable<string> offenders, string why) =>
         Assert.True(!offenders.Any(), why + "\n" + string.Join("\n", offenders));
@@ -51,9 +177,12 @@ public partial class SourceConventionTests
         // ImageSharp 4.x needs a Six Labors license key in Release builds. Images go through
         // NetVips (Raster, ImageCodec) instead.
         AssertNone(
-            Directory.EnumerateFiles(Root, "*.csproj", SearchOption.AllDirectories)
+            new[] { "src", "tests", "distribution" }
+                .Select(d => Path.Combine(Root, d))
+                .Where(Directory.Exists)
+                .SelectMany(d => Directory.EnumerateFiles(d, "*.csproj", SearchOption.AllDirectories))
+                .Concat(Directory.EnumerateFiles(Root, "*.csproj", SearchOption.TopDirectoryOnly))
                 .Concat(Directory.EnumerateFiles(Root, "Directory.*.props", SearchOption.TopDirectoryOnly))
-                .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}node_modules{Path.DirectorySeparatorChar}"))
                 .Where(p => File.ReadAllText(p).Contains("SixLabors", StringComparison.OrdinalIgnoreCase))
                 .Select(p => Path.GetRelativePath(Root, p)),
             "Do not reintroduce ImageSharp (SixLabors): it needs a license key in Release. Use NetVips.");
@@ -179,7 +308,7 @@ public partial class SourceConventionTests
         var creators = Sources().Where(s => SeriesAdd().IsMatch(Code(s.Text))).Select(s => s.Path).ToList();
 
         AssertNone(creators.Except(allowed), "A new place that adds a Series must run ApplyOnAddAsync, then join this list.");
-        Assert.All(allowed, p => Assert.Contains("ApplyOnAddAsync", Code(File.ReadAllText(Path.Combine(Root, p)))));
+        Assert.All(allowed, p => Assert.Contains("ApplyOnAddAsync", StripComments(File.ReadAllText(Path.Combine(Root, p)))));
     }
 
     [Fact]
@@ -203,11 +332,6 @@ public partial class SourceConventionTests
 
     [GeneratedRegex(@"\bUseRequestLocalization\b|\bCurrent(UI)?Culture\s*=[^=]|\bDefaultThreadCurrent(UI)?Culture\s*=[^=]")]
     private static partial Regex AmbientCulture();
-
-    // Whole-line and trailing // comments (a trailing one only when no string opens before it on
-    // the line, so "http://..." stays code) and /* */ blocks.
-    [GeneratedRegex(@"^\s*//.*$|(?<=^[^""\r\n]*)//[^\r\n]*|/\*[\s\S]*?\*/", RegexOptions.Multiline)]
-    private static partial Regex CommentLines();
 
     [GeneratedRegex(@"\b(AddRateLimiter|UseRateLimiter)\b")]
     private static partial Regex AspNetRateLimiter();

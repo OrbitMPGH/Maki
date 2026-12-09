@@ -43,18 +43,28 @@ public class OpdsKeyRotationTests : IDisposable
 
     private MakiDbContext NewContext() => new(_options);
 
+    private bool _clonedCheckpoint;
+
     private void MigrateTo(string target)
     {
-        using var db = NewContext();
-        db.Database.GetInfrastructure().GetRequiredService<IMigrator>().Migrate(target);
+        TestMigrations.CloneAt(_connection, target);
+        _clonedCheckpoint = true;
     }
 
     /// <summary>Migrates, then marks the placeholder account as just signed in, which a passwordless account needs to mint.</summary>
     private void MigrateToHead()
     {
-        using var db = NewContext();
-        db.Database.Migrate();
-        db.Users.ExecuteUpdate(s => s.SetProperty(u => u.LastLoginAt, DateTime.UtcNow));
+        if (!_clonedCheckpoint)
+        {
+            TestMigrations.CloneAt(_connection);
+        }
+        else
+        {
+            TestMigrations.Migrate(_connection);
+        }
+
+        using var update = NewContext();
+        update.Users.ExecuteUpdate(s => s.SetProperty(u => u.LastLoginAt, DateTime.UtcNow));
     }
 
     /// <summary>

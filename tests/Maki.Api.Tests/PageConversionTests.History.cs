@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO.Compression;
 using Maki.Api.Controllers;
 using Maki.Api.Jobs;
@@ -16,9 +17,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
 
-public sealed partial class PageConversionTests
+public sealed class PageConversionHistoryTests : PageConversionTestBase
 {
     private static readonly PageConversionSettings High = new(PageConversionFormat.Webp, PageConversionStop.High, false);
+
+    private static readonly ConcurrentDictionary<(int Pages, int Seed), byte[]> JpegFileCache = new();
 
     /// <summary>A measured JPEG chapter of <paramref name="pages"/> pages, so the middle third holds three.</summary>
     private (int ChapterId, int FileId, string Path) JpegFile(decimal number, int pages, Action<ChapterFile>? file = null,
@@ -33,19 +36,26 @@ public sealed partial class PageConversionTests
         var row = db.ChapterFiles.Single(f => f.Id == fileId);
         var path = Path.Combine(_world.Library, row.RelativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+        var bytes = JpegFileCache.GetOrAdd((pages, seed), static key =>
         {
-            for (var i = 0; i < pages; i++)
+            using var ms = new MemoryStream();
+            using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
             {
-                using var stream = zip.CreateEntry($"{i + 1:000}.jpg", CompressionLevel.NoCompression).Open();
-                stream.Write(ScanJpeg(500, 750, seed * 100 + i));
+                for (var i = 0; i < key.Pages; i++)
+                {
+                    using var stream = zip.CreateEntry($"{i + 1:000}.jpg", CompressionLevel.NoCompression).Open();
+                    stream.Write(ScanJpeg(320, 480, key.Seed * 100 + i));
+                }
             }
-        }
 
-        row.Size = new FileInfo(path).Length;
+            return ms.ToArray();
+        });
+        File.WriteAllBytes(path, bytes);
+
+        row.Size = bytes.Length;
         row.PageCount = pages;
-        row.MedianWidth = 500;
-        row.MedianHeight = 750;
+        row.MedianWidth = 320;
+        row.MedianHeight = 480;
         db.SaveChanges();
         return (chapterId, fileId!.Value, path);
     }
@@ -56,12 +66,6 @@ public sealed partial class PageConversionTests
         var result = await Service(db).ConvertAsync(fileId, PageConversionPlan.For(Webp), new PageConversionPassCache { PassId = passId },
             CancellationToken.None);
         Assert.Equal(FileConversionStatus.Converted, result.Status);
-    }
-
-    private PageConversionHistory History(int fileId)
-    {
-        using var db = _world.Db.NewContext();
-        return db.PageConversionHistory.AsNoTracking().Where(h => h.ChapterFileId == fileId).OrderBy(h => h.Id).Last();
     }
 
     [Fact]
@@ -427,17 +431,6 @@ public sealed partial class PageConversionTests
 
         Assert.Equal("cancelled", service.Current.State);
         Assert.Null(service.Current.Error);
-    }
-
-    private (PageConversionUndoService Undo, KavitaScanService Kavita, PageConversionWorker Worker) Undo(MakiDbContext db,
-        Func<string, string, bool>? move = null)
-    {
-        var kavita = new KavitaScanService(new KavitaClient(new StubHttpClientFactory("{}")), _world.Settings,
-            _world.Db.ScopeFactory(), NullLogger<KavitaScanService>.Instance);
-        var worker = new PageConversionWorker(_world.Db.ScopeFactory(), new SettingsService(_world.Db.ScopeFactory()),
-            NullLogger<PageConversionWorker>.Instance);
-        return (new PageConversionUndoService(db, _world.Archives, kavita, worker, new PageConversionPlanService(db),
-            new TestLocalizer(), NullLogger<PageConversionUndoService>.Instance) { MoveFile = move }, kavita, worker);
     }
 
     [Fact]

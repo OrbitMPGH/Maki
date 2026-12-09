@@ -21,6 +21,11 @@ export function saveSeriesPageWidth(seriesId: number, width: number): void {
   }).catch(() => {})
 }
 
+/** Clears cached per-series widths between Storybook stories sharing one iframe (`isolate: false`). */
+export function resetSeriesPageWidths(): void {
+  saved.clear()
+}
+
 /** Whether the fit sizes pages from their pixels, which is where the series' page width applies. */
 export function sizedByPixels(mode: ReaderMode, fit: ReaderFit): boolean {
   return fit === 'original' || (mode === 'vertical' && fit === 'height')

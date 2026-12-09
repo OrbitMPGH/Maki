@@ -15,17 +15,16 @@ public class RecommendationFeedbackMigrationTests
         using var connection = new SqliteConnection("DataSource=:memory:");
         connection.Open();
         var options = new DbContextOptionsBuilder<MakiDbContext>().UseSqlite(connection).Options;
+        TestMigrations.CloneAt(connection, "20260915094925_AddSeriesAltTitleLanguages");
         using (var before = new MakiDbContext(options))
         {
-            before.Database.GetInfrastructure().GetRequiredService<IMigrator>()
-                .Migrate("20260915094925_AddSeriesAltTitleLanguages");
             before.Database.ExecuteSqlRaw(
                 "INSERT INTO AppConfig (Key, Value) VALUES ('feedback-migration-fixture', 'preserve-me')");
         }
 
+        TestMigrations.Migrate(connection);
         using (var after = new MakiDbContext(options))
         {
-            after.Database.Migrate();
             Assert.Equal("preserve-me", after.AppConfig.AsNoTracking()
                 .Single(x => x.Key == "feedback-migration-fixture").Value);
             Assert.Empty(after.RecommendationFeedback);

@@ -99,7 +99,7 @@ public sealed class UpscaleWorkerTests : IDisposable
         try
         {
             await WaitForSentAsync(2);
-            await Task.Delay(200);
+            await Task.Delay(50);
             _queue.Replace(1, 7, "span-s", [Item(1)]);
             await WaitForSentAsync(4);
             Assert.Equal([0, 0], upscaler.ReleasesAtCall);
@@ -111,7 +111,7 @@ public sealed class UpscaleWorkerTests : IDisposable
             }
 
             Assert.Equal(1, upscaler.Releases);
-            await Task.Delay(1500);
+            await Task.Delay(1200);
             Assert.Equal(1, upscaler.Releases);
         }
         finally
@@ -125,14 +125,14 @@ public sealed class UpscaleWorkerTests : IDisposable
     {
         var upscaler = new ReleasingUpscaler { Holds = false };
         var worker = NewWorker(upscaler);
-        worker.WorkingMemoryReleaseAfter = TimeSpan.FromMilliseconds(200);
+        worker.WorkingMemoryReleaseAfter = TimeSpan.FromMilliseconds(50);
         _queue.Replace(1, 7, "span-s", [Item(0)]);
 
         await worker.StartAsync(default);
         try
         {
             await WaitForSentAsync(2);
-            await Task.Delay(1000);
+            await Task.Delay(200);
         }
         finally
         {
@@ -149,7 +149,7 @@ public sealed class UpscaleWorkerTests : IDisposable
     {
         var upscaler = new ReleasingUpscaler { DeferFirstRelease = true };
         var worker = NewWorker(upscaler);
-        worker.WorkingMemoryReleaseAfter = TimeSpan.FromMilliseconds(200);
+        worker.WorkingMemoryReleaseAfter = TimeSpan.FromMilliseconds(50);
         _queue.Replace(1, 7, "span-s", [Item(0)]);
 
         await worker.StartAsync(default);
@@ -163,7 +163,7 @@ public sealed class UpscaleWorkerTests : IDisposable
             }
 
             Assert.Equal(2, upscaler.Releases);
-            await Task.Delay(500);
+            await Task.Delay(150);
             Assert.Equal(2, upscaler.Releases);
         }
         finally
@@ -177,7 +177,7 @@ public sealed class UpscaleWorkerTests : IDisposable
     {
         var upscaler = new StagedUpscaler { HoldsMemory = true };
         var worker = NewWorker(upscaler);
-        worker.WorkingMemoryReleaseAfter = TimeSpan.FromSeconds(1);
+        worker.WorkingMemoryReleaseAfter = TimeSpan.FromMilliseconds(350);
         _queue.Replace(1, 7, "span-s", [Item(0)]);
 
         await worker.StartAsync(default);
@@ -185,10 +185,10 @@ public sealed class UpscaleWorkerTests : IDisposable
         {
             upscaler.Release(0);
             await WaitForSentAsync(2);
-            // The release is now due a second after page 0. Page 1's finish stays open well past that.
+            // The release is now due 350 ms after page 0. Page 1's finish stays open well past that.
             _queue.Replace(1, 7, "span-s", [Item(1)]);
             await upscaler.Finishing(1).Task.WaitAsync(Wait);
-            await Task.Delay(1500);
+            await Task.Delay(450);
             Assert.Equal(0, upscaler.Releases);
 
             upscaler.Release(1);

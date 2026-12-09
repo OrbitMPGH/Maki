@@ -28,12 +28,20 @@ public sealed class CustomRepositoryServiceTests : IDisposable
     private readonly CustomRepositoryStore _repositories;
     private readonly RecordingInbox _inbox = new();
 
+    private sealed class AdvancingClock : TimeProvider
+    {
+        private long _ticks = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero).UtcTicks;
+
+        public override DateTimeOffset GetUtcNow() =>
+            new(Interlocked.Add(ref _ticks, TimeSpan.TicksPerMinute), TimeSpan.Zero);
+    }
+
     public CustomRepositoryServiceTests()
     {
         _store = new CustomSourceStore(_settings);
         _factory = new CustomSourceFactory(
             new CustomSourceFetcher(_web, new FlareSolverrClient(_web), _settings, NullLogger<ChallengeAwareFetcher>.Instance),
-            _web, new CustomSourceThrottle());
+            _web, new CustomSourceThrottle(new AdvancingClock()));
         _registry = new SourceRegistry([], [new CustomSourceProvider(_store, _factory, NullLogger<CustomSourceProvider>.Instance)]);
         _repositories = new CustomRepositoryStore(_settings);
 

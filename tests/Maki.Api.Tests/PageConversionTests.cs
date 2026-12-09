@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using Maki.Api.Controllers;
@@ -20,61 +21,78 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
 
-public sealed partial class PageConversionTests : IDisposable
+public abstract class PageConversionTestBase : IDisposable
 {
-    private readonly UpgradeWorld _world = new UpgradeWorld().Seed();
-    private static readonly PageConversionSettings Webp = new(PageConversionFormat.Webp, PageConversionStop.Balanced, false);
+    private protected readonly UpgradeWorld _world = new UpgradeWorld().Seed();
+    protected static readonly PageConversionSettings Webp = new(PageConversionFormat.Webp, PageConversionStop.Balanced, false);
 
     public void Dispose() => _world.Dispose();
 
+    private static readonly ConcurrentDictionary<(int Width, int Height, int Seed, int Quality), byte[]> ScanJpegCache = new();
+
     /// <summary>Gradients with fine grain, which a JPEG at 95 stores at several bits per pixel.</summary>
-    private static byte[] ScanJpeg(int width, int height, int seed, int quality = 95)
-    {
-        var image = new Raster(width, height, bands: 3);
-        var random = new Random(seed);
-        for (var y = 0; y < height; y++)
-        for (var x = 0; x < width; x++)
+    protected static byte[] ScanJpeg(int width, int height, int seed, int quality = 95) =>
+        ScanJpegCache.GetOrAdd((width, height, seed, quality), static key =>
         {
-            var tone = (byte)Math.Clamp((x + y) * 200 / (width + height) + random.Next(24), 0, 255);
-            image[x, y] = new Rgba(tone, tone, tone);
-        }
+            var (w, h, s, q) = key;
+            var image = new Raster(w, h, bands: 3);
+            var random = new Random(s);
+            for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+            {
+                var tone = (byte)Math.Clamp((x + y) * 200 / (w + h) + random.Next(24), 0, 255);
+                image[x, y] = new Rgba(tone, tone, tone);
+            }
 
-        return image.EncodeJpeg(quality);
-    }
+            return image.EncodeJpeg(q);
+        });
 
-    private static void WriteJpegCbz(string path, int pages, int quality = 95)
+    private static readonly ConcurrentDictionary<(int Pages, int Quality), byte[]> JpegCbzCache = new();
+
+    protected static void WriteJpegCbz(string path, int pages, int quality = 95)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
-        using (var writer = new StreamWriter(zip.CreateEntry("ComicInfo.xml").Open()))
+        var bytes = JpegCbzCache.GetOrAdd((pages, quality), static key =>
         {
-            writer.Write("<ComicInfo><Series>Series</Series></ComicInfo>");
-        }
+            using var ms = new MemoryStream();
+            using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                using (var writer = new StreamWriter(zip.CreateEntry("ComicInfo.xml").Open()))
+                {
+                    writer.Write("<ComicInfo><Series>Series</Series></ComicInfo>");
+                }
 
-        for (var i = 0; i < pages; i++)
-        {
-            using var stream = zip.CreateEntry($"{i + 1:000}.jpg", CompressionLevel.NoCompression).Open();
-            stream.Write(ScanJpeg(500, 750, i, quality));
-        }
+                var (w, h) = key.Quality < 80 ? (500, 750) : (200, 300);
+                for (var i = 0; i < key.Pages; i++)
+                {
+                    using var stream = zip.CreateEntry($"{i + 1:000}.jpg", CompressionLevel.NoCompression).Open();
+                    stream.Write(ScanJpeg(w, h, i, key.Quality));
+                }
+            }
+
+            return ms.ToArray();
+        });
+        File.WriteAllBytes(path, bytes);
     }
 
     /// <summary>A chapter with a measured JPEG archive on disk, as a download would have left it.</summary>
-    private (int ChapterId, int FileId, string Path) JpegChapter(decimal number, int quality = 95)
+    protected (int ChapterId, int FileId, string Path) JpegChapter(decimal number, int quality = 95, int pages = 1)
     {
         var (chapterId, fileId) = _world.Chapter(number, f => f.ImageFormat = "jpg");
         using var db = _world.Db.NewContext();
         var file = db.ChapterFiles.Single(f => f.Id == fileId);
         var path = Path.Combine(_world.Library, file.RelativePath);
-        WriteJpegCbz(path, 3, quality);
+        WriteJpegCbz(path, pages, quality);
+        var (w, h) = quality < 80 ? (500, 750) : (200, 300);
         file.Size = new FileInfo(path).Length;
-        file.PageCount = 3;
-        file.MedianWidth = 500;
-        file.MedianHeight = 750;
+        file.PageCount = pages;
+        file.MedianWidth = w;
+        file.MedianHeight = h;
         db.SaveChanges();
         return (chapterId, fileId!.Value, path);
     }
 
-    private PageConversionService Service(MakiDbContext db, Func<string, string, bool>? hardlink = null,
+    protected PageConversionService Service(MakiDbContext db, Func<string, string, bool>? hardlink = null,
         Action<string, string>? moveOver = null,
         Func<string, string, PageConversionSettings, CancellationToken, Task<ArchiveConversionResult>>? converter = null,
         Func<string, long?>? freeSpace = null, bool? copiesSource = null, ReaderArchiveCache? archives = null,
@@ -98,41 +116,120 @@ public sealed partial class PageConversionTests : IDisposable
             DropCache = path => dropped?.Add(Path.GetFullPath(path))
         };
 
-    private string[] TmpFiles() =>
+    protected string[] TmpFiles() =>
         Directory.Exists(Path.Combine(_world.Library, ".maki", "tmp"))
             ? Directory.GetFiles(Path.Combine(_world.Library, ".maki", "tmp"))
             : [];
 
-    private async Task<FileConversion> ConvertAsync(int fileId)
+    protected async Task<FileConversion> ConvertAsync(int fileId)
     {
         using var db = _world.Db.NewContext();
         return await Service(db).ConvertAsync(fileId, Webp, CancellationToken.None);
     }
 
-    private ChapterFile Row(int fileId)
+    protected ChapterFile Row(int fileId)
     {
         using var db = _world.Db.NewContext();
         return db.ChapterFiles.AsNoTracking().Single(f => f.Id == fileId);
     }
 
-    private static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+    protected static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
 
-    private string[] TrashedOriginals() =>
+    protected static int HardLinkCount(string path) => Maki.Core.Paths.HardLinks.Count(path) ?? 1;
+
+    protected string[] TrashedOriginals() =>
         Directory.Exists(UpgradeTrash.SeriesFolder(_world.Library, _world.SeriesId))
             ? Directory.GetFiles(UpgradeTrash.SeriesFolder(_world.Library, _world.SeriesId), PageConversionService.TrashPrefix + "*")
             : [];
 
-    private void EnableConversion(string format = "webp")
+    protected void EnableConversion(string format = "webp")
     {
         using var db = _world.Db.NewContext();
         db.AppConfig.Add(new AppConfigEntry { Key = SettingKeys.PageConversionFormat, Value = format });
         db.SaveChanges();
     }
 
+    protected PageConversionWorker QueueWorker(Func<MakiDbContext, PageConversionService>? service = null)
+    {
+        var services = new ServiceCollection();
+        services.AddScoped(_ => _world.Db.NewContext());
+        services.AddScoped(sp => (service ?? (db => Service(db)))(sp.GetRequiredService<MakiDbContext>()));
+        return new PageConversionWorker(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
+            new SettingsService(_world.Db.ScopeFactory()), NullLogger<PageConversionWorker>.Instance)
+        {
+            DelayBetweenFiles = TimeSpan.Zero,
+            BusyRetry = TimeSpan.Zero,
+            FailedRetry = TimeSpan.Zero
+        };
+    }
+
+    protected PageConversionController Controller(MakiDbContext db, PageConversionWorker? worker = null) => new(db,
+        new SettingsService(_world.Db.ScopeFactory()),
+        worker ?? new PageConversionWorker(_world.Db.ScopeFactory(), new SettingsService(_world.Db.ScopeFactory()),
+            NullLogger<PageConversionWorker>.Instance) { DelayBetweenFiles = TimeSpan.Zero },
+        new PageConversionPreviewService(db, _world.Paths, NullLogger<PageConversionPreviewService>.Instance),
+        new PageConversionPlanService(db), new TestLocalizer());
+
+    protected PageConversionController.StatusDto Saved(IActionResult result) =>
+        Assert.IsType<PageConversionController.StatusDto>(Assert.IsType<OkObjectResult>(result).Value);
+
+    protected PageConversionHistory History(int fileId)
+    {
+        using var db = _world.Db.NewContext();
+        return db.PageConversionHistory.AsNoTracking().Where(h => h.ChapterFileId == fileId).OrderBy(h => h.Id).Last();
+    }
+
+    protected (PageConversionUndoService Undo, KavitaScanService Kavita, PageConversionWorker Worker) Undo(MakiDbContext db,
+        Func<string, string, bool>? move = null)
+    {
+        var kavita = new KavitaScanService(new KavitaClient(new StubHttpClientFactory("{}")), _world.Settings,
+            _world.Db.ScopeFactory(), NullLogger<KavitaScanService>.Instance);
+        var worker = new PageConversionWorker(_world.Db.ScopeFactory(), new SettingsService(_world.Db.ScopeFactory()),
+            NullLogger<PageConversionWorker>.Instance) { DelayBetweenFiles = TimeSpan.Zero };
+        return (new PageConversionUndoService(db, _world.Archives, kavita, worker, new PageConversionPlanService(db),
+            new TestLocalizer(), NullLogger<PageConversionUndoService>.Instance) { MoveFile = move }, kavita, worker);
+    }
+
+    protected void Stamp(int fileId, string? checkedWith, string? originalFormat = null)
+    {
+        using var db = _world.Db.NewContext();
+        var file = db.ChapterFiles.Single(f => f.Id == fileId);
+        file.ConversionCheckedAtUtc = DateTime.UtcNow;
+        file.CheckedWith = checkedWith;
+        file.OriginalImageFormat = originalFormat;
+        db.SaveChanges();
+    }
+
+    /// <summary>A queued file, as a download leaves it, or without a source chapter id as a torrent import does.</summary>
+    protected (int ChapterId, int FileId, string Path) QueuedChapter(decimal number, bool torrent = false)
+    {
+        var (chapterId, fileId, path) = JpegChapter(number);
+        using var db = _world.Db.NewContext();
+        var file = db.ChapterFiles.Single(f => f.Id == fileId);
+        file.ConversionQueuedAtUtc = DateTime.UtcNow;
+        if (torrent)
+        {
+            file.SourceChapterId = null;
+        }
+
+        db.SaveChanges();
+        return (chapterId, fileId, path);
+    }
+
+    protected SeriesController SeriesController(MakiDbContext db) =>
+        new(new TestLocalizer(), db, null!, null!, null!, null!, null!, null!, null!, null!,
+            null!, null!, null!, null!, null!, null!, null!, null!, null!, null!,
+            new SourceAvailability(_world.Settings, new SourceRegistry([])), null!, null!, null!, null!,
+            NullLogger<SeriesController>.Instance);
+}
+
+public sealed class PageConversionTests : PageConversionTestBase
+{
+
     [Fact]
     public async Task A_library_file_is_converted_in_place_and_its_original_waits_in_the_upgrade_trash()
     {
-        var (_, fileId, path) = JpegChapter(1);
+        var (_, fileId, path) = JpegChapter(1, pages: 3);
         var before = Row(fileId);
         var originalHash = Hash(path);
 
@@ -161,8 +258,6 @@ public sealed partial class PageConversionTests : IDisposable
         Assert.Equal(FileConversionStatus.Unchanged, (await ConvertAsync(fileId)).Status);
         Assert.Single(TrashedOriginals());
     }
-
-    private static int HardLinkCount(string path) => Maki.Core.Paths.HardLinks.Count(path) ?? 1;
 
     [Fact]
     public async Task A_converted_file_scores_exactly_as_it_did_before()
@@ -305,7 +400,7 @@ public sealed partial class PageConversionTests : IDisposable
         EnableConversion();
         Directory.CreateDirectory(_world.Library);
         var (chapterId, _) = _world.Chapter(1, withFile: false);
-        var jpegs = Enumerable.Range(0, 3).Select(i => ScanJpeg(500, 750, i)).ToList();
+        var jpegs = Enumerable.Range(0, 3).Select(i => ScanJpeg(320, 480, i)).ToList();
         _world.OfficialPages = c => new ChapterPages(
             [.. jpegs.Select((bytes, i) => new PageRequest($"https://official.test/{c.SourceChapterId}/{i}.jpg", Data: bytes))]);
         int itemId;
@@ -356,7 +451,7 @@ public sealed partial class PageConversionTests : IDisposable
     {
         EnableConversion();
         var (chapterId, fileId) = _world.Chapter(1, onDisk: true);
-        var jpegs = Enumerable.Range(0, 20).Select(i => ScanJpeg(1500, 2250, i, quality: 92)).ToList();
+        var jpegs = Enumerable.Range(0, 20).Select(i => ScanJpeg(1200, 1500, i % 2, quality: 92)).ToList();
         _world.OfficialPages = c => new ChapterPages(
             [.. jpegs.Select((bytes, i) => new PageRequest($"https://official.test/{c.SourceChapterId}/{i}.jpg", Data: bytes))]);
         var itemId = _world.QueueUpgrade(chapterId, fileId!.Value);
@@ -381,40 +476,10 @@ public sealed partial class PageConversionTests : IDisposable
         Assert.All(Maki.Core.Reading.CbzReader.PageNames(zip), n => Assert.EndsWith(".webp", n));
     }
 
-    /// <summary>A queued file, as a download leaves it, or without a source chapter id as a torrent import does.</summary>
-    private (int ChapterId, int FileId, string Path) QueuedChapter(decimal number, bool torrent = false)
-    {
-        var (chapterId, fileId, path) = JpegChapter(number);
-        using var db = _world.Db.NewContext();
-        var file = db.ChapterFiles.Single(f => f.Id == fileId);
-        file.ConversionQueuedAtUtc = DateTime.UtcNow;
-        if (torrent)
-        {
-            file.SourceChapterId = null;
-        }
-
-        db.SaveChanges();
-        return (chapterId, fileId, path);
-    }
-
-    private PageConversionWorker QueueWorker(Func<MakiDbContext, PageConversionService>? service = null)
-    {
-        var services = new ServiceCollection();
-        services.AddScoped(_ => _world.Db.NewContext());
-        services.AddScoped(sp => (service ?? (db => Service(db)))(sp.GetRequiredService<MakiDbContext>()));
-        return new PageConversionWorker(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
-            new SettingsService(_world.Db.ScopeFactory()), NullLogger<PageConversionWorker>.Instance)
-        {
-            DelayBetweenFiles = TimeSpan.Zero,
-            BusyRetry = TimeSpan.Zero,
-            FailedRetry = TimeSpan.Zero
-        };
-    }
-
     [Fact]
     public async Task The_pages_the_probe_converted_go_into_the_converted_archive()
     {
-        var (_, fileId, path) = JpegChapter(1);
+        var (_, fileId, path) = JpegChapter(1, pages: 3);
         var carried = new List<IReadOnlyList<ProbedPage>?>();
         using var db = _world.Db.NewContext();
 
@@ -630,7 +695,7 @@ public sealed partial class PageConversionTests : IDisposable
         EnableConversion();
         var (_, fileId, _) = JpegChapter(1);
         var settings = new SettingsService(_world.Db.ScopeFactory());
-        var worker = new PageConversionWorker(_world.Db.ScopeFactory(), settings, NullLogger<PageConversionWorker>.Instance);
+        var worker = new PageConversionWorker(_world.Db.ScopeFactory(), settings, NullLogger<PageConversionWorker>.Instance) { DelayBetweenFiles = TimeSpan.Zero };
 
         await worker.StartPassAsync(CancellationToken.None);
         await worker.PauseAsync(CancellationToken.None);
@@ -639,13 +704,6 @@ public sealed partial class PageConversionTests : IDisposable
         Assert.Null(Row(fileId).ConversionCheckedAtUtc);
         Assert.Equal(PageConversionPassState.Paused, (await worker.SnapshotAsync(CancellationToken.None)).State);
     }
-
-    private PageConversionController Controller(MakiDbContext db, PageConversionWorker? worker = null) => new(db,
-        new SettingsService(_world.Db.ScopeFactory()),
-        worker ?? new PageConversionWorker(_world.Db.ScopeFactory(), new SettingsService(_world.Db.ScopeFactory()),
-            NullLogger<PageConversionWorker>.Instance),
-        new PageConversionPreviewService(db, _world.Paths, NullLogger<PageConversionPreviewService>.Instance),
-        new PageConversionPlanService(db), new TestLocalizer());
 
     [Fact]
     public async Task Changing_the_format_puts_files_left_as_they_were_back_in_line_but_not_converted_ones()
@@ -672,7 +730,10 @@ public sealed partial class PageConversionTests : IDisposable
         Assert.NotNull(Row(converted).ConversionCheckedAtUtc);
         Assert.Null(Row(untouched).ConversionCheckedAtUtc);
     }
+}
 
+public sealed class PageConversionSwapTests : PageConversionTestBase
+{
     [Fact]
     public async Task Bad_settings_and_a_pass_with_conversion_off_are_refused()
     {
@@ -715,9 +776,6 @@ public sealed partial class PageConversionTests : IDisposable
             ImageWorkGate.SetConversionLimit(null);
         }
     }
-
-    private PageConversionController.StatusDto Saved(IActionResult result) =>
-        Assert.IsType<PageConversionController.StatusDto>(Assert.IsType<OkObjectResult>(result).Value);
 
     [Fact]
     public async Task Settings_read_as_off_at_high_until_saved_and_round_trip_their_stop()
@@ -784,7 +842,8 @@ public sealed partial class PageConversionTests : IDisposable
     {
         var (chapterId, fileId, _) = JpegChapter(1);
         Assert.Equal(FileConversionStatus.Converted, (await ConvertAsync(fileId)).Status);
-        var pngs = Enumerable.Range(0, 20).Select(_ => TestQuality.Png(1500, 2250)).ToList();
+        var png = TestQuality.Png(1500, 2250);
+        var pngs = Enumerable.Repeat(png, 20).ToList();
         _world.OfficialPages = c => new ChapterPages(
             [.. pngs.Select((bytes, i) => new PageRequest($"https://official.test/{c.SourceChapterId}/{i}.png", Data: bytes))]);
         using (var db = _world.Db.NewContext())

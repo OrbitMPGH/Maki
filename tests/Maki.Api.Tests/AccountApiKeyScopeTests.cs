@@ -48,7 +48,7 @@ public class AccountApiKeyScopeTests : IDisposable
         return new UserManager<MakiUser>(
             store,
             Options.Create(new IdentityOptions()),
-            new PasswordHasher<MakiUser>(),
+            IdentityTestKit.FastHasher,
             [new UserValidator<MakiUser>()],
             [],
             new UpperInvariantLookupNormalizer(),
@@ -90,7 +90,7 @@ public class AccountApiKeyScopeTests : IDisposable
     public async Task An_account_with_a_password_has_to_confirm_it_to_mint_a_key()
     {
         var userId = _db.SeedUser("alice", configure: u =>
-            u.PasswordHash = new PasswordHasher<MakiUser>().HashPassword(u, "correct horse battery"));
+            u.PasswordHash = IdentityTestKit.FastHasher.HashPassword(u, "correct horse battery"));
         var request = new CreateApiKeyRequest("a script", UserApiKeyScope.Full);
 
         var result = await Controller(userId).CreateApiKey(request, CancellationToken.None);

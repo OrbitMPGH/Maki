@@ -29,16 +29,16 @@ public class BackupRestoreTests : IDisposable
         _configDir = Path.Combine(Path.GetTempPath(), "maki-restore-tests", Guid.NewGuid().ToString("N"));
 
         _paths = new AppPaths(_configDir);
+        File.WriteAllBytes(_paths.DatabasePath, TestDb.TemplateBytes);
         _db = new MakiDbContext(new DbContextOptionsBuilder<MakiDbContext>()
-            .UseSqlite($"Data Source={_paths.DatabasePath}")
+            .UseSqlite($"Data Source={_paths.DatabasePath};Pooling=False")
+            .UseMemoryCache(TestDb.TestQueryCache)
             .Options);
-        _db.Database.EnsureCreated();
     }
 
     public void Dispose()
     {
         _db.Dispose();
-        SqliteConnection.ClearAllPools();
         try
         {
             Directory.Delete(_configDir, recursive: true);
@@ -335,24 +335,27 @@ public class BackupRestoreTests : IDisposable
         using var ms = new MemoryStream();
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
         {
-            using (var entry = zip.CreateEntry("maki.db").Open())
+            using (var entry = zip.CreateEntry("maki.db", CompressionLevel.Fastest).Open())
                 entry.Write(db);
-            using var writer = new StreamWriter(zip.CreateEntry("manifest.json").Open());
+            using var writer = new StreamWriter(zip.CreateEntry("manifest.json", CompressionLevel.Fastest).Open());
             writer.Write(manifestJson);
         }
 
         return ms.ToArray();
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> ValidDbCache = new(StringComparer.Ordinal);
+
     /// <summary>A WAL-mode SQLite file carrying an EF migration history whose last row is
     /// <paramref name="lastMigration"/>, like a snapshot of the live database.</summary>
     internal static byte[] ValidDatabase(string scratchDir, string lastMigration) =>
-        SqliteFile(scratchDir, conn =>
-        {
-            Exec(conn, "PRAGMA journal_mode=WAL");
-            Exec(conn, "CREATE TABLE __EFMigrationsHistory (MigrationId TEXT PRIMARY KEY, ProductVersion TEXT NOT NULL)");
-            Exec(conn, $"INSERT INTO __EFMigrationsHistory VALUES ('{lastMigration}', '10.0.0')");
-        });
+        ValidDbCache.GetOrAdd(lastMigration, m =>
+            SqliteFile(scratchDir, conn =>
+            {
+                Exec(conn, "PRAGMA synchronous=OFF; PRAGMA journal_mode=WAL");
+                Exec(conn, "CREATE TABLE __EFMigrationsHistory (MigrationId TEXT PRIMARY KEY, ProductVersion TEXT NOT NULL)");
+                Exec(conn, $"INSERT INTO __EFMigrationsHistory VALUES ('{m}', '10.0.0')");
+            }));
 
     private static byte[] SqliteFile(string scratchDir, Action<SqliteConnection> build)
     {

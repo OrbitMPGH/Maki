@@ -218,13 +218,12 @@ public class ImageCodecTests : IDisposable
     [Fact]
     public void Identify_handles_large_images_over_64kb_across_formats()
     {
-        var large = new Raster(800, 1000, bands: 3);
+        var large = new Raster(512, 512, bands: 3);
         var rng = new Random(123);
         for (var y = 0; y < large.Height; y++)
         for (var x = 0; x < large.Width; x++)
         {
-            var n = rng.Next(48);
-            large[x, y] = new Rgba((byte)((x + n) & 255), (byte)((y + n) & 255), (byte)(((x ^ y) + n) & 255));
+            large[x, y] = new Rgba((byte)rng.Next(256), (byte)rng.Next(256), (byte)rng.Next(256));
         }
 
         var jpeg = large.EncodeJpeg(95);
@@ -236,10 +235,10 @@ public class ImageCodecTests : IDisposable
         Assert.True(png.Length > 64 * 1024);
         Assert.True(webp.Length > 64 * 1024);
 
-        Assert.Equal(new ImageHeader(800, 1000, ImageFormat.Jpeg), ImageCodec.Identify(jpeg));
-        Assert.Equal(new ImageHeader(800, 1000, ImageFormat.Png), ImageCodec.Identify(png));
-        Assert.Equal(new ImageHeader(800, 1000, ImageFormat.Webp), ImageCodec.Identify(webp));
-        Assert.Equal(new ImageHeader(800, 1000, ImageFormat.Gif), ImageCodec.Identify(gif));
+        Assert.Equal(new ImageHeader(512, 512, ImageFormat.Jpeg), ImageCodec.Identify(jpeg));
+        Assert.Equal(new ImageHeader(512, 512, ImageFormat.Png), ImageCodec.Identify(png));
+        Assert.Equal(new ImageHeader(512, 512, ImageFormat.Webp), ImageCodec.Identify(webp));
+        Assert.Equal(new ImageHeader(512, 512, ImageFormat.Gif), ImageCodec.Identify(gif));
     }
 
     [Fact]

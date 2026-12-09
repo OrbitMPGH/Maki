@@ -34,7 +34,8 @@ public class ScrobbleServiceTests
             mangaBaka: null!,
             kitsu: null!,
             mangaUpdates: null!,
-            logger: NullLogger<ScrobbleService>.Instance);
+            logger: NullLogger<ScrobbleService>.Instance)
+        { PaceOverride = TimeSpan.Zero };
 
     /// <summary>
     /// Builds a service whose <c>_trackers</c> array is all real (if mostly unused) instances -
@@ -65,7 +66,8 @@ public class ScrobbleServiceTests
                 noopHttp, appSettings, userSettings, tokens, options, NullLogger<KitsuTracker>.Instance),
             mangaUpdates: new MangaUpdatesTracker(
                 noopHttp, userSettings, tokens, options, NullLogger<MangaUpdatesTracker>.Instance),
-            logger: NullLogger<ScrobbleService>.Instance);
+            logger: NullLogger<ScrobbleService>.Instance)
+        { PaceOverride = TimeSpan.Zero };
     }
 
     /// <summary>

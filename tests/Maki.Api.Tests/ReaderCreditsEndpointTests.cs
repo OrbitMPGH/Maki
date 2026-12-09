@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Maki.Api.Configuration;
 using Maki.Api.Controllers;
@@ -17,32 +19,45 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
 
-public sealed class ReaderCreditsEndpointTests : IDisposable
+public abstract class ReaderCreditsEndpointTestBase : IDisposable
 {
-    private const int W = 64;
-    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+    protected const int W = 64;
+    protected static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
-    private readonly TestDb _db = new();
-    private readonly string _configDir = Path.Combine(Path.GetTempPath(), "maki-credits-" + Guid.NewGuid().ToString("N"));
-    private readonly string _root;
-    private readonly int _seriesId;
-    private readonly ReaderArchiveCache _archives = new(NullLogger<ReaderArchiveCache>.Instance);
+    private protected readonly TestDb _db = new();
+    protected readonly string _configDir = Path.Combine(Path.GetTempPath(), "maki-credits-" + Guid.NewGuid().ToString("N"));
+    protected readonly string _root;
+    protected readonly int _seriesId;
+    protected readonly ReaderArchiveCache _archives = new(NullLogger<ReaderArchiveCache>.Instance);
 
     /// <summary>The colour rule alone: no OCR models where this reader looks, as on an install without them.</summary>
-    private ReaderCreditsCache _credits;
+    protected ReaderCreditsCache _credits;
 
-    private CreditStore _store;
+    protected CreditStore _store;
 
-    private static readonly string NoOcr = Path.Combine(Path.GetTempPath(), "maki-no-ocr-" + Guid.NewGuid().ToString("N"));
+    protected static readonly string NoOcr = Path.Combine(Path.GetTempPath(), "maki-no-ocr-" + Guid.NewGuid().ToString("N"));
 
-    /// <summary>A search with its own OCR reader, storing into this test's database and strips folder.</summary>
-    private ReaderCreditsCache Credits(string ocrFolder) => Credits(new PageTextReader(NullLogger<PageTextReader>.Instance, ocrFolder));
+    private static readonly ConcurrentDictionary<string, PageTextReader[]> SharedOcrReaders = new(StringComparer.OrdinalIgnoreCase);
+    private static int _ocrPoolNext;
 
-    private CreditBank _bank = null!;
-    private CreditStrips _strips = null!;
-    private CreditNoticeStore _notices = null!;
+    /// <summary>A search sharing a small pool of cached OCR readers per folder so parallel test classes do not serialize on one lock.</summary>
+    protected ReaderCreditsCache Credits(string ocrFolder)
+    {
+        var pool = SharedOcrReaders.GetOrAdd(ocrFolder, static folder =>
+        [
+            new PageTextReader(NullLogger<PageTextReader>.Instance, folder, PageTextReaderTestBase.SharedOcrCacheDir),
+            new PageTextReader(NullLogger<PageTextReader>.Instance, folder, PageTextReaderTestBase.SharedOcrCacheDir),
+            new PageTextReader(NullLogger<PageTextReader>.Instance, folder, PageTextReaderTestBase.SharedOcrCacheDir),
+        ]);
+        var index = (uint)Interlocked.Increment(ref _ocrPoolNext) % (uint)pool.Length;
+        return Credits(pool[index]);
+    }
 
-    private ReaderCreditsCache Credits(IPageTextReader text)
+    protected CreditBank _bank = null!;
+    protected CreditStrips _strips = null!;
+    protected CreditNoticeStore _notices = null!;
+
+    protected ReaderCreditsCache Credits(IPageTextReader text)
     {
         _store = new CreditStore(_db.ScopeFactory(), text, NullLogger<CreditStore>.Instance);
         _bank = new CreditBank(_db.ScopeFactory(), NullLogger<CreditBank>.Instance);
@@ -53,9 +68,9 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
             NullLogger<ReaderCreditsCache>.Instance);
     }
 
-    private static string Fixture(string name) => Path.Combine(AppContext.BaseDirectory, "Fixtures", "ocr", name);
+    protected static string Fixture(string name) => Path.Combine(AppContext.BaseDirectory, "Fixtures", "ocr", name);
 
-    public ReaderCreditsEndpointTests()
+    protected ReaderCreditsEndpointTestBase()
     {
         _root = Path.Combine(_configDir, "library");
         using var db = _db.NewContext();
@@ -82,8 +97,22 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
         }
     }
 
+    private static readonly ConcurrentDictionary<string, byte[]> PngCache = new(StringComparer.Ordinal);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], byte[]> PngByRef = new();
+
+    protected static byte[] Png(byte[] pixels) =>
+        PngByRef.GetValue(pixels, static p =>
+        {
+            var key = $"{p.Length}:{Convert.ToHexString(SHA256.HashData(p))}";
+            return PngCache.GetOrAdd(key, _ =>
+            {
+                using var image = NetVips.Image.NewFromMemory(p, W, p.Length / (W * 3), 3, NetVips.Enums.BandFormat.Uchar);
+                return image.PngsaveBuffer(compression: 1);
+            });
+        });
+
     /// <summary>Seeded smooth noise: a page that never repeats unless the same seed is used again.</summary>
-    private static byte[] Noise(int seed, int rows)
+    protected static byte[] Noise(int seed, int rows)
     {
         var random = new Random(seed);
         var grid = new double[(rows / 24 + 2) * 9];
@@ -107,14 +136,10 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
         return page;
     }
 
-    private int AddChapter(int number, IEnumerable<byte[]> pages) =>
-        AddEncodedChapter(number, pages.Select(pixels =>
-        {
-            using var image = NetVips.Image.NewFromMemory(pixels, W, pixels.Length / (W * 3), 3, NetVips.Enums.BandFormat.Uchar);
-            return image.PngsaveBuffer();
-        }));
+    protected int AddChapter(int number, IEnumerable<byte[]> pages) =>
+        AddEncodedChapter(number, pages.Select(Png));
 
-    private int AddEncodedChapter(int number, IEnumerable<byte[]> pages, int? volume = null, int? seriesId = null, string folder = "S")
+    protected int AddEncodedChapter(int number, IEnumerable<byte[]> pages, int? volume = null, int? seriesId = null, string folder = "S")
     {
         var name = $"c{number}.cbz";
         var path = Path.Combine(_root, folder, name);
@@ -124,7 +149,7 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
             var index = 1;
             foreach (var png in pages)
             {
-                using var entry = zip.CreateEntry($"{index++:000}.png").Open();
+                using var entry = zip.CreateEntry($"{index++:000}.png", CompressionLevel.NoCompression).Open();
                 entry.Write(png);
             }
         }
@@ -146,15 +171,22 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
     }
 
     /// <summary>A black and white page as RGB.</summary>
-    private static byte[] Grey(byte[] page) => [.. page.SelectMany(v => new[] { v, v, v })];
+    protected static byte[] Grey(byte[] page) => [.. page.SelectMany(v => new[] { v, v, v })];
 
     /// <summary>The same page in colour: its channels pulled apart, as a scanlator's coloured page.</summary>
-    private static byte[] Tinted(byte[] page) => [.. page.SelectMany(v => new[] { v, (byte)(v / 2), (byte)(255 - v) })];
+    protected static byte[] Tinted(byte[] page) => [.. page.SelectMany(v => new[] { v, (byte)(v / 2), (byte)(255 - v) })];
 
-    private static IEnumerable<byte[]> Story(int seed, int count) =>
-        Enumerable.Range(0, count).Select(n => Grey(Noise(seed * 100 + n, 90)));
+    private static readonly ConcurrentDictionary<(int Seed, int Count), byte[][]> StoryCache = new();
+    private static readonly ConcurrentDictionary<(int Seed, int Count), byte[][]> StoryPngCache = new();
+    private static readonly ConcurrentDictionary<string, byte[]> OtherNoticeCache = new(StringComparer.Ordinal);
 
-    private ReaderController Controller(Maki.Data.MakiDbContext db) => new(
+    protected static IEnumerable<byte[]> Story(int seed, int count) =>
+        StoryCache.GetOrAdd((seed, count), static key => [.. Enumerable.Range(0, key.Count).Select(n => Grey(Noise(key.Seed * 100 + n, 90)))]);
+
+    protected static IEnumerable<byte[]> StoryPngs(int seed, int count) =>
+        StoryPngCache.GetOrAdd((seed, count), static key => [.. Story(key.Seed, key.Count).Select(Png)]);
+
+    protected ReaderController Controller(Maki.Data.MakiDbContext db) => new(
         new TestLocalizer(), db,
         new ReaderService(db, _archives, null!, null!, new ReadingSessionService(db), NullLogger<ReaderService>.Instance),
         null!, null!, new ReadingProfileService(db, new UserSettingsService(db, new TestCurrentUser(1))), null!, null!,
@@ -163,16 +195,16 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
         ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
     };
 
-    private async Task<IActionResult> CreditsAsync(int chapterId)
+    protected async Task<IActionResult> CreditsAsync(int chapterId)
     {
         using var db = _db.NewContext(1);
         return await Controller(db).Credits(chapterId, _credits, _store, default);
     }
 
     /// <summary>The admin's background credit scan switch, which the warm-up follows. On unless a test turns it off.</summary>
-    private bool _scanOn = true;
+    protected bool _scanOn = true;
 
-    private async Task<IActionResult> WarmAsync(int chapterId)
+    protected async Task<IActionResult> WarmAsync(int chapterId)
     {
         using var db = _db.NewContext(1);
         var scan = Worker();
@@ -180,8 +212,158 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
         return await Controller(db).WarmCredits(chapterId, _credits, _store, scan, default);
     }
 
-    private async Task<JsonElement> FoundAsync(int chapterId) =>
+    protected async Task<JsonElement> FoundAsync(int chapterId) =>
         JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(await CreditsAsync(chapterId)).Value, Web);
+
+    protected List<int> ChaptersOpeningWith(byte[] png) =>
+        [.. Enumerable.Range(1, 4).Select(n => AddEncodedChapter(n, [png, .. StoryPngs(n, 8)]))];
+
+    protected static bool HidesTheHead(JsonElement found) =>
+        found.GetProperty("headPages").GetInt32() > 0 || found.GetProperty("headOffset").GetDouble() > 0;
+
+    protected async Task<Maki.Core.Entities.ChapterCredits?> RowAsync(int chapterId)
+    {
+        using var db = _db.NewContext();
+        return await db.ChapterCredits.AsNoTracking().FirstOrDefaultAsync(c => c.ChapterId == chapterId);
+    }
+
+    protected async Task SetStoredHeadAsync(int chapterId, int headPages)
+    {
+        using var db = _db.NewContext();
+        await db.ChapterCredits.Where(c => c.ChapterId == chapterId)
+            .ExecuteUpdateAsync(u => u.SetProperty(c => c.HeadPages, headPages));
+    }
+
+    protected string PathOf(int number) => Path.Combine(_root, "S", $"c{number}.cbz");
+
+    protected void RewriteComicInfo(int number, int chapterId)
+    {
+        var path = PathOf(number);
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            zip.GetEntry("ComicInfo.xml")?.Delete();
+            using var writer = new StreamWriter(zip.CreateEntry("ComicInfo.xml").Open());
+            writer.Write($"<ComicInfo><Number>{number}</Number><Notes>{Guid.NewGuid()}</Notes></ComicInfo>");
+        }
+
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(5));
+        using var db = _db.NewContext();
+        var fileId = db.Chapters.Where(c => c.Id == chapterId).Select(c => c.ChapterFileId).First();
+        db.ChapterFiles.Where(f => f.Id == fileId).ExecuteUpdate(u => u.SetProperty(f => f.Size, new FileInfo(path).Length));
+        _archives.Invalidate(fileId!.Value);
+    }
+
+    protected async Task<JsonElement> ManifestAsync(int chapterId)
+    {
+        using var db = _db.NewContext(1);
+        var result = await Controller(db).Manifest(
+            chapterId, new EnhanceAvailability(new FakeAppSettings(), null!), _store, new ReadingTimeEstimateService(db), default);
+        return JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(result).Value, Web);
+    }
+
+    protected CreditScanWorker Worker(
+        Maki.Api.Jobs.ArtifactBuildGate? buildGate = null,
+        PageTextReader? ocr = null,
+        Action<string>? dropCache = null,
+        Maki.Api.Services.Upscaling.UpscaleQueue? upscaleQueue = null)
+    {
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        services.AddScoped(_ => _db.NewContext());
+        services.AddScoped(sp => new ReaderService(sp.GetRequiredService<Maki.Data.MakiDbContext>(), _archives, null!, null!,
+            new ReadingSessionService(sp.GetRequiredService<Maki.Data.MakiDbContext>()), NullLogger<ReaderService>.Instance));
+        var scopes = services.BuildServiceProvider().GetRequiredService<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>();
+        var settings = new FakeAppSettings();
+        return new CreditScanWorker(scopes, settings, _credits, _store, _archives,
+            new PageConversionWorker(scopes, settings, NullLogger<PageConversionWorker>.Instance), _bank, _strips,
+            NullLogger<CreditScanWorker>.Instance, buildGate, ocr, upscaleQueue: upscaleQueue)
+        {
+            DropCache = dropCache ?? (_ => { }),
+            QuietPoll = TimeSpan.FromMilliseconds(5),
+            BetweenChapters = TimeSpan.Zero,
+        };
+    }
+
+    protected int AddSeries(string name)
+    {
+        using var db = _db.NewContext();
+        var folder = db.RootFolders.First();
+        var series = new Series { Title = name, SortTitle = name.ToLowerInvariant(), FolderName = name, RootFolderId = folder.Id };
+        db.Series.Add(series);
+        db.SaveChanges();
+        return series.Id;
+    }
+
+    protected (int SeriesId, int ChapterId) LoneChapterOpeningWith(byte[] png, string name = "T")
+    {
+        var seriesId = AddSeries(name);
+        return (seriesId, AddEncodedChapter(1, [png, .. StoryPngs(30, 8)], seriesId: seriesId, folder: name));
+    }
+
+    protected static byte[] OtherNotice(byte[] credit)
+    {
+        var key = $"{credit.Length}:{Convert.ToHexString(SHA256.HashData(credit))}";
+        return OtherNoticeCache.GetOrAdd(key, _ =>
+        {
+            using var page = NetVips.Image.NewFromBuffer(credit);
+            using var noise = NetVips.Image.NewFromMemory(Tinted(Noise(41, 60)), W, 60, 3, NetVips.Enums.BandFormat.Uchar);
+            using var band = noise.Resize((double)page.Width / W);
+            using var flat = page.Bands == 4 ? page.Flatten() : page.Copy();
+            using var joined = NetVips.Image.Arrayjoin([band.Cast(NetVips.Enums.BandFormat.Uchar), flat.Cast(NetVips.Enums.BandFormat.Uchar)], across: 1);
+            return joined.PngsaveBuffer(compression: 1);
+        });
+    }
+
+    protected int BankCount()
+    {
+        using var db = _db.NewContext();
+        return db.CreditBank.Count();
+    }
+
+    protected sealed class ThrowingTextReader : IPageTextReader
+    {
+        public bool Available => true;
+        public Task<string?> ReadAsync(byte[] image, double share, CancellationToken ct) => throw new IOException("share went away");
+        public Task<string?> ReadBottomAsync(byte[] image, double share, CancellationToken ct) => throw new IOException("share went away");
+        public Task PrepareAsync() => Task.CompletedTask;
+    }
+
+    protected sealed class CountingTextReader : IPageTextReader
+    {
+        public int Reads;
+        public readonly List<double> Bottoms = [];
+        public bool Available => true;
+        public Task<string?> ReadAsync(byte[] image, double share, CancellationToken ct)
+        {
+            Interlocked.Increment(ref Reads);
+            return Task.FromResult<string?>("Join our Discord");
+        }
+        public Task<string?> ReadBottomAsync(byte[] image, double share, CancellationToken ct)
+        {
+            Interlocked.Increment(ref Reads);
+            lock (Bottoms) { Bottoms.Add(share); }
+            return Task.FromResult<string?>("Join our Discord");
+        }
+        public Task PrepareAsync() => Task.CompletedTask;
+    }
+
+    protected sealed class HeldTextReader : IPageTextReader
+    {
+        public readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Go = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool Available => true;
+        public async Task<string?> ReadAsync(byte[] image, double share, CancellationToken ct)
+        {
+            Entered.TrySetResult();
+            await Go.Task;
+            return "Join our Discord";
+        }
+        public Task<string?> ReadBottomAsync(byte[] image, double share, CancellationToken ct) => ReadAsync(image, share, ct);
+        public Task PrepareAsync() => Task.CompletedTask;
+    }
+}
+
+public sealed class ReaderCreditsEndpointTests : ReaderCreditsEndpointTestBase
+{
 
     [Fact]
     public async Task Hides_the_credit_page_nearby_chapters_open_and_close_with()
@@ -231,16 +413,6 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
         Assert.IsNotType<OkObjectResult>(await CreditsAsync(999));
     }
 
-    private List<int> ChaptersOpeningWith(byte[] png) =>
-        [.. Enumerable.Range(1, 4).Select(n => AddEncodedChapter(n, [png, .. Story(n, 8).Select(pixels =>
-        {
-            using var image = NetVips.Image.NewFromMemory(pixels, W, pixels.Length / (W * 3), 3, NetVips.Enums.BandFormat.Uchar);
-            return image.PngsaveBuffer();
-        })]))];
-
-    private static bool HidesTheHead(JsonElement found) =>
-        found.GetProperty("headPages").GetInt32() > 0 || found.GetProperty("headOffset").GetDouble() > 0;
-
     [Fact]
     public async Task Reads_a_repeated_credit_page_and_hides_it()
     {
@@ -281,39 +453,6 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
         Assert.IsType<AcceptedResult>(await WarmAsync(chapters[1]));
 
         Assert.Equal(1, (await FoundAsync(chapters[1])).GetProperty("headPages").GetInt32());
-    }
-
-    private async Task<Maki.Core.Entities.ChapterCredits?> RowAsync(int chapterId)
-    {
-        using var db = _db.NewContext();
-        return await db.ChapterCredits.AsNoTracking().FirstOrDefaultAsync(c => c.ChapterId == chapterId);
-    }
-
-    private async Task SetStoredHeadAsync(int chapterId, int headPages)
-    {
-        using var db = _db.NewContext();
-        await db.ChapterCredits.Where(c => c.ChapterId == chapterId)
-            .ExecuteUpdateAsync(u => u.SetProperty(c => c.HeadPages, headPages));
-    }
-
-    private string PathOf(int number) => Path.Combine(_root, "S", $"c{number}.cbz");
-
-    /// <summary>Rewrites a chapter's ComicInfo.xml the way <c>ComicInfoUpdater</c> does: every page copied, the file's size and stamp new.</summary>
-    private void RewriteComicInfo(int number, int chapterId)
-    {
-        var path = PathOf(number);
-        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
-        {
-            zip.GetEntry("ComicInfo.xml")?.Delete();
-            using var writer = new StreamWriter(zip.CreateEntry("ComicInfo.xml").Open());
-            writer.Write($"<ComicInfo><Number>{number}</Number><Notes>{Guid.NewGuid()}</Notes></ComicInfo>");
-        }
-
-        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(5));
-        using var db = _db.NewContext();
-        var fileId = db.Chapters.Where(c => c.Id == chapterId).Select(c => c.ChapterFileId).First();
-        db.ChapterFiles.Where(f => f.Id == fileId).ExecuteUpdate(u => u.SetProperty(f => f.Size, new FileInfo(path).Length));
-        _archives.Invalidate(fileId!.Value);
     }
 
     [Fact]
@@ -363,8 +502,8 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
             foreach (var pixels in Story(20, 9))
             {
                 using var image = NetVips.Image.NewFromMemory(pixels, W, pixels.Length / (W * 3), 3, NetVips.Enums.BandFormat.Uchar);
-                using var entry = zip.CreateEntry($"{index++:000}.png").Open();
-                entry.Write(image.PngsaveBuffer());
+                using var entry = zip.CreateEntry($"{index++:000}.png", CompressionLevel.NoCompression).Open();
+                entry.Write(image.PngsaveBuffer(compression: 1));
             }
         }
 
@@ -383,7 +522,7 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
     {
         using var colophon = NetVips.Image.NewFromFile(Fixture("ocr-colophon.png"));
         using var tinted = colophon.Linear([1.0, 0.6, 0.8], [0.0, 0.0, 0.0]).Cast(NetVips.Enums.BandFormat.Uchar);
-        var chapters = ChaptersOpeningWith(tinted.PngsaveBuffer());
+        var chapters = ChaptersOpeningWith(tinted.PngsaveBuffer(compression: 1));
         Assert.True(HidesTheHead(await FoundAsync(chapters[1])));
         Assert.Equal(CreditJudge.Colour, (await RowAsync(chapters[1]))!.Judge);
 
@@ -417,36 +556,10 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
         Assert.Equal(1, (await ManifestAsync(chapters[1])).GetProperty("credits").GetProperty("headPages").GetInt32());
         Assert.Equal(JsonValueKind.Null, (await ManifestAsync(chapters[2])).GetProperty("credits").ValueKind);
     }
+}
 
-    private async Task<JsonElement> ManifestAsync(int chapterId)
-    {
-        using var db = _db.NewContext(1);
-        var result = await Controller(db).Manifest(
-            chapterId, new EnhanceAvailability(new FakeAppSettings(), null!), _store, new ReadingTimeEstimateService(db), default);
-        return JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(result).Value, Web);
-    }
-
-    private CreditScanWorker Worker(
-        Maki.Api.Jobs.ArtifactBuildGate? buildGate = null,
-        PageTextReader? ocr = null,
-        Action<string>? dropCache = null,
-        Maki.Api.Services.Upscaling.UpscaleQueue? upscaleQueue = null)
-    {
-        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
-        services.AddScoped(_ => _db.NewContext());
-        services.AddScoped(sp => new ReaderService(sp.GetRequiredService<Maki.Data.MakiDbContext>(), _archives, null!, null!,
-            new ReadingSessionService(sp.GetRequiredService<Maki.Data.MakiDbContext>()), NullLogger<ReaderService>.Instance));
-        var scopes = services.BuildServiceProvider().GetRequiredService<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>();
-        var settings = new FakeAppSettings();
-        return new CreditScanWorker(scopes, settings, _credits, _store, _archives,
-            new PageConversionWorker(scopes, settings, NullLogger<PageConversionWorker>.Instance), _bank, _strips,
-            NullLogger<CreditScanWorker>.Instance, buildGate, ocr, upscaleQueue: upscaleQueue)
-        {
-            DropCache = dropCache ?? (_ => { }),
-            QuietPoll = TimeSpan.FromMilliseconds(25),
-        };
-    }
-
+public sealed class ReaderCreditsScanTests : ReaderCreditsEndpointTestBase
+{
     [Fact]
     public async Task The_scan_stores_an_answer_for_every_chapter_of_a_series()
     {
@@ -493,7 +606,7 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
         var lease = await gate.EnterAsync("test build", default);
 
         var scan = Worker(gate).ScanSeriesAsync(_seriesId, "en", default);
-        await Task.Delay(500);
+        await Task.Delay(80);
 
         Assert.False(scan.IsCompleted);
         Assert.Null(await RowAsync(chapters[0]));
@@ -511,11 +624,7 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
     {
         var credit = Tinted(Noise(7, 90));
         var volumes = Enumerable.Range(1, 4)
-            .Select(n => AddEncodedChapter(n, Story(n, 8).Prepend(credit).Select(pixels =>
-            {
-                using var image = NetVips.Image.NewFromMemory(pixels, W, pixels.Length / (W * 3), 3, NetVips.Enums.BandFormat.Uchar);
-                return image.PngsaveBuffer();
-            }), volume: n))
+            .Select(n => AddEncodedChapter(n, Story(n, 8).Prepend(credit).Select(Png), volume: n))
             .ToList();
 
         await Worker().ScanSeriesAsync(_seriesId, "en", default);
@@ -543,68 +652,6 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
         Assert.NotEqual(before, (await RowAsync(chapters[2]))!.ReferencesKey);
     }
 
-    /// <summary>A reader whose every read throws, as a share dropping mid-search would.</summary>
-    private sealed class ThrowingTextReader : IPageTextReader
-    {
-        public bool Available => true;
-
-        public Task<string?> ReadAsync(byte[] image, double share, CancellationToken ct) => throw new IOException("share went away");
-
-        public Task<string?> ReadBottomAsync(byte[] image, double share, CancellationToken ct) => throw new IOException("share went away");
-
-        public Task PrepareAsync() => Task.CompletedTask;
-    }
-
-    /// <summary>A reader that reads a scanlator's notice off every page, and counts its reads.</summary>
-    private sealed class CountingTextReader : IPageTextReader
-    {
-        public int Reads;
-
-        /// <summary>The shares read off the bottom of a page.</summary>
-        public readonly List<double> Bottoms = [];
-
-        public bool Available => true;
-
-        public Task<string?> ReadAsync(byte[] image, double share, CancellationToken ct)
-        {
-            Interlocked.Increment(ref Reads);
-            return Task.FromResult<string?>("Join our Discord");
-        }
-
-        public Task<string?> ReadBottomAsync(byte[] image, double share, CancellationToken ct)
-        {
-            Interlocked.Increment(ref Reads);
-            lock (Bottoms)
-            {
-                Bottoms.Add(share);
-            }
-
-            return Task.FromResult<string?>("Join our Discord");
-        }
-
-        public Task PrepareAsync() => Task.CompletedTask;
-    }
-
-    /// <summary>A reader that holds every read until the test lets it go, as slow OCR would.</summary>
-    private sealed class HeldTextReader : IPageTextReader
-    {
-        public readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public readonly TaskCompletionSource Go = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public bool Available => true;
-
-        public async Task<string?> ReadAsync(byte[] image, double share, CancellationToken ct)
-        {
-            Entered.TrySetResult();
-            await Go.Task;
-            return "Join our Discord";
-        }
-
-        public Task<string?> ReadBottomAsync(byte[] image, double share, CancellationToken ct) => ReadAsync(image, share, ct);
-
-        public Task PrepareAsync() => Task.CompletedTask;
-    }
-
     [Fact]
     public async Task The_idle_release_waits_for_a_search_reading_text()
     {
@@ -627,11 +674,11 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
     public async Task Counting_a_bank_hit_keeps_the_bank_loaded()
     {
         await _bank.EntriesAsync(default);
-        await Task.Delay(600);
+        await Task.Delay(120);
 
         await _bank.CountHitAsync(1, default);
 
-        Assert.False(_bank.ReleaseIfIdle(TimeSpan.FromMilliseconds(500)));
+        Assert.False(_bank.ReleaseIfIdle(TimeSpan.FromMilliseconds(100)));
     }
 
     [Fact]
@@ -703,47 +750,10 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
 
         Assert.Null(await Worker().NextSeriesAsync(default));
     }
+}
 
-    /// <summary>Another series in the same root folder, with one chapter opening with <paramref name="png"/>.</summary>
-    private int AddSeries(string name)
-    {
-        using var db = _db.NewContext();
-        var folder = db.RootFolders.First();
-        var series = new Series { Title = name, SortTitle = name.ToLowerInvariant(), FolderName = name, RootFolderId = folder.Id };
-        db.Series.Add(series);
-        db.SaveChanges();
-        return series.Id;
-    }
-
-    private static IEnumerable<byte[]> StoryPngs(int seed, int count) => Story(seed, count).Select(pixels =>
-    {
-        using var image = NetVips.Image.NewFromMemory(pixels, W, pixels.Length / (W * 3), 3, NetVips.Enums.BandFormat.Uchar);
-        return image.PngsaveBuffer();
-    });
-
-    private (int SeriesId, int ChapterId) LoneChapterOpeningWith(byte[] png, string name = "T")
-    {
-        var seriesId = AddSeries(name);
-        return (seriesId, AddEncodedChapter(1, [png, .. StoryPngs(30, 8)], seriesId: seriesId, folder: name));
-    }
-
-    /// <summary>The credit fixture under a band of colour art of its own width: another group's notice, whose first rows differ.</summary>
-    private static byte[] OtherNotice(byte[] credit)
-    {
-        using var page = NetVips.Image.NewFromBuffer(credit);
-        using var noise = NetVips.Image.NewFromMemory(Tinted(Noise(41, 60)), W, 60, 3, NetVips.Enums.BandFormat.Uchar);
-        using var band = noise.Resize((double)page.Width / W);
-        using var flat = page.Bands == 4 ? page.Flatten() : page.Copy();
-        using var joined = NetVips.Image.Arrayjoin([band.Cast(NetVips.Enums.BandFormat.Uchar), flat.Cast(NetVips.Enums.BandFormat.Uchar)], across: 1);
-        return joined.PngsaveBuffer();
-    }
-
-    private int BankCount()
-    {
-        using var db = _db.NewContext();
-        return db.CreditBank.Count();
-    }
-
+public sealed class ReaderCreditsBankTests : ReaderCreditsEndpointTestBase
+{
     [Fact]
     public async Task A_credit_seen_in_one_series_is_caught_in_a_lone_chapter_of_another()
     {
@@ -774,7 +784,7 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
     [Fact]
     public async Task A_chapter_searched_before_the_bank_knew_a_notice_is_searched_again_once_it_does()
     {
-        _credits = Credits(Path.Combine(AppContext.BaseDirectory, PageTextReader.FolderName));
+        _credits = Credits(new CountingTextReader());
         var png = await File.ReadAllBytesAsync(Fixture("ocr-credit-page.png"));
         var (loneSeries, lone) = LoneChapterOpeningWith(png);
         var worker = Worker();
@@ -796,7 +806,7 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
     [Fact]
     public async Task A_chapter_requeued_for_a_new_entry_is_searched_against_it_and_settles()
     {
-        _credits = Credits(Path.Combine(AppContext.BaseDirectory, PageTextReader.FolderName));
+        _credits = Credits(new CountingTextReader());
         var credit = await File.ReadAllBytesAsync(Fixture("ocr-credit-page.png"));
         var other = OtherNotice(credit);
         var worker = Worker();
@@ -826,17 +836,14 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
         Assert.True(HidesTheHead(await FoundAsync(lone)));
         Assert.Equal(0, await worker.RecheckBankAsync(default));
     }
+}
 
+public sealed class ReaderCreditsBankTailTests : ReaderCreditsEndpointTestBase
+{
     /// <summary>A scanlator's notice, the whole last page of one chapter and the bottom of the last slice of its neighbours.</summary>
     private static readonly byte[] TailNotice = Tinted(Noise(9, 90));
 
     private const int NoticeRows = 40;
-
-    private static byte[] Png(byte[] pixels)
-    {
-        using var image = NetVips.Image.NewFromMemory(pixels, W, pixels.Length / (W * 3), 3, NetVips.Enums.BandFormat.Uchar);
-        return image.PngsaveBuffer();
-    }
 
     /// <summary>
     /// Four chapters of a series ending in the bottom <see cref="NoticeRows"/> rows of <see cref="TailNotice"/>
@@ -915,7 +922,7 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
     [Fact]
     public async Task A_chapter_too_short_to_search_is_never_sent_back_by_the_bank_recheck()
     {
-        _credits = Credits(Path.Combine(AppContext.BaseDirectory, PageTextReader.FolderName));
+        _credits = Credits(new CountingTextReader());
         var credit = await File.ReadAllBytesAsync(Fixture("ocr-credit-page.png"));
         var worker = Worker();
         ChaptersOpeningWith(credit);
@@ -995,7 +1002,8 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
     public async Task The_scan_releases_ocr_models_when_idle_unless_a_reader_is_active()
     {
         using var ocr = new PageTextReader(
-            NullLogger<PageTextReader>.Instance, Path.Combine(AppContext.BaseDirectory, PageTextReader.FolderName));
+            NullLogger<PageTextReader>.Instance, Path.Combine(AppContext.BaseDirectory, PageTextReader.FolderName),
+            PageTextReaderTestBase.SharedOcrCacheDir);
         var credit = await File.ReadAllBytesAsync(Fixture("ocr-credit-page.png"));
         await ocr.ReadAsync(credit, 0.2, default);
 
@@ -1017,7 +1025,8 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
     public async Task The_scan_shrinks_retained_ocr_arena_after_chapter_without_unloading_models()
     {
         using var ocr = new PageTextReader(
-            NullLogger<PageTextReader>.Instance, Path.Combine(AppContext.BaseDirectory, PageTextReader.FolderName));
+            NullLogger<PageTextReader>.Instance, Path.Combine(AppContext.BaseDirectory, PageTextReader.FolderName),
+            PageTextReaderTestBase.SharedOcrCacheDir);
         _credits = Credits(ocr);
 
         using var src = ImageCodec.Load(await File.ReadAllBytesAsync(Fixture("ocr-credit-page.png")));
@@ -1046,7 +1055,7 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
         upscaleQueue.Replace(1, 1, "span-s", [new(new(1, slice.ArchiveVersion, 0, "span-s"), new(1, 0), slice)]);
 
         var scan = Worker(upscaleQueue: upscaleQueue).ScanSeriesAsync(_seriesId, "en", default);
-        await Task.Delay(150);
+        await Task.Delay(50);
 
         Assert.False(scan.IsCompleted);
         Assert.Null(await RowAsync(chapters[0]));
@@ -1069,7 +1078,7 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
         upscaleQueue.SetBackground([(new(1, slice.ArchiveVersion, 0, "span-s"), slice)]);
 
         var scan = Worker(upscaleQueue: upscaleQueue).ScanSeriesAsync(_seriesId, "en", default);
-        await Task.Delay(150);
+        await Task.Delay(50);
 
         Assert.False(scan.IsCompleted);
         Assert.Null(await RowAsync(chapters[0]));

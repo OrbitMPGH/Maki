@@ -127,8 +127,11 @@ let readableFontRequested = false
 /** Sets the root attributes theme.css reads. Missing attribute means the default look. */
 export function applyA11yAttributes(root: HTMLElement = document.documentElement) {
   const set = (name: string, value: string | false) => {
-    if (value === false) delete root.dataset[name]
-    else root.dataset[name] = value
+    if (value === false) {
+      if (name in root.dataset) delete root.dataset[name]
+    } else if (root.dataset[name] !== value) {
+      root.dataset[name] = value
+    }
   }
   const prefs = current
   set('reduceMotion', reduceMotion() ? '' : false)

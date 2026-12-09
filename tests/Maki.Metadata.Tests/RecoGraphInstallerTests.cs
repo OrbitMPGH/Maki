@@ -315,7 +315,7 @@ public class RecoGraphInstallerTests : IDisposable
     private void PublishBytes(
         byte[] raw, long pairCount, long? advertisedPairs, int schemaVersion, string? sha256Override, bool withBom)
     {
-        using var compressor = new Compressor(3);
+        using var compressor = new Compressor(1);
         var compressed = compressor.Wrap(raw).ToArray();
         _handler.Artifact = compressed;
 

@@ -16,23 +16,24 @@ namespace Maki.Api.Tests.Upscaling;
 /// shutdown, cancelled pages, the runtime a page was chosen for, and the child's lifetime. Nothing here opens a GPU or
 /// loads Intel's runtime.
 /// </summary>
-public sealed class GpuWorkerTests(ITestOutputHelper output) : IDisposable
+public abstract class GpuWorkerTestBase(ITestOutputHelper output) : IDisposable
 {
-    private const string Identity = "folder:current";
+    protected readonly ITestOutputHelper output = output;
+    protected const string Identity = "folder:current";
 
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "maki-gpu-worker-" + Guid.NewGuid().ToString("N"));
-    private readonly UpscaleModelCatalog _catalog = new();
-    private readonly List<IDisposable> _owned = [];
-    private readonly FakeAppSettings _settings = new FakeAppSettings()
+    protected readonly string _dir = Path.Combine(Path.GetTempPath(), "maki-gpu-worker-" + Guid.NewGuid().ToString("N"));
+    protected readonly UpscaleModelCatalog _catalog = new();
+    protected readonly List<IDisposable> _owned = [];
+    private protected readonly FakeAppSettings _settings = new FakeAppSettings()
         .Set(SettingKeys.UpscalingEnabled, "true")
         .Set(SettingKeys.UpscalingModels, "maki-2x")
         .Set(SettingKeys.UpscalingThreads, "4");
 
-    private FakeGpuRuntime? _gpuRuntime;
+    private protected FakeGpuRuntime? _gpuRuntime;
 
-    private string Fixture => Path.Combine(Path.GetDirectoryName(UpscaleFixture.IdentityModelPath)!, "identity-2x-crop12.onnx");
+    protected string Fixture => Path.Combine(Path.GetDirectoryName(UpscaleFixture.IdentityModelPath)!, "identity-2x-crop12.onnx");
 
-    private UpscaleModelInfo Info => _catalog.Get(UpscaleModelId.Maki2x);
+    protected UpscaleModelInfo Info => _catalog.Get(UpscaleModelId.Maki2x);
 
     public void Dispose()
     {
@@ -44,14 +45,14 @@ public sealed class GpuWorkerTests(ITestOutputHelper output) : IDisposable
         UpscaleTestKit.TryDelete(_dir);
     }
 
-    private T Own<T>(T disposable) where T : IDisposable
+    protected T Own<T>(T disposable) where T : IDisposable
     {
         _owned.Add(disposable);
         return disposable;
     }
 
     /// <summary>An upscaler whose every page goes to <paramref name="worker"/>, chosen by hand.</summary>
-    private OnnxPageUpscaler ForcedUpscaler(GpuWorker worker)
+    private protected OnnxPageUpscaler ForcedUpscaler(GpuWorker worker)
     {
         var upscaler = Own(new OnnxPageUpscaler(_catalog, null!, _settings, NullLogger<OnnxPageUpscaler>.Instance)
         {
@@ -63,14 +64,14 @@ public sealed class GpuWorkerTests(ITestOutputHelper output) : IDisposable
     }
 
     /// <summary>ONNX Runtime in this process on the GPU's 256 px plan: what the worker must give, pixel for pixel.</summary>
-    private OnnxPageUpscaler InProcess() => Own(new OnnxPageUpscaler(_catalog, null!, _settings, NullLogger<OnnxPageUpscaler>.Instance)
+    protected OnnxPageUpscaler InProcess() => Own(new OnnxPageUpscaler(_catalog, null!, _settings, NullLogger<OnnxPageUpscaler>.Instance)
     {
         ChooseEngine = _ => EngineChoice.OnnxRuntime with { TileSize = UpscaleTiling.GpuTileSize },
         ModelPathOf = _ => Fixture,
     });
 
     /// <summary>The conformance page with every level inverted: another page with the same shape.</summary>
-    private static Maki.Core.Images.Raster Inverted(int width, int height)
+    protected static Maki.Core.Images.Raster Inverted(int width, int height)
     {
         var page = TileConformanceTests.Page(width, height, 3);
         for (var i = 0; i < page.Pixels.Length; i++)
@@ -80,6 +81,152 @@ public sealed class GpuWorkerTests(ITestOutputHelper output) : IDisposable
 
         return page;
     }
+
+    protected static void KillAfter(OnnxPageUpscaler upscaler, List<int> pids, int tiles)
+    {
+        var done = 0;
+        upscaler.TileCompleted = _ =>
+        {
+            if (++done != tiles)
+            {
+                return;
+            }
+
+            int pid;
+            lock (pids)
+            {
+                pid = pids[^1];
+            }
+
+            using var process = Process.GetProcessById(pid);
+            process.Kill();
+        };
+    }
+
+    /// <summary>Every child the GPU step's workers start, in order.</summary>
+    private protected static List<int> Pids(UpscaleGpu gpu, List<GpuWorker>? workers = null)
+    {
+        var pids = new List<int>();
+        gpu.WorkerCreated = w =>
+        {
+            workers?.Add(w);
+            w.Started = p =>
+            {
+                lock (pids)
+                {
+                    pids.Add(p.Id);
+                }
+            };
+        };
+        return pids;
+    }
+
+    /// <summary>A devices probe, an engine probe and a verified shape for <paramref name="source"/>, all passed, on <paramref name="identity"/>.</summary>
+    protected void Seed(UpscaleEngineState state, Maki.Core.Images.Raster source, string identity = Identity)
+    {
+        var model = ModelFingerprint.Of(ModelFile)!;
+        var key = GpuTestKit.DiscreteKey;
+        var (width, height) = UpscaleGpu.Shape(Info, source.Width, source.Height);
+        state.ReplaceGpu(new UpscaleEngineState.GpuView(identity,
+            new UpscaleGpuDevicesEntry(true, DateTimeOffset.UtcNow, UpscaleGpu.SysfsSignature([GpuTestKit.Discrete]), [GpuTestKit.DiscreteDevice]),
+            new Dictionary<string, UpscaleProbeEntry>
+            {
+                [UpscaleGpu.ProbeKey(key, UpscaleModelId.Maki2x)] = new(true, DateTimeOffset.UtcNow, Model: model),
+            },
+            new Dictionary<string, UpscaleProbeEntry>
+            {
+                [UpscaleGpu.ShapeKey(key, UpscaleModelId.Maki2x, width, height)] = new(true, DateTimeOffset.UtcNow, Model: model),
+            },
+            new Dictionary<string, IReadOnlyList<UpscaleGpuCrash>>(), new Dictionary<string, UpscaleGpuUnusable>()));
+    }
+
+    protected string ModelFile => Path.Combine(_dir, "config", "models", "upscale", Info.FileName);
+
+    /// <summary>The GPU step over a fake runtime and probe, with every worker on ONNX Runtime and leasing the fake runtime.</summary>
+    private protected UpscaleGpu Gpu(out UpscaleEngineState state, out FakeProbe probe)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(ModelFile)!);
+        File.Copy(Fixture, ModelFile, overwrite: true);
+        var library = Path.Combine(_dir, "openvino");
+        Directory.CreateDirectory(library);
+        File.WriteAllText(Path.Combine(library, OpenVinoNative.FileName), "");
+        var runtime = new OpenVinoRuntime(NullLogger<OpenVinoRuntime>.Instance, library);
+        state = new UpscaleEngineState(Path.Combine(_dir, UpscaleEngineState.FileName), () => "ov", () => "Test CPU | 0-15 | max",
+            NullLogger.Instance);
+        probe = new FakeProbe();
+        var gpuRuntime = _gpuRuntime = new FakeGpuRuntime(_dir);
+        var gpu = new UpscaleGpu(gpuRuntime, state, probe, runtime, _ => ModelFile, () => [GpuTestKit.Discrete], null, null,
+            NullLogger.Instance, _ => GpuTestKit.Launch(lease: gpuRuntime.ResolveAndUse));
+        _owned.Add(gpu);
+        return gpu;
+    }
+
+    protected OnnxPageUpscaler EngineUpscaler(UpscaleGpu gpu, out UpscaleEngines engines)
+    {
+        var library = Path.Combine(_dir, "openvino");
+        var runtime = new OpenVinoRuntime(NullLogger<OpenVinoRuntime>.Instance, library);
+        var state = new UpscaleEngineState(Path.Combine(_dir, "cpu-" + UpscaleEngineState.FileName), () => "ov", () => "Test CPU | 0-15 | max",
+            NullLogger.Instance);
+        var calibration = Own(new UpscaleCalibration(new FakeProbe(), state, _catalog, _ => null, _settings, null, runtime, null,
+            () => new CpuTopology.Snapshot(8, true, "the whole machine", "Test CPU | 0-15 | max"), NullLogger.Instance)
+        {
+            QuietBefore = TimeSpan.FromHours(1),
+        });
+        engines = new UpscaleEngines(runtime, NullLogger<UpscaleEngines>.Instance, null,
+            () => new CpuTopology.Snapshot(8, true, "the whole machine", "Test CPU | 0-15 | max"), state, calibration, _ => ModelFile, gpu: gpu);
+        var store = new UpscaleModelStore(new UpscaleTestKit.NoHttp(), new AppPaths(Path.Combine(_dir, "config")), _settings, _catalog,
+            NullLogger<UpscaleModelStore>.Instance);
+        return Own(new OnnxPageUpscaler(_catalog, store, _settings, NullLogger<OnnxPageUpscaler>.Instance, engines));
+    }
+
+    protected static Process StartRaw(string map, int delayMs = 0, int hangAt = 0, int shutdownMs = 3000)
+    {
+        var (executable, prefix) = ProbeChild.Command()!.Value;
+        var start = new ProcessStartInfo(executable)
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardInputEncoding = new UTF8Encoding(false),
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var argument in prefix)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        start.ArgumentList.Add(UpscaleGpuWorker.Argument);
+        start.ArgumentList.Add(JsonSerializer.Serialize(new GpuWorkerOptions(UpscaleOptions.OnnxRuntimeEngine, "CPU", map, TestDelayMs: delayMs,
+            TestHangAt: hangAt, ParentPid: Environment.ProcessId, ShutdownMs: shutdownMs), UpscaleProbe.Json));
+        var process = Process.Start(start)!;
+        process.ErrorDataReceived += (_, _) => { };
+        process.BeginErrorReadLine();
+        var ready = JsonSerializer.Deserialize<GpuWorkerReply>(process.StandardOutput.ReadLine()!, UpscaleProbe.Json)!;
+        Assert.True(ready.Ready);
+        return process;
+    }
+
+    private protected static void Write(Process child, GpuWorkerRequest request)
+    {
+        child.StandardInput.WriteLine(JsonSerializer.Serialize(request, UpscaleProbe.Json));
+        child.StandardInput.Flush();
+    }
+
+    private protected static GpuWorkerReply Read(Process child) =>
+        JsonSerializer.Deserialize<GpuWorkerReply>(child.StandardOutput.ReadLine()!, UpscaleProbe.Json)!;
+
+    private protected static GpuWorkerReply Ask(Process child, GpuWorkerRequest request)
+    {
+        Write(child, request);
+        var reply = Read(child);
+        Assert.Equal(request.Id, reply.Id);
+        return reply;
+    }
+}
+
+public sealed class GpuWorkerTests(ITestOutputHelper output) : GpuWorkerTestBase(output)
+{
 
     [ProbeChildFact]
     public void Concurrent_runs_in_the_worker_give_the_pixels_of_the_engine_in_process()
@@ -121,7 +268,7 @@ public sealed class GpuWorkerTests(ITestOutputHelper output) : IDisposable
     [ProbeChildFact]
     public void A_cancelled_page_never_leaves_a_late_tile_in_the_next_pages_slots()
     {
-        var worker = Own(GpuTestKit.Worker(delayMs: 150));
+        var worker = Own(GpuTestKit.Worker(delayMs: 40));
         var upscaler = ForcedUpscaler(worker);
         var inProcess = InProcess();
 
@@ -149,7 +296,7 @@ public sealed class GpuWorkerTests(ITestOutputHelper output) : IDisposable
     public void A_run_that_never_answers_times_out_and_kills_the_child()
     {
         var worker = Own(GpuTestKit.Worker(hangAt: 3));
-        worker.RunTimeout = TimeSpan.FromSeconds(2);
+        worker.RunTimeout = TimeSpan.FromMilliseconds(750);
         var pids = new List<int>();
         worker.Started = p => pids.Add(p.Id);
         var upscaler = ForcedUpscaler(worker);
@@ -170,13 +317,13 @@ public sealed class GpuWorkerTests(ITestOutputHelper output) : IDisposable
     public void Stopping_the_worker_under_a_page_fails_it_as_no_crash()
     {
         var worker = Own(GpuTestKit.Worker(hangAt: 2));
-        (worker.StopWait, worker.QuitWait) = (TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(1));
+        (worker.StopWait, worker.QuitWait) = (TimeSpan.FromMilliseconds(150), TimeSpan.FromMilliseconds(250));
         var upscaler = ForcedUpscaler(worker);
-        var started = new ManualResetEventSlim();
-        worker.Started = _ => started.Set();
+        using var firstTile = new ManualResetEventSlim();
+        upscaler.TileCompleted = _ => firstTile.Set();
         var page = Task.Run(() => upscaler.Run(TileConformanceTests.Page(784, 1145, 3), Info, threads: 4, luma: false, CancellationToken.None));
-        Assert.True(started.Wait(TimeSpan.FromSeconds(30)));
-        Thread.Sleep(500);
+        Assert.True(firstTile.Wait(TimeSpan.FromSeconds(30)));
+        Thread.Sleep(50);
 
         worker.Stop();
 
@@ -227,7 +374,10 @@ public sealed class GpuWorkerTests(ITestOutputHelper output) : IDisposable
 
         Assert.Equal((1, 1), (worker.Starts, replacement.Compiles));
     }
+}
 
+public sealed class GpuWorkerRecoveryTests(ITestOutputHelper output) : GpuWorkerTestBase(output)
+{
     [ProbeChildFact]
     public async Task Shutdown_leaves_no_child()
     {
@@ -511,7 +661,10 @@ public sealed class GpuWorkerTests(ITestOutputHelper output) : IDisposable
 
         Assert.False(gate.Probing);
     }
+}
 
+public sealed class GpuWorkerRawProtocolTests(ITestOutputHelper output) : GpuWorkerTestBase(output)
+{
     [ProbeChildFact]
     public void The_protocol_loads_runs_reshapes_answers_stats_and_quits_with_exit_0()
     {
@@ -676,145 +829,4 @@ public sealed class GpuWorkerTests(ITestOutputHelper output) : IDisposable
     }
 
     /// <summary>Kills the newest child once <paramref name="tiles"/> tiles completed, the child that runs then.</summary>
-    private static void KillAfter(OnnxPageUpscaler upscaler, List<int> pids, int tiles)
-    {
-        var done = 0;
-        upscaler.TileCompleted = _ =>
-        {
-            if (++done != tiles)
-            {
-                return;
-            }
-
-            int pid;
-            lock (pids)
-            {
-                pid = pids[^1];
-            }
-
-            using var process = Process.GetProcessById(pid);
-            process.Kill();
-        };
-    }
-
-    /// <summary>Every child the GPU step's workers start, in order.</summary>
-    private static List<int> Pids(UpscaleGpu gpu, List<GpuWorker>? workers = null)
-    {
-        var pids = new List<int>();
-        gpu.WorkerCreated = w =>
-        {
-            workers?.Add(w);
-            w.Started = p =>
-            {
-                lock (pids)
-                {
-                    pids.Add(p.Id);
-                }
-            };
-        };
-        return pids;
-    }
-
-    /// <summary>A devices probe, an engine probe and a verified shape for <paramref name="source"/>, all passed, on <paramref name="identity"/>.</summary>
-    private void Seed(UpscaleEngineState state, Maki.Core.Images.Raster source, string identity = Identity)
-    {
-        var model = ModelFingerprint.Of(ModelFile)!;
-        var key = GpuTestKit.DiscreteKey;
-        var (width, height) = UpscaleGpu.Shape(Info, source.Width, source.Height);
-        state.ReplaceGpu(new UpscaleEngineState.GpuView(identity,
-            new UpscaleGpuDevicesEntry(true, DateTimeOffset.UtcNow, UpscaleGpu.SysfsSignature([GpuTestKit.Discrete]), [GpuTestKit.DiscreteDevice]),
-            new Dictionary<string, UpscaleProbeEntry>
-            {
-                [UpscaleGpu.ProbeKey(key, UpscaleModelId.Maki2x)] = new(true, DateTimeOffset.UtcNow, Model: model),
-            },
-            new Dictionary<string, UpscaleProbeEntry>
-            {
-                [UpscaleGpu.ShapeKey(key, UpscaleModelId.Maki2x, width, height)] = new(true, DateTimeOffset.UtcNow, Model: model),
-            },
-            new Dictionary<string, IReadOnlyList<UpscaleGpuCrash>>(), new Dictionary<string, UpscaleGpuUnusable>()));
-    }
-
-    private string ModelFile => Path.Combine(_dir, "config", "models", "upscale", Info.FileName);
-
-    /// <summary>The GPU step over a fake runtime and probe, with every worker on ONNX Runtime and leasing the fake runtime.</summary>
-    private UpscaleGpu Gpu(out UpscaleEngineState state, out FakeProbe probe)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(ModelFile)!);
-        File.Copy(Fixture, ModelFile, overwrite: true);
-        var library = Path.Combine(_dir, "openvino");
-        Directory.CreateDirectory(library);
-        File.WriteAllText(Path.Combine(library, OpenVinoNative.FileName), "");
-        var runtime = new OpenVinoRuntime(NullLogger<OpenVinoRuntime>.Instance, library);
-        state = new UpscaleEngineState(Path.Combine(_dir, UpscaleEngineState.FileName), () => "ov", () => "Test CPU | 0-15 | max",
-            NullLogger.Instance);
-        probe = new FakeProbe();
-        var gpuRuntime = _gpuRuntime = new FakeGpuRuntime(_dir);
-        var gpu = new UpscaleGpu(gpuRuntime, state, probe, runtime, _ => ModelFile, () => [GpuTestKit.Discrete], null, null,
-            NullLogger.Instance, _ => GpuTestKit.Launch(lease: gpuRuntime.ResolveAndUse));
-        _owned.Add(gpu);
-        return gpu;
-    }
-
-    private OnnxPageUpscaler EngineUpscaler(UpscaleGpu gpu, out UpscaleEngines engines)
-    {
-        var library = Path.Combine(_dir, "openvino");
-        var runtime = new OpenVinoRuntime(NullLogger<OpenVinoRuntime>.Instance, library);
-        var state = new UpscaleEngineState(Path.Combine(_dir, "cpu-" + UpscaleEngineState.FileName), () => "ov", () => "Test CPU | 0-15 | max",
-            NullLogger.Instance);
-        var calibration = Own(new UpscaleCalibration(new FakeProbe(), state, _catalog, _ => null, _settings, null, runtime, null,
-            () => new CpuTopology.Snapshot(8, true, "the whole machine", "Test CPU | 0-15 | max"), NullLogger.Instance)
-        {
-            QuietBefore = TimeSpan.FromHours(1),
-        });
-        engines = new UpscaleEngines(runtime, NullLogger<UpscaleEngines>.Instance, null,
-            () => new CpuTopology.Snapshot(8, true, "the whole machine", "Test CPU | 0-15 | max"), state, calibration, _ => ModelFile, gpu: gpu);
-        var store = new UpscaleModelStore(new UpscaleTestKit.NoHttp(), new AppPaths(Path.Combine(_dir, "config")), _settings, _catalog,
-            NullLogger<UpscaleModelStore>.Instance);
-        return Own(new OnnxPageUpscaler(_catalog, store, _settings, NullLogger<OnnxPageUpscaler>.Instance, engines));
-    }
-
-    private static Process StartRaw(string map, int delayMs = 0, int hangAt = 0, int shutdownMs = 3000)
-    {
-        var (executable, prefix) = ProbeChild.Command()!.Value;
-        var start = new ProcessStartInfo(executable)
-        {
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardInputEncoding = new UTF8Encoding(false),
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        foreach (var argument in prefix)
-        {
-            start.ArgumentList.Add(argument);
-        }
-
-        start.ArgumentList.Add(UpscaleGpuWorker.Argument);
-        start.ArgumentList.Add(JsonSerializer.Serialize(new GpuWorkerOptions(UpscaleOptions.OnnxRuntimeEngine, "CPU", map, TestDelayMs: delayMs,
-            TestHangAt: hangAt, ParentPid: Environment.ProcessId, ShutdownMs: shutdownMs), UpscaleProbe.Json));
-        var process = Process.Start(start)!;
-        process.ErrorDataReceived += (_, _) => { };
-        process.BeginErrorReadLine();
-        var ready = JsonSerializer.Deserialize<GpuWorkerReply>(process.StandardOutput.ReadLine()!, UpscaleProbe.Json)!;
-        Assert.True(ready.Ready);
-        return process;
-    }
-
-    private static void Write(Process child, GpuWorkerRequest request)
-    {
-        child.StandardInput.WriteLine(JsonSerializer.Serialize(request, UpscaleProbe.Json));
-        child.StandardInput.Flush();
-    }
-
-    private static GpuWorkerReply Read(Process child) =>
-        JsonSerializer.Deserialize<GpuWorkerReply>(child.StandardOutput.ReadLine()!, UpscaleProbe.Json)!;
-
-    private static GpuWorkerReply Ask(Process child, GpuWorkerRequest request)
-    {
-        Write(child, request);
-        var reply = Read(child);
-        Assert.Equal(request.Id, reply.Id);
-        return reply;
-    }
 }

@@ -533,7 +533,30 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
                 {
                     if (File.Exists(tempPath))
                     {
-                        File.Move(tempPath, cachedPath, overwrite: true);
+                        var moved = false;
+                        for (var attempt = 0; ; attempt++)
+                        {
+                            try
+                            {
+                                File.Move(tempPath, cachedPath, overwrite: true);
+                                moved = true;
+                                break;
+                            }
+                            catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && attempt < 40)
+                            {
+                                Thread.Sleep(50);
+                            }
+                            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                            {
+                                break;
+                            }
+                        }
+
+                        if (!moved)
+                        {
+                            TryDeleteFile(tempPath);
+                        }
+
                         PruneStaleCacheFiles(_cacheFolder, stem, Path.GetFileName(cachedPath));
                     }
                 }

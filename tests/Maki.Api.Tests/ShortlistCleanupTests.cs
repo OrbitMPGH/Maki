@@ -229,12 +229,14 @@ public sealed class ShortlistCleanupTests : IDisposable
         var two = _db.SeedUser("two");
         using (var db = _db.NewContext())
         {
-            db.ShortlistEntries.AddRange(Enumerable.Range(1, 10_000).Select(i => new ShortlistEntry
-            {
-                UserId = one, MangaBakaId = i, Title = "t", SavedFrom = "other",
-                CreatedAtUtc = DateTime.UtcNow, UpdatedAtUtc = DateTime.UtcNow,
-            }));
-            db.SaveChanges();
+            var now = DateTime.UtcNow;
+            db.Database.ExecuteSqlRaw(
+                """
+                WITH RECURSIVE cnt(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM cnt WHERE x < 10000)
+                INSERT INTO ShortlistEntries (UserId, MangaBakaId, Title, SavedFrom, CreatedAtUtc, UpdatedAtUtc)
+                SELECT {0}, x, 't', 'other', {1}, {1} FROM cnt
+                """,
+                one, now);
         }
 
         Store(two, Merged);

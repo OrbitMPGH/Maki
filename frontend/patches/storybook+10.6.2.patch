@@ -1,0 +1,35 @@
+diff --git a/node_modules/storybook/dist/instrumenter/index.js b/node_modules/storybook/dist/instrumenter/index.js
+index 95d425b..ebbf24c 100644
+--- a/node_modules/storybook/dist/instrumenter/index.js
++++ b/node_modules/storybook/dist/instrumenter/index.js
+@@ -380,7 +380,7 @@ var alreadyCompletedException = new Error(
+ function instrument(obj, options = {}) {
+   try {
+     let forceInstrument = !1, skipInstrument = !1;
+-    return global.window?.location?.search?.includes("instrument=true") ? forceInstrument = !0 : global.window?.location?.search?.includes("instrument=false") && (skipInstrument = !0), global.window?.parent === global.window && !forceInstrument || skipInstrument ? obj : (global.window && !global.window.__STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER__ && (global.window.__STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER__ = new Instrumenter()), (global.window?.__STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER__).instrument(obj, options));
++    return global.window?.location?.search?.includes("instrument=true") ? forceInstrument = !0 : (global.window?.location?.search?.includes("instrument=false") || globalThis.__vitest_browser__) && (skipInstrument = !0), global.window?.parent === global.window && !forceInstrument || skipInstrument ? obj : (global.window && !global.window.__STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER__ && (global.window.__STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER__ = new Instrumenter()), (global.window?.__STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER__).instrument(obj, options));
+   } catch (e) {
+     return once.warn(e), obj;
+   }
+diff --git a/node_modules/storybook/dist/preview/runtime.js b/node_modules/storybook/dist/preview/runtime.js
+index 3c4762f..4a0f2f9 100644
+--- a/node_modules/storybook/dist/preview/runtime.js
++++ b/node_modules/storybook/dist/preview/runtime.js
+@@ -17344,7 +17344,7 @@ var alreadyCompletedException = new Error(
+ function instrument(obj, options = {}) {
+   try {
+     let forceInstrument = !1, skipInstrument = !1;
+-    return scope.window?.location?.search?.includes("instrument=true") ? forceInstrument = !0 : scope.window?.location?.search?.includes("instrument=false") && (skipInstrument = !0), scope.window?.parent === scope.window && !forceInstrument || skipInstrument ? obj : (scope.window && !scope.window.__STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER__ && (scope.window.__STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER__ = new Instrumenter()), (scope.window?.__STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER__).instrument(obj, options));
++    return scope.window?.location?.search?.includes("instrument=true") ? forceInstrument = !0 : (scope.window?.location?.search?.includes("instrument=false") || globalThis.__vitest_browser__) && (skipInstrument = !0), scope.window?.parent === scope.window && !forceInstrument || skipInstrument ? obj : (scope.window && !scope.window.__STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER__ && (scope.window.__STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER__ = new Instrumenter()), (scope.window?.__STORYBOOK_ADDON_INTERACTIONS_INSTRUMENTER__).instrument(obj, options));
+   } catch (e2) {
+     return once.warn(e2), obj;
+   }
+@@ -35116,7 +35116,7 @@ function isTestEnvironment() {
+   }
+ }
+ function pauseAnimations(atEnd = !0) {
+-  if (!("document" in globalThis && "createElement" in globalThis.document))
++  if (globalThis.__vitest_browser__ || !("document" in globalThis && "createElement" in globalThis.document))
+     return () => {
+     };
+   let disableStyle = document.createElement("style");

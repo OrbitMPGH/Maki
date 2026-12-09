@@ -16,20 +16,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Maki.Api.Tests;
 
 /// <summary>The conversion plan: rules, series overrides and the answers recorded on each checked file.</summary>
-public sealed partial class PageConversionTests
+public sealed class PageConversionPlanTests : PageConversionTestBase
 {
     private static readonly PageConversionPlan HighPlan =
         PageConversionPlan.For(new PageConversionSettings(PageConversionFormat.Webp, PageConversionStop.High, false));
-
-    private void Stamp(int fileId, string? checkedWith, string? originalFormat = null)
-    {
-        using var db = _world.Db.NewContext();
-        var file = db.ChapterFiles.Single(f => f.Id == fileId);
-        file.ConversionCheckedAtUtc = DateTime.UtcNow;
-        file.CheckedWith = checkedWith;
-        file.OriginalImageFormat = originalFormat;
-        db.SaveChanges();
-    }
 
     private void SetSeries(Action<Series> change)
     {
@@ -245,7 +235,7 @@ public sealed partial class PageConversionTests
 
         Directory.CreateDirectory(_world.Library);
         var (chapterId, _) = _world.Chapter(1, withFile: false);
-        var jpegs = Enumerable.Range(0, 3).Select(i => ScanJpeg(500, 750, i)).ToList();
+        var jpegs = Enumerable.Range(0, 3).Select(i => ScanJpeg(320, 480, i)).ToList();
         _world.OfficialPages = c => new ChapterPages(
             [.. jpegs.Select((bytes, i) => new PageRequest($"https://official.test/{c.SourceChapterId}/{i}.jpg", Data: bytes))]);
         int itemId;
@@ -438,12 +428,6 @@ public sealed partial class PageConversionTests
             CancellationToken.None);
         Assert.Null(Row(fileId).ConversionCheckedAtUtc);
     }
-
-    private SeriesController SeriesController(MakiDbContext db) =>
-        new(new TestLocalizer(), db, null!, null!, null!, null!, null!, null!, null!, null!,
-            null!, null!, null!, null!, null!, null!, null!, null!, null!, null!,
-            new SourceAvailability(_world.Settings, new SourceRegistry([])), null!, null!, null!, null!,
-            NullLogger<SeriesController>.Instance);
 
     [Fact]
     public async Task A_series_override_puts_its_checked_files_back_in_line_when_it_changes_their_answer()

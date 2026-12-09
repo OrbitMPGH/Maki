@@ -68,8 +68,8 @@ public class ArchivePageConverterTests : IDisposable
     {
         var source = Cbz("ch1.cbz",
             ("ComicInfo.xml", Xml),
-            ("001.jpg", Scan(600, 900, 1).EncodeJpeg(95)),
-            ("002.jpg", Scan(600, 900, 2).EncodeJpeg(95)));
+            ("001.jpg", Scan(360, 540, 1).EncodeJpeg(95)),
+            ("002.jpg", Scan(360, 540, 2).EncodeJpeg(95)));
         var target = Path.Combine(_dir, "out.cbz");
 
         var result = await ArchivePageConverter.ConvertAsync(source, target, Webp, CancellationToken.None);
@@ -94,8 +94,8 @@ public class ArchivePageConverterTests : IDisposable
     [Fact]
     public async Task A_png_page_kept_lossless_becomes_lossless_webp_with_the_same_pixels_even_when_avif_is_chosen()
     {
-        var art = LineArt(900, 1300, 4);
-        var png = art.EncodePng();
+        var art = LineArt(600, 800, 4);
+        var png = art.EncodePng(compression: 1);
         Assert.True(png.Length > PageConversion.MinPageBytes, $"fixture is only {png.Length} bytes");
         var source = Cbz("ch1.cbz", ("001.png", png));
         var target = Path.Combine(_dir, "out.cbz");
@@ -116,7 +116,7 @@ public class ArchivePageConverterTests : IDisposable
     [InlineData(PageConversionFormat.Avif, ".avif")]
     public void A_png_page_goes_lossy_in_the_chosen_format_at_a_lossy_stop(PageConversionFormat format, string extension)
     {
-        var png = Scan(600, 900, 20).EncodePng();
+        var png = Scan(360, 540, 20).EncodePng(compression: 1);
 
         var page = PageConversion.Convert(png, ".png", new PageConversionSettings(format, PageConversionStop.High, false));
 
@@ -129,11 +129,11 @@ public class ArchivePageConverterTests : IDisposable
     public void At_lossless_a_png_goes_to_lossless_webp_and_a_jpeg_is_kept()
     {
         var lossless = new PageConversionSettings(PageConversionFormat.Avif, PageConversionStop.Lossless, false);
-        var jpeg = Scan(600, 900, 21).EncodeJpeg(95);
-        var art = LineArt(900, 1300, 22);
+        var jpeg = Scan(360, 540, 21).EncodeJpeg(95);
+        var art = LineArt(600, 800, 22);
 
         var kept = PageConversion.Convert(jpeg, ".jpg", lossless);
-        var png = PageConversion.Convert(art.EncodePng(), ".png", lossless);
+        var png = PageConversion.Convert(art.EncodePng(compression: 1), ".png", lossless);
 
         Assert.Equal(PageSkip.Lossless, kept.Skipped);
         Assert.Same(jpeg, kept.Bytes);
@@ -148,9 +148,9 @@ public class ArchivePageConverterTests : IDisposable
     [Fact]
     public async Task Pages_already_compact_animated_or_tiny_are_left_alone_and_the_file_is_not_rewritten()
     {
-        var webp = Scan(600, 900, 5).EncodeWebp(80);
+        var webp = Scan(360, 540, 5).EncodeWebp(80);
         var tiny = new Raster(40, 40, bands: 3).EncodeJpeg(80);
-        var apng = AnimatedPng(LineArt(900, 1300, 6).EncodePng());
+        var apng = AnimatedPng(LineArt(600, 800, 6).EncodePng(compression: 1));
         var source = Cbz("ch1.cbz", ("001.webp", webp), ("002.jpg", tiny), ("003.png", apng));
         var target = Path.Combine(_dir, "out.cbz");
 

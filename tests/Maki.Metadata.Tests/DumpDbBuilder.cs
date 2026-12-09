@@ -15,67 +15,128 @@ namespace Maki.Metadata.Tests;
 /// </summary>
 public sealed class DumpDbBuilder : IDisposable
 {
+    private static readonly Lazy<byte[]> EmptyDumpBytes = new(BuildEmptyDumpBytes);
+
+    private SqliteConnection? _batchConn;
+    private SqliteTransaction? _batchTx;
+
     public string Path { get; } =
         System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"maki-test-{Guid.NewGuid():N}.db");
 
     public DumpDbBuilder()
     {
-        using var conn = Open();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            CREATE TABLE series (
-                id INTEGER PRIMARY KEY,
-                state TEXT,
-                merged_with TEXT,
-                title TEXT,
-                native_title TEXT,
-                romanized_title TEXT,
-                titles TEXT,
-                description TEXT,
-                year INTEGER,
-                status TEXT,
-                type TEXT,
-                content_rating TEXT,
-                final_volume TEXT,
-                total_chapters TEXT,
-                authors TEXT,
-                artists TEXT,
-                publishers TEXT,
-                rating REAL,
-                source_anilist_rating_normalized REAL,
-                source_my_anime_list_rating_normalized REAL,
-                source_manga_updates_rating_normalized REAL,
-                source_kitsu_rating_normalized REAL,
-                cover_x250_x1 TEXT,
-                cover_x250_x2 TEXT,
-                cover_raw_thumbhash TEXT,
-                genres TEXT,
-                tags TEXT,
-                tags_v2 TEXT,
-                cover_raw_url TEXT,
-                source_anilist_id INTEGER,
-                source_my_anime_list_id INTEGER,
-                source_kitsu_id INTEGER,
-                source_manga_updates_id TEXT,
-                popularity_global_current INTEGER,
-                popularity_global_history_1w INTEGER,
-                popularity_global_history_1mo INTEGER,
-                popularity_global_history_3mo INTEGER,
-                popularity_type_current INTEGER,
-                published_start_date TEXT,
-                anime TEXT,
-                has_anime INTEGER,
-                anime_start TEXT,
-                anime_end TEXT,
-                relationships_v2 TEXT,
-                relationships_sequel TEXT,
-                relationships_prequel TEXT,
-                relationships_spin_off TEXT,
-                relationships_side_story TEXT,
-                relationships_main_story TEXT
-            )
-            """;
-        cmd.ExecuteNonQuery();
+        File.WriteAllBytes(Path, EmptyDumpBytes.Value);
+    }
+
+    private static byte[] BuildEmptyDumpBytes()
+    {
+        var temp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"maki-dump-template-{Guid.NewGuid():N}.db");
+        try
+        {
+            using (var conn = new SqliteConnection($"Data Source={temp};Pooling=False"))
+            {
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = """
+                    PRAGMA synchronous = OFF;
+                    PRAGMA journal_mode = MEMORY;
+                    CREATE TABLE series (
+                        id INTEGER PRIMARY KEY,
+                        state TEXT,
+                        merged_with TEXT,
+                        title TEXT,
+                        native_title TEXT,
+                        romanized_title TEXT,
+                        titles TEXT,
+                        description TEXT,
+                        year INTEGER,
+                        status TEXT,
+                        type TEXT,
+                        content_rating TEXT,
+                        final_volume TEXT,
+                        total_chapters TEXT,
+                        authors TEXT,
+                        artists TEXT,
+                        publishers TEXT,
+                        rating REAL,
+                        source_anilist_rating_normalized REAL,
+                        source_my_anime_list_rating_normalized REAL,
+                        source_manga_updates_rating_normalized REAL,
+                        source_kitsu_rating_normalized REAL,
+                        cover_x250_x1 TEXT,
+                        cover_x250_x2 TEXT,
+                        cover_raw_thumbhash TEXT,
+                        genres TEXT,
+                        tags TEXT,
+                        tags_v2 TEXT,
+                        cover_raw_url TEXT,
+                        source_anilist_id INTEGER,
+                        source_my_anime_list_id INTEGER,
+                        source_kitsu_id INTEGER,
+                        source_manga_updates_id TEXT,
+                        popularity_global_current INTEGER,
+                        popularity_global_history_1w INTEGER,
+                        popularity_global_history_1mo INTEGER,
+                        popularity_global_history_3mo INTEGER,
+                        popularity_type_current INTEGER,
+                        published_start_date TEXT,
+                        anime TEXT,
+                        has_anime INTEGER,
+                        anime_start TEXT,
+                        anime_end TEXT,
+                        relationships_v2 TEXT,
+                        relationships_sequel TEXT,
+                        relationships_prequel TEXT,
+                        relationships_spin_off TEXT,
+                        relationships_side_story TEXT,
+                        relationships_main_story TEXT
+                    )
+                    """;
+                cmd.ExecuteNonQuery();
+            }
+
+            return File.ReadAllBytes(temp);
+        }
+        finally
+        {
+            try { File.Delete(temp); } catch (IOException) { }
+        }
+    }
+
+    /// <summary>
+    /// Runs multiple <see cref="AddSeries"/> calls on one connection and transaction so bulk seeding
+    /// does not open, commit and close SQLite per row.
+    /// </summary>
+    public IDisposable BeginBatch()
+    {
+        if (_batchConn is not null)
+        {
+            throw new InvalidOperationException("A batch is already open.");
+        }
+
+        _batchConn = Open();
+        _batchTx = _batchConn.BeginTransaction();
+        return new BatchScope(this);
+    }
+
+    private void EndBatch()
+    {
+        try
+        {
+            _batchTx?.Commit();
+        }
+        finally
+        {
+            _batchTx?.Dispose();
+            _batchTx = null;
+            _batchConn?.Dispose();
+            _batchConn = null;
+        }
+    }
+
+    private sealed class BatchScope(DumpDbBuilder owner) : IDisposable
+    {
+        public void Dispose() => owner.EndBatch();
     }
 
     public DumpDbBuilder AddSeries(
@@ -118,9 +179,13 @@ public sealed class DumpDbBuilder : IDisposable
         string? publishedStartDate = null,
         int? popularityType = null)
     {
-        using var conn = Open();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
+        var ownsConn = _batchConn is null;
+        var conn = _batchConn ?? Open();
+        try
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = _batchTx;
+            cmd.CommandText = """
             INSERT INTO series (id, state, merged_with, title, native_title, romanized_title, titles,
                 description, year, status, type, content_rating, final_volume, total_chapters, authors, artists,
                 publishers, rating, genres, tags, tags_v2,
@@ -176,6 +241,14 @@ public sealed class DumpDbBuilder : IDisposable
         cmd.Parameters.AddWithValue("$anime_start", (object?)animeStart ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$anime_end", (object?)animeEnd ?? DBNull.Value);
         cmd.ExecuteNonQuery();
+        }
+        finally
+        {
+            if (ownsConn)
+            {
+                conn.Dispose();
+            }
+        }
         return this;
     }
 
@@ -217,11 +290,18 @@ public sealed class DumpDbBuilder : IDisposable
     {
         var conn = new SqliteConnection($"Data Source={Path};Pooling=False");
         conn.Open();
+        using var pragma = conn.CreateCommand();
+        pragma.CommandText = "PRAGMA synchronous = OFF; PRAGMA journal_mode = MEMORY;";
+        pragma.ExecuteNonQuery();
         return conn;
     }
 
     public void Dispose()
     {
+        _batchTx?.Dispose();
+        _batchTx = null;
+        _batchConn?.Dispose();
+        _batchConn = null;
         // The catalogue cache keeps its snapshot beside the dump.
         foreach (var file in new[] { Path, System.IO.Path.ChangeExtension(Path, ".catalogue") })
         {

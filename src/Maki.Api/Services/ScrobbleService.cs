@@ -55,8 +55,14 @@ public class ScrobbleService(
     /// <summary>AniList is the strictest, at about 30 calls a minute.</summary>
     private static readonly TimeSpan AniListPace = TimeSpan.FromSeconds(2);
 
-    private static TimeSpan PaceFor(IScrobbleTracker tracker) =>
-        tracker is AniListTracker ? AniListPace : Pace;
+    internal static TimeSpan? DefaultPaceOverride { get; set; }
+
+    internal TimeSpan? PaceOverride { get; set; }
+
+    private TimeSpan PaceFor(IScrobbleTracker tracker) =>
+        PaceOverride ?? DefaultPaceOverride ?? (tracker is AniListTracker ? AniListPace : Pace);
+
+    private TimeSpan AniListPaceDelay => PaceOverride ?? DefaultPaceOverride ?? AniListPace;
 
     private readonly IScrobbleTracker[] _trackers = [anilist, mal, mangaBaka, kitsu, mangaUpdates];
     private readonly SemaphoreSlim _syncLock = new(1, 1);
@@ -1101,7 +1107,7 @@ public class ScrobbleService(
         // A write is a second call right after the read; the other trackers tolerate that.
         if (tracker is AniListTracker)
         {
-            await Task.Delay(AniListPace, ct);
+            await Task.Delay(AniListPaceDelay, ct);
         }
 
         // A re-read stays a re-read: only progress is written, not the Reading status it maps to.
@@ -1458,7 +1464,7 @@ public class ScrobbleService(
 
                 if (tracker is AniListTracker)
                 {
-                    await Task.Delay(AniListPace, ct);
+                    await Task.Delay(AniListPaceDelay, ct);
                 }
 
                 var plan = ScrobblePlanner.Decide(entry, 0, 0, held: next);

@@ -76,7 +76,9 @@ export const LibraryAddFolder: Story = {
     await openStep(body, userEvent, 1)
     await expect(await body.findByText('/library/manga')).toBeVisible()
     await userEvent.type(await body.findByRole('textbox', { name: 'Folder path' }), '/mnt/new-shelf')
-    await userEvent.click(await body.findByRole('button', { name: 'Add folder' }))
+    const addButton = await body.findByRole('button', { name: 'Add folder' })
+    await waitFor(() => expect(addButton).toBeEnabled())
+    await userEvent.click(addButton)
     await expect(await body.findByText('/mnt/new-shelf')).toBeVisible()
     await waitFor(() => expect(body.getByRole('textbox', { name: 'Folder path' })).toHaveValue(''))
   },

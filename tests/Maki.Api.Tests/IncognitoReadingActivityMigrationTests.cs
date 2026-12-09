@@ -18,14 +18,13 @@ public class IncognitoReadingActivityMigrationTests
         await using var connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
         await connection.OpenAsync();
         var options = new DbContextOptionsBuilder<MakiDbContext>().UseSqlite(connection).Options;
+        TestMigrations.CloneAt(connection, "20261118153056_ResetChapterStripHashes");
         await using var db = new MakiDbContext(options);
-        await db.Database.GetInfrastructure().GetRequiredService<IMigrator>()
-            .MigrateAsync("20261118153056_ResetChapterStripHashes");
         await db.Database.ExecuteSqlAsync($"""
             INSERT INTO ReadingSessions (UserId, StartedAt, EndedAt, ActiveSeconds, ChaptersCompleted)
             VALUES (1, '2026-08-01 12:00:00', '2026-08-01 12:01:00', 60, 1)
             """);
-        await db.Database.MigrateAsync();
+        TestMigrations.Migrate(connection);
 
         var at = new DateTime(2026, 11, 20, 9, 0, 0, DateTimeKind.Utc);
         var root = new RootFolder { Path = "incognito-migration-fixture" };

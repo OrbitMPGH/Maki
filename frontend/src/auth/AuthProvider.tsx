@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { getInitialize, isOfflineUnavailable, setUnauthorizedHandler } from '../api/client'
+import { getInitialize, initializeNow, isOfflineUnavailable, setUnauthorizedHandler } from '../api/client'
 import { dropAccountData, ME_QUERY_KEY, setSetupDoneHandler, useMe, type Me, type Permission } from '../api/auth'
 import { clearQueueUser } from '../pwa/progressQueue'
 
@@ -23,9 +23,10 @@ const AuthContext = createContext<AuthState | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient()
-  // If preloaded bootstrap already populated ME_QUERY_KEY, setup is known to be complete.
+  // If preloaded bootstrap already populated ME_QUERY_KEY or /initialize.json already resolved,
+  // setup status is known synchronously without waiting a render cycle.
   const [setupNeeded, setSetupNeeded] = useState<boolean | null>(() =>
-    qc.getQueryData<Me | null>(ME_QUERY_KEY) ? false : null,
+    qc.getQueryData<Me | null>(ME_QUERY_KEY) ? false : (initializeNow()?.setupNeeded ?? null),
   )
 
   useEffect(() => {
