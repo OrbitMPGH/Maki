@@ -23,7 +23,7 @@ namespace Maki.Api.Tests;
 /// <summary>The poll that ties torrent queue rows to the download client: hash claiming, the missing-torrent failure and the park gate.</summary>
 public class CompletedDownloadJobTests : IDisposable
 {
-    private readonly TestDb _db = new();
+    private readonly TestDb _db = new TestDb().WithDistinctQueueIds();
     private readonly FakeTorrentClient _client = new();
     private readonly RecordingNotifications _notifications = new();
     private readonly RecordingInbox _inbox = new();

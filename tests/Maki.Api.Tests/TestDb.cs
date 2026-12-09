@@ -56,10 +56,20 @@ internal sealed class TestDb : IDisposable
     /// holds the folder-name lock while waiting on a series lock can deadlock with another class
     /// that holds "the same" series lock while waiting on the folder-name lock.
     /// </summary>
-    public TestDb WithDistinctSeriesIds()
+    public TestDb WithDistinctSeriesIds() => NumberFromOwnBlock("Series");
+
+    /// <summary>
+    /// Numbers this fixture's queue rows from a block of ids no other fixture uses. The automatic
+    /// import registry in TorrentImportService is process-wide and keyed by queue id, so a fixture
+    /// that registers its row 1 makes every other fixture's row 1 read as in flight.
+    /// </summary>
+    public TestDb WithDistinctQueueIds() => NumberFromOwnBlock("DownloadQueue");
+
+    private TestDb NumberFromOwnBlock(string table)
     {
         using var seq = _connection.CreateCommand();
-        seq.CommandText = "INSERT INTO sqlite_sequence (name, seq) VALUES ('Series', $base)";
+        seq.CommandText = "INSERT INTO sqlite_sequence (name, seq) VALUES ($table, $base)";
+        seq.Parameters.AddWithValue("$table", table);
         seq.Parameters.AddWithValue("$base", Interlocked.Increment(ref _blocks) * 1_000_000L);
         seq.ExecuteNonQuery();
         return this;

@@ -24,7 +24,7 @@ namespace Maki.Api.Tests;
 /// </summary>
 public class TorrentImportServiceTests : IDisposable
 {
-    private readonly TestDb _db = new TestDb().WithDistinctSeriesIds();
+    private readonly TestDb _db = new TestDb().WithDistinctSeriesIds().WithDistinctQueueIds();
     private readonly FakeAppSettings _settings = new();
     private readonly string _root =
         Path.Combine(Path.GetTempPath(), "maki-import-" + Guid.NewGuid().ToString("N")[..8]);

@@ -13,7 +13,7 @@ namespace Maki.Api.Tests;
 /// <summary>State transitions in <see cref="QueueController"/>: list filtering, retry, and removal.</summary>
 public class QueueControllerTests : IDisposable
 {
-    private readonly TestDb _db = new();
+    private readonly TestDb _db = new TestDb().WithDistinctQueueIds();
     private readonly DownloadQueueService _queue;
     private readonly DownloadBatchNotifier _batches;
     private readonly int _seriesId;
