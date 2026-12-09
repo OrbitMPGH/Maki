@@ -139,8 +139,20 @@ internal static class TestMigrations
         var location = typeof(MakiDbContext).Assembly.Location;
         if (!string.IsNullOrEmpty(location) && File.Exists(location))
         {
-            using var stream = File.OpenRead(location);
-            return Convert.ToHexString(SHA256.HashData(stream))[..16];
+            using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            using (var stream = File.OpenRead(location))
+            {
+                Span<byte> buf = stackalloc byte[8192];
+                int read;
+                while ((read = stream.Read(buf)) > 0)
+                {
+                    hasher.AppendData(buf[..read]);
+                }
+            }
+
+            hasher.AppendData(typeof(TestMigrations).Assembly.ManifestModule.ModuleVersionId.ToByteArray());
+            hasher.AppendData(typeof(SqliteDbContextOptionsBuilderExtensions).Assembly.ManifestModule.ModuleVersionId.ToByteArray());
+            return Convert.ToHexString(hasher.GetHashAndReset())[..16];
         }
 
         return typeof(MakiDbContext).Assembly.ManifestModule.ModuleVersionId.ToString("N")[..16];
@@ -250,15 +262,20 @@ internal static class TestMigrations
 
     private static void TrySaveCachedHistory(string path, CachedHistoryPayload payload)
     {
+        string? tmp = null;
         try
         {
-            var tmp = $"{path}.{Guid.NewGuid():N}.tmp";
+            tmp = $"{path}.{Guid.NewGuid():N}.tmp";
             File.WriteAllBytes(tmp, JsonSerializer.SerializeToUtf8Bytes(payload));
             File.Move(tmp, path, overwrite: true);
         }
         catch
         {
             // Best-effort cross-run cache; another test process may have written it concurrently.
+            if (tmp is not null)
+            {
+                try { File.Delete(tmp); } catch { }
+            }
         }
     }
 
@@ -393,14 +410,19 @@ internal static class TestMigrations
 
         var recorded = recorder.Commands.ToArray();
         DowngradeCache[key] = recorded;
+        string? tmp = null;
         try
         {
-            var tmp = $"{cachePath}.{Guid.NewGuid():N}.tmp";
+            tmp = $"{cachePath}.{Guid.NewGuid():N}.tmp";
             File.WriteAllBytes(tmp, JsonSerializer.SerializeToUtf8Bytes(recorded));
             File.Move(tmp, cachePath, overwrite: true);
         }
         catch
         {
+            if (tmp is not null)
+            {
+                try { File.Delete(tmp); } catch { }
+            }
         }
 
         // Already applied directly to target while recording.
@@ -541,14 +563,19 @@ internal static class TestMigrations
             }
 
             var bytes = File.ReadAllBytes(temp);
+            string? tmp = null;
             try
             {
-                var tmp = $"{cachePath}.{Guid.NewGuid():N}.tmp";
+                tmp = $"{cachePath}.{Guid.NewGuid():N}.tmp";
                 File.WriteAllBytes(tmp, bytes);
                 File.Move(tmp, cachePath, overwrite: true);
             }
             catch
             {
+                if (tmp is not null)
+                {
+                    try { File.Delete(tmp); } catch { }
+                }
             }
 
             return bytes;

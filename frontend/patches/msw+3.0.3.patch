@@ -47,7 +47,7 @@ index ef77c7c..9fe7ff1 100644
 +		const path = this.info.path;
 +		if (!path) return false;
 +		if (typeof path === "function") return true;
-+		if (!baseUrl && typeof location !== "undefined") {
++		if (!baseUrl && typeof location !== "undefined" && !url.pathname.includes("%")) {
 +			if (this._exactPath !== void 0) {
 +				if (url.origin !== location.origin) return false;
 +				const p = url.pathname;

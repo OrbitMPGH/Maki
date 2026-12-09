@@ -238,13 +238,14 @@ export function splitCatalogs(): Plugin {
         }
 
         if (diskCachePath) {
+          const tmp = `${diskCachePath}.${process.pid}.tmp`
           try {
             fs.mkdirSync(cacheDir, { recursive: true })
-            const tmp = `${diskCachePath}.${process.pid}.tmp`
             fs.writeFileSync(tmp, code, 'utf8')
             fs.renameSync(tmp, diskCachePath)
           } catch {
             // Non-fatal cache write race between concurrent shards.
+            try { fs.unlinkSync(tmp) } catch { /* ignore */ }
           }
         }
 

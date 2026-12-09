@@ -69,24 +69,44 @@ public sealed class ConfigDirCollection : ICollectionFixture<ConfigDirCollection
             using var scope = Factory.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
             var userIds = db.Users.AsNoTracking().Select(u => u.Id).ToList();
-            db.Database.ExecuteSqlRaw("""
-                PRAGMA foreign_keys = OFF;
-                DELETE FROM "ChapterProgress";
-                DELETE FROM "KoreaderDocuments";
-                DELETE FROM "ChapterFiles";
-                DELETE FROM "Chapters";
-                DELETE FROM "Series";
-                DELETE FROM "RootFolders";
-                DELETE FROM "UserRootFolders";
-                DELETE FROM "UserApiKeys";
-                DELETE FROM "UserSettings";
-                DELETE FROM "AuthEvents";
-                DELETE FROM "AspNetUserLogins";
-                DELETE FROM "AspNetUserClaims";
-                DELETE FROM "AspNetUserTokens";
-                DELETE FROM "AspNetUsers" WHERE "Id" <> 1;
-                PRAGMA foreign_keys = ON;
-                """);
+            var conn = db.Database.GetDbConnection();
+            if (conn.State != System.Data.ConnectionState.Open)
+            {
+                conn.Open();
+            }
+
+            var tables = new List<string>();
+            using (var list = conn.CreateCommand())
+            {
+                list.CommandText = """
+                    SELECT name FROM sqlite_master
+                    WHERE type = 'table'
+                      AND name NOT LIKE 'sqlite_%'
+                      AND name <> '__EFMigrationsHistory';
+                    """;
+                using var reader = list.ExecuteReader();
+                while (reader.Read())
+                {
+                    tables.Add(reader.GetString(0));
+                }
+            }
+
+            var sb = new System.Text.StringBuilder("PRAGMA foreign_keys = OFF;\n");
+            foreach (var table in tables)
+            {
+                var escaped = table.Replace("\"", "\"\"");
+                if (string.Equals(table, "AspNetUsers", StringComparison.Ordinal))
+                {
+                    sb.AppendLine("DELETE FROM \"AspNetUsers\" WHERE \"Id\" <> 1;");
+                }
+                else
+                {
+                    sb.AppendLine($"DELETE FROM \"{escaped}\";");
+                }
+            }
+
+            sb.AppendLine("PRAGMA foreign_keys = ON;");
+            db.Database.ExecuteSqlRaw(sb.ToString());
             var cache = Factory.Services.GetRequiredService<IUserSnapshotCache>();
             foreach (var id in userIds)
             {

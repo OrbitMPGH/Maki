@@ -117,16 +117,16 @@ export function feedbackMutation(id: number, action: string, medium?: string): F
   }
 }
 
-/**
- * Everything under `/recommendations`, the Discover filter presets and the series preview. Nothing
- * outside Discover, Add series, the creator page and Settings calls these, so they are global.
- */
 let currentFollowedCreators: FollowedCreators = followedCreators
 
 export function resetDiscoverMockState() {
   currentFollowedCreators = followedCreators
 }
 
+/**
+ * Everything under `/recommendations`, the Discover filter presets and the series preview. Nothing
+ * outside Discover, Add series, the creator page and Settings calls these, so they are global.
+ */
 export const discoverHandlers: HttpHandler[] = [
   // Global, since every page that opens the detail modal asks for it.
   http.get(api('/recommendations/rabbit-hole/:id'), ({ params, request }) =>

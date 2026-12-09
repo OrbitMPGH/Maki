@@ -424,15 +424,15 @@ export const settingsHandlers: HttpHandler[] = [
   http.post(api('/system/image-cache/rebuild'), () => HttpResponse.json({ started: true })),
 ]
 
-/**
- * Settings stories pass their handlers through this, so the cards see this file's fixtures even
- * where another area's file registers the same route earlier in `defaultHandlers` (Home and Stats
- * both answer `/progress/*`, and the series and reader areas answer `/readingprofiles`).
- */
 let creditScanSettings = { enabled: false }
 
 export function resetSettingsMockState() {
   creditScanSettings = { enabled: false }
 }
 
+/**
+ * Settings stories pass their handlers through this, so the cards see this file's fixtures even
+ * where another area's file registers the same route earlier in `defaultHandlers` (Home and Stats
+ * both answer `/progress/*`, and the series and reader areas answer `/readingprofiles`).
+ */
 export const settingsMsw = (...overrides: HttpHandler[]): HttpHandler[] => [...overrides, ...settingsHandlers]

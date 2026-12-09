@@ -48,7 +48,9 @@ public class MultiUserMigrationTests(MultiUserMigrationTests.PopulatedUpgradeFix
             Options = new DbContextOptionsBuilder<MakiDbContext>().UseSqlite(Connection).Options;
             TestMigrations.CloneAt(Connection, PreMultiUser);
             SeedPreUpgradeLibrary(Connection);
-            TestMigrations.Migrate(Connection);
+            // Run EF Core's real migration pipeline once on the seeded DB so selection, locking, and transactions are exercised.
+            using var db = new MakiDbContext(Options);
+            db.Database.Migrate();
         }
 
         public MakiDbContext NewContext() => new(Options);

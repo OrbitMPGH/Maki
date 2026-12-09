@@ -7,7 +7,8 @@ import { resetSeriesPageWidths } from '../src/pages/reader/pageWidth'
 import '@mantine/core/styles.css'
 import '../src/theme.css'
 import '../src/lib/tabIndicator'
-if (!navigator.webdriver) {
+const isVitestBrowser = Boolean((globalThis as { __vitest_browser__?: boolean }).__vitest_browser__)
+if (!isVitestBrowser) {
   void import('@fontsource-variable/onest')
   void import('@fontsource-variable/bricolage-grotesque/opsz.css')
 }
@@ -132,6 +133,7 @@ const preview: Preview = {
         const sw = navigator.serviceWorker
         try {
           await sw.register('/mockServiceWorker.js')
+          // Wait for controllerchange so msw's first-install location.reload() does not fire mid-test.
           if (!sw.controller) {
             await Promise.race([
               new Promise((resolve) => sw.addEventListener('controllerchange', resolve, { once: true })),

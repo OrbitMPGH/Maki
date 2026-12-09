@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Runs one shard of a built test project in CI. The project's test classes are sorted and dealt
-# round-robin into <total> shards, so a class (and its fixture) never straddles two of them, and the
-# classes that run serially (ConfigDirCollection) end up spread across every shard.
+# round-robin into <total> shards, so a class (and its fixture) never straddles two of them.
 #
 # Usage: scripts/ci/test-shard.sh <project dir> <index, 1-based> <total> [extra dotnet test args]
 # Expects a Release build already in place (it passes --no-build).

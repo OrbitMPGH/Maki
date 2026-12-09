@@ -1,5 +1,5 @@
 // Lightweight React 19 JSX runtime used only by standalone Vitest runs (`vitest.config.ts`).
-// Mirrors `react/cjs/react-jsx-runtime.production.js` so `React.act` stays available in dev React
+// Mirrors `react/cjs/react-jsx-runtime.production.js` (also aliased for `react/jsx-runtime`)
 // without capturing `new Error('react-stack-top-frame')` and `console.createTask` on every element.
 const REACT_ELEMENT_TYPE = Symbol.for('react.transitional.element')
 export const Fragment = Symbol.for('react.fragment')

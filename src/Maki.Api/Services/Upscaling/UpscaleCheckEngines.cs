@@ -787,11 +787,8 @@ internal sealed class UpscaleCheckEngines : IDisposable
                     break;
                 }
 
-                var gpuTask = Task.Run(() => onGpu.Run(source, info, Threads, luma: false, CancellationToken.None));
-                var cpuTask = Task.Run(() => onCpu.Run(source, info, Threads, luma: false, CancellationToken.None));
-                await Task.WhenAll(gpuTask, cpuTask);
-                var gpuPage = gpuTask.Result;
-                var cpuPage = cpuTask.Result;
+                var gpuPage = onGpu.Run(source, info, Threads, luma: false, CancellationToken.None);
+                var cpuPage = onCpu.Run(source, info, Threads, luma: false, CancellationToken.None);
                 var tiles = UpscaleTiling.Plan(source.Width, source.Height, multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4,
                     tile: UpscaleTiling.GpuTileSize);
                 var diffs = tiles.Select(tile => TileDifference(gpuPage, cpuPage, tile, info.OutputScale)).ToArray();

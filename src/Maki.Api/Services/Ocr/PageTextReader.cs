@@ -542,7 +542,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
                                 moved = true;
                                 break;
                             }
-                            catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && attempt < 10)
+                            catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && attempt < 40)
                             {
                                 Thread.Sleep(50);
                             }
@@ -554,7 +554,6 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
 
                         if (!moved)
                         {
-                            File.Copy(tempPath, cachedPath, overwrite: true);
                             TryDeleteFile(tempPath);
                         }
 

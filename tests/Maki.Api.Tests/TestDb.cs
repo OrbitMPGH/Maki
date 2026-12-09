@@ -1,5 +1,7 @@
 ﻿using System.Collections.Concurrent;
 using System.Data;
+using System.Data.Common;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using Maki.Api.Auth;
@@ -11,6 +13,7 @@ using Maki.Data;
 using Maki.Data.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Maki.Api.Tests;
@@ -35,10 +38,11 @@ internal sealed class TestDb : IDisposable
     internal static byte[] TemplateBytes => MasterTemplateBytes.Value;
 
     private readonly PooledConnection? _pooled;
+    private readonly long _pooledGeneration;
     private readonly SqliteConnection _connection;
     private readonly DbContextOptions<MakiDbContext> _options;
     private IServiceScopeFactory? _defaultScopeFactory;
-    private volatile bool _disposed;
+    private int _disposed;
 
     private readonly string? _file;
 
@@ -48,11 +52,76 @@ internal sealed class TestDb : IDisposable
         public required DbContextOptions<MakiDbContext> Options { get; init; }
         public required long InitialSchemaVersion { get; init; }
         public HashSet<string> TouchedTables { get; } = new(StringComparer.Ordinal);
+        public long Generation;
         public bool Tracking;
         public int HookHits;
         public bool OwnerRowTouched;
         public int TotalChangesBefore;
         public bool UsedDistinctSeriesIds;
+        public bool UncheckedOptionsAccessed;
+    }
+
+    private sealed record PooledLease(PooledConnection Entry, long Generation);
+
+    private static readonly ConditionalWeakTable<DbContext, PooledLease> ContextLeases = new();
+    private static readonly PooledLeaseInterceptor LeaseInterceptor = new();
+
+    private sealed class PooledLeaseInterceptor : DbCommandInterceptor
+    {
+        private static void ThrowIfStale(DbContext? context)
+        {
+            if (context is not null && ContextLeases.TryGetValue(context, out var lease) &&
+                Volatile.Read(ref lease.Entry.Generation) != lease.Generation)
+            {
+                throw new ObjectDisposedException(nameof(TestDb),
+                    "A lingering DbContext attempted to use a pooled TestDb connection after disposal.");
+            }
+        }
+
+        public override InterceptionResult<DbDataReader> ReaderExecuting(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
+        {
+            ThrowIfStale(eventData.Context);
+            return base.ReaderExecuting(command, eventData, result);
+        }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            ThrowIfStale(eventData.Context);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        public override InterceptionResult<object> ScalarExecuting(
+            DbCommand command, CommandEventData eventData, InterceptionResult<object> result)
+        {
+            ThrowIfStale(eventData.Context);
+            return base.ScalarExecuting(command, eventData, result);
+        }
+
+        public override ValueTask<InterceptionResult<object>> ScalarExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<object> result,
+            CancellationToken cancellationToken = default)
+        {
+            ThrowIfStale(eventData.Context);
+            return base.ScalarExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        public override InterceptionResult<int> NonQueryExecuting(
+            DbCommand command, CommandEventData eventData, InterceptionResult<int> result)
+        {
+            ThrowIfStale(eventData.Context);
+            return base.NonQueryExecuting(command, eventData, result);
+        }
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            ThrowIfStale(eventData.Context);
+            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+        }
     }
 
     private static void OnSqliteUpdate(
@@ -100,6 +169,7 @@ internal sealed class TestDb : IDisposable
             var options = new DbContextOptionsBuilder<MakiDbContext>()
                 .UseSqlite(conn)
                 .UseMemoryCache(TestQueryCache)
+                .AddInterceptors(LeaseInterceptor)
                 .Options;
 
             entry = new PooledConnection
@@ -115,6 +185,7 @@ internal sealed class TestDb : IDisposable
         entry.HookHits = 0;
         entry.OwnerRowTouched = false;
         entry.UsedDistinctSeriesIds = false;
+        entry.UncheckedOptionsAccessed = false;
         entry.TotalChangesBefore = SQLitePCL.raw.sqlite3_total_changes(entry.Connection.Handle);
         entry.Tracking = true;
         return entry;
@@ -122,11 +193,13 @@ internal sealed class TestDb : IDisposable
 
     private static void ReturnPooled(PooledConnection entry)
     {
+        Interlocked.Increment(ref entry.Generation);
         entry.Tracking = false;
         var conn = entry.Connection;
         try
         {
-            if (conn.State != ConnectionState.Open || conn.Handle is null || conn.Handle.IsClosed)
+            if (entry.UncheckedOptionsAccessed ||
+                conn.State != ConnectionState.Open || conn.Handle is null || conn.Handle.IsClosed)
             {
                 conn.Dispose();
                 return;
@@ -228,6 +301,7 @@ internal sealed class TestDb : IDisposable
         else
         {
             _pooled = CheckoutPooled();
+            _pooledGeneration = Volatile.Read(ref _pooled.Generation);
             _connection = _pooled.Connection;
             _options = _pooled.Options;
         }
@@ -262,13 +336,9 @@ internal sealed class TestDb : IDisposable
                 templateBytes.Length,
                 templateBytes.Length,
                 FreeOnClose | Resizeable);
-            if (rc == 0)
-            {
-                buffer = IntPtr.Zero; // Owned by SQLite now (FreeOnClose).
-                return true;
-            }
-
-            return false;
+            // SQLITE_DESERIALIZE_FREEONCLOSE transfers ownership to SQLite even when sqlite3_deserialize returns an error.
+            buffer = IntPtr.Zero;
+            return rc == 0;
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
         {
@@ -307,11 +377,31 @@ internal sealed class TestDb : IDisposable
             uint mFlags);
     }
 
+    private static void SeedOwnerUser(MakiDbContext db)
+    {
+        // Every per-user table has a foreign key to AspNetUsers now, so a fixture with no user at all
+        // cannot store a single page of reading progress. EnsureCreated runs no migrations, so the
+        // placeholder admin the multi-user migration inserts does not exist here; seed the same id
+        // it uses, and tests that only care about reading get an owner for free.
+        db.Users.Add(new MakiUser
+        {
+            UserName = "owner",
+            NormalizedUserName = "OWNER",
+            Permissions = MakiPermission.None,
+            AllRootFolders = true,
+            MaxContentRating = "erotica",
+            SecurityStamp = Guid.NewGuid().ToString(),
+            ConcurrencyStamp = Guid.NewGuid().ToString(),
+            LockoutEnabled = true,
+            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+        });
+        db.SaveChanges();
+    }
+
     private static byte[] LoadOrBuildTemplateBytes()
     {
-        var cachePath = Path.Combine(
-            Path.GetTempPath(),
-            $"maki-test-db-v1-{TestMigrations.DataAssemblyFingerprint}.db");
+        var cacheName = $"maki-test-db-v1-{TestMigrations.DataAssemblyFingerprint}.db";
+        var cachePath = Path.Combine(Path.GetTempPath(), cacheName);
         try
         {
             if (File.Exists(cachePath))
@@ -345,32 +435,34 @@ internal sealed class TestDb : IDisposable
                 using var db = new MakiDbContext(options);
                 db.Database.EnsureCreated();
                 db.Database.ExecuteSqlRaw(ActivityPrivacyTrigger.Create);
-
-                // Every per-user table has a foreign key to AspNetUsers now, so a fixture with no user at all
-                // cannot store a single page of reading progress. EnsureCreated runs no migrations, so the
-                // placeholder admin the multi-user migration inserts does not exist here - seed the same id
-                // it uses, and tests that only care about reading get an owner for free.
-                db.Users.Add(new MakiUser
-                {
-                    UserName = "owner",
-                    NormalizedUserName = "OWNER",
-                    Permissions = MakiPermission.None,
-                    AllRootFolders = true,
-                    MaxContentRating = "erotica",
-                    SecurityStamp = Guid.NewGuid().ToString(),
-                    ConcurrencyStamp = Guid.NewGuid().ToString(),
-                    LockoutEnabled = true,
-                    CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
-                });
-                db.SaveChanges();
+                SeedOwnerUser(db);
             }
 
             var bytes = File.ReadAllBytes(temp);
+            string? tmp = null;
             try
             {
-                var tmp = $"{cachePath}.{Guid.NewGuid():N}.tmp";
+                tmp = $"{cachePath}.{Guid.NewGuid():N}.tmp";
                 File.WriteAllBytes(tmp, bytes);
                 File.Move(tmp, cachePath, overwrite: true);
+            }
+            catch
+            {
+                if (tmp is not null)
+                {
+                    try { File.Delete(tmp); } catch { }
+                }
+            }
+
+            try
+            {
+                foreach (var stale in Directory.EnumerateFiles(Path.GetTempPath(), "maki-test-db-v1-*.db"))
+                {
+                    if (!string.Equals(Path.GetFileName(stale), cacheName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { File.Delete(stale); } catch { }
+                    }
+                }
             }
             catch
             {
@@ -417,24 +509,7 @@ internal sealed class TestDb : IDisposable
                 using var db = new MakiDbContext(options);
                 db.Database.EnsureCreated();
                 db.Database.ExecuteSqlRaw(ActivityPrivacyTrigger.Create);
-
-                // Every per-user table has a foreign key to AspNetUsers now, so a fixture with no user at all
-                // cannot store a single page of reading progress. EnsureCreated runs no migrations, so the
-                // placeholder admin the multi-user migration inserts does not exist here; seed the same id
-                // it uses, and tests that only care about reading get an owner for free.
-                db.Users.Add(new MakiUser
-                {
-                    UserName = "owner",
-                    NormalizedUserName = "OWNER",
-                    Permissions = MakiPermission.None,
-                    AllRootFolders = true,
-                    MaxContentRating = "erotica",
-                    SecurityStamp = Guid.NewGuid().ToString(),
-                    ConcurrencyStamp = Guid.NewGuid().ToString(),
-                    LockoutEnabled = true,
-                    CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
-                });
-                db.SaveChanges();
+                SeedOwnerUser(db);
                 _masterTemplate = master;
             }
 
@@ -468,12 +543,33 @@ internal sealed class TestDb : IDisposable
     }
 
     /// <summary>The options behind every context here, for a test that needs its own scope.</summary>
-    public DbContextOptions<MakiDbContext> Options => _options;
+    public DbContextOptions<MakiDbContext> Options
+    {
+        get
+        {
+            if (_pooled is not null)
+            {
+                _pooled.UncheckedOptionsAccessed = true;
+            }
+
+            return _options;
+        }
+    }
+
+    private MakiDbContext TrackContext(MakiDbContext ctx)
+    {
+        if (_pooled is not null)
+        {
+            ContextLeases.AddOrUpdate(ctx, new PooledLease(_pooled, _pooledGeneration));
+        }
+
+        return ctx;
+    }
 
     public MakiDbContext NewContext()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        return new(_options);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        return TrackContext(new MakiDbContext(_options));
     }
 
     /// <summary>
@@ -484,10 +580,10 @@ internal sealed class TestDb : IDisposable
     /// </summary>
     public MakiDbContext NewContext(int userId, bool allRootFolders = true)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         var scope = new DataScope();
         scope.SetUser(userId, allRootFolders);
-        return new MakiDbContext(_options, scope);
+        return TrackContext(new MakiDbContext(_options, scope));
     }
 
     /// <summary>Writes per-user settings rows, the counterpart of <see cref="SetConfig"/>.</summary>
@@ -681,12 +777,11 @@ internal sealed class TestDb : IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
             return;
         }
 
-        _disposed = true;
         if (_pooled is not null)
         {
             ReturnPooled(_pooled);

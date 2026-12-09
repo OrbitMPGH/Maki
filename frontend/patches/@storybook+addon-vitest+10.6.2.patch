@@ -112,8 +112,8 @@ index 8987958..de37c96 100644
  var resetMousePositionBeforeTests = async () => {
 +  if (globalThis.__makiMouseResetDone && !globalThis.__makiStoryMouseDirty) return;
 +  globalThis.__makiMouseResetDone = true;
-+  globalThis.__makiStoryMouseDirty = false;
    "resetMousePosition" in commands && isFunction(commands.resetMousePosition) && await commands.resetMousePosition();
++  globalThis.__makiStoryMouseDirty = false;
  };
 +if (!globalThis.__makiMouseWatcherInstalled && typeof window !== "undefined") {
 +  globalThis.__makiMouseWatcherInstalled = true;

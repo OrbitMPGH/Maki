@@ -9,6 +9,16 @@ internal static class TestModuleInit
     [ModuleInitializer]
     internal static void Init()
     {
+        // Maki.Api.Host.Tests and Maki.Api.Startup.Tests reference Maki.Api.Tests for test helpers
+        // (CookieSession, TestMigrations); skip unit-test overrides and warm-up in those host processes.
+        foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            if (asm.GetName().Name is "Maki.Api.Host.Tests" or "Maki.Api.Startup.Tests")
+            {
+                return;
+            }
+        }
+
         // Keep the exact same retry count (3 retries) without sleeping 1.75s per simulated failure.
         UpgradeTrash.MoveBackoff = [TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero];
         // Skip the 1.2s / 2s tracker pacing sleeps during tests unless a test overrides it.
