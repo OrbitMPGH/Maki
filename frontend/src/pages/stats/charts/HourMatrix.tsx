@@ -1,3 +1,4 @@
+import '../../../styles/stats.css'
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { formatHour, weekdayName } from '../../../format'

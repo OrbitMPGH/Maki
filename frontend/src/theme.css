@@ -3065,6 +3065,10 @@ img[data-fade] {
 .reading-weeks-goal-t:hover {
   text-decoration: underline;
 }
+/* The chevron marks the phone row's line as the way to Stats; the card has its heading link. */
+.reading-weeks-go {
+  display: none;
+}
 .reading-weeks-goal-t b {
   color: var(--ink-hi);
   font-size: var(--type-meta);
@@ -3272,6 +3276,11 @@ img[data-fade] {
   .reading-weeks-goal-t {
     color: var(--ink-3);
     font-size: var(--type-meta);
+  }
+  .reading-weeks-go {
+    display: inline;
+    margin-inline-start: 2px;
+    vertical-align: -1px;
   }
   .reading-weeks-bar {
     flex: 1;

@@ -250,6 +250,7 @@ export function ReadingWeeks({
           <div className="reading-weeks-goal">
             <Link to={STATS_RHYTHM} className="reading-weeks-goal-t">
               {renderLabel(GOAL_LABELS[goal.period])}: <b>{formatNumber(goal.progress)}</b> / {metricProgress(goal.metric, goal.target)}
+              <IconChevronRight size={12} className="reading-weeks-go" />
             </Link>
             <div
               className="reading-weeks-bar"
