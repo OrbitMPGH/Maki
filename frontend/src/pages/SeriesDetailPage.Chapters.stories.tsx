@@ -33,8 +33,8 @@ export const ChaptersLoadFailed: Story = {
     msw: seriesMsw(http.get(api('/chapter'), () => failWith(500, 'The database is busy'))),
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText("Couldn't load the chapters")).toBeVisible()
-    await expect(canvas.getByText('The database is busy')).toBeVisible()
+    await waitFor(() => expect(canvas.getByText("Couldn't load the chapters")).toBeVisible())
+    await waitFor(() => expect(canvas.getByText('The database is busy')).toBeVisible())
     await expect(canvas.queryByText('No chapters known.')).toBeNull()
   },
 }
