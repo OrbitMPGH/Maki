@@ -11,6 +11,7 @@ import { retryableLazy } from '../../lib/retryableLazy'
 import { notesEscapeCloses } from '../../components/notes/notesEscape'
 import NoteThread from '../../components/notes/NoteThread'
 import { useAuthorLabel } from '../../components/notes/useAuthorLabel'
+import { NoteDialogLayerContext } from '../../components/notes/noteDialogLayer'
 import { useNotesWorkspace, type NotesWorkspace } from '../../components/notes/useNotesWorkspace'
 import { IconChevronRight, IconLock, IconMessages, IconPlus, IconUsers } from '../../lib/icons'
 import { OVERLAY_Z } from './overlayZ'
@@ -18,6 +19,9 @@ import { OVERLAY_Z } from './overlayZ'
 const LazyNotesPanelBody = retryableLazy(() =>
   import('../../components/notes/NotesPanel').then((m) => ({ default: m.NotesPanelBody })),
 )
+
+/** A note's delete confirmation opens above the reader's overlays. */
+const READER_NOTE_LAYER = { zIndex: OVERLAY_Z + 1 }
 
 /** Space between the page edge and the notes, and between the notes and the screen edge. */
 const GAP = 24
@@ -184,14 +188,16 @@ function MarginNote({
   if (!open) return <CompactNote note={note} folded={folded} anchored={anchored} onOpen={() => setOpen(true)} />
   return (
     <div className="notes-margin-open" data-anchored={anchored || undefined}>
-      <NoteThread
-        note={note}
-        actions={workspace.threadActions}
-        readOnly={workspace.readOnly}
-        pageCount={pageCount}
-        onGoToPage={onGoToPage}
-        {...workspace.who}
-      />
+      <NoteDialogLayerContext.Provider value={READER_NOTE_LAYER}>
+        <NoteThread
+          note={note}
+          actions={workspace.threadActions}
+          readOnly={workspace.readOnly}
+          pageCount={pageCount}
+          onGoToPage={onGoToPage}
+          {...workspace.who}
+        />
+      </NoteDialogLayerContext.Provider>
       <Button variant="subtle" color="var(--neutral)" size="compact-xs" className="notes-margin-less" onClick={() => setOpen(false)}>
         <Trans>Show less</Trans>
       </Button>
@@ -391,12 +397,15 @@ function PageTab({
 }) {
   const { t } = useLingui()
   const [opened, setOpened] = useState(false)
+  // A delete confirmation opened from the list sits outside the dropdown, so the popover holds still under it.
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const layer = useMemo(() => ({ ...READER_NOTE_LAYER, onDialogChange: setDialogOpen }), [])
   const dropdown = useRef<HTMLDivElement>(null)
   const pageNumber = page + 1
 
   // Captured ahead of the reader's own Escape, which would otherwise leave the chapter.
   useEffect(() => {
-    if (!opened) return
+    if (!opened || dialogOpen) return
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.isComposing) return
       event.preventDefault()
@@ -404,7 +413,7 @@ function PageTab({
     }
     window.addEventListener('keydown', onEscape, true)
     return () => window.removeEventListener('keydown', onEscape, true)
-  }, [opened])
+  }, [opened, dialogOpen])
 
   return (
     <Popover
@@ -416,6 +425,7 @@ function PageTab({
       shadow="lg"
       zIndex={OVERLAY_Z}
       closeOnEscape={false}
+      closeOnClickOutside={!dialogOpen}
       returnFocus
     >
       <Popover.Target>
@@ -438,18 +448,20 @@ function PageTab({
         </div>
         {opened && (
           <Suspense fallback={null}>
-            <LazyNotesPanelBody
-              chapterId={chapterId}
-              seriesId={seriesId}
-              page={page}
-              pinPage={page}
-              pageCount={pageCount}
-              lockPage
-              onGoToPage={(target) => {
-                setOpened(false)
-                onGoToPage(target)
-              }}
-            />
+            <NoteDialogLayerContext.Provider value={layer}>
+              <LazyNotesPanelBody
+                chapterId={chapterId}
+                seriesId={seriesId}
+                page={page}
+                pinPage={page}
+                pageCount={pageCount}
+                lockPage
+                onGoToPage={(target) => {
+                  setOpened(false)
+                  onGoToPage(target)
+                }}
+              />
+            </NoteDialogLayerContext.Provider>
           </Suspense>
         )}
       </Popover.Dropdown>
