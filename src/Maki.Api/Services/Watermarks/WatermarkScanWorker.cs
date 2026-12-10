@@ -679,22 +679,60 @@ public sealed class WatermarkScanWorker(
         ReaderService.ChapterSlice slice, List<(int Id, WatermarkTemplate Template, WatermarkFinder Finder)> finders, CancellationToken ct)
     {
         var widths = finders.Select(f => f.Template.PageWidth).ToHashSet();
-        var hits = new List<(int Page, WatermarkPages.Hit Hit)>();
-        for (var i = 0; i < slice.Pages.Count; i++)
+        var pageCount = slice.Pages.Count;
+        if (pageCount == 0)
         {
-            await QuietAsync(ct);
-            // A read failure throws, so the file is not saved as searched; the series is tried again later.
-            if (await ReadAsync(slice, i, ct) is not { } bytes
-                || Raster.TryNonJxlShape(bytes) is not { Bands: 1 or 3, Width: >= 300, Height: >= 64 } shape
-                || !widths.Contains(shape.Width))
-            {
-                continue;
-            }
+            return [];
+        }
 
-            var found = await ImageWorkGate.RunAsync(
-                () => Task.FromResult(FindCore(bytes, shape.Width, finders, skipFormatCheck: true)),
-                ImageWorkGate.Weigh(shape.Width, shape.Height), ct);
-            hits.AddRange(found.Select(h => (i, h)));
+        var perPage = new List<WatermarkPages.Hit>?[pageCount];
+        var parallelism = Math.Clamp(ImageWorkGate.Parallelism, 1, 2);
+        if (parallelism == 1 || pageCount == 1)
+        {
+            for (var i = 0; i < pageCount; i++)
+            {
+                await QuietAsync(ct);
+                if (await ReadAsync(slice, i, ct) is not { } bytes
+                    || Raster.TryNonJxlShape(bytes) is not { Bands: 1 or 3, Width: >= 300, Height: >= 64 } shape
+                    || !widths.Contains(shape.Width))
+                {
+                    continue;
+                }
+
+                perPage[i] = await ImageWorkGate.RunAsync(
+                    () => Task.FromResult(FindCore(bytes, shape.Width, finders, skipFormatCheck: true)),
+                    ImageWorkGate.Weigh(shape.Width, shape.Height), ct);
+            }
+        }
+        else
+        {
+            await Parallel.ForAsync(0, pageCount, new ParallelOptions { MaxDegreeOfParallelism = parallelism, CancellationToken = ct },
+                async (i, token) =>
+                {
+                    await QuietAsync(token);
+                    if (await ReadAsync(slice, i, token) is not { } bytes
+                        || Raster.TryNonJxlShape(bytes) is not { Bands: 1 or 3, Width: >= 300, Height: >= 64 } shape
+                        || !widths.Contains(shape.Width))
+                    {
+                        return;
+                    }
+
+                    perPage[i] = await ImageWorkGate.RunAsync(
+                        () => Task.FromResult(FindCore(bytes, shape.Width, finders, skipFormatCheck: true)),
+                        ImageWorkGate.Weigh(shape.Width, shape.Height), token);
+                });
+        }
+
+        var hits = new List<(int Page, WatermarkPages.Hit Hit)>();
+        for (var i = 0; i < pageCount; i++)
+        {
+            if (perPage[i] is { Count: > 0 } pageHits)
+            {
+                foreach (var h in pageHits)
+                {
+                    hits.Add((i, h));
+                }
+            }
         }
 
         return hits;
