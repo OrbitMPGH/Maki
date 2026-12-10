@@ -106,7 +106,8 @@ import { SectionHeader } from '../components/ui/SectionHeader'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Panel } from '../components/ui/Panel'
 import { PanelTitle } from '../components/ui/PanelTitle'
-import { ModalFooter, ModalHeading, ModalNote } from '../components/ui/ModalShell'
+import { ModalHeading } from '../components/ui/ModalShell'
+import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { Note } from '../components/ui/Note'
 import { TableSkeleton } from '../components/ui/TableSkeleton'
 import { FigureStrip } from '../components/ui/FigureStrip'
@@ -1440,48 +1441,38 @@ function BulkDeleteModal({
   )
 
   return (
-    <Modal
+    <ConfirmDialog
       opened={opened}
       onClose={dismiss}
-      size={MODAL_SIZE.default}
-      title={
-        <span className="confirm-title">
-          <span className="confirm-tile" aria-hidden>
-            <IconTrash size={16} />
-          </span>
-          <span className="confirm-title-text">
-            <ModalHeading
-              title={title}
-              description={
-                spares ? (
-                  <Trans>Byte for byte the same as a file that stays in the library.</Trans>
-                ) : (
-                  <Trans>
-                    This permanently deletes <Plural value={count} one="the file" other="these files" /> from disk.
-                  </Trans>
-                )
-              }
-            />
-          </span>
-        </span>
+      title={title}
+      status={
+        spares || confirmed ? <Plural value={count} one="# file" other="# files" /> : <Trans>Tick the box to continue</Trans>
       }
+      confirmLabel={
+        spares ? (
+          <Plural value={count} one="Delete spare copy" other="Delete # spare copies" />
+        ) : (
+          <Plural value={count} one="Delete # archive" other="Delete # archives" />
+        )
+      }
+      confirmDisabled={!spares && !confirmed}
+      loading={pending}
+      onConfirm={onConfirm}
     >
       <Stack gap="md">
-        <ModalNote tone={spares ? 'info' : 'danger'}>
+        <Text size="sm">
           {spares ? (
             <Trans>
-              <Plural value={count} one="No chapter reads from it." other="No chapter reads from them." /> Deleting
-              frees the space and clears the duplicate findings. Nothing else changes.
+              <Plural value={count} one="No chapter reads from it" other="No chapter reads from them" />, so deleting
+              frees the space and clears the duplicate findings. This can't be undone.
             </Trans>
           ) : (
             <Trans>
-              Chapter records, Wanted flags and reading history are kept, so anything still wanted can be
-              downloaded again. A file with an identical copy in the same series folder hands its chapters to that
-              copy instead. Archives already missing from disk have nothing to delete: for those this only clears
-              the record that still says their chapters are downloaded.
+              Chapter records, Wanted flags and reading history stay, so anything still wanted can be downloaded
+              again. This can't be undone.
             </Trans>
           )}
-        </ModalNote>
+        </Text>
         <div className="confirm-files">
           {files.map((file) => (
             <div key={file.id} className="confirm-file">
@@ -1490,36 +1481,18 @@ function BulkDeleteModal({
           ))}
         </div>
         {!spares && (
-          <Checkbox
-            checked={confirmed}
-            onChange={(e) => setConfirmed(e.currentTarget.checked)}
-            label={confirmLabel}
-          />
+          <Text size="sm" c="var(--ink-3)">
+            <Trans>
+              A file with an identical copy in the same series folder hands its chapters to that copy, and an
+              archive already gone from disk only loses the record that says its chapters are downloaded.
+            </Trans>
+          </Text>
         )}
-        <ModalFooter
-          status={
-            spares ? (
-              <Plural value={count} one="# file" other="# files" />
-            ) : confirmed ? (
-              <Plural value={count} one="# file" other="# files" />
-            ) : (
-              <Trans>Tick the box to continue</Trans>
-            )
-          }
-        >
-          <Button variant="default" onClick={dismiss}>
-            <Trans>Cancel</Trans>
-          </Button>
-          <Button color="var(--danger-fill)" disabled={!spares && !confirmed} loading={pending} onClick={onConfirm}>
-            {spares ? (
-              <Plural value={count} one="Delete spare copy" other="Delete # spare copies" />
-            ) : (
-              <Trans>Delete permanently</Trans>
-            )}
-          </Button>
-        </ModalFooter>
+        {!spares && (
+          <Checkbox checked={confirmed} onChange={(e) => setConfirmed(e.currentTarget.checked)} label={confirmLabel} />
+        )}
       </Stack>
-    </Modal>
+    </ConfirmDialog>
   )
 }
 
@@ -2318,43 +2291,6 @@ function leadPanel(detail: FileDetail): Lead | null {
 
 const isPdf = (path: string) => path.toLowerCase().endsWith('.pdf')
 
-/** The confirmation that takes a button's place, so nothing needs a second dialog. */
-function InlineConfirm({
-  children,
-  confirmLabel,
-  danger = true,
-  pending,
-  onConfirm,
-  onCancel,
-}: {
-  children: ReactNode
-  confirmLabel: string
-  danger?: boolean
-  pending: boolean
-  onConfirm: () => void
-  onCancel: () => void
-}) {
-  return (
-    <div className="health-confirm" data-tone={danger ? undefined : 'neutral'}>
-      <Text size="sm">{children}</Text>
-      <Group gap="xs">
-        <Button
-          color={danger ? 'var(--danger-fill)' : undefined}
-          size="xs"
-          leftSection={danger ? <IconTrash size={16} /> : undefined}
-          loading={pending}
-          onClick={onConfirm}
-        >
-          {confirmLabel}
-        </Button>
-        <Button variant="default" size="xs" disabled={pending} onClick={onCancel}>
-          <Trans>Cancel</Trans>
-        </Button>
-      </Group>
-    </div>
-  )
-}
-
 const MOVE_EVIDENCE: Record<MoveEvidence, MessageDescriptor> = {
   identical: msg`Same bytes as before`,
   samePages: msg`Same pages; only the metadata changed`,
@@ -2455,66 +2391,70 @@ function MissingPanel({
       )}
 
       <div className="health-copy-actions">
-        {confirming === 'relink' ? (
-          <InlineConfirm
-            danger={false}
-            confirmLabel={t`Relink`}
-            pending={action.isPending}
-            onConfirm={relink}
-            onCancel={() => setConfirming(null)}
-          >
-            <Trans>
-              Only the name matches, so open the file and check it is the same chapter first. Relinking points{' '}
-              {span} at {targetPath}.
-            </Trans>
-          </InlineConfirm>
-        ) : confirming === 'clear' ? (
-          <InlineConfirm
-            confirmLabel={t`Clear the record`}
-            pending={action.isPending}
-            onConfirm={clear}
-            onCancel={() => setConfirming(null)}
-          >
-            {wanted ? (
-              <Trans>
-                {span} will show as not downloaded. They are still wanted, so automation may download them again.
-              </Trans>
-            ) : (
-              <Trans>{span} will show as not downloaded. Nothing downloads them again on its own.</Trans>
-            )}
-          </InlineConfirm>
-        ) : (
-          <Group gap="xs">
-            {moved && (
-              <Button
-                leftSection={<IconLink size={16} />}
-                loading={action.isPending && action.variables?.path === '/moves'}
-                onClick={() => (weak ? setConfirming('relink') : relink())}
-              >
-                <Trans>Relink to this file</Trans>
-              </Button>
-            )}
+        <Group gap="xs">
+          {moved && (
             <Button
-              variant={moved ? 'default' : 'filled'}
-              leftSection={<IconDownload size={16} />}
-              disabled={!canFetch}
-              loading={action.isPending && action.variables?.path === '/repairs'}
-              onClick={() =>
-                action.mutate(
-                  { path: '/repairs', body: { fileId: file.id, version: file.version, sourceMappingId: null } },
-                  { onSuccess: (op) => openOperation(op.id) },
-                )
-              }
+              leftSection={<IconLink size={16} />}
+              loading={action.isPending && action.variables?.path === '/moves'}
+              onClick={() => (weak ? setConfirming('relink') : relink())}
             >
-              <Trans>Download it again</Trans>
+              <Trans>Relink to this file</Trans>
             </Button>
-            <Button color="var(--danger)" variant="light" onClick={() => setConfirming('clear')}>
-              <Trans>Clear the record</Trans>
-            </Button>
-          </Group>
-        )}
+          )}
+          <Button
+            variant={moved ? 'default' : 'filled'}
+            leftSection={<IconDownload size={16} />}
+            disabled={!canFetch}
+            loading={action.isPending && action.variables?.path === '/repairs'}
+            onClick={() =>
+              action.mutate(
+                { path: '/repairs', body: { fileId: file.id, version: file.version, sourceMappingId: null } },
+                { onSuccess: (op) => openOperation(op.id) },
+              )
+            }
+          >
+            <Trans>Download it again</Trans>
+          </Button>
+          <Button color="var(--danger)" variant="light" onClick={() => setConfirming('clear')}>
+            <Trans>Clear the record</Trans>
+          </Button>
+        </Group>
       </div>
-      {!canFetch && !confirming && (
+      <ConfirmDialog
+        opened={confirming === 'relink'}
+        onClose={() => setConfirming(null)}
+        tone="default"
+        icon={IconLink}
+        title={t`Relink ${span} to this file?`}
+        confirmLabel={t`Relink ${span}`}
+        loading={action.isPending}
+        onConfirm={relink}
+      >
+        <Trans>
+          Only the name matches, so open the file and check it is the same chapter first. Relinking points {span}{' '}
+          at {targetPath}.
+        </Trans>
+      </ConfirmDialog>
+      <ConfirmDialog
+        opened={confirming === 'clear'}
+        onClose={() => setConfirming(null)}
+        title={t`Clear the record for ${span}?`}
+        confirmLabel={t`Clear the record`}
+        loading={action.isPending}
+        onConfirm={clear}
+      >
+        {wanted ? (
+          <Trans>
+            {span} will show as not downloaded. They are still wanted, so automation may download them again. This
+            can't be undone.
+          </Trans>
+        ) : (
+          <Trans>
+            {span} will show as not downloaded, and nothing downloads them again on its own. This can't be undone.
+          </Trans>
+        )}
+      </ConfirmDialog>
+      {!canFetch && (
         <Text size="xs" c="var(--ink-4)" mt="xs">
           {isPdf(file.relativePath) ? (
             <Trans>A PDF cannot be fetched from a source again.</Trans>
@@ -2718,8 +2658,8 @@ function UnreadablePanel({ detail }: { detail: FileDetail }) {
  * Byte-identical copies of this archive, and the one action they usually need.
  *
  * The finding sits on every copy, so the panel first says which copy stays (the one chapters read
- * from) and which are spare. Deleting a spare loses nothing, so it is confirmed inline rather than
- * through a review screen. Deleting the kept copy instead is offered only when its chapters have
+ * from) and which are spare. Deleting a spare loses nothing, so it asks through ConfirmDialog rather
+ * than a review screen. Deleting the kept copy instead is offered only when its chapters have
  * somewhere to go: an identical copy in the same series folder takes them over.
  */
 function DuplicatePanel({ detail, openFile, close }: { detail: FileDetail; openFile: (id: number) => void; close: () => void }) {
@@ -2862,82 +2802,62 @@ function DuplicatePanel({ detail, openFile, close }: { detail: FileDetail; openF
 
       {spareCount > 0 && (
         <div className="health-copy-actions">
-          {confirming === 'spares' ? (
-            <div className="health-confirm">
-              <Text size="sm">
-                {selfSpare ? (
-                  <Trans>Delete this file from disk? The kept copy stays and no chapter changes.</Trans>
-                ) : (
-                  <Plural
-                    value={spareCount}
-                    one="Delete the spare copy from disk? This file stays and no chapter changes."
-                    other="Delete # spare copies from disk? This file stays and no chapter changes."
-                  />
-                )}
-              </Text>
-              <Group gap="xs">
-                <Button
-                  color="var(--danger-fill)"
-                  size="xs"
-                  leftSection={<IconTrash size={16} />}
-                  loading={action.isPending}
-                  onClick={deleteSpares}
-                >
-                  <Trans>Delete</Trans>
-                </Button>
-                <Button variant="default" size="xs" disabled={action.isPending} onClick={() => setConfirming(null)}>
-                  <Trans>Cancel</Trans>
-                </Button>
-              </Group>
-            </div>
-          ) : (
-            <Button
-              color="var(--danger)"
-              variant="light"
-              leftSection={<IconTrash size={16} />}
-              onClick={() => setConfirming('spares')}
-            >
-              {selfSpare ? (
-                <Trans>Delete this copy</Trans>
-              ) : (
-                <Plural value={spareCount} one="Delete the spare copy" other="Delete # spare copies" />
-              )}
-            </Button>
-          )}
+          <Button color="var(--danger)" variant="light" leftSection={<IconTrash size={16} />} onClick={() => setConfirming('spares')}>
+            {selfSpare ? (
+              <Trans>Delete this copy</Trans>
+            ) : (
+              <Plural value={spareCount} one="Delete the spare copy" other="Delete # spare copies" />
+            )}
+          </Button>
         </div>
       )}
 
-      {self?.kept && relinkTo && confirming !== 'spares' && (
+      {self?.kept && relinkTo && (
         <div className="health-copy-actions">
-          {confirming === 'self' ? (
-            <div className="health-confirm">
-              <Text size="sm">
-                <Trans>
-                  Delete this file from disk? {span} then read from {relinkPath}, so nothing becomes unavailable.
-                </Trans>
-              </Text>
-              <Group gap="xs">
-                <Button
-                  color="var(--danger-fill)"
-                  size="xs"
-                  leftSection={<IconTrash size={16} />}
-                  loading={action.isPending}
-                  onClick={deleteSelf}
-                >
-                  <Trans>Delete</Trans>
-                </Button>
-                <Button variant="default" size="xs" disabled={action.isPending} onClick={() => setConfirming(null)}>
-                  <Trans>Cancel</Trans>
-                </Button>
-              </Group>
-            </div>
-          ) : (
-            <Button variant="subtle" size="xs" px={0} onClick={() => setConfirming('self')}>
-              <Trans>Keep the other copy and delete this one instead</Trans>
-            </Button>
-          )}
+          <Button variant="subtle" size="xs" px={0} onClick={() => setConfirming('self')}>
+            <Trans>Keep the other copy and delete this one instead</Trans>
+          </Button>
         </div>
       )}
+
+      <ConfirmDialog
+        opened={confirming === 'spares'}
+        onClose={() => setConfirming(null)}
+        title={
+          selfSpare ? (
+            <Trans>Delete this spare copy?</Trans>
+          ) : (
+            <Plural value={spareCount} one="Delete the spare copy?" other="Delete # spare copies?" />
+          )
+        }
+        confirmLabel={
+          selfSpare ? (
+            <Trans>Delete this copy</Trans>
+          ) : (
+            <Plural value={spareCount} one="Delete spare copy" other="Delete # spare copies" />
+          )
+        }
+        loading={action.isPending}
+        onConfirm={deleteSpares}
+      >
+        {selfSpare ? (
+          <Trans>The kept copy stays and no chapter changes. This can't be undone.</Trans>
+        ) : (
+          <Trans>This file stays and no chapter changes. This can't be undone.</Trans>
+        )}
+      </ConfirmDialog>
+      <ConfirmDialog
+        opened={confirming === 'self'}
+        onClose={() => setConfirming(null)}
+        title={<Trans>Delete this copy?</Trans>}
+        confirmLabel={<Trans>Delete this copy</Trans>}
+        loading={action.isPending}
+        onConfirm={deleteSelf}
+      >
+        <Trans>
+          {span} then read from {relinkPath}, so nothing becomes unavailable. This can't be undone.
+        </Trans>
+      </ConfirmDialog>
 
       {action.error && (
         <Note tone="danger" role="alert" mt>
