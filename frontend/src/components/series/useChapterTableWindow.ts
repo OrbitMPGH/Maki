@@ -55,7 +55,7 @@ export function useChapterTableWindow(
   const heightsRef = useRef(new Map<string, number>())
   const prevResetKey = useRef(layoutResetKey)
   const [measureVersion, setMeasureVersion] = useState(0)
-  const [range, setRange] = useState<[number, number]>([0, 40])
+  const [range, setRange] = useState<[number, number]>([0, 22])
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null)
 
   if (prevResetKey.current !== layoutResetKey) {
@@ -218,8 +218,8 @@ export function useChapterTableWindow(
       const expected = stored ?? defaultRowHeight(row, idx, asList)
       if (stored === undefined) {
         heights.set(row.key, h)
-        if (h !== expected) changed = true
-      } else if (Math.abs(stored - h) > 1) {
+        if (Math.abs(h - expected) > 2) changed = true
+      } else if (Math.abs(stored - h) > 2) {
         heights.set(row.key, h)
         changed = true
       }

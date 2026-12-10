@@ -163,16 +163,13 @@ import { TorrentProposalCard } from '../components/upgrades/TorrentProposalCard'
 import { RequestForm } from '../components/RequestForm'
 import { AnimeResumeCallout } from '../components/series/AnimeResumeCallout'
 import { ChapterViewMenu } from '../components/series/ChapterViewMenu'
+import { ChapterTableBody, type RenderedRow } from '../components/series/ChapterTableBody'
 import {
-  ChapterRow,
-  ChapterRowSkeletons,
-  ChapterSpanRow,
-  ChapterVolumeRow,
   type ChapterRowActions,
   type ChapterSpanRowActions,
   type ChapterVolumeRowActions,
 } from '../components/series/ChapterTableRows'
-import { useChapterTableWindow } from '../components/series/useChapterTableWindow'
+import { CHAPTER_WINDOW_THRESHOLD } from '../components/series/useChapterTableWindow'
 import {
   CHAPTER_SORTS,
   chapterLabel,
@@ -462,11 +459,6 @@ function useChapterPageSizeOptions() {
 }
 
 const LARGE_WANTED_DOWNLOAD_THRESHOLD = 50
-
-type RenderedRow =
-    | { kind: 'chapter'; key: string; chapter: ChapterDto }
-    | { kind: 'span'; key: string; span: AnimeSpan; rows: ChapterDto[] }
-    | { kind: 'volume'; key: string; group: VolumeGroup; collapsed: boolean }
 
 const NO_ROWS: RenderedRow[] = []
 const NO_VOLUME_KEYS: string[] = []
@@ -1667,13 +1659,15 @@ function SeriesDetailBody() {
   const currentChapterPage = Math.min(chapterPage, chapterPageCount)
   const pagedRows = chapterPages[currentChapterPage - 1] ?? NO_ROWS
   const shownRows = tab === 'chapters' ? pagedRows : NO_ROWS
-  const tableWindow = useChapterTableWindow(
-      shownRows,
-      chapterTbody,
-      groupingActive,
-      chapterRowsAsList,
-      `${chapterLayout}|${serializeHiddenColumns(hiddenChapterColumns)}`,
-  )
+  const layoutResetKey = `${chapterLayout}|${serializeHiddenColumns(hiddenChapterColumns)}`
+  const tableWindowActive = shownRows.length > CHAPTER_WINDOW_THRESHOLD
+  const offsetOfRef = useRef<(index: number) => number>(() => 0)
+  const scheduleStickyRef = useRef<() => void>(() => {})
+  const scheduleSpansRef = useRef<() => void>(() => {})
+  const onTableWindowChange = useCallback(() => {
+    scheduleStickyRef.current()
+    scheduleSpansRef.current()
+  }, [])
 
   // Every volume heading sticks at the same spot for the whole table, so the later one covers the
   // earlier ones. A heading whose counts wrapped is taller and would show under its successor, so
@@ -1682,22 +1676,32 @@ function SeriesDetailBody() {
   useEffect(() => {
     if (!chapterTable || !groupingActive) return
     let frame = 0
+    let cachedStickAt: number | null = null
     const headings = () => [...chapterTable.querySelectorAll<HTMLElement>('tr.chapter-volume-row')]
     /** The heading pinned under the toolbar right now, if any: the last one at its sticky top. */
     const stuckHeading = (rows: HTMLElement[]) => {
       if (rows.length === 0) return null
-      const stickAt = parseFloat(getComputedStyle(rows[0]).top) || 0
-      return rows.findLast((row) => row.getBoundingClientRect().top <= stickAt + 1) ?? null
+      cachedStickAt ??= parseFloat(getComputedStyle(rows[0]).top) || 0
+      return rows.findLast((row) => row.getBoundingClientRect().top <= cachedStickAt! + 1) ?? null
     }
     const update = () => {
       frame = 0
       const rows = headings()
+      if (rows.length <= 1) {
+        if (rows.length === 1) rows[0].removeAttribute('data-covered')
+        return
+      }
       const stuck = stuckHeading(rows)
       const stuckIndex = stuck ? rows.indexOf(stuck) : -1
       rows.forEach((row, i) => row.toggleAttribute('data-covered', i < stuckIndex))
     }
     const schedule = () => {
       if (frame === 0) frame = requestAnimationFrame(update)
+    }
+    scheduleStickyRef.current = schedule
+    const onResize = () => {
+      cachedStickAt = null
+      schedule()
     }
     const revealFocus = (event: FocusEvent) => {
       const el = event.target
@@ -1714,14 +1718,17 @@ function SeriesDetailBody() {
     }
     // Capture, because the page may scroll an inner element rather than the window.
     document.addEventListener('scroll', schedule, { capture: true, passive: true })
+    window.addEventListener('resize', onResize, { passive: true })
     chapterTable.addEventListener('focusin', revealFocus)
     schedule()
     return () => {
+      scheduleStickyRef.current = () => {}
       document.removeEventListener('scroll', schedule, { capture: true })
+      window.removeEventListener('resize', onResize)
       chapterTable.removeEventListener('focusin', revealFocus)
       cancelAnimationFrame(frame)
     }
-  }, [chapterTable, groupingActive, shownRows, tableWindow.start, tableWindow.end, tableWindow.pinnedVolumeIndex])
+  }, [chapterTable, groupingActive, shownRows])
   const chapterRowsLoading = chapters === undefined
 
   useEffect(() => {
@@ -1778,8 +1785,8 @@ function SeriesDetailBody() {
     if (index < 0) return
     setRevealChapter(null)
     // A windowed table may not have the row mounted yet: scroll to where it will be first.
-    if (tableWindow.active) {
-      const top = chapterTbody.getBoundingClientRect().top + pageScrollTop() + tableWindow.offsetOf(index)
+    if (tableWindowActive) {
+      const top = chapterTbody.getBoundingClientRect().top + pageScrollTop() + offsetOfRef.current(index)
       scrollPageTo(Math.max(0, top - pageViewportHeight() / 3))
     }
     requestAnimationFrame(() =>
@@ -1792,7 +1799,7 @@ function SeriesDetailBody() {
         window.setTimeout(() => row.removeAttribute('data-found'), 1400)
       }),
     )
-  }, [revealChapter, shownRows, chapterTbody, tableWindow])
+  }, [revealChapter, shownRows, chapterTbody, tableWindowActive])
 
   /** One entry per displayed row; a folded span is a single step carrying every chapter it hides. */
   const rangeUnits = useMemo(
@@ -1938,6 +1945,7 @@ function SeriesDetailBody() {
     const schedule = () => {
       if (frame === 0) frame = requestAnimationFrame(measure)
     }
+    scheduleSpansRef.current = schedule
     schedule()
 
     const observer = new ResizeObserver(schedule)
@@ -1950,11 +1958,12 @@ function SeriesDetailBody() {
     const viewport = wrap.querySelector<HTMLElement>('[data-scrollarea-viewport], .mantine-ScrollArea-viewport')
     viewport?.addEventListener('scroll', schedule, { passive: true })
     return () => {
+      scheduleSpansRef.current = () => {}
       if (frame !== 0) cancelAnimationFrame(frame)
       observer.disconnect()
       viewport?.removeEventListener('scroll', schedule)
     }
-  }, [chapterTable, animeSpans, foldedSpans, groupingActive, shownRows, tableWindow.start, tableWindow.end, markerSlot, chapterSortDescending, chapterColumnWidths, chapterLayout, hiddenChapterColumns])
+  }, [chapterTable, animeSpans, foldedSpans, groupingActive, shownRows, markerSlot, chapterSortDescending, chapterColumnWidths, chapterLayout, hiddenChapterColumns])
 
   // On a desktop the search sits in the Chapters heading beside Select. On a phone only the toolbar
   // stays pinned and the search scrolls away with the page, or the two together cover a third of
@@ -4537,125 +4546,54 @@ function SeriesDetailBody() {
                               <Table.Th w={CHAPTER_ACTIONS_COLUMN_WIDTH}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>
                             </Table.Tr>
                           </Table.Thead>
-                          <Table.Tbody ref={setChapterTbody}>
-                            {chapterRowsLoading ? (
-                                <ChapterRowSkeletons count={pagedRows.length > 0 ? Math.min(pagedRows.length, 12) : 8} />
-                            ) : (
-                                (() => {
-                                  const renderRow = (row: RenderedRow, index: number, pinned = false) => {
-                                    if (row.kind === 'volume') {
-                                      return (
-                                          <ChapterVolumeRow
-                                              key={`volume:${row.group.key}`}
-                                              group={row.group}
-                                              collapsed={row.collapsed}
-                                              readProgress={volumeProgressMaps.get(row.group.key) ?? readProgress}
-                                              queueStates={volumeQueueMaps.get(row.group.key) ?? volumeQueueStates}
-                                              seasons={animeRanges}
-                                              readTracking={readTracking}
-                                              nameSpan={volumeNameSpan}
-                                              progressSpan={volumeProgressSpan}
-                                              columnCount={chapterColumnCount}
-                                              gapBefore={!pinned && index > 0}
-                                              canEditMetadata={canEditMetadata}
-                                              canDownload={canDownload}
-                                              downloadDisabled={archived}
-                                              wantedPending={setChaptersWanted.isPending}
-                                              downloadPending={downloadChapters.isPending}
-                                              actions={volumeRowActions}
-                                              rowIndex={index}
-                                              pinned={pinned}
-                                          />
-                                      )
-                                    }
-                                    if (row.kind === 'span') {
-                                      return (
-                                          <ChapterSpanRow
-                                              key={`span:${row.span.key}`}
-                                              span={row.span}
-                                              rows={row.rows}
-                                              readProgress={readProgress}
-                                              hasAnimeMarkers={hasAnimeMarkers}
-                                              readTracking={readTracking}
-                                              canEditMetadata={canEditMetadata}
-                                              wantedPending={setChaptersWanted.isPending}
-                                              actions={spanRowActions}
-                                              rowIndex={index}
-                                          />
-                                      )
-                                    }
-                                    const c = row.chapter
-                                    const markers = c.number === null ? undefined : animeMarkers.get(c.number)
-                                    return (
-                                        <ChapterRow
-                                            key={c.id}
-                                            chapter={c}
-                                            progress={readProgress.get(c.id)}
-                                            noteCounts={noteCounts.get(c.id)}
-                                            queueItem={queueByChapterId.get(c.id)}
-                                            selectMode={selectMode}
-                                            selected={selectMode && selected.has(c.id)}
-                                            hasAnimeMarkers={hasAnimeMarkers}
-                                            markers={markers}
-                                            foldedSpans={markers ? foldedSpans : undefined}
-                                            spanForMarker={spanForMarker}
-                                            spanFoldable={!groupingActive}
-                                            canEditMetadata={canEditMetadata}
-                                            canDownload={canDownload}
-                                            canDelete={canDelete}
-                                            canFindBetterCopy={enabledMappings > 1}
-                                            sourceToolsDisabledReason={archivedReason}
-                                            canSaveOffline={canSaveOffline}
-                                            offline={offlineRecords.get(c.id)}
-                                            offlineSaving={offlineProgress.get(c.id)}
-                                            // Single-row wanted and read toggles are optimistic and serialized per chapter.
-                                            wantedPending={false}
-                                            readPending={false}
-                                            downloadPending={downloadingChapterIds.has(c.id)}
-                                            upgradePending={upgradeChapterNow.isPending}
-                                            upgradingThis={upgradeChapterNow.isPending && upgradeChapterNow.variables === c.id}
-                                            fileOrigin={fileOrigin}
-                                            renderLabel={renderLabel}
-                                            actions={chapterRowActions}
-                                            rowIndex={index}
-                                        />
-                                    )
-                                  }
-
-                                  const pinnedRow =
-                                      tableWindow.pinnedVolumeIndex !== null
-                                          ? shownRows[tableWindow.pinnedVolumeIndex]
-                                          : null
-                                  const visibleSlice = shownRows.slice(tableWindow.start, tableWindow.end)
-                                  return (
-                                      <>
-                                        {pinnedRow && renderRow(pinnedRow, tableWindow.pinnedVolumeIndex!, true)}
-                                        {tableWindow.padTop > 0 && (
-                                            <tr
-                                                key="virtual-pad-top"
-                                                className="chapter-virtual-spacer"
-                                                aria-hidden
-                                                style={{ height: tableWindow.padTop }}
-                                            >
-                                              <td colSpan={chapterColumnCount} />
-                                            </tr>
-                                        )}
-                                        {visibleSlice.map((row, offset) => renderRow(row, tableWindow.start + offset))}
-                                        {tableWindow.padBottom > 0 && (
-                                            <tr
-                                                key="virtual-pad-bottom"
-                                                className="chapter-virtual-spacer"
-                                                aria-hidden
-                                                style={{ height: tableWindow.padBottom }}
-                                            >
-                                              <td colSpan={chapterColumnCount} />
-                                            </tr>
-                                        )}
-                                      </>
-                                  )
-                                })()
-                            )}
-                          </Table.Tbody>
+                          <ChapterTableBody
+                              shownRows={shownRows}
+                              chapterTbody={chapterTbody}
+                              setChapterTbody={setChapterTbody}
+                              groupingActive={groupingActive}
+                              chapterRowsAsList={chapterRowsAsList}
+                              layoutResetKey={layoutResetKey}
+                              chapterColumnCount={chapterColumnCount}
+                              chapterRowsLoading={chapterRowsLoading}
+                              pagedRowsCount={pagedRows.length}
+                              offsetOfRef={offsetOfRef}
+                              onWindowChange={onTableWindowChange}
+                              readProgress={readProgress}
+                              volumeProgressMaps={volumeProgressMaps}
+                              volumeQueueMaps={volumeQueueMaps}
+                              volumeQueueStates={volumeQueueStates}
+                              animeRanges={animeRanges}
+                              readTracking={readTracking}
+                              volumeNameSpan={volumeNameSpan}
+                              volumeProgressSpan={volumeProgressSpan}
+                              canEditMetadata={canEditMetadata}
+                              canDownload={canDownload}
+                              archived={archived}
+                              wantedPending={setChaptersWanted.isPending}
+                              downloadPending={downloadChapters.isPending}
+                              volumeRowActions={volumeRowActions}
+                              hasAnimeMarkers={hasAnimeMarkers}
+                              spanRowActions={spanRowActions}
+                              animeMarkers={animeMarkers}
+                              noteCounts={noteCounts}
+                              queueByChapterId={queueByChapterId}
+                              selectMode={selectMode}
+                              selected={selected}
+                              foldedSpans={foldedSpans}
+                              spanForMarker={spanForMarker}
+                              enabledMappings={enabledMappings}
+                              archivedReason={archivedReason}
+                              canDelete={canDelete}
+                              canSaveOffline={canSaveOffline}
+                              offlineRecords={offlineRecords}
+                              offlineProgress={offlineProgress}
+                              downloadingChapterIds={downloadingChapterIds}
+                              upgradePending={upgradeChapterNow.isPending}
+                              upgradingChapterId={upgradeChapterNow.variables}
+                              fileOrigin={fileOrigin}
+                              renderLabel={renderLabel}
+                              chapterRowActions={chapterRowActions}
+                          />
                         </Table>
                       </Table.ScrollContainer>
 
