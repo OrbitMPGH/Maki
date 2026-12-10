@@ -188,6 +188,7 @@ public static class ArchiveHealthAnalyzer
                             using var workerPool = new NativeEntryPool(Math.Max(1, largestPooledEntry));
                             using var workerHasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                             var workerScratch = ArrayPool<byte>.Shared.Rent(StreamingChunkBytes);
+                            var workerFallbacks = new ConcurrentBag<(ZipArchiveEntry Entry, string RawHash, bool HasJxlSignature)>();
                             try
                             {
                                 var entries = workerArchive.Entries;
@@ -204,10 +205,10 @@ public static class ArchiveHealthAnalyzer
                                     if (ShouldStreamLargeEntry(entry))
                                     {
                                         if (StreamLargeImageEntry(entry, workerScratch, workerHasher, problems,
-                                                headerFallbacks, cancel, out var queued))
+                                                workerFallbacks, cancel, out var queued))
                                         {
                                             ProcessPrefixEntry(queued, problems, incomplete, fingerprints,
-                                                headerFallbacks.Add, cancel);
+                                                workerFallbacks.Add, cancel);
                                         }
 
                                         continue;
@@ -249,6 +250,12 @@ public static class ArchiveHealthAnalyzer
                                         workerPool.Return(buffer);
                                     }
                                 }
+
+                                foreach (var (fbEntry, fbHash, fbJxl) in workerFallbacks)
+                                {
+                                    cancel.ThrowIfCancellationRequested();
+                                    IdentifyFallbackEntry(fbEntry, fbHash, fbJxl, problems, incomplete, fingerprints);
+                                }
                             }
                             finally
                             {
@@ -259,12 +266,6 @@ public static class ArchiveHealthAnalyzer
                         });
 
                     result.Problems.AddRange(problems);
-                    foreach (var (fbEntry, fbHash, fbJxl) in headerFallbacks)
-                    {
-                        token.ThrowIfCancellationRequested();
-                        IdentifyFallbackEntry(fbEntry, fbHash, fbJxl, problems, incomplete, fingerprints);
-                    }
-
                     result.Pages.AddRange(fingerprints);
                     result.Pages.Sort((a, b) => NaturalFileNameComparer.Instance.Compare(a.Name, b.Name));
                     foreach (var key in incomplete.Distinct()) result = Partial(result, key);
