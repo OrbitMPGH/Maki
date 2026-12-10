@@ -241,47 +241,64 @@ public class ActivityStatsService(
     {
         var kavita = !string.IsNullOrWhiteSpace(await appSettings.GetAsync(SettingKeys.KavitaUrl, ct)) &&
                      !string.IsNullOrWhiteSpace(await appSettings.GetAsync(SettingKeys.KavitaApiKey, ct));
-        var hidden = await db.Series.IgnoreQueryFilters()
-            .Where(x => x.Incognito == IncognitoMode.Full)
-            .GroupBy(_ => 1)
-            .Select(g => new { Count = g.Count(), Ids = g.Sum(x => (long)x.Id) })
-            .FirstOrDefaultAsync(ct);
-        // Newest and count together, so a deleted row moves the key as well as an added one.
-        var events = await db.StatsEvents.IgnoreQueryFilters()
-            .Where(e => e.UserId == null || e.UserId == userId)
-            .GroupBy(_ => 1)
-            .Select(g => new { Count = g.Count(), Newest = g.Max(e => e.Id) })
-            .FirstOrDefaultAsync(ct);
-        var progress = await db.ChapterProgress.IgnoreQueryFilters()
-            .Where(p => p.UserId == userId)
-            .GroupBy(_ => 1)
-            // Page sums too: a page split moves stored page indices without touching UpdatedAt.
-            .Select(g => new
+
+        var conn = db.Database.GetDbConnection();
+        var openedHere = conn.State != System.Data.ConnectionState.Open;
+        if (openedHere)
+        {
+            await conn.OpenAsync(ct);
+        }
+
+        try
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                SELECT
+                    (SELECT COUNT(*) FROM Series WHERE Incognito = @full),
+                    (SELECT COALESCE(SUM(Id), 0) FROM Series WHERE Incognito = @full),
+                    (SELECT COUNT(*) FROM StatsEvents WHERE UserId IS NULL OR UserId = @uid),
+                    (SELECT COALESCE(MAX(Id), 0) FROM StatsEvents WHERE UserId IS NULL OR UserId = @uid),
+                    (SELECT COUNT(*) FROM ChapterProgress WHERE UserId = @uid),
+                    (SELECT COALESCE(MAX(UpdatedAt), '') FROM ChapterProgress WHERE UserId = @uid),
+                    (SELECT COALESCE(SUM(PageIndex + PageCount), 0) FROM ChapterProgress WHERE UserId = @uid),
+                    CASE WHEN @allFolders = 1 THEN 0 ELSE (SELECT COALESCE(SUM(Id * RootFolderId), 0) FROM Series) END,
+                    (SELECT COUNT(*) FROM UserSeriesStates WHERE UserId = @uid),
+                    (SELECT COALESCE(MAX(StatusChangedAt), '') FROM UserSeriesStates WHERE UserId = @uid),
+                    (SELECT COUNT(*) FROM ReadingStates WHERE UserId = @uid),
+                    (SELECT COALESCE(MAX(LastProgressAt), '') FROM ReadingStates WHERE UserId = @uid),
+                    (SELECT COALESCE(MAX(MaxChapter), 0.0) FROM ReadingStates WHERE UserId = @uid)
+                """;
+            var pFull = cmd.CreateParameter();
+            pFull.ParameterName = "@full";
+            pFull.Value = (int)IncognitoMode.Full;
+            cmd.Parameters.Add(pFull);
+
+            var pUid = cmd.CreateParameter();
+            pUid.ParameterName = "@uid";
+            pUid.Value = userId;
+            cmd.Parameters.Add(pUid);
+
+            var pFolders = cmd.CreateParameter();
+            pFolders.ParameterName = "@allFolders";
+            pFolders.Value = currentUser.AllRootFolders ? 1 : 0;
+            cmd.Parameters.Add(pFolders);
+
+            await using var reader = await cmd.ExecuteReaderAsync(System.Data.CommandBehavior.SingleRow, ct);
+            if (!await reader.ReadAsync(ct))
             {
-                Count = g.Count(), Newest = g.Max(p => p.UpdatedAt),
-                Pages = g.Sum(p => (long)p.PageIndex + p.PageCount),
-            })
-            .FirstOrDefaultAsync(ct);
-        // Which folder each series sits in decides what a caller limited to some folders sees, and a
-        // move between folders changes nothing else the key reads.
-        var folders = currentUser.AllRootFolders
-            ? null
-            : await db.Series.IgnoreQueryFilters()
-                .GroupBy(_ => 1)
-                .Select(g => (long?)g.Sum(x => (long)x.Id * x.RootFolderId))
-                .FirstOrDefaultAsync(ct);
-        var states = await db.UserSeriesStates.IgnoreQueryFilters()
-            .Where(s => s.UserId == userId)
-            .GroupBy(_ => 1)
-            .Select(g => new { Count = g.Count(), Changed = g.Max(s => s.StatusChangedAt) })
-            .FirstOrDefaultAsync(ct);
-        var marks = await db.ReadingStates.IgnoreQueryFilters()
-            .Where(r => r.UserId == userId)
-            .GroupBy(_ => 1)
-            .Select(g => new { Count = g.Count(), Last = g.Max(r => r.LastProgressAt), Chapter = g.Max(r => r.MaxChapter) })
-            .FirstOrDefaultAsync(ct);
-        return string.Create(CultureInfo.InvariantCulture,
-            $"{kavita}:{hidden?.Count}:{hidden?.Ids}:{events?.Count}:{events?.Newest}:{progress?.Count}:{progress?.Newest.Ticks}:{progress?.Pages}:{folders}:{states?.Count}:{states?.Changed?.Ticks}:{marks?.Count}:{marks?.Last.Ticks}:{marks?.Chapter}");
+                return kavita.ToString();
+            }
+
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{kavita}:{reader.GetInt64(0)}:{reader.GetInt64(1)}:{reader.GetInt64(2)}:{reader.GetInt64(3)}:{reader.GetInt64(4)}:{reader.GetString(5)}:{reader.GetInt64(6)}:{reader.GetInt64(7)}:{reader.GetInt64(8)}:{reader.GetString(9)}:{reader.GetInt64(10)}:{reader.GetString(11)}:{reader.GetDouble(12)}");
+        }
+        finally
+        {
+            if (openedHere)
+            {
+                await conn.CloseAsync();
+            }
+        }
     }
 
     private async Task<ActivityStatsDto> ComputeAsync(
