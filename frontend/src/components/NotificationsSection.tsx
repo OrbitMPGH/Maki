@@ -56,6 +56,8 @@ import { EmptyState } from './ui/EmptyState'
 import { ListError, listState } from './ui/ListState'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
+import { MODAL_SIZE } from './ui/modalSizes'
+import { TagChip, TagChips } from './ui/TagChip'
 import { useLabel } from '../i18n-context'
 import { useAuth } from '../auth/AuthProvider'
 import { formatDateTime } from '../format'
@@ -275,7 +277,7 @@ function useTagOptions() {
   )
 }
 
-/** Coloured badges for the connections table; "All series" is the unscoped default. */
+/** The scoped tags as chips for the connections table; "All series" is the unscoped default. */
 function TagScope({ tagIds, tags }: { tagIds: number[]; tags: TagDto[] | undefined }) {
   if (tagIds.length === 0) {
     return (
@@ -286,17 +288,17 @@ function TagScope({ tagIds, tags }: { tagIds: number[]; tags: TagDto[] | undefin
   }
   const byId = new Map((tags ?? []).map((tag) => [tag.id, tag]))
   return (
-    <Group gap={4} wrap="wrap">
+    <TagChips>
       {tagIds.map((id) => {
         const tag = byId.get(id)
         if (!tag) return null
         return (
-          <Badge key={id} size="sm" variant="light" color={tag.color}>
+          <TagChip key={id} size="sm" dot={`var(--mantine-color-${tag.color}-6)`}>
             {tag.label}
-          </Badge>
+          </TagChip>
         )
       })}
-    </Group>
+    </TagChips>
   )
 }
 
@@ -563,6 +565,7 @@ export function NotificationsSection() {
       <Modal
         opened={editing !== null}
         onClose={close}
+        size={MODAL_SIZE.default}
         title={<ModalHeading title={editing?.id === null ? t`Add connection` : t`Edit connection`} />}
       >
         {form && (
@@ -639,13 +642,10 @@ export function NotificationsSection() {
               </Stack>
             ))}
 
-            <ModalFooter
-              status={
-                <Button variant="default" loading={test.isPending} disabled={missingRequired} onClick={runTest}>
-                  <Trans>Test</Trans>
-                </Button>
-              }
-            >
+            <ModalFooter>
+              <Button variant="default" loading={test.isPending} disabled={missingRequired} onClick={runTest}>
+                <Trans>Test</Trans>
+              </Button>
               <Button variant="default" onClick={close}>
                 <Trans>Cancel</Trans>
               </Button>

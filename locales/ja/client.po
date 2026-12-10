@@ -432,6 +432,11 @@ msgstr "{0, plural, other {#章を保持}}"
 msgid "{0, plural, one {# line} other {# lines}}"
 msgstr "{0, plural, other {#行}}"
 
+#. placeholder {0}: review.length
+#: src/components/ImportListsSection.tsx
+msgid "{0, plural, one {# list entry is not matched or was ignored.} other {# list entries are not matched or were ignored.}}"
+msgstr ""
+
 #. placeholder {0}: c.looseFiles.length
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -477,6 +482,11 @@ msgstr "{0, plural, other {#ページ}}"
 #, fuzzy
 msgid "{0, plural, one {# recovery code left. A new set replaces the old codes.} other {# recovery codes left. A new set replaces the old codes.}}"
 msgstr "{0, plural, other {リカバリーコードはあと#個です。新しいセットを作成すると古いコードは置き換わります。}}"
+
+#. placeholder {0}: rows.length
+#: src/components/settings/DeclinedReleasesModal.tsx
+msgid "{0, plural, one {# release skipped} other {# releases skipped}}"
+msgstr ""
 
 #. placeholder {0}: repositories.length
 #: src/pages/settings/CustomRepositoriesPanel.tsx
@@ -1949,6 +1959,10 @@ msgstr ""
 #, fuzzy
 msgid "{enabledCount, plural, one {# enabled} other {# enabled}}"
 msgstr "{enabledCount, plural, other {# 件有効}}"
+
+#: src/components/settings/RatingCategoriesModal.tsx
+msgid "{enabledCount} of {MAX_ENABLED_CATEGORIES} on"
+msgstr ""
 
 #: src/components/MetadataDumpProgress.tsx
 #, fuzzy
@@ -5314,6 +5328,10 @@ msgstr "フォルダーを指定せずに追加したシリーズは、最初に
 msgid "A series downloaded into or read since is left as it is, and ComicInfo.xml changes Maki wrote inside your own CBZs stay."
 msgstr ""
 
+#: src/components/CatalogueRules.tsx
+msgid "A series has to pass every rule."
+msgstr ""
+
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "a series page"
@@ -5773,6 +5791,10 @@ msgstr "{spanLabel}の操作"
 msgid "Actions for {title}"
 msgstr "{title}の操作"
 
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Actions for rule {position}"
+msgstr ""
+
 #: src/pages/CreatorPage.tsx
 #, fuzzy
 msgid "Active since"
@@ -6054,6 +6076,10 @@ msgstr "ファイルの追加"
 #, fuzzy
 msgid "Adds chapters you don't have yet"
 msgstr "まだ持っていない章が追加されます"
+
+#: src/pages/RequestsPage.tsx
+msgid "Adds the series to your library, then queues the chapters."
+msgstr ""
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
@@ -8076,6 +8102,7 @@ msgstr "保存された情報ではサインインできません。"
 #: src/components/LinkFileToChaptersModal.tsx
 #: src/components/notes/NoteComposer.tsx
 #: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/ComparePicker.tsx
 #: src/components/pageconversion/SaveActions.tsx
 #: src/components/QueueActions.tsx
 #: src/components/rails/CustomRailEditor.tsx
@@ -8893,6 +8920,10 @@ msgstr "シリーズを確認"
 msgid "Check again"
 msgstr "もう一度確認"
 
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "Check again once it has finished."
+msgstr ""
+
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Check against the site"
@@ -8935,6 +8966,10 @@ msgstr "今すぐ確認"
 #, fuzzy
 msgid "Check quiet series less often"
 msgstr "動きの少ないシリーズは確認の頻度を下げる"
+
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "Check the new path before saving."
+msgstr ""
 
 #: src/components/releases/outlookText.ts
 #, fuzzy
@@ -9167,6 +9202,7 @@ msgstr "既定値をクリア"
 
 #: src/pages/ActivityPage.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
+#: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Clear filters"
 msgstr "フィルターをクリア"
@@ -9211,6 +9247,7 @@ msgid "Clear records"
 msgstr "レコードをクリア"
 
 #: src/components/LinkChaptersModal.tsx
+#: src/components/pageconversion/ComparePicker.tsx
 #: src/components/ui/SearchInput.tsx
 #, fuzzy
 msgid "Clear search"
@@ -9279,11 +9316,14 @@ msgstr "クライアントシークレット"
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/FollowingRail.tsx
+#: src/components/home/AnimeResumeRail.tsx
 #: src/components/import/IgnoredFoldersModal.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/components/ImportReviewModal.tsx
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/LuckyButton.tsx
+#: src/components/pageconversion/PlanEstimate.tsx
+#: src/components/rails/CustomRailSection.tsx
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/RenameSeriesModal.tsx
 #: src/components/ScanlationGroupsModal.tsx
@@ -10096,9 +10136,8 @@ msgid "Could not load more recommendations."
 msgstr "おすすめを追加で読み込めませんでした。"
 
 #: src/pages/reader/ReaderPage.tsx
-#, fuzzy
-msgid "Could not load this chapter."
-msgstr "この章を読み込めませんでした。"
+msgid "Could not load this chapter"
+msgstr ""
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -10253,6 +10292,10 @@ msgstr "Scrobbleを読み込めませんでした"
 msgid "Couldn't load series read mid-way"
 msgstr ""
 
+#: src/components/CatalogueRules.tsx
+msgid "Couldn't load tags"
+msgstr ""
+
 #: src/components/settings/UsersSection.tsx
 msgid "Couldn't load the accounts"
 msgstr ""
@@ -10293,6 +10336,10 @@ msgstr ""
 
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the preview"
+msgstr ""
+
+#: src/pages/settings/ManageSourcesModal.tsx
+msgid "Couldn't load the priority order"
 msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
@@ -10350,6 +10397,7 @@ msgid "Couldn't load this section"
 msgstr "このセクションを読み込めませんでした"
 
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
 msgid "Couldn't load this series' chapters"
 msgstr "このシリーズの章を読み込めませんでした"
@@ -10414,6 +10462,10 @@ msgstr ""
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
 msgid "Couldn't load your rules"
+msgstr ""
+
+#: src/components/pageconversion/ComparePicker.tsx
+msgid "Couldn't load your series"
 msgstr ""
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
@@ -11194,11 +11246,6 @@ msgstr "{title}のリクエストを削除"
 msgid "Delete rule"
 msgstr "ルールを削除"
 
-#: src/components/settings/RootFolderRulesModal.tsx
-#, fuzzy
-msgid "Delete rule {position}"
-msgstr "ルール{position}を削除"
-
 #: src/components/DiscoverPresets.tsx
 #, fuzzy
 msgid "Delete saved filter {presetName}"
@@ -11653,6 +11700,7 @@ msgstr "希望しない"
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #: src/components/settings/NotificationPrefsSection.tsx
+#: src/components/settings/RatingCategoriesModal.tsx
 #: src/components/TagBrowserModal.tsx
 #: src/components/ui/DrillControls.tsx
 #: src/pages/LibraryPage.tsx
@@ -12197,6 +12245,7 @@ msgstr "両端"
 #: src/components/notes/NoteThread.tsx
 #: src/components/rails/CustomRailSection.tsx
 #: src/components/SeriesTagsEditor.tsx
+#: src/components/settings/RootFolderRulesModal.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Edit"
@@ -12286,6 +12335,7 @@ msgstr "ノートを編集"
 
 #: src/components/layout/SectionSettings.tsx
 #: src/components/rails/CustomRailEditor.tsx
+#: src/components/rails/CustomRailSection.tsx
 #, fuzzy
 msgid "Edit rail"
 msgstr "レールを編集"
@@ -12310,11 +12360,6 @@ msgstr "ルールを編集"
 #, fuzzy
 msgid "Edit rule {number}"
 msgstr "ルール{number}を編集"
-
-#: src/components/settings/RootFolderRulesModal.tsx
-#, fuzzy
-msgid "Edit rule {position}"
-msgstr "ルール{position}を編集"
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
@@ -19562,14 +19607,10 @@ msgid "No files in the series folder."
 msgstr "シリーズフォルダーにファイルがありません。"
 
 #: src/components/pageconversion/RuleEditor.tsx
+#: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "No files match"
 msgstr "一致するファイルはありません"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "No files match. Run a scan to inventory the library."
-msgstr "一致するファイルはありません。ライブラリの目録を作るには、スキャンを実行してください。"
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
@@ -19643,9 +19684,8 @@ msgid "No indexer set up"
 msgstr "インデクサーが設定されていません"
 
 #: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "No indexers configured in {backendName}."
-msgstr "{backendName}にインデクサーが設定されていません。"
+msgid "No indexers configured in {backendName}"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -19904,9 +19944,8 @@ msgid "No releases found"
 msgstr "リリースが見つかりません"
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "No repairs or deletions requested."
-msgstr "修復や削除は要求されていません。"
+msgid "No repairs or deletions requested"
+msgstr ""
 
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
@@ -19941,6 +19980,7 @@ msgstr "ルートフォルダーはまだありません"
 msgid "No rule matches {title}, so it would go to <0>{fallback}</0>."
 msgstr "どのルールも{title}に一致しないため、<0>{fallback}</0>に入ります。"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
@@ -19951,11 +19991,6 @@ msgstr "ルールはまだありません"
 #, fuzzy
 msgid "No rules yet."
 msgstr "ルールはまだありません。"
-
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "No rules yet. A series has to pass every rule."
-msgstr "ルールはまだありません。シリーズはすべてのルールに合格する必要があります。"
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -19993,9 +20028,8 @@ msgid "No series found"
 msgstr "シリーズが見つかりません"
 
 #: src/components/pageconversion/ComparePicker.tsx
-#, fuzzy
-msgid "No series match that search."
-msgstr "その検索に一致するシリーズはありません。"
+msgid "No series match that search"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -20006,6 +20040,10 @@ msgstr "これらが入っているフォルダーを所有するシリーズは
 #, fuzzy
 msgid "No series use this root folder yet."
 msgstr "このルートフォルダーを使っているシリーズはまだありません。"
+
+#: src/components/pageconversion/ComparePicker.tsx
+msgid "No series yet"
+msgstr ""
 
 #: src/pages/discover/ManageSignalsModal.tsx
 msgid "No shows in this role"
@@ -20071,9 +20109,8 @@ msgid "No sources linked. Chapters cannot be synced or downloaded."
 msgstr "リンクされたソースがありません。章を同期またはダウンロードできません。"
 
 #: src/pages/settings/ManageSourcesModal.tsx
-#, fuzzy
-msgid "No sources match."
-msgstr "一致するソースはありません。"
+msgid "No sources match"
+msgstr ""
 
 #: src/components/series/UpgradeNowResultModal.tsx
 #, fuzzy
@@ -20173,9 +20210,8 @@ msgid "Nobody by that name is credited in the local MangaBaka database."
 msgstr "ローカルMangaBakaデータベースにその名前でクレジットされている人はいません。"
 
 #: src/components/series/SeriesReviews.tsx
-#, fuzzy
-msgid "Nobody has reviewed this yet."
-msgstr "まだ誰もレビューしていません。"
+msgid "Nobody has reviewed this yet"
+msgstr ""
 
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -20796,9 +20832,8 @@ msgid "Nothing downloaded yet."
 msgstr "まだ何もダウンロードされていません。"
 
 #: src/pages/settings/ManageSourcesModal.tsx
-#, fuzzy
-msgid "Nothing enabled."
-msgstr "有効なものはありません。"
+msgid "Nothing enabled"
+msgstr ""
 
 #: src/components/import/ImportMatchFinder.tsx
 #, fuzzy
@@ -20820,11 +20855,6 @@ msgstr "ここには何もありません"
 msgid "Nothing here is downloaded or counted in your taste until you add it."
 msgstr "追加するまで、ここにあるものはダウンロードされず、あなたの好みにも数えられません。"
 
-#: src/components/import/ManualImport.tsx
-#, fuzzy
-msgid "Nothing here."
-msgstr "ここには何もありません。"
-
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Nothing holds these chapters yet, so importing just links them. Nothing to compare."
@@ -20841,9 +20871,8 @@ msgid "Nothing in the file explains these chapters, so the link you have today i
 msgstr "ファイルにこれらの章の説明がないため、現在のリンクを信頼します。"
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Nothing in the history yet."
-msgstr "履歴はまだありません。"
+msgid "Nothing in the history yet"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -20941,9 +20970,8 @@ msgid "Nothing on your shortlist"
 msgstr "ショートリストは空です"
 
 #: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "Nothing on your shortlist matches this filter."
-msgstr "このフィルターに一致するものはショートリストにありません。"
+msgid "Nothing on your shortlist matches this filter"
+msgstr ""
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -20971,9 +20999,8 @@ msgid "Nothing sits half read right now."
 msgstr "途中まで読んでいる作品はありません。"
 
 #: src/pages/discover/taste/TasteReach.tsx
-#, fuzzy
-msgid "Nothing stands out against your shelf or the catalogue yet."
-msgstr "本棚やカタログと比べて目立つものは、まだありません。"
+msgid "Nothing stands out against your shelf or the catalogue yet"
+msgstr ""
 
 #: src/pages/settings/IntegrationCards.tsx
 #, fuzzy
@@ -21973,6 +22000,10 @@ msgstr "順序"
 #, fuzzy
 msgid "Order changed"
 msgstr "順序を変更しました"
+
+#: src/components/SourceCompareModal.tsx
+msgid "Order saved."
+msgstr ""
 
 #: src/components/pageconversion/CompareView.tsx
 #: src/components/pageconversion/TargetSheet.tsx
@@ -25188,6 +25219,10 @@ msgid "Repairs"
 msgstr "修復"
 
 #: src/pages/HealthPage.tsx
+msgid "Repairs and deletions you start on the Files tab show here."
+msgstr ""
+
+#: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Repeats"
 msgstr "繰り返し"
@@ -26177,6 +26212,10 @@ msgstr "ルール"
 #, fuzzy
 msgid "Rules are checked from the top, and the first one a file matches decides what happens to it. A series set to Never or to a fixed quality in its menu ignores the rules."
 msgstr "ルールは上から順に確認され、ファイルに最初に一致したルールがその処理を決めます。メニューで「なし」に設定されたシリーズや、品質を固定したシリーズには、ルールは適用されません。"
+
+#: src/pages/HealthPage.tsx
+msgid "Run a scan to inventory the library."
+msgstr ""
 
 #: src/components/ImportListsSection.tsx
 #: src/pages/HealthPage.tsx
@@ -28159,6 +28198,7 @@ msgid "Show again"
 msgstr "再表示"
 
 #: src/components/discover/DiscoverCatalogueWays.tsx
+#: src/pages/discover/ShortlistTab.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Show all"
@@ -28604,7 +28644,7 @@ msgstr "ファイルごとのサイズ（MB）"
 msgid "Sizes appear here once Maki has sampled your files."
 msgstr "Makiがファイルをサンプリングすると、ここにサイズが表示されます。"
 
-#: src/components/pageconversion/PlanEstimate.tsx
+#: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
 msgid "Sizes come from encoding a sample of each row's files. Nothing is changed."
 msgstr "サイズは、各行のファイルのサンプルをエンコードして求めます。何も変更されません。"
@@ -31175,9 +31215,8 @@ msgid "This can't be undone."
 msgstr ""
 
 #: src/pages/reader/ReaderPage.tsx
-#, fuzzy
-msgid "This chapter has no readable file."
-msgstr "この章には読み取り可能なファイルがありません。"
+msgid "This chapter has no readable file"
+msgstr ""
 
 #: src/pages/reader/ReaderPage.tsx
 #, fuzzy
@@ -31232,6 +31271,14 @@ msgstr ""
 #, fuzzy
 msgid "This files a request for every matching entry from your {label} list, up to the per-run limit."
 msgstr "この操作では、{label} リスト内の一致する項目について、1回あたりの上限までリクエストを登録します。"
+
+#: src/components/import/ManualImport.tsx
+msgid "This folder is empty"
+msgstr ""
+
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "This is already the root folder's path."
+msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -31337,9 +31384,8 @@ msgid "This repository lists no definitions."
 msgstr "このリポジトリには定義が1つもありません。"
 
 #: src/components/pageconversion/ComparePicker.tsx
-#, fuzzy
-msgid "This series has no chapter files to compare."
-msgstr "このシリーズには、比較できる章のファイルがありません。"
+msgid "This series has no chapter files to compare"
+msgstr ""
 
 #: src/api/queue.ts
 #, fuzzy
@@ -32068,11 +32114,6 @@ msgstr "再試行"
 #, fuzzy
 msgid "Try again in a moment. If it keeps failing, the details help with a bug report."
 msgstr "少し待ってから、もう一度お試しください。繰り返し失敗する場合は、詳細をバグ報告に添えると役立ちます。"
-
-#: src/components/settings/RootFolderPathModal.tsx
-#, fuzzy
-msgid "Try again once it has finished."
-msgstr "完了してから、もう一度お試しください。"
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -34355,9 +34396,8 @@ msgid "You have read to ch. {readChapter}"
 msgstr "第{readChapter}章まで読みました"
 
 #: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "You haven't dropped any series."
-msgstr "途中でやめたシリーズはありません。"
+msgid "You haven't dropped any series"
+msgstr ""
 
 #: src/api/hooks.ts
 #: src/pages/HomePage.tsx

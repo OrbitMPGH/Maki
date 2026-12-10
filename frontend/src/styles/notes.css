@@ -84,7 +84,12 @@
   overflow-wrap: anywhere;
 }
 .note-page-chip {
+  display: inline-flex;
+  border-radius: var(--mantine-radius-sm);
   cursor: pointer;
+}
+.note-page-chip:hover .mantine-Badge-root {
+  color: var(--ink-hi);
 }
 .note-actions {
   margin-inline-start: -6px;

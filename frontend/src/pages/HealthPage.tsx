@@ -68,7 +68,7 @@ import {
   IconTrash,
   type Icon,
 } from '../lib/icons'
-import { Fragment, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useDebouncedValue, useMediaQuery } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -106,7 +106,7 @@ import { SectionHeader } from '../components/ui/SectionHeader'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Panel } from '../components/ui/Panel'
 import { PanelTitle } from '../components/ui/PanelTitle'
-import { ModalHeading } from '../components/ui/ModalShell'
+import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { Note } from '../components/ui/Note'
 import { TableSkeleton } from '../components/ui/TableSkeleton'
@@ -197,6 +197,21 @@ const bytes = (size: number, missing: string) => (size < 0 ? missing : formatByt
 
 /** Rows per page of every paged list, as HealthController returns them. */
 const PAGE_SIZE = 30
+
+/** Moves a pager back to its last page once that page empties, so a dismissed last row never strands it. */
+function useClampedPage(page: number, setPage: (page: number) => void, total: number | undefined) {
+  useEffect(() => {
+    if (total === undefined) return
+    const last = Math.max(1, Math.ceil(total / PAGE_SIZE))
+    if (page > last) setPage(last)
+  }, [page, setPage, total])
+}
+
+/** A pager for one of the paged lists, shown above one page or while away from the first. */
+function ListPager({ page, onChange, total }: { page: number; onChange: (page: number) => void; total: number | undefined }) {
+  if (total === undefined || (total <= PAGE_SIZE && page <= 1)) return null
+  return <Pagination value={page} onChange={onChange} total={Math.max(page, Math.ceil(total / PAGE_SIZE))} />
+}
 
 const RUNNING_STATES = ['pending', 'running', 'applying', 'deleting', 'downloading']
 
@@ -365,6 +380,9 @@ export default function HealthPage() {
     `/history?page=${historyPage}`,
     tab === 'history',
   )
+  useClampedPage(page, setPage, files.data?.total)
+  useClampedPage(repairPage, setRepairPage, operations.data?.total)
+  useClampedPage(historyPage, setHistoryPage, history.data?.total)
 
   // Separate instances so one control's pending state does not spin the others.
   const action = useHealthAction()
@@ -881,149 +899,146 @@ export default function HealthPage() {
 
             {files.isPending ? (
               <TableSkeleton columns={6} />
+            ) : files.data?.items.length === 0 ? (
+              <EmptyState
+                compact
+                framed
+                mood="asleep"
+                title={t`No files match`}
+                description={t`Run a scan to inventory the library.`}
+              />
             ) : (
-              <>
-                <Panel p={0} className="table-panel">
-                  <Table.ScrollContainer minWidth={880}>
-                    {/* Fixed, so the archive path takes what the other columns leave and loses its middle. */}
-                    <Table highlightOnHover className="panel-table" layout="fixed">
-                      <Table.Thead>
-                        <Table.Tr>
-                          <Table.Th w={40}>
+              <Panel p={0} className="table-panel">
+                <Table.ScrollContainer minWidth={880}>
+                  {/* Fixed, so the archive path takes what the other columns leave and loses its middle. */}
+                  <Table highlightOnHover className="panel-table" layout="fixed">
+                    <Table.Thead>
+                      <Table.Tr>
+                        <Table.Th w={40}>
+                          <Checkbox
+                            aria-label={t`Select every file on this page`}
+                            checked={pageIds.length > 0 && pageIds.every((i) => selected.has(i))}
+                            indeterminate={
+                              pageIds.some((i) => selected.has(i)) && !pageIds.every((i) => selected.has(i))
+                            }
+                            onChange={(e) => toggle(pageEntries, e.currentTarget.checked)}
+                          />
+                        </Table.Th>
+                        <Table.Th>
+                          <Trans>Archive</Trans>
+                        </Table.Th>
+                        <Table.Th w={90}>
+                          <Trans>Size</Trans>
+                        </Table.Th>
+                        <Table.Th w={120}>
+                          <Trans>Analysis</Trans>
+                        </Table.Th>
+                        <Table.Th w={200}>
+                          <Trans>Findings</Trans>
+                        </Table.Th>
+                        <Table.Th w={100}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>
+                      </Table.Tr>
+                    </Table.Thead>
+                    <Table.Tbody>
+                      {files.data?.items.map((file) => {
+                        const { relativePath } = file
+                        const entries = rowEntries(file)
+                        const rowSelected = entries.every(([id]) => selected.has(id))
+                        const others = grouped ? (file.copies ?? []).filter((c) => c.id !== file.id) : []
+                        const foundAt = moves?.rows[String(file.id)]
+                        // Only worth a label while the list mixes cases.
+                        const fileCaseOf = !fileCase ? file.detail?.case : undefined
+                        return (
+                        <Table.Tr key={file.id} data-selected={rowSelected || undefined}>
+                          <Table.Td>
                             <Checkbox
-                              aria-label={t`Select every file on this page`}
-                              checked={pageIds.length > 0 && pageIds.every((i) => selected.has(i))}
-                              indeterminate={
-                                pageIds.some((i) => selected.has(i)) && !pageIds.every((i) => selected.has(i))
+                              aria-label={
+                                grouped ? t`Select every copy of ${relativePath}` : t`Select ${relativePath}`
                               }
-                              onChange={(e) => toggle(pageEntries, e.currentTarget.checked)}
+                              checked={rowSelected}
+                              indeterminate={!rowSelected && entries.some(([id]) => selected.has(id))}
+                              onChange={(e) => toggle(entries, e.currentTarget.checked)}
                             />
-                          </Table.Th>
-                          <Table.Th>
-                            <Trans>Archive</Trans>
-                          </Table.Th>
-                          <Table.Th w={90}>
-                            <Trans>Size</Trans>
-                          </Table.Th>
-                          <Table.Th w={120}>
-                            <Trans>Analysis</Trans>
-                          </Table.Th>
-                          <Table.Th w={200}>
-                            <Trans>Findings</Trans>
-                          </Table.Th>
-                          <Table.Th w={100}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>
-                        </Table.Tr>
-                      </Table.Thead>
-                      <Table.Tbody>
-                        {files.data?.items.map((file) => {
-                          const { relativePath } = file
-                          const entries = rowEntries(file)
-                          const rowSelected = entries.every(([id]) => selected.has(id))
-                          const others = grouped ? (file.copies ?? []).filter((c) => c.id !== file.id) : []
-                          const foundAt = moves?.rows[String(file.id)]
-                          // Only worth a label while the list mixes cases.
-                          const fileCaseOf = !fileCase ? file.detail?.case : undefined
-                          return (
-                          <Table.Tr key={file.id} data-selected={rowSelected || undefined}>
-                            <Table.Td>
-                              <Checkbox
-                                aria-label={
-                                  grouped ? t`Select every copy of ${relativePath}` : t`Select ${relativePath}`
-                                }
-                                checked={rowSelected}
-                                indeterminate={!rowSelected && entries.some(([id]) => selected.has(id))}
-                                onChange={(e) => toggle(entries, e.currentTarget.checked)}
-                              />
-                            </Table.Td>
-                            <Table.Td>
-                              <MonoValue value={file.relativePath} copy fz="var(--type-meta)" />
-                              {grouped ? (
-                                <ul className="health-copy-list">
-                                  {others.length === 0 && (
-                                    <li>
-                                      <Text size="xs" c="var(--ink-3)">
-                                        <Trans>No other copy is left. Verify this file to clear the finding.</Trans>
-                                      </Text>
+                          </Table.Td>
+                          <Table.Td>
+                            <MonoValue value={file.relativePath} copy fz="var(--type-meta)" />
+                            {grouped ? (
+                              <ul className="health-copy-list">
+                                {others.length === 0 && (
+                                  <li>
+                                    <Text size="xs" c="var(--ink-3)">
+                                      <Trans>No other copy is left. Verify this file to clear the finding.</Trans>
+                                    </Text>
+                                  </li>
+                                )}
+                                {others.map((copy) => {
+                                  const { relativePath: copyPath } = copy
+                                  return (
+                                    <li key={copy.id}>
+                                      <span className="health-copy-role" data-role={copyRole(copy)}>
+                                        {renderLabel(COPY_ROLE[copyRole(copy)])}
+                                      </span>
+                                      <Anchor
+                                        component="button"
+                                        type="button"
+                                        size="xs"
+                                        className="health-copy-link"
+                                        underline="hover"
+                                        aria-label={t`Review ${copyPath}`}
+                                        onClick={() => setFileId(copy.id)}
+                                      >
+                                        {copyPath}
+                                      </Anchor>
                                     </li>
-                                  )}
-                                  {others.map((copy) => {
-                                    const { relativePath: copyPath } = copy
-                                    return (
-                                      <li key={copy.id}>
-                                        <span className="health-copy-role" data-role={copyRole(copy)}>
-                                          {renderLabel(COPY_ROLE[copyRole(copy)])}
-                                        </span>
-                                        <Anchor
-                                          component="button"
-                                          type="button"
-                                          size="xs"
-                                          className="health-copy-link"
-                                          underline="hover"
-                                          aria-label={t`Review ${copyPath}`}
-                                          onClick={() => setFileId(copy.id)}
-                                        >
-                                          {copyPath}
-                                        </Anchor>
-                                      </li>
-                                    )
-                                  })}
-                                </ul>
-                              ) : (
-                                <Text size="xs" c="var(--ink-3)">
-                                  {file.analyzedAt ? <TimeAgo value={file.analyzedAt} /> : <Trans>Not analyzed</Trans>}
-                                </Text>
-                              )}
-                              {foundAt && (
-                                <Text size="xs" c="var(--ink-3)" className="health-row-note">
-                                  <span className="health-copy-role" data-role={foundAt.evidence === 'nameOnly' ? 'spare' : 'keep'}>
-                                    {foundAt.evidence === 'nameOnly' ? <Trans>Possible match</Trans> : <Trans>Found</Trans>}
-                                  </span>
-                                  <span className="health-row-path">{foundAt.targetPath}</span>
-                                </Text>
-                              )}
-                              {fileCaseOf && (
-                                <Text size="xs" c="var(--ink-3)" className="health-row-note">
-                                  <span className="health-copy-role">{renderLabel(CASE_LABEL[fileCaseOf])}</span>
-                                </Text>
-                              )}
-                            </Table.Td>
-                            <Table.Td>{bytes(file.size, t`Missing`)}</Table.Td>
-                            <Table.Td>
-                              <Status value={file.status} hint={file.status === 'partial'} />
-                            </Table.Td>
-                            <Table.Td>
-                              <Group gap="xs">
-                                {file.findings.map((f) => (
-                                  <StatusDot key={f.id} tone={tone(f.severity)}>
-                                    {renderLabel(FINDING_LABEL[f.kind] ?? f.kind)}
-                                  </StatusDot>
-                                ))}
-                              </Group>
-                            </Table.Td>
-                            <Table.Td>
-                              <Button size="xs" variant="default" onClick={() => setFileId(file.id)}>
-                                <Trans>Review</Trans>
-                              </Button>
-                            </Table.Td>
-                          </Table.Tr>
-                          )
-                        })}
-                      </Table.Tbody>
-                    </Table>
-                  </Table.ScrollContainer>
-                </Panel>
-                {files.data?.items.length === 0 && (
-                  <Text c="var(--ink-3)">
-                    <Trans>No files match. Run a scan to inventory the library.</Trans>
-                  </Text>
-                )}
-                <Pagination
-                  value={page}
-                  onChange={setPage}
-                  total={Math.max(1, Math.ceil((files.data?.total ?? 0) / PAGE_SIZE))}
-                />
-              </>
+                                  )
+                                })}
+                              </ul>
+                            ) : (
+                              <Text size="xs" c="var(--ink-3)">
+                                {file.analyzedAt ? <TimeAgo value={file.analyzedAt} /> : <Trans>Not analyzed</Trans>}
+                              </Text>
+                            )}
+                            {foundAt && (
+                              <Text size="xs" c="var(--ink-3)" className="health-row-note">
+                                <span className="health-copy-role" data-role={foundAt.evidence === 'nameOnly' ? 'spare' : 'keep'}>
+                                  {foundAt.evidence === 'nameOnly' ? <Trans>Possible match</Trans> : <Trans>Found</Trans>}
+                                </span>
+                                <span className="health-row-path">{foundAt.targetPath}</span>
+                              </Text>
+                            )}
+                            {fileCaseOf && (
+                              <Text size="xs" c="var(--ink-3)" className="health-row-note">
+                                <span className="health-copy-role">{renderLabel(CASE_LABEL[fileCaseOf])}</span>
+                              </Text>
+                            )}
+                          </Table.Td>
+                          <Table.Td>{bytes(file.size, t`Missing`)}</Table.Td>
+                          <Table.Td>
+                            <Status value={file.status} hint={file.status === 'partial'} />
+                          </Table.Td>
+                          <Table.Td>
+                            <Group gap="xs">
+                              {file.findings.map((f) => (
+                                <StatusDot key={f.id} tone={tone(f.severity)}>
+                                  {renderLabel(FINDING_LABEL[f.kind] ?? f.kind)}
+                                </StatusDot>
+                              ))}
+                            </Group>
+                          </Table.Td>
+                          <Table.Td>
+                            <Button size="xs" variant="default" onClick={() => setFileId(file.id)}>
+                              <Trans>Review</Trans>
+                            </Button>
+                          </Table.Td>
+                        </Table.Tr>
+                        )
+                      })}
+                    </Table.Tbody>
+                  </Table>
+                </Table.ScrollContainer>
+              </Panel>
             )}
+            <ListPager page={page} onChange={setPage} total={files.data?.total} />
           </Stack>
         </Tabs.Panel>
 
@@ -1033,15 +1048,15 @@ export default function HealthPage() {
               <OperationGroup key={group.key} group={group} onReview={setOperationId} />
             ))}
             {operations.data?.items.length === 0 && (
-              <Text c="var(--ink-3)">
-                <Trans>No repairs or deletions requested.</Trans>
-              </Text>
+              <EmptyState
+                compact
+                framed
+                mood="asleep"
+                title={t`No repairs or deletions requested`}
+                description={t`Repairs and deletions you start on the Files tab show here.`}
+              />
             )}
-            <Pagination
-              value={repairPage}
-              onChange={setRepairPage}
-              total={Math.max(1, Math.ceil((operations.data?.total ?? 0) / PAGE_SIZE))}
-            />
+            <ListPager page={repairPage} onChange={setRepairPage} total={operations.data?.total} />
           </Stack>
         </Tabs.Panel>
 
@@ -1050,15 +1065,9 @@ export default function HealthPage() {
             {history.isLoading && <TableSkeleton columns={2} />}
             {!!history.data?.items.length && <HistoryTimeline entries={history.data.items} />}
             {history.data?.items.length === 0 && (
-              <Text c="var(--ink-3)">
-                <Trans>Nothing in the history yet.</Trans>
-              </Text>
+              <EmptyState compact framed mood="asleep" title={t`Nothing in the history yet`} />
             )}
-            <Pagination
-              value={historyPage}
-              onChange={setHistoryPage}
-              total={Math.max(1, Math.ceil((history.data?.total ?? 0) / PAGE_SIZE))}
-            />
+            <ListPager page={historyPage} onChange={setHistoryPage} total={history.data?.total} />
           </Stack>
         </Tabs.Panel>
       </Tabs>
@@ -3438,28 +3447,8 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
                 </Text>
               </Panel>
 
-              <Panel p="md">
-                {finished ? (
-                  <Group gap="sm">
-                    {data.retryable && (
-                      <Button
-                        loading={action.isPending && action.variables?.path.endsWith('/retry')}
-                        onClick={() =>
-                          action.mutate({ path: `/operations/${id}/retry` }, { onSuccess: (next) => open(next.id) })
-                        }
-                      >
-                        <Trans>Retry</Trans>
-                      </Button>
-                    )}
-                    <Button
-                      variant="default"
-                      loading={action.isPending && action.variables?.path.endsWith('/dismiss')}
-                      onClick={() => action.mutate({ path: `/operations/${id}/dismiss` }, { onSuccess: close })}
-                    >
-                      <Trans>Dismiss</Trans>
-                    </Button>
-                  </Group>
-                ) : (
+              {!finished && (data.operation.status === 'review' || (data.operation.kind === 'repair' && data.requiresReset)) && (
+                <Panel p="md">
                   <Stack gap="sm">
                     {data.operation.kind === 'repair' && data.requiresReset && (
                       <Checkbox
@@ -3469,55 +3458,85 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
                       />
                     )}
                     {data.operation.status === 'review' && (
-                      <>
-                        <Checkbox
-                          checked={confirm}
-                          onChange={(e) => setConfirm(e.currentTarget.checked)}
-                          label={
-                            data.operation.kind !== 'delete'
-                              ? t`I approve applying these replacement files.`
-                              : data.file.size < 0
-                                ? t`I confirm removing the file links for this missing archive.`
-                                : t`I confirm permanent deletion of this archive and all its file links.`
-                          }
-                        />
-                        <Button
-                          color={data.operation.kind === 'delete' ? 'var(--danger)' : 'brand'}
-                          loading={action.isPending && action.variables?.path.endsWith('/apply')}
-                          disabled={!confirm || (data.operation.kind === 'repair' && data.requiresReset && !reset)}
-                          onClick={() =>
-                            action.mutate(
-                              {
-                                path: `/operations/${id}/apply`,
-                                body: { version: data.operation.version, confirmed: confirm, resetPositions: reset },
-                              },
-                              { onSuccess: close },
-                            )
-                          }
-                        >
-                          {data.operation.kind !== 'delete' ? (
-                            <Trans>Apply replacement</Trans>
-                          ) : data.file.size < 0 ? (
-                            <Trans>Remove the record</Trans>
-                          ) : (
-                            <Trans>Permanently delete</Trans>
-                          )}
-                        </Button>
-                      </>
+                      <Checkbox
+                        checked={confirm}
+                        onChange={(e) => setConfirm(e.currentTarget.checked)}
+                        label={
+                          data.operation.kind !== 'delete'
+                            ? t`I approve applying these replacement files.`
+                            : data.file.size < 0
+                              ? t`I confirm removing the file links for this missing archive.`
+                              : t`I confirm permanent deletion of this archive and all its file links.`
+                        }
+                      />
                     )}
-                    <Button
-                      variant="default"
-                      onClick={() => action.mutate({ path: `/operations/${id}/cancel` }, { onSuccess: close })}
-                    >
-                      <Trans>Cancel operation</Trans>
-                    </Button>
                   </Stack>
-                )}
-              </Panel>
+                </Panel>
+              )}
             </div>
           </div>
         )}
       </Stack>
+      {data && (
+        <ModalFooter
+          status={<Plural value={chaptersCount} one="# affected chapter" other="# affected chapters" />}
+        >
+          {finished ? (
+            <>
+              <Button
+                variant="default"
+                loading={action.isPending && action.variables?.path.endsWith('/dismiss')}
+                onClick={() => action.mutate({ path: `/operations/${id}/dismiss` }, { onSuccess: close })}
+              >
+                <Trans>Dismiss</Trans>
+              </Button>
+              {data.retryable && (
+                <Button
+                  loading={action.isPending && action.variables?.path.endsWith('/retry')}
+                  onClick={() =>
+                    action.mutate({ path: `/operations/${id}/retry` }, { onSuccess: (next) => open(next.id) })
+                  }
+                >
+                  <Trans>Retry</Trans>
+                </Button>
+              )}
+            </>
+          ) : (
+            <>
+              <Button
+                variant="default"
+                onClick={() => action.mutate({ path: `/operations/${id}/cancel` }, { onSuccess: close })}
+              >
+                <Trans>Cancel operation</Trans>
+              </Button>
+              {data.operation.status === 'review' && (
+                <Button
+                  color={data.operation.kind === 'delete' ? 'var(--danger-fill)' : undefined}
+                  loading={action.isPending && action.variables?.path.endsWith('/apply')}
+                  disabled={!confirm || (data.operation.kind === 'repair' && data.requiresReset && !reset)}
+                  onClick={() =>
+                    action.mutate(
+                      {
+                        path: `/operations/${id}/apply`,
+                        body: { version: data.operation.version, confirmed: confirm, resetPositions: reset },
+                      },
+                      { onSuccess: close },
+                    )
+                  }
+                >
+                  {data.operation.kind !== 'delete' ? (
+                    <Trans>Apply replacement</Trans>
+                  ) : data.file.size < 0 ? (
+                    <Trans>Remove the record</Trans>
+                  ) : (
+                    <Trans>Permanently delete</Trans>
+                  )}
+                </Button>
+              )}
+            </>
+          )}
+        </ModalFooter>
+      )}
     </Modal>
   )
 }
@@ -3920,7 +3939,7 @@ function RunNowButton({
   )
   if (!heavy) return button
   return (
-    <Popover opened={asking} onChange={setAsking} position="bottom-end" withArrow width={280} shadow="md">
+    <Popover opened={asking} onChange={setAsking} position="bottom-end" withArrow width={280}>
       <Popover.Target>{button}</Popover.Target>
       <Popover.Dropdown>
         <Text size="sm">

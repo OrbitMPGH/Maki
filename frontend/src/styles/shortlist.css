@@ -142,25 +142,8 @@ button.shortlist-title:hover {
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-overlay);
 }
-.shortlist-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 48px 0 24px;
-}
-.shortlist-empty-disc {
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  color: var(--brand);
-  background: color-mix(in srgb, var(--brand) 16%, transparent);
-}
 .shortlist-empty-compare {
   width: min(560px, 100%);
-  margin-top: 16px;
 }
 .shortlist-compare {
   width: 100%;

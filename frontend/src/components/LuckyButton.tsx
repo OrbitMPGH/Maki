@@ -124,7 +124,7 @@ export function LuckyButton({
   if (variant === 'pill') {
     return (
       <div className="lucky-pill" role="group">
-        <Popover opened={face !== null} position="top" withArrow shadow="md" offset={12} trapFocus={false}>
+        <Popover opened={face !== null} position="top" withArrow offset={12} trapFocus={false}>
           <Popover.Target>
             <UnstyledButton className="lucky-pill-roll" onClick={roll} disabled={empty} aria-label={t`Roll again`}>
               <DiceIcon spinRef={scope} />
@@ -141,7 +141,7 @@ export function LuckyButton({
   }
 
   return (
-    <Popover opened={face !== null} position="bottom" withArrow shadow="md" trapFocus={false}>
+    <Popover opened={face !== null} position="bottom" withArrow trapFocus={false}>
       <Popover.Target>
         <Tooltip label={label} disabled={face !== null}>
           <ActionIcon

@@ -46,7 +46,7 @@ export const FilesSearch: Story = {
 export const FilesEmpty: Story = {
   parameters: { ...tab('files'), msw: [http.get(api('/health/files'), () => HttpResponse.json(emptyList))] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('No files match. Run a scan to inventory the library.')).toBeVisible()
+    await expect(await canvas.findByText('No files match')).toBeVisible()
   },
 }
 

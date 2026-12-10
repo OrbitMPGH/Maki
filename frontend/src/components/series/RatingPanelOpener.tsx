@@ -3,6 +3,7 @@ import { Drawer, Popover } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
 import { usePhoneSheet } from '../notes/phone'
 import { RatingPanel } from './RatingPanel'
+import { ModalHeading } from '../ui/ModalShell'
 
 /** Fixed, so the panel never resizes (and moves) as its content changes. */
 const PANEL_WIDTH = 384
@@ -38,14 +39,14 @@ export function RatingPanelOpener({
         position="bottom"
         size="auto"
         zIndex={zIndex}
-        title={t`Your rating`}
+        title={<ModalHeading title={t`Your rating`} />}
         classNames={{ content: 'rating-panel-drawer', body: 'rating-panel-sheet' }}
       >
         {body}
       </Drawer>
     </>
   ) : (
-    <Popover opened={opened} onChange={setOpened} position="bottom-start" width={PANEL_WIDTH} withArrow shadow="md" trapFocus zIndex={zIndex}>
+    <Popover opened={opened} onChange={setOpened} position="bottom-start" width={PANEL_WIDTH} withArrow trapFocus zIndex={zIndex}>
       <Popover.Target>{target(toggle, opened)}</Popover.Target>
       <Popover.Dropdown>{body}</Popover.Dropdown>
     </Popover>

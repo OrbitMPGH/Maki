@@ -1,6 +1,5 @@
 import { Anchor, Button, Modal, Skeleton, Stack, Text } from '@mantine/core'
 import { Link } from 'react-router-dom'
-import { IconArrowRight } from '../lib/icons'
 import { notifications } from '../lib/toast'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
@@ -24,15 +23,21 @@ function changedPart(from: string, to: string): [string, string, string] {
   return [b.slice(0, start).join(''), b.slice(start, b.length - end).join(''), b.slice(b.length - end).join('')]
 }
 
+/** Up to this many characters, the marked change never breaks across lines. */
+const SHORT_CHANGE = 16
+
 function RenameRow({ from, to }: { from: string; to: string }) {
   const [head, change, tail] = changedPart(from, to)
   return (
     <div className="rename-row">
       <span className="rename-from">{from}</span>
-      <IconArrowRight size={16} className="rename-arrow" aria-hidden />
       <span className="rename-to">
         {head}
-        {change && <mark className="rename-change">{change}</mark>}
+        {change && (
+          <mark className="rename-change" data-short={change.length <= SHORT_CHANGE || undefined}>
+            {change}
+          </mark>
+        )}
         {tail}
       </span>
     </div>

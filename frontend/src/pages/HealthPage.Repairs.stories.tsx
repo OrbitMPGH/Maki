@@ -33,6 +33,8 @@ type Story = StoryObj<typeof meta>
 const tab = (name: string) => ({ router: { path: '/health', initialEntries: [`/health?tab=${name}`] } })
 const fileDetail = (detail: FileDetail) => http.get(api('/health/files/:id'), () => HttpResponse.json(detail))
 const emptyList = { items: [], total: 0 }
+/** Rows on a full page, as HealthController pages them. */
+const PAGE_ONE = 30
 
 export const ReviewMissingArchive: Story = {
   parameters: tab('files'),
@@ -238,7 +240,27 @@ export const RepairsManyFailures: Story = {
 export const RepairsEmpty: Story = {
   parameters: { ...tab('repairs'), msw: [http.get(api('/health/operations'), () => HttpResponse.json(emptyList))] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('No repairs or deletions requested.')).toBeVisible()
+    await expect(await canvas.findByText('No repairs or deletions requested')).toBeVisible()
+  },
+}
+
+/** The only row on page 2 was dismissed: the list goes back to page 1 instead of showing an empty page 2. */
+export const RepairsLastPageEmptied: Story = {
+  parameters: {
+    ...tab('repairs'),
+    msw: [
+      http.get(api('/health/operations'), ({ request }) =>
+        new URL(request.url).searchParams.get('page') === '2'
+          ? HttpResponse.json({ items: [], total: PAGE_ONE })
+          : HttpResponse.json({ ...groupOperations(manyFailedDeletions), total: PAGE_ONE + 1 }),
+      ),
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: '2' }))
+    await waitFor(() => expect(canvas.getByRole('button', { name: '1' })).toHaveAttribute('aria-current', 'page'))
+    await expect(await canvas.findByText('100 deletions')).toBeVisible()
+    await expect(canvas.queryByText('No repairs or deletions requested')).toBeNull()
   },
 }
 
@@ -294,6 +316,6 @@ export const HistoryTab: Story = {
 export const HistoryEmpty: Story = {
   parameters: { ...tab('history'), msw: [http.get(api('/health/history'), () => HttpResponse.json(emptyList))] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Nothing in the history yet.')).toBeVisible()
+    await expect(await canvas.findByText('Nothing in the history yet')).toBeVisible()
   },
 }
