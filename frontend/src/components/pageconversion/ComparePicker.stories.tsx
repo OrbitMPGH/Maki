@@ -40,8 +40,9 @@ export const SearchMatchesNothing: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const modal = await modalOf(canvasElement)
     await userEvent.type(await modal.findByRole('textbox', { name: 'Search your series' }), 'zzzz')
-    await expect(await modal.findByText('No series match that search')).toBeVisible()
-    await userEvent.click(modal.getByRole('button', { name: 'Clear search' }))
+    const empty = await modal.findByText('No series match that search')
+    await expect(empty).toBeVisible()
+    await userEvent.click(within(empty.closest('.empty-state') as HTMLElement).getByRole('button', { name: 'Clear search' }))
     await expect(await modal.findByRole('button', { name: 'Starlit Ferry' })).toBeVisible()
   },
 }

@@ -53,7 +53,7 @@ export const NotCheckedYet: Story = {
 export const SamePath: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const modal = await modalOf(canvasElement)
-    await userEvent.type(await modal.findByRole('textbox', { name: 'New path' }), folder.path)
+    await expect(await modal.findByRole('textbox', { name: 'New path' })).toHaveValue(folder.path)
     await userEvent.click(modal.getByRole('button', { name: 'Check' }))
     await expect(await modal.findByText("This is already the root folder's path.")).toBeVisible()
     await expect(modal.getByRole('button', { name: 'Save path' })).toBeDisabled()
@@ -64,7 +64,9 @@ export const SamePath: Story = {
 export const ReadyToSave: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const modal = await modalOf(canvasElement)
-    await userEvent.type(await modal.findByRole('textbox', { name: 'New path' }), '/mnt/new/manga')
+    const field = await modal.findByRole('textbox', { name: 'New path' })
+    await userEvent.clear(field)
+    await userEvent.type(field, '/mnt/new/manga')
     await userEvent.click(modal.getByRole('button', { name: 'Check' }))
     await expect(await modal.findByText('All 24 series folders are there.')).toBeVisible()
     await waitFor(() => expect(modal.getByRole('button', { name: 'Save path' })).toBeEnabled())

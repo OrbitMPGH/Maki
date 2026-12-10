@@ -15550,8 +15550,18 @@ button.series-title:hover {
 .archived-row + .archived-row {
   border-top: 1px solid var(--hairline);
 }
+/* The library table's selection, fill only: no coloured row edge. */
 .archived-row[data-selected] {
-  background: var(--brand-soft);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+}
+/* The table's round row check, as a real control in the row's flow. */
+.archived-row-check {
+  position: relative;
+  top: auto;
+  left: auto;
+  padding: 0;
+  cursor: pointer;
+  pointer-events: auto;
 }
 .archived-row-main {
   flex: 1;
