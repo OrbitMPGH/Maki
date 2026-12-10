@@ -683,7 +683,7 @@ public class QueueController(
             return this.Conflict(localizer, "error.queue.importInProgress");
         }
 
-        var removal = await QueueItemCancellation.RemoveOrCancelAsync(db, queue, id, ct, spareImporting: torrent);
+        var (removal, removedFrom) = await QueueItemCancellation.RemoveOrCancelReadingAsync(db, queue, id, ct, spareImporting: torrent);
         if (removal == RowCancellation.Importing)
         {
             return this.Conflict(localizer, "error.queue.importInProgress");
@@ -701,9 +701,9 @@ public class QueueController(
             await batches.DiscardAsync(row.SeriesId, id);
 
             // A torrent row also comes out of the client, which an Undo could not take back.
-            if (!torrent)
+            if (!torrent && removedFrom is { } from)
             {
-                removedRows?.Remember(row, deleted: removal == RowCancellation.Removed);
+                removedRows?.Remember(row, from, deleted: removal == RowCancellation.Removed);
             }
         }
 
@@ -712,46 +712,35 @@ public class QueueController(
 
     /// <summary>
     /// Undo for removing one chapter row: puts it back with the same source, origin, priority and place
-    /// in the queue. A deleted row comes back as a new row in the status it had (a Resolving one as
-    /// Queued, since nothing is resolving it any more); a cancelled in-flight one is queued again.
-    /// 404 once the row is past restoring: a restart, ten minutes, or an Undo already taken.
+    /// in the queue, in the status it had when it was waiting (Queued for one that was downloading or
+    /// resolving). Always as a new row: a cancelled download's worker can still hold the old id, with its
+    /// cancelled token, until it winds down, and a worker claiming the same id again would inherit both.
+    /// The cancelled row goes once nothing holds it; one still held stays in history as Cancelled.
+    /// 404 once the row is past restoring (a restart, ten minutes, an Undo already taken) or outside the
+    /// caller's library.
     /// </summary>
     [Authorize(Policy = Policies.ManageDownloadQueue)]
     [HttpPost("{id:int}/restore")]
     public async Task<IActionResult> Restore(int id, CancellationToken ct)
     {
-        if (removedRows is null || !removedRows.TryTake(id, out var removed))
+        // Checked through the caller's library scope before the entry is used up, as Remove found the row.
+        if (removedRows is null || !removedRows.TryPeek(id, out var peeked) ||
+            !await db.Series.AnyAsync(s => s.Id == peeked.Row.SeriesId, ct) ||
+            !removedRows.TryTake(id, out var removed))
         {
             return NotFound();
         }
 
+        if (!removed.Deleted &&
+            !await db.DownloadQueue.AnyAsync(q => q.Id == id && q.Status == QueueStatus.Cancelled, ct))
+        {
+            // Settled some other way since (a worker that finished regardless, a cleared history).
+            return NotFound();
+        }
+
         var item = removed.Row;
-        if (removed.Deleted)
-        {
-            item.Id = 0;
-            if (item.Status == QueueStatus.Resolving)
-            {
-                item.Status = QueueStatus.Queued;
-            }
-
-            db.DownloadQueue.Add(item);
-        }
-        else
-        {
-            var cancelled = await db.DownloadQueue.FirstOrDefaultAsync(q => q.Id == id && q.Status == QueueStatus.Cancelled, ct);
-            if (cancelled is null)
-            {
-                return NotFound();
-            }
-
-            cancelled.Status = QueueStatus.Queued;
-            cancelled.PagesDone = 0;
-            cancelled.StartedAt = null;
-            cancelled.CompletedAt = null;
-            cancelled.NextAttempt = null;
-            cancelled.ClearError();
-            item = cancelled;
-        }
+        item.Id = 0;
+        db.DownloadQueue.Add(item);
 
         try
         {
@@ -764,6 +753,13 @@ public class QueueController(
             return await db.DownloadQueue.AnyAsync(q => q.ActiveChapterId == chapterId, ct)
                 ? this.Conflict(localizer, "error.chapter.alreadyQueued")
                 : NotFound();
+        }
+
+        if (!removed.Deleted && !queue.IsOwned(id))
+        {
+            // Nothing claims a Cancelled row, so one unowned now stays unowned.
+            await db.DownloadQueue.Where(q => q.Id == id && q.Status == QueueStatus.Cancelled)
+                .ExecuteDeleteAsync(CancellationToken.None);
         }
 
         await queue.SignalAsync(item.Id, ct);
