@@ -1,5 +1,6 @@
 using System.Globalization;
 using Maki.Api.Localization;
+using Maki.Api.Hubs;
 using Maki.Core.Entities;
 using Maki.Core.Import;
 using Maki.Core.Parsing;
@@ -41,7 +42,8 @@ public class ManualImportService(
     MakiDbContext db,
     TorrentImportService importer,
     ICurrentUser currentUser,
-    ILogger<ManualImportService> logger)
+    ILogger<ManualImportService> logger,
+    EventBroadcaster? events = null)
 {
     public const string ManualSourceName = "manual";
 
@@ -298,6 +300,10 @@ public class ManualImportService(
             db.DownloadQueue.Add(item);
             await db.SaveChangesAsync(ct);
             await importer.ApplyNamingAsync(series, outcome.ImportedPaths, ct);
+            if (events is not null)
+            {
+                await events.ChapterImported(series.Id, 0, series.RootFolderId);
+            }
             logger.LogInformation("Imported {Count} file(s) from {Path} into series {SeriesId}",
                 outcome.Imported, fullPath, series.Id);
         }

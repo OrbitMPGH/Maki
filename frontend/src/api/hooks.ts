@@ -2946,6 +2946,11 @@ export function useSettleImport() {
       void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
       void queryClient.invalidateQueries({ queryKey: ['queue-history'] })
       void queryClient.invalidateQueries({ queryKey: ['series'] })
+      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
+      void queryClient.invalidateQueries({ queryKey: ['series-files'] })
+      void queryClient.invalidateQueries({ queryKey: ['reader-continue'] })
+      void queryClient.invalidateQueries({ queryKey: ['reader-ending'] })
+      void queryClient.invalidateQueries({ queryKey: ['home', 'recently-added'] })
     },
   })
 }

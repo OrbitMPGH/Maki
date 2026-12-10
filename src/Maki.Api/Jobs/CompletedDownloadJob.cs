@@ -952,6 +952,11 @@ public class CompletedDownloadJob(
 
         // Torrent files keep their release name until now: the rename's in-flight check reads the row.
         await ApplyNamingAsync(item, outcome.ImportedPaths, outcome.Imported > 0, ct);
+
+        if (outcome.Imported > 0 || outcome.Linked > 0 || outcome.Deleted > 0)
+        {
+            await events.ChapterImported(series.Id, 0, series.RootFolderId);
+        }
     }
 
     /// <summary>

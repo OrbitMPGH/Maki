@@ -279,6 +279,7 @@ export function useLiveEvents() {
       importedSeries.clear()
       for (const id of ids) {
         void queryClient.invalidateQueries({ queryKey: ['chapters', id] })
+        void queryClient.invalidateQueries({ queryKey: ['series-files', id] })
         void queryClient.invalidateQueries({ queryKey: ['reader-continue', id] })
         void queryClient.invalidateQueries({ queryKey: ['reader-ending', id] })
       }
@@ -417,26 +418,36 @@ export function useLiveEvents() {
         scheduleSeriesRefresh()
       })
 
+      // Track match runs per series so a delayed progress clear from a finished run cannot wipe
+      // a newer run's `Searching` pushes.
+      const matchGeneration = new Map<number, number>()
+
       // Auto-matching finished for a series added a moment ago. The sources card, the chapter
       // table and the series row itself (which carries the pending flag the spinner reads) all
       // change at once, so all three are refetched.
       listen(conn, 'sourceMatchFinished', ({ seriesId, failedSources }: { seriesId: number; failedSources?: string[] }) => {
+        const gen = matchGeneration.get(seriesId) ?? 0
         queryClient.setQueryData(['sourcematch-failed', seriesId], failedSources ?? [])
-        void queryClient.invalidateQueries({ queryKey: ['sourcemappings', seriesId] })
-        void queryClient.invalidateQueries({ queryKey: ['sourcenearmisses', seriesId] })
         void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
-        // The scout-on-match run is registered before this push goes out; the refetch sees it running
-        // and starts the source order's progress polling.
-        void queryClient.invalidateQueries({ queryKey: ['source-order', seriesId] })
-        // The detail row carries the pending flag the spinner reads, so it refreshes at once; the
-        // library list joins the coalesced refresh.
-        void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
         seriesList.mark(seriesId)
         scheduleSeriesRefresh()
-        // The per-source states the card drew while it waited. Cleared here rather than when the
-        // next match starts: the first `Searching` pushes of a run arrive *before* the client has
-        // noticed the series is matching again, so a clear at that point would wipe them.
-        queryClient.setQueryData(['sourcematch-progress', seriesId], {})
+        // Keep the per-source pending rows on screen until the real mappings, source order, and
+        // series row finish refetching, so the Sources table swaps cleanly instead of collapsing
+        // to empty while the refetches are in flight.
+        void Promise.allSettled([
+          queryClient.invalidateQueries({ queryKey: ['sourcemappings', seriesId] }),
+          queryClient.invalidateQueries({ queryKey: ['sourcenearmisses', seriesId] }),
+          // The scout-on-match run is registered before this push goes out; the refetch sees it
+          // running and starts the source order's progress polling.
+          queryClient.invalidateQueries({ queryKey: ['source-order', seriesId] }),
+          // The detail row carries the pending flag the spinner reads, so it refreshes at once;
+          // the library list joins the coalesced refresh.
+          queryClient.invalidateQueries({ queryKey: ['series', seriesId] }),
+        ]).finally(() => {
+          if ((matchGeneration.get(seriesId) ?? 0) === gen) {
+            queryClient.setQueryData(['sourcematch-progress', seriesId], {})
+          }
+        })
       })
 
       // An imported series' files were linked after its match. The chapter table, the Files tab and
@@ -463,6 +474,9 @@ export function useLiveEvents() {
           sourceName: string
           state: SourceMatchState
         }) => {
+          if (state === 'Searching') {
+            matchGeneration.set(seriesId, (matchGeneration.get(seriesId) ?? 0) + 1)
+          }
           queryClient.setQueryData<SourceMatchProgress>(
             ['sourcematch-progress', seriesId],
             (prev) => {

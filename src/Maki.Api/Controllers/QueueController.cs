@@ -646,7 +646,17 @@ public class QueueController(
         // reading as in-flight makes it refuse to name the files it just imported.
         await db.SaveChangesAsync(CancellationToken.None);
         await Broadcast(item);
-        await importer.ApplyNamingAsync(item.Series!, outcome.ImportedPaths, ct);
+        try
+        {
+            await importer.ApplyNamingAsync(item.Series!, outcome.ImportedPaths, ct);
+        }
+        finally
+        {
+            if (outcome.Imported > 0 || outcome.Linked > 0 || outcome.Deleted > 0)
+            {
+                await events.ChapterImported(item.SeriesId, 0, item.Series!.RootFolderId);
+            }
+        }
         if (outcome.Imported > 0)
         {
             await ChapterFileMeasureJob.TriggerAsync(schedulerFactory, logger);
