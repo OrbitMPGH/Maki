@@ -103,15 +103,34 @@ export function RecommendationModelSwitch({
       />
 
       {(running || switching || pct !== null) && selected !== 'off' && (
-        <Progress
-          mt="sm"
-          // A switch counts nothing until indexing starts, so it shows a full striped bar.
-          value={running && pct !== null ? pct : running || switching ? 100 : (pct ?? 0)}
-          animated={running || switching}
-          striped={running || switching}
-          color={status?.lastError ? 'var(--danger)' : undefined}
-          aria-label={t`Model download progress`}
-        />
+        running && pct !== null ? (
+          <Progress
+            mt="sm"
+            value={pct}
+            animated
+            striped
+            color={status?.lastError ? 'var(--danger)' : undefined}
+            aria-label={t`Model download progress`}
+          />
+        ) : running || switching ? (
+          // Nothing is counted yet: a full striped bar to look at, and no value for a screen reader.
+          <Progress.Root mt="sm" role="progressbar" aria-label={t`Model download progress`}>
+            <Progress.Section
+              value={100}
+              withAria={false}
+              animated
+              striped
+              color={status?.lastError ? 'var(--danger)' : undefined}
+            />
+          </Progress.Root>
+        ) : (
+          <Progress
+            mt="sm"
+            value={pct ?? 0}
+            color={status?.lastError ? 'var(--danger)' : undefined}
+            aria-label={t`Model download progress`}
+          />
+        )
       )}
 
       <Group justify="space-between">

@@ -15241,9 +15241,12 @@ button.import-plan-folder-head:hover {
     border: 0;
   }
   /* Service and timestamp are recoverable from the row itself; series, progress
-     and status are what the table is read for. */
+     and status are what the table is read for. The time moves under the result. */
   .scrobble-recent-table [data-priority='low'] {
     display: none;
+  }
+  .scrobble-recent-table .scrobble-recent-when {
+    display: block;
   }
   /* The candidates and the input need the width more than the card needs its cover. */
   .scrobble-review .cover-panel .thumb {

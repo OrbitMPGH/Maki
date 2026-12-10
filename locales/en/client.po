@@ -8647,6 +8647,10 @@ msgstr "Couldn't load quality formats"
 msgid "Couldn't load quality profiles"
 msgstr "Couldn't load quality profiles"
 
+#: src/pages/DiscoverPage.tsx
+msgid "Couldn't load recommendations"
+msgstr "Couldn't load recommendations"
+
 #: src/pages/RequestsPage.tsx
 msgid "Couldn't load requests"
 msgstr "Couldn't load requests"
@@ -8752,6 +8756,10 @@ msgstr "Couldn't load the upscaling settings"
 #: src/components/settings/CreditGroupsModal.tsx
 msgid "Couldn't load these notices"
 msgstr "Couldn't load these notices"
+
+#: src/pages/DiscoverPage.tsx
+msgid "Couldn't load these picks"
+msgstr "Couldn't load these picks"
 
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/rails/CustomRailSection.tsx
@@ -12492,8 +12500,8 @@ msgid "Home"
 msgstr "Home"
 
 #: src/components/home/OfflineHome.tsx
-msgid "Home comes back once Maki can reach the server. Saving chapters to read offline needs Maki opened over HTTPS."
-msgstr "Home comes back once Maki can reach the server. Saving chapters to read offline needs Maki opened over HTTPS."
+msgid "Home comes back once Maki can reach the server. This browser can't save chapters to read offline here; it needs Maki opened over HTTPS, outside a private window."
+msgstr "Home comes back once Maki can reach the server. This browser can't save chapters to read offline here; it needs Maki opened over HTTPS, outside a private window."
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts

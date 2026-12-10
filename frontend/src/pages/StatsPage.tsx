@@ -181,8 +181,9 @@ export default function StatsPage() {
                   const result = await refetchRewind()
                   if (!result.isError) return
                   setIntroOpen(false)
-                  // With no data the app's query toast already reports the failure.
-                  if (result.data !== undefined) {
+                  // With no data of its own (a placeholder from another year counts as none) the app's
+                  // query toast already reports the failure.
+                  if (result.data !== undefined && !result.isPlaceholderData) {
                     notifications.show({ color: 'var(--danger)', message: errorText(result.error) })
                   }
                 }}

@@ -58,7 +58,7 @@ export function SettingsRowsState({ query, errorTitle, children }: { query: List
   if (phase === 'error') {
     return (
       <SettingsRowsBlock>
-        <ListError title={errorTitle} error={query.error} onRetry={query.refetch} />
+        <ListError title={errorTitle} error={query.error} onRetry={query.refetch} retrying={query.isFetching} />
       </SettingsRowsBlock>
     )
   }

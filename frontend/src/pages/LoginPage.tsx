@@ -27,13 +27,6 @@ function ssoReturnUrl() {
   return (pathname === '/login' ? '/' : pathname) + (query ? `?${query}` : '')
 }
 
-/**
- * Sign-in, outside the AppShell: there is no navigation to show before there is a session.
- *
- * Errors are whatever the server said, and the server says the same thing for every kind of failure
- * on purpose: distinguishing "no such user" from "wrong password" turns this form into an account
- * enumerator on an instance reachable from the internet.
- */
 interface SsoInfo {
   enabled: boolean
   displayName: string
@@ -50,6 +43,13 @@ function ssoOf(init: InitializeInfo): SsoInfo {
   }
 }
 
+/**
+ * Sign-in, outside the AppShell: there is no navigation to show before there is a session.
+ *
+ * Errors are whatever the server said, and the server says the same thing for every kind of failure
+ * on purpose: distinguishing "no such user" from "wrong password" turns this form into an account
+ * enumerator on an instance reachable from the internet.
+ */
 export function LoginPage() {
   const { t } = useLingui()
   const renderLabel = useLabel()

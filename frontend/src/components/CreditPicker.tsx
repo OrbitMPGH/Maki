@@ -40,8 +40,10 @@ export function CreditPicker({
   const [search, setSearch] = useState('')
   const [debounced] = useDebouncedValue(search, 250)
   const { data: suggestions, isFetching, isError, error } = useCreditSuggestions(debounced)
-  // The dropdown says why there is nothing to pick, so the app's toast stays quiet.
-  useShownInline(error, isError)
+  const [open, setOpen] = useState(false)
+  // The open dropdown says why there is nothing to pick, so the app's toast stays quiet; once it is
+  // closed nothing shows the failure, so the toast speaks.
+  useShownInline(error, isError && open)
 
   const labelOf = (c: CatalogueCredit) =>
     c.role ? `${c.name} (${renderLabel(CREDIT_ROLE_LABELS[c.role] ?? c.role)})` : c.name
@@ -65,6 +67,8 @@ export function CreditPicker({
       value={value.map(valueOf)}
       onChange={(values) => onChange(values.map(creditOf))}
       searchable
+      onDropdownOpen={() => setOpen(true)}
+      onDropdownClose={() => setOpen(false)}
       searchValue={search}
       onSearchChange={setSearch}
       // The server already matched the name, romanization and all; a second pass on the label

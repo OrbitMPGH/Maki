@@ -183,3 +183,18 @@ export const EscapeClosesOnlyTheConfirm: Story = {
     await expect(body.getByRole('dialog', { name: 'Manage tags' })).toBeVisible()
   },
 }
+
+/** Escape while renaming cancels the rename; Manage tags stays open. */
+export const EscapeCancelsOnlyTheRename: Story = {
+  play: async ({ args, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await dialogIn(canvasElement)
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Rename Favourites' }))
+    const input = await within(dialog).findByRole('textbox', { name: 'Rename Favourites' })
+    await userEvent.type(input, ' and more')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(within(dialog).queryByRole('textbox', { name: 'Rename Favourites' })).toBeNull())
+    await expect(args.onClose).not.toHaveBeenCalled()
+    await expect(body.getByRole('dialog', { name: 'Manage tags' })).toBeVisible()
+  },
+}

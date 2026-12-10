@@ -25,6 +25,7 @@ import TapZoneSettings from '../../pages/reader/TapZoneSettings'
 import { useReaderSettings, useSaveReaderSettings } from '../../api/reader'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { TagChip } from '../ui/TagChip'
+import { useShownInline } from '../../lib/inlineErrors'
 import { SettingsRow, SettingsRows, SettingsRowsBlock, SettingsRowsState } from './SettingsRow'
 import type { ListQuery } from '../ui/ListState'
 import { SettingsSection } from '../../pages/settings/SettingsSection'
@@ -107,12 +108,15 @@ export function ReadingProfilesSection() {
     data: settingsQuery.data !== undefined ? profiles : undefined,
     isError: profilesQuery.isError || settingsQuery.isError,
     error: profilesQuery.error ?? settingsQuery.error,
+    isFetching: profilesQuery.isFetching || settingsQuery.isFetching,
     refetch: () =>
       Promise.all([
         profilesQuery.isError && profilesQuery.refetch(),
         settingsQuery.isError && settingsQuery.refetch(),
       ]),
   }
+  // The rows show one error; when both requests fail, the second one is on screen too, so it must not toast.
+  useShownInline(settingsQuery.error, profilesQuery.isError && settingsQuery.isError && rowsQuery.data === undefined)
   const create = useCreateReadingProfile()
   const [creating, setCreating] = useState(false)
   const mark = useNewControlMark(

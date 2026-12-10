@@ -77,7 +77,7 @@ body.reader-open {
     background: rgba(0, 0, 0, 0.13);
   }
 }
-.reader-root[data-ground='light'] .reader-paged .mantine-Text-root {
+.reader-root[data-ground='light'] :is(.reader-paged .mantine-Text-root, .reader-ground-text) {
   color: #2b2b30;
 }
 .reader-root[data-ground='light'] .reader-end {

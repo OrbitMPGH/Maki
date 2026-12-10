@@ -95,8 +95,8 @@ export function OfflineHome({
             </Trans>
           ) : (
             <Trans>
-              Home comes back once Maki can reach the server. Saving chapters to read offline needs Maki
-              opened over HTTPS.
+              Home comes back once Maki can reach the server. This browser can't save chapters to read
+              offline here; it needs Maki opened over HTTPS, outside a private window.
             </Trans>
           )
         }

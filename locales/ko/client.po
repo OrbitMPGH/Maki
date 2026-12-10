@@ -10399,6 +10399,10 @@ msgstr ""
 msgid "Couldn't load quality profiles"
 msgstr ""
 
+#: src/pages/DiscoverPage.tsx
+msgid "Couldn't load recommendations"
+msgstr ""
+
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Couldn't load requests"
@@ -10510,6 +10514,10 @@ msgstr ""
 #, fuzzy
 msgid "Couldn't load these notices"
 msgstr "이 고지를 불러오지 못했습니다"
+
+#: src/pages/DiscoverPage.tsx
+msgid "Couldn't load these picks"
+msgstr ""
 
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/rails/CustomRailSection.tsx
@@ -15056,7 +15064,7 @@ msgid "Home"
 msgstr "홈"
 
 #: src/components/home/OfflineHome.tsx
-msgid "Home comes back once Maki can reach the server. Saving chapters to read offline needs Maki opened over HTTPS."
+msgid "Home comes back once Maki can reach the server. This browser can't save chapters to read offline here; it needs Maki opened over HTTPS, outside a private window."
 msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.

@@ -192,7 +192,7 @@ export function SeriesPreviewReader({
     body = (
       <Center h="100%">
         <Stack align="center" gap="sm" maw={420} px="md">
-          <Text c="var(--reader-ink-2)" ta="center">
+          <Text c="var(--reader-ink-2)" ta="center" className="reader-ground-text">
             {failure}
           </Text>
           <Button variant="light" onClick={onClose} leftSection={<IconArrowLeft size={16} />}>
@@ -240,7 +240,7 @@ export function SeriesPreviewReader({
       <Center h="100%">
         <Stack align="center" gap="md">
           <div className="reader-page-skeleton" aria-hidden />
-          <Text fz="sm" c="var(--reader-ink-3)" className="tnum">
+          <Text fz="sm" c="var(--reader-ink-3)" className="tnum reader-ground-text">
             {!source ? (
               <Trans>Looking for a source…</Trans>
             ) : pageCount > 0 ? (

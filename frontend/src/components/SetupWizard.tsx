@@ -235,7 +235,7 @@ function LibraryStep() {
               value={newPath}
               onChange={(e) => {
                 setNewPath(e.currentTarget.value)
-                addFolder.reset()
+                if (addFolder.isError) addFolder.reset()
               }}
               onKeyDown={(e) => e.key === 'Enter' && add()}
               style={{ flex: '1 1 16rem' }}
@@ -258,7 +258,10 @@ function LibraryStep() {
       <FolderBrowserModal
         opened={browsing}
         onClose={() => setBrowsing(false)}
-        onSelect={setNewPath}
+        onSelect={(path) => {
+          setNewPath(path)
+          if (addFolder.isError) addFolder.reset()
+        }}
         initialPath={newPath}
       />
 
