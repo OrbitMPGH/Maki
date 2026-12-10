@@ -387,35 +387,47 @@ function AnimeSignalsPanel({ onClose }: { onClose: () => void }) {
     }
   }
 
+  const closeOnly = (
+    <ModalFooter>
+      <Button variant="default" onClick={onClose}><Trans>Close</Trans></Button>
+    </ModalFooter>
+  )
+
   if (!data) {
     return (
-      <ListState
-        query={signalsQuery}
-        skeleton={
-          <Stack gap="sm">
-            <Skeleton h={14} w={260} maw="100%" radius="sm" />
-            <Skeleton h={36} radius="sm" />
-            <SkeletonRows rows={5} height={44} gap={18} />
-          </Stack>
-        }
-        errorTitle={t`Couldn't load anime signals`}
-        empty={null}
-      >
-        {null}
-      </ListState>
+      <Stack gap="sm">
+        <ListState
+          query={signalsQuery}
+          skeleton={
+            <Stack gap="sm">
+              <Skeleton h={14} w={260} maw="100%" radius="sm" />
+              <Skeleton h={36} radius="sm" />
+              <SkeletonRows rows={5} height={44} gap={18} />
+            </Stack>
+          }
+          errorTitle={t`Couldn't load anime signals`}
+          empty={null}
+        >
+          {null}
+        </ListState>
+        {closeOnly}
+      </Stack>
     )
   }
 
   const noTracker = data.services.length === 0
   if (!data.enabled || noTracker) {
     return (
-      <EmptyState
-        compact
-        mood="asking"
-        title={noTracker
-          ? t`Connect an AniList or MyAnimeList tracker to use this.`
-          : t`Turn on anime signals on the Taste tab to use this.`}
-      />
+      <Stack gap="sm">
+        <EmptyState
+          compact
+          mood="asking"
+          title={noTracker
+            ? t`Connect an AniList or MyAnimeList tracker to use this.`
+            : t`Turn on anime signals on the Taste tab to use this.`}
+        />
+        {closeOnly}
+      </Stack>
     )
   }
 

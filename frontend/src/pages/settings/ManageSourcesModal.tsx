@@ -1,4 +1,5 @@
 import { EmptyState } from '../../components/ui/EmptyState'
+import { ListError, SkeletonRows } from '../../components/ui/ListState'
 import { SearchInput } from '../../components/ui/SearchInput'
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import {
@@ -586,7 +587,8 @@ export function ManageSourcesModal({
   const { t } = useLingui()
   const narrow = useMediaQuery('(max-width: 760px)') ?? false
   const { data: sources, isFetching: sourcesFetching } = useSources()
-  const { data: priority, isFetching: priorityFetching } = useSourcePriority(opened)
+  const priorityQuery = useSourcePriority(opened)
+  const { data: priority, isFetching: priorityFetching } = priorityQuery
   const save = useSaveSourcePriority()
   // list-state: the connection only decides whether to wait for a Suwayomi refresh; a failure skips the wait.
   const { data: suwayomi, isPending: suwayomiPending } = useSuwayomiConnection(opened)
@@ -1196,16 +1198,29 @@ export function ManageSourcesModal({
       <div className="source-rail-head">
         <Group justify="space-between" gap="xs">
           <Text size="sm" fw={600} c="var(--ink-hi)"><Trans>Priority</Trans></Text>
-          <Text size="xs" c="var(--ink-4)">
-            <Plural value={enabledCount} one="# enabled" other="# enabled" />
-          </Text>
+          {ready && (
+            <Text size="xs" c="var(--ink-4)">
+              <Plural value={enabledCount} one="# enabled" other="# enabled" />
+            </Text>
+          )}
         </Group>
         <Text size="xs" c="var(--ink-3)" mt={4}>
           <Trans>Top source is tried first when several carry the same series.</Trans>
         </Text>
       </div>
       <div className="source-rail-list">
-        <PriorityRail items={rail} onChange={setRail} labelOf={labelOf} />
+        {ready ? (
+          <PriorityRail items={rail} onChange={setRail} labelOf={labelOf} />
+        ) : priorityQuery.isError ? (
+          <ListError
+            title={t`Couldn't load the priority order`}
+            error={priorityQuery.error}
+            onRetry={() => void priorityQuery.refetch()}
+            retrying={priorityQuery.isFetching}
+          />
+        ) : (
+          <SkeletonRows rows={4} height={36} />
+        )}
       </div>
       <div className="source-rail-foot">
         <IconArrowUp size={13} />

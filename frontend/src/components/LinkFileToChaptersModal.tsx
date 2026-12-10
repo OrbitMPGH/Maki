@@ -462,7 +462,7 @@ export function LinkFileToChaptersModal({
               })
         }
       >
-        <Button variant="default" onClick={onClose} disabled={pending}>
+        <Button variant="default" onClick={onClose} disabled={pending || addStatus.pending}>
           <Trans>Cancel</Trans>
         </Button>
         {addingFirst && (

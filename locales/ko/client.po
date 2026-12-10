@@ -3465,10 +3465,6 @@ msgstr "샘플 페이지당 {seconds}초. {name} 다시 테스트"
 msgid "{selectedCount, plural, one {# folder selected} other {# folders selected}}"
 msgstr "{selectedCount, plural, other {폴더 #개 선택됨}}"
 
-#: src/pages/ImportPage.tsx
-msgid "{selectedCount, plural, one {# folder will be renamed and added to the library} other {# folders will be renamed and added to the library}}"
-msgstr ""
-
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "{selectedCount, plural, one {# selected} other {# selected}}"
@@ -8889,6 +8885,10 @@ msgstr "시리즈 검사"
 msgid "Check again"
 msgstr "다시 확인"
 
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "Check again once it has finished."
+msgstr ""
+
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Check against the site"
@@ -10297,6 +10297,10 @@ msgstr ""
 
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the preview"
+msgstr ""
+
+#: src/pages/settings/ManageSourcesModal.tsx
+msgid "Couldn't load the priority order"
 msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
@@ -26624,10 +26628,6 @@ msgstr "오프라인용 저장에 실패했습니다. 챕터 메뉴에서 다시
 msgid "Saving on this device for offline reading"
 msgstr "오프라인 읽기를 위해 이 기기에 저장 중"
 
-#: src/components/settings/RootFolderPathModal.tsx
-msgid "Saving waits for the work above to finish."
-msgstr ""
-
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -32021,11 +32021,6 @@ msgstr "다시 시도"
 msgid "Try again in a moment. If it keeps failing, the details help with a bug report."
 msgstr "잠시 후 다시 시도하세요. 계속 실패하면 세부 정보를 버그 리포트에 포함하면 도움이 됩니다."
 
-#: src/components/settings/RootFolderPathModal.tsx
-#, fuzzy
-msgid "Try again once it has finished."
-msgstr "끝난 뒤에 다시 시도하세요."
-
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Try downloading {name} again"
@@ -34311,9 +34306,8 @@ msgid "You have read to ch. {readChapter}"
 msgstr "챕터 {readChapter}까지 읽음"
 
 #: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "You haven't dropped any series."
-msgstr "중단한 시리즈가 없습니다."
+msgid "You haven't dropped any series"
+msgstr ""
 
 #: src/api/hooks.ts
 #: src/pages/HomePage.tsx

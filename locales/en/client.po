@@ -2825,10 +2825,6 @@ msgstr "{seconds} s per sample page. Test {name} again"
 msgid "{selectedCount, plural, one {# folder selected} other {# folders selected}}"
 msgstr "{selectedCount, plural, one {# folder selected} other {# folders selected}}"
 
-#: src/pages/ImportPage.tsx
-msgid "{selectedCount, plural, one {# folder will be renamed and added to the library} other {# folders will be renamed and added to the library}}"
-msgstr "{selectedCount, plural, one {# folder will be renamed and added to the library} other {# folders will be renamed and added to the library}}"
-
 #: src/pages/LibraryPage.tsx
 msgid "{selectedCount, plural, one {# selected} other {# selected}}"
 msgstr "{selectedCount, plural, one {# selected} other {# selected}}"
@@ -7347,6 +7343,10 @@ msgstr "Check a series"
 msgid "Check again"
 msgstr "Check again"
 
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "Check again once it has finished."
+msgstr "Check again once it has finished."
+
 #: src/pages/settings/CustomSourceWizard.tsx
 msgid "Check against the site"
 msgstr "Check against the site"
@@ -8527,6 +8527,10 @@ msgstr "Couldn't load the page image."
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the preview"
 msgstr "Couldn't load the preview"
+
+#: src/pages/settings/ManageSourcesModal.tsx
+msgid "Couldn't load the priority order"
+msgstr "Couldn't load the priority order"
 
 #: src/components/settings/RecycleBinModal.tsx
 msgid "Couldn't load the recycle bin"
@@ -21892,10 +21896,6 @@ msgstr "Saving for offline failed. Try again from the chapter's menu."
 msgid "Saving on this device for offline reading"
 msgstr "Saving on this device for offline reading"
 
-#: src/components/settings/RootFolderPathModal.tsx
-msgid "Saving waits for the work above to finish."
-msgstr "Saving waits for the work above to finish."
-
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 msgid "Scale"
@@ -26321,10 +26321,6 @@ msgstr "Try again"
 msgid "Try again in a moment. If it keeps failing, the details help with a bug report."
 msgstr "Try again in a moment. If it keeps failing, the details help with a bug report."
 
-#: src/components/settings/RootFolderPathModal.tsx
-msgid "Try again once it has finished."
-msgstr "Try again once it has finished."
-
 #: src/pages/settings/UpscalingSection.tsx
 msgid "Try downloading {name} again"
 msgstr "Try downloading {name} again"
@@ -28189,8 +28185,8 @@ msgid "You have read to ch. {readChapter}"
 msgstr "You have read to ch. {readChapter}"
 
 #: src/pages/stats/sections/HabitsSection.tsx
-msgid "You haven't dropped any series."
-msgstr "You haven't dropped any series."
+msgid "You haven't dropped any series"
+msgstr "You haven't dropped any series"
 
 #: src/api/hooks.ts
 #: src/pages/HomePage.tsx

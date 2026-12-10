@@ -3464,10 +3464,6 @@ msgstr "{seconds} s pro Beispielseite. {name} erneut testen"
 msgid "{selectedCount, plural, one {# folder selected} other {# folders selected}}"
 msgstr "{selectedCount, plural, one {# Ordner ausgewählt} other {# Ordner ausgewählt}}"
 
-#: src/pages/ImportPage.tsx
-msgid "{selectedCount, plural, one {# folder will be renamed and added to the library} other {# folders will be renamed and added to the library}}"
-msgstr ""
-
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "{selectedCount, plural, one {# selected} other {# selected}}"
@@ -9010,6 +9006,10 @@ msgstr "Eine Serie prüfen"
 msgid "Check again"
 msgstr "Erneut prüfen"
 
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "Check again once it has finished."
+msgstr ""
+
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Check against the site"
@@ -10429,6 +10429,10 @@ msgstr ""
 
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the preview"
+msgstr ""
+
+#: src/pages/settings/ManageSourcesModal.tsx
+msgid "Couldn't load the priority order"
 msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
@@ -26789,10 +26793,6 @@ msgstr "Offline-Speichern fehlgeschlagen. Versuche es erneut über das Menü des
 msgid "Saving on this device for offline reading"
 msgstr "Wird auf diesem Gerät für das Offline-Lesen gespeichert"
 
-#: src/components/settings/RootFolderPathModal.tsx
-msgid "Saving waits for the work above to finish."
-msgstr ""
-
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -32234,11 +32234,6 @@ msgstr "Erneut versuchen"
 msgid "Try again in a moment. If it keeps failing, the details help with a bug report."
 msgstr "Versuch es gleich noch einmal. Wenn es weiter fehlschlägt, helfen die Details bei einem Fehlerbericht."
 
-#: src/components/settings/RootFolderPathModal.tsx
-#, fuzzy
-msgid "Try again once it has finished."
-msgstr "Versuche es erneut, sobald es fertig ist."
-
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Try downloading {name} again"
@@ -34531,9 +34526,8 @@ msgid "You have read to ch. {readChapter}"
 msgstr "Du hast bis Kap. {readChapter} gelesen"
 
 #: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "You haven't dropped any series."
-msgstr "Du hast keine Serie abgebrochen."
+msgid "You haven't dropped any series"
+msgstr ""
 
 #: src/api/hooks.ts
 #: src/pages/HomePage.tsx

@@ -93,7 +93,9 @@ export function AnimeResumeExpandModal({
           </SimpleGrid>
         </>
       )}
-      <ModalFooter status={items && !isError && <Plural value={items.length} one="# title" other="# titles" />}>
+      <ModalFooter
+        status={!isError && !!items?.length && <Plural value={items.length} one="# title" other="# titles" />}
+      >
         <Button variant="default" onClick={onClose}>
           <Trans>Close</Trans>
         </Button>

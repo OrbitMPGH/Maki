@@ -206,7 +206,7 @@ export function RootFolderPathModal({ folder, onClose }: { folder: RootFolder | 
                   </span>
                 ))}
                 <span>
-                  <Trans>Try again once it has finished.</Trans>
+                  <Trans>Check again once it has finished.</Trans>
                 </span>
               </Stack>
             </ModalNote>
@@ -218,8 +218,6 @@ export function RootFolderPathModal({ folder, onClose }: { folder: RootFolder | 
                 <Trans>Check the new path before saving.</Trans>
               ) : unchanged ? (
                 <Trans>This is already the root folder's path.</Trans>
-              ) : busy.length > 0 ? (
-                <Trans>Saving waits for the work above to finish.</Trans>
               ) : null
             }
           >

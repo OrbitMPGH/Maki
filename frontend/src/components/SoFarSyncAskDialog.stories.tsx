@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { api } from '../../.storybook/mocks/api'
 import { askSoFarSync, resetSoFarSyncAsk } from '../lib/soFarSyncAsk'
 import { SoFarSyncAskDialog } from './SoFarSyncAskDialog'
+import { MODAL_SIZE } from './ui/modalSizes'
 
 let answer: { services: string[]; enabled: boolean; seriesId?: number } | null = null
 
@@ -39,6 +40,8 @@ export const Asking: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
     await expect(within(dialog).getByRole('button', { name: 'Send them' })).toBeVisible()
+    await expect(within(dialog).getByRole('button', { name: 'Keep them in Maki' })).toBeVisible()
+    await waitFor(() => expect(Math.round(dialog.getBoundingClientRect().width)).toBe(MODAL_SIZE.narrow))
   },
 }
 

@@ -3465,10 +3465,6 @@ msgstr "サンプルページ1枚あたり{seconds}秒。{name}をもう一度�
 msgid "{selectedCount, plural, one {# folder selected} other {# folders selected}}"
 msgstr "{selectedCount, plural, other {#件のフォルダーを選択中}}"
 
-#: src/pages/ImportPage.tsx
-msgid "{selectedCount, plural, one {# folder will be renamed and added to the library} other {# folders will be renamed and added to the library}}"
-msgstr ""
-
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "{selectedCount, plural, one {# selected} other {# selected}}"
@@ -8889,6 +8885,10 @@ msgstr "シリーズを確認"
 msgid "Check again"
 msgstr "もう一度確認"
 
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "Check again once it has finished."
+msgstr ""
+
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Check against the site"
@@ -10297,6 +10297,10 @@ msgstr ""
 
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the preview"
+msgstr ""
+
+#: src/pages/settings/ManageSourcesModal.tsx
+msgid "Couldn't load the priority order"
 msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
@@ -26624,10 +26628,6 @@ msgstr "オフライン用の保存に失敗しました。章のメニューか
 msgid "Saving on this device for offline reading"
 msgstr "オフライン読書用にこの端末へ保存中"
 
-#: src/components/settings/RootFolderPathModal.tsx
-msgid "Saving waits for the work above to finish."
-msgstr ""
-
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -32020,11 +32020,6 @@ msgstr "再試行"
 msgid "Try again in a moment. If it keeps failing, the details help with a bug report."
 msgstr "少し待ってから、もう一度お試しください。繰り返し失敗する場合は、詳細をバグ報告に添えると役立ちます。"
 
-#: src/components/settings/RootFolderPathModal.tsx
-#, fuzzy
-msgid "Try again once it has finished."
-msgstr "完了してから、もう一度お試しください。"
-
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Try downloading {name} again"
@@ -34310,9 +34305,8 @@ msgid "You have read to ch. {readChapter}"
 msgstr "第{readChapter}章まで読みました"
 
 #: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "You haven't dropped any series."
-msgstr "途中でやめたシリーズはありません。"
+msgid "You haven't dropped any series"
+msgstr ""
 
 #: src/api/hooks.ts
 #: src/pages/HomePage.tsx

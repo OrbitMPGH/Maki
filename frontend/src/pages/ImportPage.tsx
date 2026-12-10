@@ -550,17 +550,7 @@ function FolderImport() {
           onChange={(e) => setUpdateComicInfo(e.currentTarget.checked)}
           description={t`Helps Kavita group these files with later downloads.`}
         />
-        <ModalFooter
-          status={
-            !restoresOnly && (
-              <Plural
-                value={selectedCount}
-                one="# folder will be renamed and added to the library"
-                other="# folders will be renamed and added to the library"
-              />
-            )
-          }
-        >
+        <ModalFooter>
           <Button variant="default" onClick={() => setConfirmOpen(false)}>
             <Trans>Cancel</Trans>
           </Button>

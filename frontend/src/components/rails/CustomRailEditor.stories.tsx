@@ -31,6 +31,20 @@ export const NewRail: Story = {
   },
 }
 
+/** At 393px the four Sort by options wrap onto rows inside the dialog, none cut short. */
+export const SortByOnPhone: Story = {
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    const modal = await dialog(canvasElement, 'New rail')
+    await within(modal).findByText('Recently added')
+    const control = modal.querySelector<HTMLElement>('.mantine-SegmentedControl-root[aria-label="Sort by"]')!
+    const body = modal.querySelector<HTMLElement>('.mantine-Modal-body')!
+    await expect(control.getBoundingClientRect().right).toBeLessThanOrEqual(body.getBoundingClientRect().right)
+    for (const label of control.querySelectorAll<HTMLElement>('.mantine-SegmentedControl-label'))
+      await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth)
+  },
+}
+
 export const EditLibraryRail: Story = {
   args: { rail: customRails[0], draft: undefined },
   play: async ({ canvasElement }) => {

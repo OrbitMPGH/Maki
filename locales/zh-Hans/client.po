@@ -3465,10 +3465,6 @@ msgstr "每个样本页 {seconds} 秒。请重新测试 {name}"
 msgid "{selectedCount, plural, one {# folder selected} other {# folders selected}}"
 msgstr "{selectedCount, plural, other {已选择 # 个文件夹}}"
 
-#: src/pages/ImportPage.tsx
-msgid "{selectedCount, plural, one {# folder will be renamed and added to the library} other {# folders will be renamed and added to the library}}"
-msgstr ""
-
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "{selectedCount, plural, one {# selected} other {# selected}}"
@@ -8889,6 +8885,10 @@ msgstr "检查一个系列"
 msgid "Check again"
 msgstr "再次检查"
 
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "Check again once it has finished."
+msgstr ""
+
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Check against the site"
@@ -10297,6 +10297,10 @@ msgstr ""
 
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the preview"
+msgstr ""
+
+#: src/pages/settings/ManageSourcesModal.tsx
+msgid "Couldn't load the priority order"
 msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
@@ -26624,10 +26628,6 @@ msgstr "离线保存失败。请从章节菜单中重试。"
 msgid "Saving on this device for offline reading"
 msgstr "正在保存到此设备以供离线阅读"
 
-#: src/components/settings/RootFolderPathModal.tsx
-msgid "Saving waits for the work above to finish."
-msgstr ""
-
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -32021,11 +32021,6 @@ msgstr "重试"
 msgid "Try again in a moment. If it keeps failing, the details help with a bug report."
 msgstr "请稍后再试。如果仍然失败，详细信息有助于提交错误报告。"
 
-#: src/components/settings/RootFolderPathModal.tsx
-#, fuzzy
-msgid "Try again once it has finished."
-msgstr "待其完成后再试。"
-
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Try downloading {name} again"
@@ -34311,9 +34306,8 @@ msgid "You have read to ch. {readChapter}"
 msgstr "你已读到第 {readChapter} 章"
 
 #: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "You haven't dropped any series."
-msgstr "你还没有放弃任何系列。"
+msgid "You haven't dropped any series"
+msgstr ""
 
 #: src/api/hooks.ts
 #: src/pages/HomePage.tsx
