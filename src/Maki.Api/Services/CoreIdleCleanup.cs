@@ -23,10 +23,15 @@ public sealed class CoreIdleCleanup(
     Action? resetUpscalePools = null)
 {
     /// <summary>Minimum interval between background-triggered SQLite pool clears or lightweight trims.</summary>
-    internal static readonly TimeSpan BackgroundTrimCooldown = TimeSpan.FromMinutes(5);
+    internal static readonly TimeSpan BackgroundTrimCooldown = TimeSpan.FromMinutes(2);
 
     /// <summary>Minimum unpurged native allocator slack before an idle tick triggers a lightweight trim.</summary>
     internal const long IdleNativeTrimThresholdBytes = 2 * 1024 * 1024;
+
+    /// <summary>Minimum managed heap growth since the last idle collect before background-only allocations trigger a quiet collect.</summary>
+    internal const long IdleManagedGrowthThresholdBytes = 8 * 1024 * 1024;
+
+    private long _lastCollectedHeapBytes;
 
     /// <param name="coreEnabled">Both the artifact and the Core idle windows are switched on.</param>
     /// <param name="coreIdleFor">How long requests must have been quiet.</param>
@@ -42,6 +47,12 @@ public sealed class CoreIdleCleanup(
         var artifactOrQueryCollect = collectRequested
             || (coreEnabled && !backgroundBusy && httpQuiet && designTimeEvicted);
 
+        var lastHeap = Volatile.Read(ref _lastCollectedHeapBytes);
+        var currentHeap = GC.GetTotalMemory(forceFullCollection: false);
+        var backgroundHeapGrew = coreEnabled && !backgroundBusy && httpQuiet
+            && lastHeap > 0
+            && currentHeap - lastHeap >= IdleManagedGrowthThresholdBytes;
+
         var sqlitePoolsCleared = false;
         var backgroundTrimClaimed = false;
         var canTouchSqlitePool = coreEnabled && !backgroundBusy && httpQuiet && (activity is not null || clearSqlitePools is not null);
@@ -52,11 +63,11 @@ public sealed class CoreIdleCleanup(
             {
                 sqlitePoolsCleared = clearPools();
             }
-            else if (SqlitePragmaInterceptor.HandlesConfiguredSinceClear > 1
+            else if ((SqlitePragmaInterceptor.HandlesConfiguredSinceClear > 1 || backgroundHeapGrew)
                 && (activity is null || activity.TryClaimBackgroundTrim(BackgroundTrimCooldown)))
             {
                 sqlitePoolsCleared = clearPools();
-                backgroundTrimClaimed = sqlitePoolsCleared;
+                backgroundTrimClaimed = true;
             }
         }
 
@@ -69,7 +80,10 @@ public sealed class CoreIdleCleanup(
             (resetUpscalePools ?? UpscaleDetector.ResetPools)();
         }
 
-        if (artifactOrQueryCollect || coreIdleCollect)
+        var backgroundIdleCollect = backgroundHeapGrew
+            && (backgroundTrimClaimed || activity is null || activity.TryClaimBackgroundTrim(BackgroundTrimCooldown));
+
+        if (artifactOrQueryCollect || coreIdleCollect || backgroundIdleCollect)
         {
             // Dropping the references only frees managed heap; without this the process keeps every
             // page and the number an operator actually watches does not move. Measured on a real
@@ -83,7 +97,7 @@ public sealed class CoreIdleCleanup(
             // is not compacted by default, and these artifacts are mostly large arrays. Aggressive
             // also decommits the freed regions instead of keeping them for reuse: 127 MB less RSS
             // right after an unload than Forced, measured on WSL2, back to the fresh-start level.
-            if (coreIdleCollect || (sqlitePoolsCleared && !backgroundBusy && httpQuiet))
+            if (coreIdleCollect || backgroundIdleCollect || (sqlitePoolsCleared && !backgroundBusy && httpQuiet))
             {
                 (collectIdle ?? collect ?? NativeHeap.CollectFullyAndTrim)();
             }
@@ -92,7 +106,13 @@ public sealed class CoreIdleCleanup(
                 (collect ?? NativeHeap.CollectAndTrim)();
             }
 
+            Volatile.Write(ref _lastCollectedHeapBytes, GC.GetTotalMemory(forceFullCollection: false));
             return (true, sqlitePoolsCleared);
+        }
+
+        if (lastHeap == 0)
+        {
+            Volatile.Write(ref _lastCollectedHeapBytes, currentHeap);
         }
 
         if (coreEnabled && !backgroundBusy && httpQuiet)

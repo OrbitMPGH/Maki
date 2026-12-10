@@ -206,7 +206,7 @@ RUN opencl="" \
     && rm -rf /var/lib/apt/lists/* \
     && set -- /usr/lib/*-linux-gnu/libjemalloc.so.2 \
     && if [ ! -f "$1" ]; then echo "libjemalloc.so.2 is missing" >&2; exit 1; fi \
-    && LD_PRELOAD="$1" MALLOC_CONF=narenas:4,dirty_decay_ms:50,muzzy_decay_ms:0,tcache_max:4096 /bin/true
+    && LD_PRELOAD="$1" MALLOC_CONF=narenas:2,dirty_decay_ms:50,muzzy_decay_ms:0,tcache_max:1024 /bin/true
 
 WORKDIR /app
 # The headless browser's shared libraries and fonts, the set Playwright's `install --with-deps`
@@ -259,7 +259,7 @@ ENV DOTNET_EnableWriteXorExecute=0
 
 # entrypoint.sh preloads libjemalloc.so.2 on x86_64 for Maki and its .NET child processes
 # (--upscale-probe, --upscale-gpu-worker) with:
-#   MALLOC_CONF=narenas:4,dirty_decay_ms:50,muzzy_decay_ms:0,tcache_max:4096
+#   MALLOC_CONF=narenas:2,dirty_decay_ms:50,muzzy_decay_ms:0,tcache_max:1024
 # Entrypoint helpers, HEALTHCHECK and Chromium (HeadlessBrowserLauncher strips LD_PRELOAD) stay on
 # their own allocators; ad-hoc `docker exec` commands bypass entrypoint.sh and use system glibc.
 # Previously the image capped glibc to MALLOC_ARENA_MAX=2 and fixed MALLOC_MMAP_THRESHOLD_=131072
