@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { api } from '../../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import {
   setupArm,
   setupCpuMeasured,
@@ -159,6 +159,22 @@ export const ReadyAndDownloading: Story = {
       'href',
       'https://github.com/OrbitMPGH/Maki/blob/main/THIRD_PARTY_NOTICES.md',
     )
+  },
+}
+
+export const Loading: Story = {
+  parameters: { msw: settingsMsw(http.get(api('/upscaling'), () => neverResolve())) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('heading', { name: 'Server upscaling' })).toBeVisible()
+    await expect(canvas.queryByRole('switch', { name: /Enable server upscaling/ })).toBeNull()
+  },
+}
+
+export const LoadFailed: Story = {
+  parameters: { msw: settingsMsw(http.get(api('/upscaling'), () => failWith(500))) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load the upscaling settings")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 

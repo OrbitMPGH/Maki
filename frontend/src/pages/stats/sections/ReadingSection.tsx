@@ -16,6 +16,8 @@ import { useState } from 'react'
 import { useActivityStats, type ActivityTotals } from '../../../api/hooks'
 import { useStatsInsights, useStatsStanding } from '../../../api/stats'
 import { EmptyState } from '../../../components/ui/EmptyState'
+import { SkeletonRows, listState } from '../../../components/ui/ListState'
+import { StatsFailed } from '../StatsFailed'
 import { FigureStrip, type Figure } from '../../../components/ui/FigureStrip'
 import { Panel } from '../../../components/ui/Panel'
 import { PanelTitle } from '../../../components/ui/PanelTitle'
@@ -204,7 +206,8 @@ export default function ReadingSection({ userId, range, previous, windowLabel }:
   const { t } = useLingui()
   const [metric, setMetric] = useState<'chapters' | 'time'>('chapters')
 
-  const { data: activity } = useActivityStats(range.from, range.to, userId)
+  const activityQuery = useActivityStats(range.from, range.to, userId)
+  const { data: activity } = activityQuery
   const { data: prevActivity } = useActivityStats(
     previous?.from ?? range.from,
     previous?.to ?? range.to,
@@ -212,7 +215,13 @@ export default function ReadingSection({ userId, range, previous, windowLabel }:
     previous !== null,
   )
   const { data: insights } = useStatsInsights(range.from, range.to, userId, !!activity?.readTrackingAvailable)
-  const { data: standing } = useStatsStanding(userId, !!activity?.readTrackingAvailable)
+  const standingQuery = useStatsStanding(userId, !!activity?.readTrackingAvailable)
+  const { data: standing } = standingQuery
+
+  const activityPhase = listState(activityQuery)
+  if (activityPhase === 'error' || activityPhase === 'offline') {
+    return <StatsFailed title={t`Couldn't load your reading`} query={activityQuery} />
+  }
 
   if (!activity) {
     return <ReadingSkeleton />
@@ -291,6 +300,7 @@ export default function ReadingSection({ userId, range, previous, windowLabel }:
   const timelineEmpty = timelineData.every((p) => (metric === 'time' ? p.Hours === 0 : p.Chapters === 0))
 
   const midway = standing?.midway ?? []
+  const midwayPhase = listState(standingQuery, midway.length)
   const chapterCount = ({ count }: { count: number }) => plural(count, { one: '# ch.', other: '# ch.' })
   const ranks = [
     {
@@ -383,7 +393,13 @@ export default function ReadingSection({ userId, range, previous, windowLabel }:
 
           <Panel p="md">
             <PanelTitle icon={IconBookmark}>{t`Mid-way`}</PanelTitle>
-            <MidwayList items={midway} emptyText={t`Nothing sits half read right now.`} />
+            {midwayPhase === 'pending' ? (
+              <SkeletonRows rows={3} height={40} />
+            ) : midwayPhase === 'error' || midwayPhase === 'offline' ? (
+              <StatsFailed inCard title={t`Couldn't load series read mid-way`} query={standingQuery} />
+            ) : (
+              <MidwayList items={midway} emptyText={t`Nothing sits half read right now.`} />
+            )}
           </Panel>
         </div>
 

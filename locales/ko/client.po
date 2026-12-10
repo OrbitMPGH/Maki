@@ -743,7 +743,7 @@ msgstr "{0, plural, other {시청함으로 표시: 챕터 #개}}"
 msgid "{0, plural, one {Moved # file to the recycle bin} other {Moved # files to the recycle bin}}"
 msgstr "{0, plural, other {파일 #개를 휴지통으로 옮김}}"
 
-#. placeholder {0}: deleteFilesPlan?.files ?? 0
+#. placeholder {0}: deleteFilesPlan.files
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "{0, plural, one {Moves # file to the recycle bin.} other {Moves # files to the recycle bin.}}"
@@ -9131,6 +9131,7 @@ msgid "Clear default"
 msgstr "기본값 지우기"
 
 #: src/pages/ActivityPage.tsx
+#: src/pages/discover/ManageSignalsModal.tsx
 #, fuzzy
 msgid "Clear filters"
 msgstr "필터 지우기"
@@ -9174,6 +9175,7 @@ msgstr "{chapterLbl}의 읽기 진행 상황 지우기"
 msgid "Clear records"
 msgstr "기록 지우기"
 
+#: src/components/LinkChaptersModal.tsx
 #: src/components/ui/SearchInput.tsx
 #, fuzzy
 msgid "Clear search"
@@ -10039,12 +10041,6 @@ msgstr "그 로그인을 새 계정에 연결하지 못했습니다"
 msgid "Could not link that single sign-on account"
 msgstr "그 싱글 사인온 계정을 연결하지 못했습니다"
 
-#: src/pages/discover/AnimeSignalsSection.tsx
-#: src/pages/discover/ManageSignalsModal.tsx
-#, fuzzy
-msgid "Could not load anime signals: {reason}"
-msgstr "애니메이션 신호를 불러오지 못했습니다: {reason}"
-
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Could not load indexers from {backendName}: {indexersErrorMessage}"
@@ -10055,30 +10051,15 @@ msgstr "{backendName}에서 인덱서를 불러올 수 없습니다: {indexersEr
 msgid "Could not load libraries from Kavita: {kavitaLibrariesErrorMessage}"
 msgstr "Kavita 라이브러리를 불러오지 못했습니다: {kavitaLibrariesErrorMessage}"
 
-#: src/pages/stats/sections/LibrarySection.tsx
-#, fuzzy
-msgid "Could not load library stats"
-msgstr "라이브러리 통계를 불러오지 못했습니다."
-
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Could not load more recommendations."
 msgstr "추천을 더 불러오지 못했습니다."
 
-#: src/components/notes/NotesPanel.tsx
-#, fuzzy
-msgid "Could not load the notes."
-msgstr "노트를 불러오지 못했습니다."
-
 #: src/pages/reader/ReaderPage.tsx
 #, fuzzy
 msgid "Could not load this chapter."
 msgstr "이 챕터를 불러오지 못했습니다."
-
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Could not load your habits. The server logs will say why."
-msgstr "습관 데이터를 불러오지 못했습니다. 이유는 서버 로그에 나와 있습니다."
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -10089,11 +10070,6 @@ msgstr "진행 상황을 불러오지 못했습니다. 이유는 서버 로그�
 #, fuzzy
 msgid "Could not load your shortlist"
 msgstr "찜 목록을 불러오지 못했습니다"
-
-#: src/pages/discover/FeedbackLab.tsx
-#, fuzzy
-msgid "Could not load your signals"
-msgstr "신호 데이터를 불러오지 못했습니다"
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -10124,11 +10100,6 @@ msgstr "시리즈 {seriesFailed, plural, other {#개}}의 진행 상황을 읽�
 #, fuzzy
 msgid "Could not read the groups on {unreachable} just now. You can still type a name."
 msgstr "지금 {unreachable}의 그룹을 읽지 못했습니다. 그래도 이름은 직접 입력할 수 있습니다."
-
-#: src/pages/discover/TasteTab.tsx
-#, fuzzy
-msgid "Could not read your profile"
-msgstr "프로필을 읽을 수 없습니다"
 
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/home/ReadingCardMenu.tsx
@@ -10183,25 +10154,107 @@ msgstr "규칙을 적용하지 못했습니다"
 msgid "Couldn't be measured"
 msgstr "측정할 수 없었습니다"
 
+#: src/pages/discover/AnimeSignalsSection.tsx
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "Couldn't load anime signals"
+msgstr ""
+
+#: src/components/settings/DeclinedReleasesModal.tsx
+msgid "Couldn't load declined releases"
+msgstr ""
+
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "Couldn't load library growth"
+msgstr ""
+
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "Couldn't load library stats"
+msgstr ""
+
+#: src/components/discover/FollowingRail.tsx
+msgid "Couldn't load new titles from creators you follow"
+msgstr ""
+
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "Couldn't load notification connections"
 msgstr "알림 연결을 불러오지 못했습니다"
+
+#: src/components/NotificationBell.tsx
+msgid "Couldn't load notifications"
+msgstr ""
+
+#: src/pages/settings/PageConversionSection.tsx
+msgid "Couldn't load page conversion"
+msgstr ""
+
+#: src/components/settings/UpgradeProfilesSection.tsx
+msgid "Couldn't load quality formats"
+msgstr ""
+
+#: src/components/settings/UpgradeProfilesSection.tsx
+msgid "Couldn't load quality profiles"
+msgstr ""
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Couldn't load requests"
 msgstr "요청을 불러오지 못했습니다"
 
+#: src/components/discover/DiscoverReviews.tsx
+msgid "Couldn't load reviews"
+msgstr ""
+
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "Couldn't load scrobbling"
 msgstr "Scrobble을 불러오지 못했습니다"
 
+#: src/pages/stats/sections/ReadingSection.tsx
+msgid "Couldn't load series read mid-way"
+msgstr ""
+
+#: src/components/settings/UsersSection.tsx
+msgid "Couldn't load the accounts"
+msgstr ""
+
+#: src/components/series/CoverPicker.tsx
+#: src/pages/SeriesDetailPage.tsx
+msgid "Couldn't load the chapters"
+msgstr ""
+
 #: src/components/discover/DiscoverDetailModal.tsx
 #, fuzzy
 msgid "Couldn't load the details for this title."
 msgstr "이 작품의 상세 정보를 불러오지 못했습니다."
+
+#: src/components/import/IgnoredFoldersModal.tsx
+msgid "Couldn't load the ignored folders"
+msgstr ""
+
+#: src/components/series/CoverPicker.tsx
+msgid "Couldn't load the linked sources"
+msgstr ""
+
+#: src/components/series/MetadataHistoryModal.tsx
+msgid "Couldn't load the metadata history"
+msgstr ""
+
+#: src/components/settings/SecuritySection.tsx
+msgid "Couldn't load the network settings"
+msgstr ""
+
+#: src/components/notes/NotesPanel.tsx
+msgid "Couldn't load the notes"
+msgstr ""
+
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "Couldn't load the page image."
+msgstr ""
+
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "Couldn't load the preview"
+msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -10212,6 +10265,31 @@ msgstr "휴지통을 불러오지 못했습니다"
 #, fuzzy
 msgid "Couldn't load the release groups"
 msgstr "릴리스 그룹을 불러오지 못했습니다"
+
+#: src/components/releases/ReleaseOutlookSummary.tsx
+msgid "Couldn't load the release outlook"
+msgstr ""
+
+#: src/components/LinkChaptersModal.tsx
+#: src/components/SeriesFilesSection.tsx
+msgid "Couldn't load the series folder"
+msgstr ""
+
+#: src/components/settings/SecuritySection.tsx
+msgid "Couldn't load the sign-in page settings"
+msgstr ""
+
+#: src/components/settings/SecuritySection.tsx
+msgid "Couldn't load the sign-in policy"
+msgstr ""
+
+#: src/components/settings/SecuritySection.tsx
+msgid "Couldn't load the single sign-on settings"
+msgstr ""
+
+#: src/pages/settings/UpscalingSection.tsx
+msgid "Couldn't load the upscaling settings"
+msgstr ""
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -10237,11 +10315,24 @@ msgstr "이 섹션을 불러오지 못했습니다"
 msgid "Couldn't load this series' chapters"
 msgstr "이 시리즈의 챕터를 불러오지 못했습니다"
 
+#: src/components/SourceCompareModal.tsx
+msgid "Couldn't load this source's pages."
+msgstr ""
+
 #: src/components/discover/DiscoverDetailModal.tsx
 #, fuzzy
 msgid "Couldn't load this title"
 msgstr "이 작품을 불러오지 못했습니다"
 
+#: src/pages/stats/sections/HabitsSection.tsx
+msgid "Couldn't load your habits"
+msgstr ""
+
+#: src/pages/HomePage.tsx
+msgid "Couldn't load your Home layout. Showing the default one."
+msgstr ""
+
+#: src/components/rails/CustomRailSection.tsx
 #: src/pages/HomePage.tsx
 #, fuzzy
 msgid "Couldn't load your library"
@@ -10252,15 +10343,61 @@ msgstr "라이브러리를 불러오지 못했습니다"
 msgid "Couldn't load your notifications"
 msgstr "알림을 불러오지 못했습니다"
 
+#: src/components/settings/ProgressSection.tsx
+msgid "Couldn't load your progress settings"
+msgstr ""
+
+#: src/pages/stats/sections/TasteSection.tsx
+msgid "Couldn't load your ratings"
+msgstr ""
+
+#: src/pages/stats/sections/ReadingSection.tsx
+msgid "Couldn't load your reading"
+msgstr ""
+
+#: src/pages/stats/sections/TasteSection.tsx
+msgid "Couldn't load your reading insights"
+msgstr ""
+
 #: src/pages/HomePage.tsx
 #, fuzzy
 msgid "Couldn't load your reading progress"
 msgstr "읽기 진행 상황을 불러오지 못했습니다"
 
+#: src/pages/stats/sections/RhythmSection.tsx
+msgid "Couldn't load your reading rhythm"
+msgstr ""
+
+#: src/pages/settings/CustomRepositoriesPanel.tsx
+msgid "Couldn't load your repositories"
+msgstr ""
+
+#: src/components/settings/AutoTagRulesModal.tsx
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Couldn't load your rules"
+msgstr ""
+
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
 msgid "Couldn't load your shortcuts."
 msgstr "단축키를 불러오지 못했습니다."
+
+#: src/pages/discover/FeedbackLab.tsx
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "Couldn't load your signals"
+msgstr ""
+
+#: src/components/TagManagerModal.tsx
+msgid "Couldn't load your tags"
+msgstr ""
+
+#: src/pages/stats/sections/TasteSection.tsx
+msgid "Couldn't load your taste"
+msgstr ""
+
+#: src/components/settings/FolderBrowserModal.tsx
+msgid "Couldn't open this folder"
+msgstr ""
 
 #: src/components/QueuePause.tsx
 #: src/components/series/SeriesQueuePause.tsx
@@ -10269,10 +10406,26 @@ msgstr "단축키를 불러오지 못했습니다."
 msgid "Couldn't pause the downloads"
 msgstr "다운로드를 일시 정지하지 못했습니다"
 
+#: src/components/RenameSeriesModal.tsx
+msgid "Couldn't preview the renames"
+msgstr ""
+
 #: src/components/RatingImportModal.tsx
 #, fuzzy
 msgid "Couldn't reach {label}."
 msgstr "{label}에 연결하지 못했습니다."
+
+#: src/pages/discover/TasteTab.tsx
+msgid "Couldn't read your profile"
+msgstr ""
+
+#: src/components/ui/ListState.tsx
+msgid "Couldn't refresh this list. Showing what was loaded before."
+msgstr ""
+
+#: src/pages/discover/FeedbackLab.tsx
+msgid "Couldn't refresh your signals. Showing what was loaded before."
+msgstr ""
 
 #: src/components/QueueActions.tsx
 #, fuzzy
@@ -10316,6 +10469,14 @@ msgstr "규칙을 저장하지 못했습니다"
 #, fuzzy
 msgid "Couldn't save the shortcuts"
 msgstr "단축키를 저장하지 못했습니다"
+
+#: src/components/import/ImportMatchFinder.tsx
+msgid "Couldn't search for that title"
+msgstr ""
+
+#: src/components/CommandPalette.tsx
+msgid "Couldn't search your library"
+msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -12782,7 +12943,6 @@ msgstr "<0/>(으)로 연결될 것으로 예상됨"
 msgid "Export"
 msgstr "내보내기"
 
-#: src/components/SourceCompareModal.tsx
 #: src/components/ui/status.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/HealthPage.tsx
@@ -19313,9 +19473,8 @@ msgid "No feedback yet"
 msgstr "아직 피드백이 없습니다"
 
 #: src/components/LinkChaptersModal.tsx
-#, fuzzy
-msgid "No file matches that."
-msgstr "일치하는 파일이 없습니다."
+msgid "No file matches \"{query}\""
+msgstr ""
 
 #: src/components/LinkChaptersModal.tsx
 #, fuzzy
@@ -19497,6 +19656,7 @@ msgstr "일치하는 항목을 찾지 못했습니다."
 
 #: src/components/CatalogueBrowser.tsx
 #: src/components/CatalogueRules.tsx
+#: src/components/CommandPalette.tsx
 #: src/components/CreditPicker.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #: src/components/library/LibraryFilterPanel.tsx
@@ -19507,11 +19667,6 @@ msgstr "일치하는 항목을 찾지 못했습니다."
 #, fuzzy
 msgid "No matches"
 msgstr "일치 항목 없음"
-
-#: src/components/CommandPalette.tsx
-#, fuzzy
-msgid "No matches."
-msgstr "일치 항목 없음."
 
 #: src/components/import/ManualImport.tsx
 #, fuzzy
@@ -19558,6 +19713,7 @@ msgstr "이 페이지에는 노트가 없습니다."
 msgid "No notices yet"
 msgstr "아직 고지가 없습니다"
 
+#: src/components/NotificationBell.tsx
 #: src/pages/NotificationsPage.tsx
 #, fuzzy
 msgid "No notifications yet"
@@ -19609,9 +19765,8 @@ msgid "No outside tools connected. That's fine, sources download on their own."
 msgstr "외부 도구가 연결되지 않았습니다. 괜찮습니다. 소스에서 직접 다운로드합니다."
 
 #: src/components/pageconversion/SplitPreview.tsx
-#, fuzzy
-msgid "No page to preview yet. The preview uses the tallest page in your library."
-msgstr "아직 미리 볼 페이지가 없습니다. 미리보기는 라이브러리에서 가장 키가 큰 페이지를 사용합니다."
+msgid "No page to preview yet."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -19644,9 +19799,8 @@ msgid "No quality profile assigned yet"
 msgstr "아직 품질 프로필이 지정되지 않았습니다"
 
 #: src/components/settings/UpgradeProfilesSection.tsx
-#, fuzzy
-msgid "No quality profiles yet. Series without one use whatever the instance default is set to."
-msgstr "아직 품질 프로필이 없습니다. 프로필이 없는 시리즈는 인스턴스 기본값을 사용합니다."
+msgid "No quality profiles yet"
+msgstr ""
 
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
@@ -19688,6 +19842,14 @@ msgstr "아직 반복해서 찾은 작가가 없습니다"
 #, fuzzy
 msgid "No repositories yet"
 msgstr "아직 저장소가 없습니다"
+
+#: src/pages/RequestsPage.tsx
+msgid "No requests yet"
+msgstr ""
+
+#: src/pages/RequestsPage.tsx
+msgid "No resolved requests"
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -19771,9 +19933,16 @@ msgid "No series use this root folder yet."
 msgstr "아직 이 루트 폴더를 쓰는 시리즈가 없습니다."
 
 #: src/pages/discover/ManageSignalsModal.tsx
-#, fuzzy
-msgid "No shows match."
-msgstr "일치하는 작품이 없습니다."
+msgid "No shows in this role"
+msgstr ""
+
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "No shows match \"{search}\""
+msgstr ""
+
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "No shows yet"
+msgstr ""
 
 #: src/pages/settings/IntegrationCards.tsx
 #, fuzzy
@@ -19877,9 +20046,16 @@ msgid "No timed reading yet"
 msgstr "아직 시간 측정 독서가 없습니다"
 
 #: src/pages/discover/ManageSignalsModal.tsx
-#, fuzzy
-msgid "No titles match."
-msgstr "일치하는 작품이 없습니다."
+msgid "No titles match \"{search}\""
+msgstr ""
+
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "No titles under {filterLabel}"
+msgstr ""
+
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "No titles yet"
+msgstr ""
 
 #: src/components/SeriesScrobbleSection.tsx
 #, fuzzy
@@ -20053,12 +20229,38 @@ msgid "Not available"
 msgstr "사용할 수 없음"
 
 #: src/api/client.ts
+#: src/components/discover/FollowingRail.tsx
+#: src/components/import/ImportMatchFinder.tsx
 #: src/components/library/LibraryTable.tsx
+#: src/components/LinkChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
+#: src/components/NotificationBell.tsx
+#: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/SplitPreview.tsx
+#: src/components/rails/CustomRailSection.tsx
+#: src/components/releases/ReleaseOutlookSummary.tsx
+#: src/components/RenameSeriesModal.tsx
+#: src/components/series/CoverPicker.tsx
 #: src/components/SeriesFilesSection.tsx
+#: src/components/settings/CreditGroupsModal.tsx
+#: src/components/settings/FolderBrowserModal.tsx
+#: src/components/settings/ProgressSection.tsx
+#: src/components/settings/SecuritySection.tsx
+#: src/components/settings/UpgradeProfilesSection.tsx
+#: src/components/settings/UsersSection.tsx
 #: src/components/ui/CoverCard.tsx
+#: src/components/ui/ListState.tsx
 #: src/components/ui/SeriesRow.tsx
+#: src/pages/discover/AnimeSignalsSection.tsx
+#: src/pages/discover/FeedbackLab.tsx
+#: src/pages/discover/TasteTab.tsx
+#: src/pages/NotificationsPage.tsx
 #: src/pages/reader/ReaderPage.tsx
+#: src/pages/RequestsPage.tsx
 #: src/pages/SeriesDetailPage.tsx
+#: src/pages/settings/PageConversionSection.tsx
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/stats/StatsFailed.tsx
 #, fuzzy
 msgid "Not available offline"
 msgstr "오프라인에서는 사용할 수 없음"
@@ -20534,7 +20736,6 @@ msgid "Nothing from this series. Admins still get download failures."
 msgstr "이 시리즈의 항목이 없습니다. 관리자는 여전히 다운로드 실패를 확인할 수 있습니다."
 
 #: src/components/CatalogueBrowser.tsx
-#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Nothing here"
 msgstr "여기에 아무것도 없습니다"
@@ -20636,9 +20837,8 @@ msgid "Nothing matches these filters"
 msgstr "이 필터에 맞는 항목이 없습니다"
 
 #: src/components/rails/CustomRailSection.tsx
-#, fuzzy
-msgid "Nothing matches this rail right now."
-msgstr "현재 이 섹션과 일치하는 항목이 없습니다."
+msgid "Nothing matches this rail right now"
+msgstr ""
 
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -20816,11 +21016,6 @@ msgstr "아무것도 복원되지 않았습니다"
 #, fuzzy
 msgid "Nothing worth grabbing in the results"
 msgstr "결과에 받을 만한 항목이 없습니다"
-
-#: src/components/NotificationBell.tsx
-#, fuzzy
-msgid "Nothing yet"
-msgstr "아직 아무것도 없습니다"
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -23188,6 +23383,10 @@ msgstr "이 시리즈 평가하기"
 msgid "Rate this series so far"
 msgstr "지금까지 이 시리즈를 평가하세요"
 
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "Rate, thumb or hide a title and it shows here."
+msgstr ""
+
 #: src/pages/discover/taste/TastePortrait.tsx
 #, fuzzy
 msgid "rated"
@@ -24331,6 +24530,7 @@ msgstr "닫은 릴리스와 멈추거나 사라진 토렌트가 여기에 나옵
 msgid "Releasing"
 msgstr "출시 중"
 
+#: src/components/RelinkFilesModal.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Relink"
@@ -25482,24 +25682,21 @@ msgstr "재시도"
 #: src/components/import/RecentImports.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/ImportReviewModal.tsx
-#: src/components/LinkFileToChaptersModal.tsx
-#: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/SplitPreview.tsx
 #: src/components/QueueActions.tsx
-#: src/components/rails/CustomRailSection.tsx
 #: src/components/RatingImportModal.tsx
 #: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
-#: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/settings/RecycleBinModal.tsx
+#: src/components/ui/ListState.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/CreatorPage.tsx
+#: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/NotificationsPage.tsx
-#: src/pages/RequestsPage.tsx
 #: src/pages/ScrobblePage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -25529,7 +25726,6 @@ msgstr "실패한 다운로드 다시 시도"
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/RequestsPage.tsx
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "Retrying…"
@@ -25646,11 +25842,6 @@ msgstr "업데이트 검토"
 #, fuzzy
 msgid "Reviews"
 msgstr "검토"
-
-#: src/components/discover/DiscoverReviews.tsx
-#, fuzzy
-msgid "Reviews couldn't be loaded right now."
-msgstr "지금은 리뷰를 불러올 수 없습니다."
 
 #: src/components/settings/AccountSection.tsx
 #, fuzzy
@@ -27443,6 +27634,10 @@ msgstr "자체 설정이 있는 시리즈"
 #, fuzzy
 msgid "Series without a year drop out once one is set."
 msgstr "연도가 없는 시리즈는 연도가 설정되면 빠집니다."
+
+#: src/components/settings/UpgradeProfilesSection.tsx
+msgid "Series without one use whatever the instance default is set to."
+msgstr ""
 
 #: src/components/home/homeSectionDefs.ts
 #, fuzzy
@@ -30333,6 +30528,10 @@ msgstr "페이지가 너비 약 {from}px짜리 원본을 확대한 것처럼 보
 msgid "The preview expired. Try again."
 msgstr "미리보기가 만료되었습니다. 다시 시도하세요."
 
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "The preview uses the tallest page in your library."
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
 msgid "The profile and its reader settings are removed. This can't be undone."
@@ -30494,11 +30693,6 @@ msgstr "서버가 지금 다운로드하고 있습니다. 완료되면 이 페�
 #, fuzzy
 msgid "The server keeps working through every page of the open chapter, not only the next few, so fast stretches don't catch up with it. Pages left when you leave the chapter are cancelled."
 msgstr "서버는 열린 챕터의 가까운 몇 장만이 아니라 모든 페이지를 계속 처리하므로, 빠르게 넘긴 구간이 서버를 앞지르지 않습니다. 챕터를 떠나면 남은 페이지는 취소됩니다."
-
-#: src/pages/stats/sections/LibrarySection.tsx
-#, fuzzy
-msgid "The server logs will say why."
-msgstr "이유는 서버 로그에서 확인할 수 있습니다."
 
 #: src/api/client.ts
 #: src/api/reader.ts
@@ -31755,7 +31949,6 @@ msgstr "신뢰할 수 있는 프록시"
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/home/OfflineHome.tsx
 #: src/components/MetadataDumpProgress.tsx
-#: src/components/notes/NotesPanel.tsx
 #: src/components/pageconversion/PlanEstimate.tsx
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #: src/components/settings/OfflineReadingSection.tsx
@@ -31765,8 +31958,6 @@ msgstr "신뢰할 수 있는 프록시"
 #: src/pages/reader/ReaderPage.tsx
 #: src/pages/settings/UpscalingSection.tsx
 #: src/pages/settings/UpscalingSectionSetup.tsx
-#: src/pages/stats/sections/HabitsSection.tsx
-#: src/pages/stats/sections/LibrarySection.tsx
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
 msgid "Try again"
@@ -34223,6 +34414,10 @@ msgstr "마지막 요청이 거부되었습니다."
 #, fuzzy
 msgid "Your library"
 msgstr "내 라이브러리"
+
+#: src/components/CommandPalette.tsx
+msgid "Your library can't be searched offline."
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy

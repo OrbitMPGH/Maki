@@ -61,7 +61,8 @@ export const NoSiteAnswered: Story = {
 export const RequestFailed: Story = {
   parameters: { msw: discoverPage(http.get(api('/recommendations/reviews/:id'), () => failWith(502, 'Bad gateway'))) },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText("Reviews couldn't be loaded right now.")).toBeVisible()
+    await expect(await canvas.findByText("Couldn't load reviews")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 

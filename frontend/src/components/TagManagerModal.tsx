@@ -16,6 +16,7 @@ import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { useCreateTag, useDeleteTag, useTags, useUpdateTag } from '../api/hooks'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import { EmptyState } from './ui/EmptyState'
+import { ListState, SkeletonRows } from './ui/ListState'
 import { ModalHeading } from './ui/ModalShell'
 import { MODAL_SIZE } from './ui/modalSizes'
 
@@ -24,7 +25,8 @@ const COLORS = ['blue', 'grape', 'teal', 'orange', 'violet', 'cyan', 'pink', 'li
 /** Library-wide tag admin: create, rename, recolour, delete. Deleting unlinks it everywhere. */
 export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const { t } = useLingui()
-  const { data: tags } = useTags(opened)
+  const tagsQuery = useTags(opened)
+  const tags = tagsQuery.data
   const createTag = useCreateTag()
   const updateTag = useUpdateTag()
   const deleteTag = useDeleteTag()
@@ -76,17 +78,14 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
           </Button>
         </Group>
 
-        {tags && tags.length === 0 && (
-          <EmptyState
-            compact
-            mood="asleep"
-            title={t`No tags yet`}
-          />
-        )}
-
-        {tags && tags.length > 0 && (
+        <ListState
+          query={tagsQuery}
+          skeleton={<SkeletonRows rows={4} height={28} gap={12} />}
+          errorTitle={t`Couldn't load your tags`}
+          empty={<EmptyState compact mood="asleep" title={t`No tags yet`} />}
+        >
           <div>
-            {tags.map((tag) => {
+            {(tags ?? []).map((tag) => {
               const { id, label, color, seriesCount } = tag
               return (
                 <div key={id} className="tag-manager-row">
@@ -176,7 +175,7 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
               )
             })}
           </div>
-        )}
+        </ListState>
       </Stack>
 
       <ConfirmDialog

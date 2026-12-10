@@ -7,6 +7,8 @@ import { plural } from '@lingui/core/macro'
 import { useLibraryComposition, useLibraryGrowth } from '../../../api/hooks'
 import type { LibraryCompositionTotals } from '../../../api/hooks'
 import { EmptyState } from '../../../components/ui/EmptyState'
+import { listState } from '../../../components/ui/ListState'
+import { StatsFailed } from '../StatsFailed'
 import { FigureStrip } from '../../../components/ui/FigureStrip'
 import { Panel } from '../../../components/ui/Panel'
 import { PanelTitle } from '../../../components/ui/PanelTitle'
@@ -60,8 +62,10 @@ function TotalsTiles({ totals }: { totals?: LibraryCompositionTotals }) {
 export default function LibrarySection({ range }: StatsSectionProps) {
   const { t, i18n } = useLingui()
   const nameLabel = useNameLabel()
-  const { data: stats, isLoading, isError, refetch } = useLibraryComposition()
-  const { data: growth, isLoading: growthLoading, isPlaceholderData: growthStale } = useLibraryGrowth(range.from, range.to)
+  const statsQuery = useLibraryComposition()
+  const { data: stats } = statsQuery
+  const growthQuery = useLibraryGrowth(range.from, range.to)
+  const { data: growth, isPlaceholderData: growthStale } = growthQuery
   const [growthMetric, setGrowthMetric] = useState<'series' | 'size'>('series')
 
   const growthData = useMemo(
@@ -99,7 +103,12 @@ export default function LibrarySection({ range }: StatsSectionProps) {
   const resolved = stats?.requests.resolved90d ?? 0
   const resolvedHours = requestsMedianHours !== null ? Math.round(requestsMedianHours) : null
 
-  if (isLoading && !stats) {
+  const phase = listState(statsQuery)
+  if (phase === 'error' || phase === 'offline') {
+    return <StatsFailed title={t`Couldn't load library stats`} query={statsQuery} />
+  }
+
+  if (!stats) {
     return (
       <>
         <StatsInsight>
@@ -128,16 +137,6 @@ export default function LibrarySection({ range }: StatsSectionProps) {
     )
   }
 
-  if (isError || !stats) {
-    return (
-      <EmptyState
-        title={t`Could not load library stats`}
-        description={t`The server logs will say why.`}
-        actionLabel={t`Try again`}
-        onAction={() => void refetch()}
-      />
-    )
-  }
 
   const statusItems: SplitBarItem[] = stats.byStatus.map((s) => ({
     key: s.name,
@@ -210,7 +209,9 @@ export default function LibrarySection({ range }: StatsSectionProps) {
                 ]}
               />
             </Group>
-            {growthLoading && !growth ? (
+            {growthQuery.isError && !growth ? (
+              <StatsFailed inCard title={t`Couldn't load library growth`} query={growthQuery} />
+            ) : !growth ? (
               <ChartSkeleton h={240} />
             ) : growthData.length > 0 ? (
               <>

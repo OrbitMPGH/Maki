@@ -18,7 +18,6 @@ import {
   IconGraphicsCard,
   IconAlertTriangle,
   IconBell,
-  IconBellOff,
   IconBook,
   IconBooks,
   IconCircleArrowUp,
@@ -56,6 +55,8 @@ import {
   type InboxItem,
 } from '../api/inbox'
 import { CountIndicator } from './ui/CountIndicator'
+import { EmptyState } from './ui/EmptyState'
+import { ListError, SkeletonRows, listState } from './ui/ListState'
 import { Thumb } from './ui/Thumb'
 import { AchievementBadge } from '../pages/stats/AchievementBadge'
 import { relativeTime } from './ui/time'
@@ -76,13 +77,15 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
   const onPage = useLocation().pathname.startsWith('/notifications')
 
   const { data: unread } = useInboxUnread()
-  const { data, isPending } = useInbox(undefined, opened)
+  const inbox = useInbox(undefined, opened)
+  const { data, error, refetch } = inbox
   const markRead = useMarkInboxRead()
   const markAll = useMarkAllInboxRead()
 
   // The bell shows a slice; the page shows the history. Only the first page is ever rendered here.
   const items = data?.pages[0]?.items ?? []
   const count = unread?.count ?? 0
+  const phase = listState(inbox, items.length)
 
   function open(item: InboxItem) {
     if (!item.read) markRead.mutate(item.id)
@@ -139,17 +142,25 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
           )}
         </Group>
 
-        {isPending ? (
-          <Text size="xs" c="var(--ink-3)" px="sm" pb="sm">
-            <Trans>Loading…</Trans>
-          </Text>
-        ) : items.length === 0 ? (
-          <Stack align="center" gap={6} px="sm" py="lg">
-            <IconBellOff size={22} opacity={0.4} />
-            <Text size="xs" c="var(--ink-3)">
-              <Trans>Nothing yet</Trans>
-            </Text>
-          </Stack>
+        {phase === 'pending' ? (
+          <Box px="sm" pb="sm" aria-busy className="delayed-fallback">
+            <VisuallyHidden>
+              <Trans>Loading…</Trans>
+            </VisuallyHidden>
+            <SkeletonRows rows={4} height={44} gap={6} />
+          </Box>
+        ) : phase === 'offline' ? (
+          <Box px="sm" pb="sm">
+            <EmptyState compact title={t`Not available offline`} />
+          </Box>
+        ) : phase === 'error' ? (
+          <Box px="sm" pb="sm">
+            <ListError title={t`Couldn't load notifications`} error={error} onRetry={refetch} />
+          </Box>
+        ) : phase === 'empty' ? (
+          <Box px="sm">
+            <EmptyState compact mood="asleep" title={t`No notifications yet`} />
+          </Box>
         ) : (
           <ScrollArea.Autosize mah={380} type="auto">
             <Stack gap={0}>

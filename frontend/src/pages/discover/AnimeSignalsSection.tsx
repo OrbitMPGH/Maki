@@ -18,6 +18,8 @@ import { GENRE_LABELS } from '../../components/CatalogueFilters'
 import { useLabel } from '../../i18n-context'
 import { SeriesThumb } from '../stats/SeriesLink'
 import { Callout } from '../../components/ui/Callout'
+import { EmptyState } from '../../components/ui/EmptyState'
+import { ListError, listState } from '../../components/ui/ListState'
 import { MetaList } from '../../components/ui/MetaList'
 import { Panel } from '../../components/ui/Panel'
 import { PanelTitle } from '../../components/ui/PanelTitle'
@@ -94,7 +96,9 @@ export function useAnimeRoleFilters(counts: AnimeSignalCounts | undefined) {
  */
 export function AnimeSignalsSection({ onOpenList }: { onOpenList: () => void }) {
   const { t } = useLingui()
-  const { data, isLoading, error } = useAnimeSignals()
+  const signals = useAnimeSignals()
+  const { data, error, refetch } = signals
+  const phase = listState(signals)
   const setEnabled = useSetAnimeSignalsEnabled()
   const setStrength = useSetAnimeSignalsStrength()
   const [toggleError, setToggleError] = useState('')
@@ -138,11 +142,22 @@ export function AnimeSignalsSection({ onOpenList }: { onOpenList: () => void }) 
   }, [data])
   const total = data?.entries.length ?? 0
 
-  if (isLoading || !data) {
-    const reason = error ? errorText(error) : ''
-    return error ? (
-      <Callout tone="danger" role="alert"><Trans>Could not load anime signals: {reason}</Trans></Callout>
-    ) : null
+  // Nothing while pending: an instance with anime signals off returns no panel once loaded, so a
+  // placeholder would only flash and shift the tab.
+  if (!data) {
+    if (phase === 'pending') return null
+    return (
+      <Panel>
+        <Stack gap="sm">
+          <PanelTitle icon={IconDeviceTv}><Trans>Anime you've watched</Trans></PanelTitle>
+          {phase === 'error' ? (
+            <ListError title={t`Couldn't load anime signals`} error={error} onRetry={refetch} />
+          ) : (
+            <EmptyState compact title={t`Not available offline`} />
+          )}
+        </Stack>
+      </Panel>
+    )
   }
 
   if (!data.instanceEnabled) return null

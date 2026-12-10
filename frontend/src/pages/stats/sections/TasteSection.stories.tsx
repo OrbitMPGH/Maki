@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, neverResolve } from '../../../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../../../.storybook/mocks/api'
 import {
   activityHandler,
   insightsFor,
@@ -139,5 +139,15 @@ export const Loading: Story = {
       http.get(api('/stats/insights'), () => neverResolve()),
       http.get(api('/stats/standing'), () => neverResolve()),
     ],
+  },
+}
+
+export const LoadFailed: Story = {
+  parameters: { msw: [http.get(api('/stats/insights'), () => failWith(500))] },
+  play: async ({ canvas }) => {
+    // Only the panels insights feeds fail; the tag panel, fed by activity, still draws.
+    await expect((await canvas.findAllByText("Couldn't load your reading insights"))[0]).toBeVisible()
+    await expect(canvas.getAllByRole('button', { name: 'Retry' })[0]).toBeVisible()
+    await expect(canvas.getByText('Tags that keep showing up')).toBeVisible()
   },
 }

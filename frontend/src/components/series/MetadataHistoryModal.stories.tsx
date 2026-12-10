@@ -45,8 +45,10 @@ export const Loading: Story = {
 
 export const Failed: Story = {
   parameters: { msw: [http.get(api('/series/:id/metadata/history'), () => failWith(500))] },
-  // The failed request raises the app's global error toast; the modal itself just has nothing to list.
   play: async ({ canvasElement }) => {
-    await expect(await within(canvasElement.ownerDocument.body).findByText('No changes recorded yet.')).toBeVisible()
+    const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Metadata history' }))
+    await expect(await dialog.findByText("Couldn't load the metadata history")).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Retry' })).toBeVisible()
+    await expect(dialog.queryByText('No changes recorded yet.')).toBeNull()
   },
 }

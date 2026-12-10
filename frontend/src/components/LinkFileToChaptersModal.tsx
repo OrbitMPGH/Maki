@@ -18,6 +18,7 @@ import { IconCheck, IconFileZip, IconPlus } from '../lib/icons'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
 import { Panel } from './ui/Panel'
 import { EmptyState } from './ui/EmptyState'
+import { ListError, listState } from './ui/ListState'
 import { notifications } from '../lib/toast'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
@@ -139,7 +140,9 @@ export function LinkFileToChaptersModal({
 }) {
   const { t, i18n } = useLingui()
   const opened = file !== null
-  const { data: chapters, isLoading, isError, refetch } = useChapters(seriesId, opened)
+  const chaptersQuery = useChapters(seriesId, opened)
+  const { data: chapters, refetch } = chaptersQuery
+  const phase = listState(chaptersQuery)
   const link = useLinkChapters()
   const unlink = useUnlinkChapters()
   const [selected, setSelected] = useState<Set<number>>(new Set())
@@ -284,7 +287,7 @@ export function LinkFileToChaptersModal({
             </Group>
           </Panel>
         )}
-        {isLoading ? (
+        {phase === 'pending' ? (
           <div className="modal-list" aria-busy="true" aria-label={t`Loading chapters…`}>
             {[52, 64, 40, 58].map((w) => (
               <div key={w} className="modal-list-row">
@@ -293,8 +296,10 @@ export function LinkFileToChaptersModal({
               </div>
             ))}
           </div>
-        ) : isError && !chapters ? (
-          <EmptyState compact title={t`Couldn't load this series' chapters`} actionLabel={t`Retry`} onAction={() => void refetch()} />
+        ) : phase === 'offline' ? (
+          <EmptyState compact title={t`Not available offline`} />
+        ) : phase === 'error' ? (
+          <ListError title={t`Couldn't load this series' chapters`} error={chaptersQuery.error} onRetry={refetch} />
         ) : sorted.length === 0 ? (
           file && <AddChapterForm key={file.relativePath} seriesId={seriesId} file={file} onAdded={() => onClose()} />
         ) : (

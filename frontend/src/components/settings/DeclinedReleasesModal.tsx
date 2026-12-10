@@ -3,6 +3,8 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
 import { ModalHeading, ModalNote } from '../ui/ModalShell'
 import { EmptyState } from '../ui/EmptyState'
+import { ListState } from '../ui/ListState'
+import { TableSkeleton } from '../ui/TableSkeleton'
 import { errorText } from '../../api/errorText'
 import { formatDateTime } from '../../format'
 import { useDeclinedReleases, useUnblockRelease } from '../../api/torrentLifecycle'
@@ -32,17 +34,20 @@ export function DeclinedReleasesModal({ opened, onClose }: { opened: boolean; on
       closeButtonProps={{ 'aria-label': t`Close` }}
     >
       <Stack gap="sm">
-        {declined.error && <ModalNote tone="danger">{errorText(declined.error)}</ModalNote>}
         {unblock.error && <ModalNote tone="danger">{errorText(unblock.error)}</ModalNote>}
-        {declined.isSuccess && rows.length === 0 && (
-          <EmptyState
-            compact
-            mood="pleased"
-            title={t`No declined releases`}
-            description={t`Releases you dismiss, and torrents that stall or disappear, are listed here.`}
-          />
-        )}
-        {rows.length > 0 && (
+        <ListState
+          query={declined}
+          skeleton={<TableSkeleton columns={4} rows={3} />}
+          errorTitle={t`Couldn't load declined releases`}
+          empty={
+            <EmptyState
+              compact
+              mood="pleased"
+              title={t`No declined releases`}
+              description={t`Releases you dismiss, and torrents that stall or disappear, are listed here.`}
+            />
+          }
+        >
           <div className="hair-table-wrap">
             <table className="hair-table">
               <thead>
@@ -86,7 +91,7 @@ export function DeclinedReleasesModal({ opened, onClose }: { opened: boolean; on
               </tbody>
             </table>
           </div>
-        )}
+        </ListState>
       </Stack>
     </Modal>
   )

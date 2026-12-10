@@ -4,10 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { randomUUID } from '../../lib/uuid'
 import { fuzzyFilter, titleIndex } from '../../lib/fuzzySearch'
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  Button, Group, Menu, Modal, Stack, Tabs, Text,
-  
-} from '@mantine/core'
+import { Button, Group, Menu, Modal, Skeleton, Stack, Tabs, Text } from '@mantine/core'
 import {
   IconBan, IconBook, IconBooks, IconClockPause, IconCompass, IconEyeCheck, IconEyeOff, IconRestore,
   IconStarFilled, IconThumbDown, IconThumbUp, IconX, type Icon,
@@ -31,6 +28,8 @@ import { useLabel } from '../../i18n-context'
 import { MODAL_SIZE } from '../../components/ui/modalSizes'
 import { ModalHeading } from '../../components/ui/ModalShell'
 import { Callout } from '../../components/ui/Callout'
+import { EmptyState } from '../../components/ui/EmptyState'
+import { ListState, SkeletonRows, listState } from '../../components/ui/ListState'
 import { TagChip, TagChips } from '../../components/ui/TagChip'
 import { SortControl } from '../../components/ListControls'
 
@@ -79,13 +78,15 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }: {
   const [actionError, setActionError] = useState('')
   const [pending, setPending] = useState<Set<number>>(new Set())
 
-  const { data: lab } = useFeedbackLab()
+  const labQuery = useFeedbackLab()
+  const lab = labQuery.data
   const [tabSwitched, setTabSwitched] = useState(false)
   useEffect(() => {
     if (opened) setTab(initialTab)
     else setTabSwitched(false)
   }, [opened, initialTab])
-  const { data: states } = useFeedbackStates(cursor, 'recent')
+  const statesQuery = useFeedbackStates(cursor, 'recent')
+  const states = statesQuery.data
   const { data: overrides } = useSignalOverrides()
   const feedback = useMutateFeedback()
   const signal = useMutateSignalOverride()
@@ -212,6 +213,20 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }: {
 
   const shown = visible.length
   const total = rows.length
+  // The first feedback page and the shelf both have to land before the list means anything; a
+  // later page loading keeps the rows already merged.
+  const titlesQuery = {
+    data: lab && (states || cursor !== undefined) ? visible : undefined,
+    isError: labQuery.isError || statesQuery.isError,
+    error: labQuery.isError ? labQuery.error : statesQuery.error,
+    refetch: () => Promise.all([labQuery.refetch(), statesQuery.refetch()]),
+  }
+  const titlesPhase = listState(titlesQuery)
+  const filterLabel = filters.find((item) => item.value === filter)?.label ?? ''
+  const clearFilters = () => {
+    setSearch('')
+    setFilter('all')
+  }
 
   return (
     <Modal
@@ -255,7 +270,12 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }: {
                 ]}
               />
             </Group>
-            <SegmentFilters value={filter} onChange={(value) => setFilter(value as Filter)} items={filters} />
+            <SegmentFilters
+              value={filter}
+              onChange={(value) => setFilter(value as Filter)}
+              items={filters}
+              pending={titlesPhase !== 'ready' && titlesPhase !== 'empty'}
+            />
 
             {actionError && (
               <Callout tone="danger" role="alert">
@@ -263,22 +283,44 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }: {
               </Callout>
             )}
 
-            {visible.length === 0 && (
-              <Text size="sm" c="var(--ink-3)" py="md"><Trans>No titles match.</Trans></Text>
-            )}
-
-            <Stack gap={0}>
-              {visible.map((row) => (
-                <SignalRow
-                  key={row.id} row={row} busy={pending.has(row.id)}
-                  onClear={clear} onExclude={setExcluded} onHide={(target) => clear(target, 'hide')}
-                />
-              ))}
-            </Stack>
+            <ListState
+              query={titlesQuery}
+              skeleton={<SkeletonRows rows={5} height={62} gap={18} />}
+              errorTitle={t`Couldn't load your signals`}
+              empty={
+                total === 0 ? (
+                  <EmptyState
+                    compact
+                    mood="asleep"
+                    title={t`No titles yet`}
+                    description={t`Rate, thumb or hide a title and it shows here.`}
+                  />
+                ) : (
+                  <EmptyState
+                    compact
+                    mood="asking"
+                    title={search.trim() ? t`No titles match "${search}"` : t`No titles under ${filterLabel}`}
+                    actionLabel={t`Clear filters`}
+                    onAction={clearFilters}
+                  />
+                )
+              }
+            >
+              <Stack gap={0}>
+                {visible.map((row) => (
+                  <SignalRow
+                    key={row.id} row={row} busy={pending.has(row.id)}
+                    onClear={clear} onExclude={setExcluded} onHide={(target) => clear(target, 'hide')}
+                  />
+                ))}
+              </Stack>
+            </ListState>
 
             <Group justify="space-between">
-              <Text size="xs" c="var(--ink-3)"><Trans>Showing {shown} of {total}</Trans></Text>
-              {states?.nextCursor && (
+              <Text size="xs" c="var(--ink-3)">
+                {titlesPhase === 'ready' && <Trans>Showing {shown} of {total}</Trans>}
+              </Text>
+              {(titlesPhase === 'ready' || titlesPhase === 'empty') && states?.nextCursor && (
                 <Button size="xs" variant="subtle" onClick={() => setCursor(states.nextCursor!)}>
                   <Trans>Load more</Trans>
                 </Button>
@@ -304,7 +346,8 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }: {
 function AnimeSignalsPanel() {
   const { t } = useLingui()
   const queryClient = useQueryClient()
-  const { data, isLoading, error } = useAnimeSignals()
+  const signalsQuery = useAnimeSignals()
+  const { data } = signalsQuery
   const sync = useSyncAnimeSignals()
   const [syncError, setSyncError] = useState('')
   const [search, setSearch] = useState('')
@@ -344,21 +387,35 @@ function AnimeSignalsPanel() {
     }
   }
 
-  if (isLoading || !data) {
-    const reason = error ? errorText(error) : ''
-    return error ? (
-      <Callout tone="danger" role="alert"><Trans>Could not load anime signals: {reason}</Trans></Callout>
-    ) : null
+  if (!data) {
+    return (
+      <ListState
+        query={signalsQuery}
+        skeleton={
+          <Stack gap="sm">
+            <Skeleton h={14} w={260} maw="100%" radius="sm" />
+            <Skeleton h={36} radius="sm" />
+            <SkeletonRows rows={5} height={44} gap={18} />
+          </Stack>
+        }
+        errorTitle={t`Couldn't load anime signals`}
+        empty={null}
+      >
+        {null}
+      </ListState>
+    )
   }
 
   const noTracker = data.services.length === 0
   if (!data.enabled || noTracker) {
     return (
-      <Text size="sm" c="var(--ink-3)" py="md">
-        {noTracker
-          ? <Trans>Connect an AniList or MyAnimeList tracker to use this.</Trans>
-          : <Trans>Turn on anime signals on the Taste tab to use this.</Trans>}
-      </Text>
+      <EmptyState
+        compact
+        mood="asking"
+        title={noTracker
+          ? t`Connect an AniList or MyAnimeList tracker to use this.`
+          : t`Turn on anime signals on the Taste tab to use this.`}
+      />
     )
   }
 
@@ -387,7 +444,20 @@ function AnimeSignalsPanel() {
       <SegmentFilters value={roleFilter} onChange={(value) => setRoleFilter(value as RoleFilter)} items={roles} />
 
       {filtered.length === 0 && (
-        <Text size="sm" c="var(--ink-3)" py="md"><Trans>No shows match.</Trans></Text>
+        total === 0 ? (
+          <EmptyState compact mood="asleep" title={t`No shows yet`} />
+        ) : (
+          <EmptyState
+            compact
+            mood="asking"
+            title={search.trim() ? t`No shows match "${search}"` : t`No shows in this role`}
+            actionLabel={t`Clear filters`}
+            onAction={() => {
+              setSearch('')
+              setRoleFilter('all')
+            }}
+          />
+        )
       )}
 
       <div style={{ overflowX: 'hidden' }}>
@@ -399,7 +469,7 @@ function AnimeSignalsPanel() {
       </div>
 
       <Text size="xs" c="var(--ink-3)">
-        <Trans>Showing {shown} of {total}</Trans>
+        {shown > 0 && <Trans>Showing {shown} of {total}</Trans>}
       </Text>
     </Stack>
   )
@@ -408,10 +478,12 @@ function AnimeSignalsPanel() {
 type ClearAction = 'clear-suppression' | 'clear-exposure' | 'clear-sentiment'
 
 /** One row of filter chips with their counts. */
-function SegmentFilters({ value, onChange, items }: {
+function SegmentFilters({ value, onChange, items, pending }: {
   value: string
   onChange: (value: string) => void
   items: { value: string; label: string; count: number }[]
+  /** Counts stay blank until the list has loaded. */
+  pending?: boolean
 }) {
   return (
     <TagChips>
@@ -419,7 +491,7 @@ function SegmentFilters({ value, onChange, items }: {
         <TagChip
           key={item.value}
           active={value === item.value}
-          count={item.count}
+          count={pending ? undefined : item.count}
           onClick={() => onChange(item.value)}
         >
           {item.label}

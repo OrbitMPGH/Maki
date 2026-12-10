@@ -16,7 +16,7 @@ export function SeriesReviews({ ids }: { ids: ReviewIds }) {
   const [opened, setOpened] = useState(false)
   // Stays set after the drawer closes, so the list doesn't blank out under the close transition.
   const [requested, setRequested] = useState(false)
-  const { data, isLoading, isError } = useSeriesReviews(ids, requested)
+  const { data, isLoading, isError, error, refetch } = useSeriesReviews(ids, requested)
   const empty = data && data.reviews.length === 0 && data.quickTakes.length === 0 && data.unavailable.length === 0
 
   return (
@@ -49,7 +49,7 @@ export function SeriesReviews({ ids }: { ids: ReviewIds }) {
       >
         <Stack gap="md" pb="xl">
           <div>
-            <ReviewList data={data} isLoading={isLoading} isError={isError} />
+            <ReviewList data={data} isLoading={isLoading} isError={isError} error={error} onRetry={refetch} />
             {empty && (
               <Text size="sm" c="var(--ink-4)">
                 <Trans>Nobody has reviewed this yet.</Trans>

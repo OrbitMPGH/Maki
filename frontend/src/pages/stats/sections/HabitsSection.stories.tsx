@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
 import { http } from 'msw'
-import { api, neverResolve } from '../../../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../../../.storybook/mocks/api'
 import { activityHandler, sectionProps, standingHandler } from '../../../../.storybook/mocks/insights'
 import HabitsSection from './HabitsSection'
 
@@ -50,4 +50,12 @@ export const ReadTrackingOff: Story = {
 
 export const Loading: Story = {
   parameters: { msw: [http.get(api('/stats/standing'), () => neverResolve())] },
+}
+
+export const LoadFailed: Story = {
+  parameters: { msw: [http.get(api('/stats/standing'), () => failWith(500))] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load your habits")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
+  },
 }

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { api, failWith } from '../../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import { DeclinedReleasesModal } from './DeclinedReleasesModal'
 
 const meta = {
@@ -44,6 +44,24 @@ export const Empty: Story = {
   play: async ({ canvasElement }) => {
     const modal = await modalOf(canvasElement)
     await expect(await modal.findByText('No declined releases')).toBeVisible()
+  },
+}
+
+export const Loading: Story = {
+  parameters: { msw: settingsMsw(http.get(api('/upgrades/proposals'), () => neverResolve())) },
+  play: async ({ canvasElement }) => {
+    const modal = await modalOf(canvasElement)
+    await waitFor(() => expect(canvasElement.ownerDocument.querySelector('[role="dialog"] [aria-busy]')).not.toBeNull())
+    await expect(modal.queryByText('No declined releases')).toBeNull()
+  },
+}
+
+export const LoadFailed: Story = {
+  parameters: { msw: settingsMsw(http.get(api('/upgrades/proposals'), () => failWith(500))) },
+  play: async ({ canvasElement }) => {
+    const modal = await modalOf(canvasElement)
+    await expect(await modal.findByText("Couldn't load declined releases")).toBeVisible()
+    await expect(modal.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 

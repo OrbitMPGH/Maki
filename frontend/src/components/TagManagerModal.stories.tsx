@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, failWith } from '../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import { libraryHandlers } from '../../.storybook/mocks/library'
 import { TagManagerModal } from './TagManagerModal'
 
@@ -32,6 +32,24 @@ export const Empty: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogIn(canvasElement)
     await expect(await within(dialog).findByText('No tags yet')).toBeVisible()
+  },
+}
+
+export const Loading: Story = {
+  parameters: { msw: [http.get(api('/tags'), () => neverResolve()), ...libraryHandlers] },
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogIn(canvasElement)
+    await expect(await within(dialog).findByRole('textbox', { name: 'New tag…' })).toBeVisible()
+    await expect(within(dialog).queryByText('No tags yet')).toBeNull()
+  },
+}
+
+export const LoadFailed: Story = {
+  parameters: { msw: [http.get(api('/tags'), () => failWith(500)), ...libraryHandlers] },
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogIn(canvasElement)
+    await expect(await within(dialog).findByText("Couldn't load your tags")).toBeVisible()
+    await expect(within(dialog).getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 

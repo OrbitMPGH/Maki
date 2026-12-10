@@ -1,9 +1,15 @@
 import '../../styles/page-conversion.css'
-import { Box, Group, Skeleton, Stack, Text } from '@mantine/core'
+import type { ReactNode } from 'react'
+import { Box, Button, Group, Skeleton, Stack, Text } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
+import { ApiError } from '../../api/client'
+import { errorText } from '../../api/errorText'
 import { usePageSplitPreview, usePreviewPage } from '../../api/pageConversion'
 import { formatNumber } from '../../format'
+import { EmptyState } from '../ui/EmptyState'
+import { ListError, listState } from '../ui/ListState'
+import { Note } from '../ui/Note'
 
 const HEIGHT_DEBOUNCE_MS = 400
 const STRIP_WIDTH = 140
@@ -24,16 +30,48 @@ export function SplitPreview({ height }: { height: number }) {
       : null,
   )
 
-  if (preview.isError) {
+  // The server answers 404 when the library has no archive to take a page from.
+  const noPage = !data && preview.error instanceof ApiError && preview.error.status === 404
+  const phase = noPage ? 'empty' : listState(preview)
+
+  if (phase === 'pending') {
     return (
-      <Text size="sm" c="var(--ink-3)">
-        <Trans>No page to preview yet. The preview uses the tallest page in your library.</Trans>
-      </Text>
+      <StripBeside strip={<Skeleton height={VIEW_HEIGHT} width={STRIP_WIDTH} radius="sm" />}>
+        <Skeleton h={14} w={180} radius="sm" />
+        <Skeleton h={14} w={220} radius="sm" />
+        <Skeleton h={14} w={160} radius="sm" />
+      </StripBeside>
     )
   }
-
-  if (!data) {
-    return <Skeleton height={VIEW_HEIGHT} width={STRIP_WIDTH} radius="sm" />
+  if (phase === 'empty' || phase === 'offline' || phase === 'error' || !data) {
+    return (
+      <StripBeside
+        strip={
+          <Box
+            w={STRIP_WIDTH + 2}
+            h={VIEW_HEIGHT}
+            style={{
+              border: '1px dashed var(--border-strong)',
+              borderRadius: 'var(--mantine-radius-sm)',
+              background: 'var(--surface-sunken)',
+            }}
+          />
+        }
+      >
+        {phase === 'error' ? (
+          <ListError title={t`Couldn't load the preview`} error={preview.error} onRetry={preview.refetch} />
+        ) : phase === 'offline' ? (
+          <EmptyState compact title={t`Not available offline`} />
+        ) : (
+          <EmptyState
+            compact
+            mood="asleep"
+            title={t`No page to preview yet.`}
+            description={t`The preview uses the tallest page in your library.`}
+          />
+        )}
+      </StripBeside>
+    )
   }
 
   const { seriesTitle, chapterLabel } = data.sample
@@ -59,6 +97,9 @@ export function SplitPreview({ height }: { height: number }) {
         }}
       >
         <Box pos="relative" w={STRIP_WIDTH} h={scaled}>
+          {!image.data && !image.isError && (
+            <Skeleton pos="absolute" inset={0} h="100%" radius={0} aria-hidden />
+          )}
           {image.data && (
             <img
               src={image.data.url}
@@ -108,6 +149,33 @@ export function SplitPreview({ height }: { height: number }) {
             <Plural value={pieces} one="Becomes # page." other="Becomes # pages. Each dashed line is a cut." />
           )}
         </Text>
+        {image.isError && !image.data && (
+          <Note
+            tone="danger"
+            role="alert"
+            action={
+              <Button size="xs" variant="subtle" onClick={() => void image.refetch()}>
+                <Trans>Retry</Trans>
+              </Button>
+            }
+          >
+            <Trans>Couldn't load the page image.</Trans> {errorText(image.error)}
+          </Note>
+        )}
+      </Stack>
+    </Group>
+  )
+}
+
+/** The strip's place and the text column beside it, held while there is no page to show. */
+function StripBeside({ strip, children }: { strip: ReactNode; children: ReactNode }) {
+  return (
+    <Group align="flex-start" gap="md" wrap="nowrap">
+      <Box style={{ flexShrink: 0 }} aria-hidden>
+        {strip}
+      </Box>
+      <Stack gap={8} style={{ flex: 1, minWidth: 0 }}>
+        {children}
       </Stack>
     </Group>
   )

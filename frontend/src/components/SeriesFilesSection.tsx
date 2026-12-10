@@ -36,6 +36,7 @@ import { LinkFileToChaptersModal } from './LinkFileToChaptersModal'
 import { RelinkFilesModal } from './RelinkFilesModal'
 import { SectionHeader } from './ui/SectionHeader'
 import { EmptyState } from './ui/EmptyState'
+import { ListError } from './ui/ListState'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 
 /** ["1", ..., "8", "8.5", "10"] → "1–8, 8.5, 10": whole-number runs collapse, so a long list never cuts mid-number. */
@@ -239,6 +240,8 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
           </Panel>
         ) : !files && isOfflineUnavailable(filesError) ? (
           <EmptyState compact framed art="offline" title={t`Not available offline`} />
+        ) : !files && filesError ? (
+          <ListError title={t`Couldn't load the series folder`} error={filesError} onRetry={refetch} />
         ) : !files || files.length === 0 ? (
           <EmptyState compact framed mood="asleep" title={t`No files in the series folder.`} />
         ) : (

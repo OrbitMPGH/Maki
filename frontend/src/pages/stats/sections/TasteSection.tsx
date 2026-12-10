@@ -4,6 +4,8 @@ import { Select, Trans, useLingui } from '@lingui/react/macro'
 import { useActivityStats } from '../../../api/hooks'
 import { useStatsInsights, useStatsStanding } from '../../../api/stats'
 import { EmptyState } from '../../../components/ui/EmptyState'
+import { listState } from '../../../components/ui/ListState'
+import { StatsFailed } from '../StatsFailed'
 import { Panel } from '../../../components/ui/Panel'
 import { PanelTitle } from '../../../components/ui/PanelTitle'
 import { TagChip, TagChips } from '../../../components/ui/TagChip'
@@ -31,9 +33,12 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
   const { t, i18n } = useLingui()
   const label = useNameLabel()
 
-  const { data: activity } = useActivityStats(range.from, range.to, userId)
-  const { data: insights } = useStatsInsights(range.from, range.to, userId, !!activity?.readTrackingAvailable)
-  const { data: standing } = useStatsStanding(userId, !!activity?.readTrackingAvailable)
+  const activityQuery = useActivityStats(range.from, range.to, userId)
+  const { data: activity } = activityQuery
+  const insightsQuery = useStatsInsights(range.from, range.to, userId, !!activity?.readTrackingAvailable)
+  const { data: insights } = insightsQuery
+  const standingQuery = useStatsStanding(userId, !!activity?.readTrackingAvailable)
+  const { data: standing } = standingQuery
 
   const taste = insights?.taste
 
@@ -122,6 +127,23 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
     )
   }
 
+  // The tag panel and the section's gate read activity, so its failure replaces the section. The
+  // other panels read insights or standing; one of those failing says so in its own panels and
+  // leaves the rest.
+  const failedOf = (q: { data: unknown; isError: boolean }) => {
+    const phase = listState(q)
+    return phase === 'error' || phase === 'offline'
+  }
+  if (failedOf(activityQuery)) {
+    return <StatsFailed title={t`Couldn't load your taste`} query={activityQuery} />
+  }
+  const insightsFailed = failedOf(insightsQuery)
+  const standingFailed = failedOf(standingQuery)
+  const insightsError = (
+    <StatsFailed inCard title={t`Couldn't load your reading insights`} query={insightsQuery} />
+  )
+  const standingError = <StatsFailed inCard title={t`Couldn't load your ratings`} query={standingQuery} />
+
   const ratings = standing?.ratings ?? null
 
   const quiet =
@@ -200,7 +222,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
             <Trans>Share of chapters read minus share of the library.</Trans>
           </p>
           {!taste ? (
-            <ChartSkeleton h={200} />
+            insightsFailed ? insightsError : <ChartSkeleton h={200} />
           ) : taste.lean.length === 0 ? (
             <EmptyState compact mood="asleep" title={t`Not enough genre data yet`} />
           ) : (
@@ -240,7 +262,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
             </p>
           )}
           {standing === undefined ? (
-            <ChartSkeleton h={200} />
+            standingFailed ? standingError : <ChartSkeleton h={200} />
           ) : !ratings ? (
             <EmptyState compact mood="asking" title={t`Rate a few series to compare yourself with the crowd.`} />
           ) : (
@@ -268,7 +290,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
               <>
                 <PanelTitle><Trans>Type mix</Trans></PanelTitle>
                 {!taste ? (
-                  <ChartSkeleton h={120} />
+                  insightsFailed ? insightsError : <ChartSkeleton h={120} />
                 ) : typeItems.length === 0 ? (
                   <EmptyState compact mood="asleep" title={t`No type data yet`} />
                 ) : (
@@ -288,7 +310,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
                   <PanelTitle><Trans>Demographic</Trans></PanelTitle>
                 )}
                 {!taste ? (
-                  <ChartSkeleton h={120} />
+                  insightsFailed ? insightsError : <ChartSkeleton h={120} />
                 ) : demographicItems.length === 0 ? (
                   <EmptyState compact mood="asleep" title={t`No demographic data yet`} />
                 ) : (
@@ -303,7 +325,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
           <Panel p="md">
             <PanelTitle><Trans>Era</Trans></PanelTitle>
             {!taste ? (
-              <ChartSkeleton h={140} />
+              insightsFailed ? insightsError : <ChartSkeleton h={140} />
             ) : eraTotal === 0 ? (
               <EmptyState compact mood="asleep" title={t`No release-year data yet`} />
             ) : (
@@ -323,7 +345,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
         <Panel p="md">
           <PanelTitle><Trans>Creators you return to</Trans></PanelTitle>
           {standing === undefined ? (
-            <ChartSkeleton h={140} />
+            standingFailed ? standingError : <ChartSkeleton h={140} />
           ) : (standing.creators ?? []).length === 0 ? (
             <EmptyState compact mood="asleep" title={t`No repeat creators yet`} />
           ) : (

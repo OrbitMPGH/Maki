@@ -154,7 +154,15 @@ export const NothingResolved: Story = {
   parameters: { msw: [noRequests] },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('tab', { name: 'Resolved' }))
-    await expect(await canvas.findByText('Nothing here')).toBeVisible()
+    await expect(await canvas.findByText('No resolved requests')).toBeVisible()
+  },
+}
+
+export const NoRequestsAtAll: Story = {
+  parameters: { msw: [noRequests] },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('tab', { name: 'All' }))
+    await expect(await canvas.findByText('No requests yet')).toBeVisible()
   },
 }
 

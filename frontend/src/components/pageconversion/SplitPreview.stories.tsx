@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api } from '../../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { SplitPreview } from './SplitPreview'
 
@@ -35,8 +35,29 @@ export const OneCutAtTheMaximum: Story = {
 export const NothingToPreview: Story = {
   parameters: { msw: settingsMsw(http.get(api('/pageconversion/split'), () => new HttpResponse(null, { status: 404 }))) },
   play: async ({ canvas }) => {
-    await expect(
-      await canvas.findByText('No page to preview yet. The preview uses the tallest page in your library.'),
-    ).toBeVisible()
+    await expect(await canvas.findByText('No page to preview yet.')).toBeVisible()
+  },
+}
+
+export const Loading: Story = {
+  parameters: { msw: settingsMsw(http.get(api('/pageconversion/split'), () => neverResolve())) },
+}
+
+export const LoadFailed: Story = {
+  parameters: { msw: settingsMsw(http.get(api('/pageconversion/split'), () => failWith(500, 'The archive could not be read'))) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load the preview")).toBeVisible()
+    await expect(canvas.getByText('The archive could not be read')).toBeVisible()
+    await expect(canvas.queryByText('No page to preview yet.')).toBeNull()
+  },
+}
+
+export const PageImageFails: Story = {
+  parameters: {
+    msw: settingsMsw(http.get(api('/pageconversion/preview/:fileId/:page'), () => failWith(500, 'The page could not be decoded'))),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Tower of the Long Night')).toBeVisible()
+    await expect(await canvas.findByText(/Couldn't load the page image/)).toBeVisible()
   },
 }

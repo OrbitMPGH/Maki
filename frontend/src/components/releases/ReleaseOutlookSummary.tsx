@@ -1,4 +1,4 @@
-import { Divider, Group, Stack, Text, Tooltip } from '@mantine/core'
+import { Divider, Group, Skeleton, Stack, Text, Tooltip } from '@mantine/core'
 import { IconCalendarEvent } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -8,12 +8,14 @@ import { useLabel } from '../../i18n-context'
 import { PanelTitle } from '../ui/PanelTitle'
 import { LightBadge } from '../series/lightMantine'
 import { relativeTime } from '../ui/time'
+import { Note } from '../ui/Note'
+import { ListError, listState } from '../ui/ListState'
 import { CONFIDENCE_LABEL, REFRESH_TIER_TEXT } from './outlookText'
 
 /** Why the refresh skips a series, when the page can tell: no enabled source, or finished and caught up. */
 export type OutlookIdleReason = 'noSource' | 'finished'
 
-/** The series page's "Next chapter" block. Renders nothing until the outlook has loaded. */
+/** The series page's "Next chapter" block. Holds its place with bars while the outlook loads. */
 export function ReleaseOutlookSummary({
   seriesId,
   divided,
@@ -23,11 +25,33 @@ export function ReleaseOutlookSummary({
   divided?: boolean
   idleReason?: OutlookIdleReason
 }) {
-  const { data } = useSeriesOutlook(seriesId)
-  if (!data) return null
+  const { t } = useLingui()
+  const outlook = useSeriesOutlook(seriesId)
+  const phase = listState(outlook)
   return (
     <>
-      <ReleaseOutlookView outlook={data} idleReason={idleReason} />
+      {outlook.data ? (
+        <ReleaseOutlookView outlook={outlook.data} idleReason={idleReason} />
+      ) : (
+        <Stack gap={6} className="release-outlook">
+          <PanelTitle>
+            <Trans>Next chapter</Trans>
+          </PanelTitle>
+          {phase === 'pending' ? (
+            <Stack gap={8} className="delayed-fallback" aria-busy>
+              <Skeleton h={14} w="60%" radius="sm" />
+              <Skeleton h={12} w="80%" radius="sm" />
+              <Skeleton h={12} w="70%" radius="sm" />
+            </Stack>
+          ) : phase === 'offline' ? (
+            <Note tone="neutral">
+              <Trans>Not available offline</Trans>
+            </Note>
+          ) : (
+            <ListError title={t`Couldn't load the release outlook`} error={outlook.error} onRetry={outlook.refetch} />
+          )}
+        </Stack>
+      )}
       {divided && <Divider my="md" color="var(--hairline)" />}
     </>
   )

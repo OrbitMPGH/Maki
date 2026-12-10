@@ -28,6 +28,8 @@ import { SettingsSection } from '../../pages/settings/SettingsSection'
 import { MonoValue } from '../ui/MonoValue'
 import { Note } from '../ui/Note'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { EmptyState } from '../ui/EmptyState'
+import { ListError, listState, type ListQuery } from '../ui/ListState'
 import { savedToast, useSliceSync } from '../../pages/settings/sharedRecord'
 import { SettingsNumberInput } from './SettingsNumberInput'
 import { SettingsRow, SettingsRows } from './SettingsRow'
@@ -48,7 +50,8 @@ type LockoutSlice = Pick<SecuritySettings, 'lockoutMaxAttempts' | 'lockoutMinute
 type NetworkSlice = Pick<SecuritySettings, 'requireHttps' | 'trustedProxies'>
 
 function useSecuritySlice<S extends object>(pick: (s: SecuritySettings) => S) {
-  const { data } = useSecuritySettings()
+  const query = useSecuritySettings()
+  const { data } = query
   const save = useSaveSecuritySettings()
   const [draft, setDraft] = useState<S | null>(null)
   const [discarded, discard] = useReducer((n: number) => n + 1, 0)
@@ -70,18 +73,27 @@ function useSecuritySlice<S extends object>(pick: (s: SecuritySettings) => S) {
       },
     )
   }
-  return { draft, saved: slice, setDraft, dirty, saving: save.isPending, discard, commit }
+  return { draft, saved: slice, setDraft, dirty, saving: save.isPending, discard, commit, query }
 }
 
 export function SecuritySection() {
   const { t } = useLingui()
-  const { draft, setDraft, dirty, saving, discard, commit } = useSecuritySlice<LockoutSlice>((s) => ({
+  const { draft, setDraft, dirty, saving, discard, commit, query } = useSecuritySlice<LockoutSlice>((s) => ({
     lockoutMaxAttempts: s.lockoutMaxAttempts,
     lockoutMinutes: s.lockoutMinutes,
     sessionDays: s.sessionDays,
   }))
 
-  if (!draft) return <SecurityCardShell id="security" title={<Trans>Sign-in policy</Trans>} />
+  if (!draft) {
+    return (
+      <SecurityCardShell
+        id="security"
+        title={<Trans>Sign-in policy</Trans>}
+        query={query}
+        errorTitle={t`Couldn't load the sign-in policy`}
+      />
+    )
+  }
 
   return (
     <SettingsSection
@@ -142,11 +154,32 @@ export function SecuritySection() {
   )
 }
 
-/** The card's frame while its record loads, so a deep link has a target to scroll to. */
-function SecurityCardShell({ id, title }: { id: string; title: ReactNode }) {
+/**
+ * The card's frame while its record loads, so a deep link has a target to scroll to. If the record
+ * failed to load, the frame stays and says so.
+ */
+function SecurityCardShell({
+  id,
+  title,
+  query,
+  errorTitle,
+}: {
+  id: string
+  title: ReactNode
+  query: ListQuery
+  errorTitle: string
+}) {
+  const { t } = useLingui()
+  const phase = listState(query)
   return (
     <SettingsSection id={id} title={title}>
-      <Skeleton height={36} radius="md" />
+      {phase === 'error' ? (
+        <ListError title={errorTitle} error={query.error} onRetry={query.refetch} />
+      ) : phase === 'offline' ? (
+        <EmptyState compact title={t`Not available offline`} />
+      ) : (
+        <Skeleton height={36} radius="md" className="delayed-fallback" />
+      )}
     </SettingsSection>
   )
 }
@@ -157,14 +190,24 @@ function SecurityCardShell({ id, title }: { id: string; title: ReactNode }) {
  */
 export function SignInPageSection() {
   const { t } = useLingui()
-  const { data } = useSignInPageSettings()
+  const query = useSignInPageSettings()
+  const { data } = query
   const save = useSaveSignInPageSettings()
   const [coverMosaic, setCoverMosaic] = useState(false)
   const [discarded, discard] = useReducer((n: number) => n + 1, 0)
 
   useSliceSync(data, (slice) => setCoverMosaic(slice.coverMosaic), discarded)
 
-  if (!data) return <SecurityCardShell id="signin-page" title={<Trans>Sign-in page</Trans>} />
+  if (!data) {
+    return (
+      <SecurityCardShell
+        id="signin-page"
+        title={<Trans>Sign-in page</Trans>}
+        query={query}
+        errorTitle={t`Couldn't load the sign-in page settings`}
+      />
+    )
+  }
 
   return (
     <SettingsSection
@@ -197,7 +240,7 @@ const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]']
 
 export function NetworkSection() {
   const { t } = useLingui()
-  const { draft, saved, setDraft, dirty, saving, discard, commit } = useSecuritySlice<NetworkSlice>((s) => ({
+  const { draft, saved, setDraft, dirty, saving, discard, commit, query } = useSecuritySlice<NetworkSlice>((s) => ({
     requireHttps: s.requireHttps,
     trustedProxies: s.trustedProxies,
   }))
@@ -212,7 +255,16 @@ export function NetworkSection() {
     if (configuredNetworkAccess !== undefined) setAllowNetwork(configuredNetworkAccess)
   }, [configuredNetworkAccess])
 
-  if (!draft) return <SecurityCardShell id="network" title={<Trans>Network</Trans>} />
+  if (!draft) {
+    return (
+      <SecurityCardShell
+        id="network"
+        title={<Trans>Network</Trans>}
+        query={query}
+        errorTitle={t`Couldn't load the network settings`}
+      />
+    )
+  }
 
   // Sign-in is refused over plain HTTP once this is on, so switching it on from an http page that
   // is not loopback locks the admin out of this very address after the restart.
@@ -368,7 +420,8 @@ function normalizeAuthority(value: string) {
  */
 export function OidcSection() {
   const { t } = useLingui()
-  const { data } = useOidcSettings()
+  const query = useOidcSettings()
+  const { data } = query
   const save = useSaveOidcSettings()
   const [draft, setDraft] = useState<OidcSettings | null>(null)
   const [confirmingIssuer, setConfirmingIssuer] = useState(false)
@@ -378,7 +431,16 @@ export function OidcSection() {
     if (data) setDraft(data)
   }, [data])
 
-  if (!draft) return null
+  if (!draft) {
+    return (
+      <SecurityCardShell
+        id="oidc"
+        title={<Trans>Single sign-on</Trans>}
+        query={query}
+        errorTitle={t`Couldn't load the single sign-on settings`}
+      />
+    )
+  }
 
   const dirty = data !== undefined && JSON.stringify(draft) !== JSON.stringify(data)
   const mapsPermissions = Boolean(draft.adminClaim.trim() || draft.permissionClaim.trim())

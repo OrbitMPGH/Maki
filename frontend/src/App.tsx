@@ -865,6 +865,7 @@ function StartPageRedirect({
   discoverAvailable: boolean
   discoverKnown: boolean
 }) {
+  // list-state: only picks a redirect; a failed load resolves to the default start page
   const { data: ui, isPending } = useUiSettings()
 
   if (isPending || (ui?.startPage === 'discover' && !discoverKnown)) {

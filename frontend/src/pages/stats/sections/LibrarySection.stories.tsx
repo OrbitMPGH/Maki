@@ -73,7 +73,15 @@ export const Loading: Story = {
 export const LoadFailed: Story = {
   parameters: { msw: [http.get(api('/stats/library'), () => failWith(500))] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Could not load library stats')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Try again' })).toBeVisible()
+    await expect(await canvas.findByText("Couldn't load library stats")).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible()
+  },
+}
+
+export const GrowthFailed: Story = {
+  parameters: { msw: [http.get(api('/stats/library/growth'), () => failWith(500))] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load library growth")).toBeVisible()
+    await expect(canvas.queryByText('Nothing to show yet.')).toBeNull()
   },
 }

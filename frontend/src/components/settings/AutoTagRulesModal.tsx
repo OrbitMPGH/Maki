@@ -19,6 +19,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { DrillPanes } from '../ui/DrillPanes'
 import { DrillBack, DrillChoices, DrillRow, useDrillPages } from '../ui/DrillPanel'
 import { EmptyState } from '../ui/EmptyState'
+import { ListState, SkeletonRows } from '../ui/ListState'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { ConditionFieldPage, ConditionGroupRows } from './RuleConditions'
 import { conditionParents, groupsOf, savedGroups, useGroupsSummary } from './conditionGroups'
@@ -73,7 +74,8 @@ export function AutoTagRulesModal({ opened, onClose }: { opened: boolean; onClos
 
 function RuleList({ onAdd, onEdit }: { onAdd: () => void; onEdit: (rule: AutoTagRule) => void }) {
   const { t } = useLingui()
-  const { data: rules, isLoading } = useAutoTagRules()
+  const rulesQuery = useAutoTagRules()
+  const rules = rulesQuery.data
   const { data: tags } = useTags()
   const summary = useGroupsSummary()
   const save = useSaveAutoTagRule()
@@ -89,13 +91,13 @@ function RuleList({ onAdd, onEdit }: { onAdd: () => void; onEdit: (rule: AutoTag
 
   return (
     <Stack gap="sm">
-      {!isLoading && (rules ?? []).length === 0 ? (
-        <EmptyState
-          compact
-          title={t`No rules yet`}
-        />
-      ) : (
-        (rules ?? []).map((rule) => {
+      <ListState
+        query={rulesQuery}
+        skeleton={<SkeletonRows rows={2} height={44} />}
+        errorTitle={t`Couldn't load your rules`}
+        empty={<EmptyState compact mood="asleep" title={t`No rules yet`} />}
+      >
+        {(rules ?? []).map((rule) => {
           const tag = tagOf(rule)
           return (
             <Group key={rule.id} gap="sm" wrap="nowrap" align="flex-start">
@@ -150,8 +152,8 @@ function RuleList({ onAdd, onEdit }: { onAdd: () => void; onEdit: (rule: AutoTag
               </Group>
             </Group>
           )
-        })
-      )}
+        })}
+      </ListState>
 
       <ModalFooter>
         <Button leftSection={<IconPlus size={16} />} onClick={onAdd}>

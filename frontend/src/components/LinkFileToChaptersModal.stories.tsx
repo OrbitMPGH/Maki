@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, neverResolve } from '../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import { chaptersFor, filesFor, seriesMsw } from '../../.storybook/mocks/series'
 import { LinkFileToChaptersModal } from './LinkFileToChaptersModal'
 
@@ -62,6 +62,15 @@ export const NoChapters: Story = {
 
 export const LoadingChapters: Story = {
   parameters: { msw: seriesMsw(http.get(api('/chapter'), () => neverResolve())) },
+}
+
+export const LoadFailed: Story = {
+  parameters: { msw: seriesMsw(http.get(api('/chapter'), () => failWith(500))) },
+  play: async ({ canvasElement }) => {
+    const dialog = within(await dialogOf(canvasElement))
+    await expect(await dialog.findByText("Couldn't load this series' chapters")).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Retry' })).toBeVisible()
+  },
 }
 
 export const NewChapter: Story = {

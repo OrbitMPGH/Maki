@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api, neverResolve } from '../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import { seriesMsw } from '../../.storybook/mocks/series'
 import { LinkChaptersModal } from './LinkChaptersModal'
 
@@ -51,4 +51,14 @@ export const NoFiles: Story = {
 
 export const LoadingFiles: Story = {
   parameters: { msw: seriesMsw(http.get(api('/series/:id/files'), () => neverResolve())) },
+}
+
+export const LoadFailed: Story = {
+  parameters: { msw: seriesMsw(http.get(api('/series/:id/files'), () => failWith(500, 'The folder could not be read'))) },
+  play: async ({ canvasElement }) => {
+    const dialog = within(await dialogOf(canvasElement))
+    await expect(await dialog.findByText("Couldn't load the series folder")).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Retry' })).toBeVisible()
+    await expect(dialog.queryByText('No files found in the series folder.')).toBeNull()
+  },
 }

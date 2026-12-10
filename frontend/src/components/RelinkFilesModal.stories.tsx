@@ -50,6 +50,7 @@ export const Planning: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
     await expect(await within(dialog).findByText(/Reading the folder and every volume archive/)).toBeVisible()
+    await expect(within(dialog).getByRole('button', { name: 'Relink' })).toBeDisabled()
   },
 }
 
@@ -58,6 +59,7 @@ export const PlanFails: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
     await expect(await within(dialog).findByText('Could not build a plan for this series.')).toBeVisible()
+    await expect(within(dialog).getByRole('button', { name: 'Relink' })).toBeDisabled()
   },
 }
 

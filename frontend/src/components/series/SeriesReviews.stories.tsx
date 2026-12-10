@@ -92,7 +92,7 @@ export const ServerError: Story = {
   parameters: { msw: reviewsFor(() => failWith(502, 'Bad gateway')) },
   play: async (context) => {
     const drawer = await openDrawer(context)
-    const line = await within(drawer).findByText("Reviews couldn't be loaded right now.")
+    const line = await within(drawer).findByText("Couldn't load reviews")
     await waitFor(() => expect(line).toBeVisible())
   },
 }

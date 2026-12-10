@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
 import { http } from 'msw'
 import '@mantine/charts/styles.css'
-import { api, neverResolve } from '../../../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../../../.storybook/mocks/api'
 import {
   activityHandler,
   insightsHandler,
@@ -65,4 +65,12 @@ export const ReadTrackingOff: Story = {
 
 export const Loading: Story = {
   parameters: { msw: [progressSummaryHandler(progressSummaryRich), http.get(api('/stats/insights'), () => neverResolve())] },
+}
+
+export const LoadFailed: Story = {
+  parameters: { msw: [progressSummaryHandler(progressSummaryRich), http.get(api('/stats/insights'), () => failWith(500))] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load your reading rhythm")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
+  },
 }

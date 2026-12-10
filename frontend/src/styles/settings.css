@@ -119,6 +119,9 @@ button.settings-row-head:hover,
 .users-switch-row .mantine-Switch-labelWrapper {
   flex: 1;
 }
+.users-load-error {
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+}
 .users-table thead th:first-child,
 .users-table tbody td:first-child {
   padding-left: var(--mantine-spacing-lg);
