@@ -351,10 +351,16 @@ a:focus-visible > .taste-cover {
   }
 }
 /* A phone shows about two and a half themes, so the cut one says the strip goes on. The name takes
-   two lines rather than an ellipsis at that width. */
+   two lines rather than an ellipsis at that width, and the share moves under it. */
 @media (max-width: 36em) {
   .taste-theme-row {
-    max-width: 11rem;
+    max-width: 10rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    padding-inline: 12px;
+  }
+  .taste-theme-pct {
+    text-align: start;
   }
   .taste-theme-name {
     display: -webkit-box;
