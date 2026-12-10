@@ -11913,7 +11913,8 @@ button.step-strip-item:disabled {
 .step-strip-item[data-state='current'] .step-strip-hint {
   color: var(--ink-3);
 }
-.step-strip-hint[data-tone='warn'] {
+/* Beats the current step's ink-3 above, so a warning stays amber on the step it belongs to. */
+.step-strip-item .step-strip-hint[data-tone='warn'] {
   color: var(--warn);
 }
 .import-root-select {
