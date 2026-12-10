@@ -23,6 +23,14 @@ const open = (chapterId: number) => ({ router: { path: '/read/:chapterId', initi
 
 const withManifest = (manifest: ReaderManifest) => http.get(api('/reader/chapter/:id'), () => HttpResponse.json(manifest))
 
+/** The chapter request fails once, then hangs, so Try again stays in its loading state. Reset per story. */
+let chapterRequests = 0
+const failOnceThenHang = (fail: () => Response) =>
+  http.get(api('/reader/chapter/:id'), () => (chapterRequests++ === 0 ? fail() : neverResolve()))
+const resetChapterRequests = () => {
+  chapterRequests = 0
+}
+
 type PlayArgs = Parameters<NonNullable<Story['play']>>[0]
 
 /** A tap in the middle of the page is what summons the toolbars. */
@@ -527,14 +535,36 @@ export const NoReadableFile: Story = {
   },
 }
 
+/** Try again hands over to the loading page while the chapter reloads, so it can't be pressed twice. */
 export const LoadFailed: Story = {
   parameters: {
     ...open(1132),
-    msw: [http.get(api('/reader/chapter/:id'), () => failWith(500, 'The archive could not be opened'))],
+    msw: [failOnceThenHang(() => failWith(500, 'The archive could not be opened'))],
   },
-  play: async ({ canvas }) => {
+  beforeEach: resetChapterRequests,
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(await canvas.findByText('Could not load this chapter')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Try again' })).toBeVisible()
+    const retry = await canvas.findByRole('button', { name: 'Try again' })
+    await userEvent.click(retry)
+    await waitFor(() => expect(retry).not.toBeInTheDocument())
+    await expect(canvasElement.querySelector('.reader-page-skeleton')).not.toBeNull()
+  },
+}
+
+/** A chapter that isn't saved on this device can still be tried again once the connection is back. */
+export const NotAvailableOffline: Story = {
+  parameters: {
+    ...open(1132),
+    msw: [failOnceThenHang(() => failWith(503, 'Not available offline', 'offline.unavailable'))],
+  },
+  beforeEach: resetChapterRequests,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await expect(await canvas.findByRole('heading', { level: 1, name: 'Not available offline' })).toBeVisible()
+    await expect(canvas.getByRole('link', { name: 'Back to library' })).toBeVisible()
+    const retry = await canvas.findByRole('button', { name: 'Try again' })
+    await userEvent.click(retry)
+    await waitFor(() => expect(retry).not.toBeInTheDocument())
+    await expect(canvasElement.querySelector('.reader-page-skeleton')).not.toBeNull()
   },
 }
 

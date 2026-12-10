@@ -1566,8 +1566,11 @@ export default function ReaderPage() {
               headingOrder={1}
               title={t`Not available offline`}
               description={t`This chapter isn't saved on this device.`}
-              actionLabel={t`Back to library`}
-              actionTo="/library"
+              actionLabel={t`Try again`}
+              onAction={() => void refetch()}
+              actionLoading={isFetching}
+              secondaryActionLabel={t`Back to library`}
+              secondaryActionTo="/library"
             />
           ) : unreadable ? (
             <EmptyState
@@ -1586,6 +1589,7 @@ export default function ReaderPage() {
               title={t`Could not load this chapter`}
               actionLabel={t`Try again`}
               onAction={() => void refetch()}
+              actionLoading={isFetching}
               secondaryActionLabel={t`Back to library`}
               secondaryActionTo="/library"
             />
