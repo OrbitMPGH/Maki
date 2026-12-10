@@ -6616,23 +6616,41 @@ button.site-chip:hover {
 .gloss-term {
   font-weight: var(--fw-semibold);
 }
-/* A popover so it can stay open under the pointer, on the raised layer like menus and popovers. */
+/* A popover so it can stay open under the pointer. It opens over running text, so it is a dark card
+   in both themes: the tooltip slab in light, and one step above the raised layer in dark, with a
+   stronger edge, so its words never read as part of the paragraph under it. */
 [data-mantine-color-scheme] .mantine-Popover-dropdown.gloss-pop {
+  --gloss-ink-hi: #ffffff;
+  --gloss-ink: rgba(255, 255, 255, 0.9);
+  --gloss-ink-2: rgba(255, 255, 255, 0.72);
+  --gloss-rule: rgba(255, 255, 255, 0.16);
   padding: 8px 12px;
-  color: var(--ink);
+  border: 1px solid transparent;
+  background: var(--mantine-color-gray-9);
+  box-shadow: var(--shadow-raised);
+  color: var(--gloss-ink);
   font-size: var(--type-body);
   line-height: 1.55;
 }
+[data-mantine-color-scheme='dark'] .mantine-Popover-dropdown.gloss-pop {
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--surface-raised) 88%, #ffffff);
+  box-shadow: var(--shadow-object);
+}
+.gloss-pop .mantine-Popover-arrow {
+  border-color: inherit;
+  background: inherit;
+}
 .gloss-pop .gloss-term {
-  color: var(--ink-hi);
+  color: var(--gloss-ink-hi);
 }
 .gloss-script {
-  color: var(--ink-2);
+  color: var(--gloss-ink-2);
 }
 .gloss-lang {
   margin-inline-start: auto;
   font-size: var(--type-meta);
-  color: var(--ink-3);
+  color: var(--gloss-ink-2);
 }
 .gloss-def,
 .gloss-note {
@@ -6641,11 +6659,11 @@ button.site-chip:hover {
 }
 .gloss-note {
   padding-bottom: 8px;
-  border-bottom: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--gloss-rule);
 }
 .gloss-entry[data-related] {
   padding-top: 8px;
-  border-top: 1px solid var(--hairline);
+  border-top: 1px solid var(--gloss-rule);
 }
 .filter-bar-excluded {
   margin-inline-start: 6px;
