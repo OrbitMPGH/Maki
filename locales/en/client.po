@@ -364,6 +364,11 @@ msgstr "{0, plural, one {# kept} other {# kept}}"
 msgid "{0, plural, one {# line} other {# lines}}"
 msgstr "{0, plural, one {# line} other {# lines}}"
 
+#. placeholder {0}: review.length
+#: src/components/ImportListsSection.tsx
+msgid "{0, plural, one {# list entry was not added to the library.} other {# list entries were not added to the library.}}"
+msgstr "{0, plural, one {# list entry was not added to the library.} other {# list entries were not added to the library.}}"
+
 #. placeholder {0}: c.looseFiles.length
 #: src/pages/ImportPage.tsx
 msgid "{0, plural, one {# loose file in the root, moved into this folder on import} other {# loose files in the root, moved into this folder on import}}"
@@ -8476,6 +8481,10 @@ msgstr "Couldn't load the network settings"
 msgid "Couldn't load the notes"
 msgstr "Couldn't load the notes"
 
+#: src/pages/reader/NotesMargin.tsx
+msgid "Couldn't load the notes on this chapter."
+msgstr "Couldn't load the notes on this chapter."
+
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the page image."
 msgstr "Couldn't load the page image."
@@ -12679,6 +12688,7 @@ msgid "in the reader"
 msgstr "in the reader"
 
 #: src/pages/HealthPage.tsx
+#: src/pages/ScrobblePage.tsx
 msgid "in under a minute"
 msgstr "in under a minute"
 
@@ -13375,8 +13385,8 @@ msgid "Larger than the auto-grab size limit"
 msgstr "Larger than the auto-grab size limit"
 
 #: src/pages/ScrobblePage.tsx
-msgid "Last {lastSync}"
-msgstr "Last {lastSync}"
+msgid "Last <0/>"
+msgstr "Last <0/>"
 
 #: src/components/CatalogueFilterBar.tsx
 msgid "Last 10 years"
@@ -15797,8 +15807,8 @@ msgid "Next"
 msgstr "Next"
 
 #: src/pages/ScrobblePage.tsx
-msgid "Next {nextSync}"
-msgstr "Next {nextSync}"
+msgid "Next {when}"
+msgstr "Next {when}"
 
 #: src/lib/shortcuts.ts
 msgid "Next bookmark"
@@ -16930,6 +16940,7 @@ msgid "Not supported on this device"
 msgstr "Not supported on this device"
 
 #: src/pages/discover/AnimeSignalsSection.tsx
+#: src/pages/ScrobblePage.tsx
 msgid "Not synced yet"
 msgstr "Not synced yet"
 
@@ -21109,6 +21120,8 @@ msgstr "Retries"
 #: src/pages/HealthPage.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/LibraryPage.tsx
+#: src/pages/PageConversionWizardPage.tsx
+#: src/pages/reader/NotesMargin.tsx
 #: src/pages/ScrobblePage.tsx
 #: src/pages/SeriesDetailPage.tsx
 msgid "Retry"
@@ -23958,8 +23971,8 @@ msgid "Started {label}"
 msgstr "Started {label}"
 
 #: src/pages/HealthPage.tsx
-msgid "Started {time}"
-msgstr "Started {time}"
+msgid "Started <0/>"
+msgstr "Started <0/>"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Starting"
@@ -24055,6 +24068,10 @@ msgstr "Steps"
 #: src/components/series/RatingCheckpointPrompt.tsx
 msgid "Still a {soFar}"
 msgstr "Still a {soFar}"
+
+#: src/auth/OfflineStartPage.tsx
+msgid "Still can't reach the server."
+msgstr "Still can't reach the server."
 
 #. {source} is a site name and is never translated.
 #: src/api/queue.ts
@@ -25607,6 +25624,10 @@ msgstr "This page hit an error"
 msgid "This page is kept as it is."
 msgstr "This page is kept as it is."
 
+#: src/components/LazyOverlay.tsx
+msgid "This part of Maki didn't load. Check the connection and open it again."
+msgstr "This part of Maki didn't load. Check the connection and open it again."
+
 #: src/pages/settings/PageConversionSection.tsx
 msgid "This pass:"
 msgstr "This pass:"
@@ -26758,6 +26779,7 @@ msgstr "Update {latestVersion} available"
 #: src/api/inbox.ts
 #: src/components/NotificationsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
+#: src/pages/settings/SystemCards.tsx
 msgid "Update available"
 msgstr "Update available"
 

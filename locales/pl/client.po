@@ -431,6 +431,11 @@ msgstr "{0, plural, one {Zachowano #} few {Zachowano #} many {Zachowano #} other
 msgid "{0, plural, one {# line} other {# lines}}"
 msgstr "{0, plural, one {# wiersz} few {# wiersze} many {# wierszy} other {# wiersza}}"
 
+#. placeholder {0}: review.length
+#: src/components/ImportListsSection.tsx
+msgid "{0, plural, one {# list entry was not added to the library.} other {# list entries were not added to the library.}}"
+msgstr ""
+
 #. placeholder {0}: c.looseFiles.length
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -10380,6 +10385,10 @@ msgstr ""
 msgid "Couldn't load the notes"
 msgstr ""
 
+#: src/pages/reader/NotesMargin.tsx
+msgid "Couldn't load the notes on this chapter."
+msgstr ""
+
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the page image."
 msgstr ""
@@ -15519,6 +15528,7 @@ msgid "in the reader"
 msgstr "w czytniku"
 
 #: src/pages/HealthPage.tsx
+#: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "in under a minute"
 msgstr "w mniej niż minutę"
@@ -16373,9 +16383,8 @@ msgid "Larger than the auto-grab size limit"
 msgstr "Większe niż limit rozmiaru automatycznego pobierania"
 
 #: src/pages/ScrobblePage.tsx
-#, fuzzy
-msgid "Last {lastSync}"
-msgstr "Ostatnio {lastSync}"
+msgid "Last <0/>"
+msgstr ""
 
 #: src/components/CatalogueFilterBar.tsx
 #, fuzzy
@@ -19348,9 +19357,8 @@ msgid "Next"
 msgstr "Dalej"
 
 #: src/pages/ScrobblePage.tsx
-#, fuzzy
-msgid "Next {nextSync}"
-msgstr "Następna {nextSync}"
+msgid "Next {when}"
+msgstr ""
 
 #: src/lib/shortcuts.ts
 #, fuzzy
@@ -20732,6 +20740,7 @@ msgid "Not supported on this device"
 msgstr "Nieobsługiwane na tym urządzeniu"
 
 #: src/pages/discover/AnimeSignalsSection.tsx
+#: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "Not synced yet"
 msgstr "Jeszcze niezsynchronizowane"
@@ -25862,6 +25871,8 @@ msgstr "Ponowne próby"
 #: src/pages/HealthPage.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/LibraryPage.tsx
+#: src/pages/PageConversionWizardPage.tsx
+#: src/pages/reader/NotesMargin.tsx
 #: src/pages/ScrobblePage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -29354,9 +29365,8 @@ msgid "Started {label}"
 msgstr "Rozpoczęto {label}"
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Started {time}"
-msgstr "Rozpoczęto {time}"
+msgid "Started <0/>"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -29472,6 +29482,10 @@ msgstr "Kroki"
 #, fuzzy
 msgid "Still a {soFar}"
 msgstr "Nadal {soFar}"
+
+#: src/auth/OfflineStartPage.tsx
+msgid "Still can't reach the server."
+msgstr ""
 
 #. {source} is a site name and is never translated.
 #: src/api/queue.ts
@@ -31388,6 +31402,10 @@ msgstr "Na tej stronie wystąpił błąd"
 msgid "This page is kept as it is."
 msgstr "Ta strona zostaje bez zmian."
 
+#: src/components/LazyOverlay.tsx
+msgid "This part of Maki didn't load. Check the connection and open it again."
+msgstr ""
+
 #: src/pages/settings/PageConversionSection.tsx
 #, fuzzy
 msgid "This pass:"
@@ -32802,6 +32820,7 @@ msgstr "Dostępna aktualizacja {latestVersion}"
 #: src/api/inbox.ts
 #: src/components/NotificationsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
+#: src/pages/settings/SystemCards.tsx
 #, fuzzy
 msgid "Update available"
 msgstr "Dostępna aktualizacja"
