@@ -153,6 +153,8 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
   const [toggled, setToggled] = useState<Set<number>>(new Set())
   const [deleting, setDeleting] = useState<{ entries: RecycleBinEntry[]; title: string } | null>(null)
   const [emptying, setEmptying] = useState(false)
+  const deletingCount = deleting?.entries.length ?? 0
+  const deletingTitle = deleting?.title ?? ''
 
   const entries = useMemo(() => bin?.entries ?? [], [bin])
   const days = bin?.retentionDays ?? 14
@@ -321,9 +323,9 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
         opened={deleting !== null}
         onClose={() => setDeleting(null)}
         title={
-          deleting && deleting.entries.length > 1 ? (
+          deletingCount > 1 ? (
             <Plural
-              value={deleting.entries.length}
+              value={deletingCount}
               one="Delete # file permanently?"
               other="Delete # files permanently?"
             />
@@ -358,7 +360,7 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
             </>
           ) : (
             <Text size="sm">
-              <Trans>Every file from {deleting?.title} in the bin goes from disk. This can't be undone.</Trans>
+              <Trans>Every file from {deletingTitle} in the bin goes from disk. This can't be undone.</Trans>
             </Text>
           )}
         </Stack>

@@ -100,3 +100,18 @@ export const DeleteLeftoversAsksFirst: Story = {
     await waitFor(() => expect(applied).toHaveBeenCalledOnce())
   },
 }
+
+/** Escape on the confirm closes only the confirm: Mantine listens for Escape once per open modal. */
+export const EscapeClosesOnlyTheConfirm: Story = {
+  play: async ({ args, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await dialogOf(canvasElement)
+    await userEvent.click(await within(dialog).findByRole('radio', { name: /^Delete them, free/ }))
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Relink \d+ chapters? and delete$/ }))
+    await body.findByRole('dialog', { name: 'Delete 1 file from disk?' })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Delete 1 file from disk?' })).toBeNull())
+    await expect(args.onClose).not.toHaveBeenCalled()
+    await expect(body.getByRole('dialog', { name: 'Relink files' })).toBeVisible()
+  },
+}

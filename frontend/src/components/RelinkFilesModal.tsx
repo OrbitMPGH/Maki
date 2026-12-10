@@ -169,6 +169,7 @@ export function RelinkFilesModal({
       setExcluded(new Set())
       setPinned(new Set())
       setLeftover('keep')
+      setAskDelete(false)
       rowMemory.current.clear()
     }
   }, [opened])
@@ -230,6 +231,7 @@ export function RelinkFilesModal({
   const nothingToDo = plan !== undefined && rows.length === 0 && total === 0 && emptied === 0
 
   const superseded = plan?.files.filter((f) => f.superseded) ?? []
+  const confirming = askDelete && deleting
 
   const confirm = () => {
     apply.mutate(
@@ -264,6 +266,7 @@ export function RelinkFilesModal({
               color: 'var(--warn)',
             })
           }
+          setAskDelete(false)
           onClose()
         },
       },
@@ -271,7 +274,14 @@ export function RelinkFilesModal({
   }
 
   return (
-    <Modal opened={opened} onClose={onClose} title={<ModalHeading title={t`Relink files`} />} size={MODAL_SIZE.wide}>
+    <Modal
+      opened={opened}
+      onClose={onClose}
+      // Mantine listens for Escape once per open modal, so the confirm's Escape would close this one too.
+      closeOnEscape={!confirming}
+      title={<ModalHeading title={t`Relink files`} />}
+      size={MODAL_SIZE.wide}
+    >
       <Stack gap="md">
         {isLoading ? (
           <Group py="md" gap="xs">
@@ -519,7 +529,7 @@ export function RelinkFilesModal({
       </Stack>
 
       <ConfirmDialog
-        opened={askDelete && deleting}
+        opened={confirming}
         onClose={() => setAskDelete(false)}
         title={<Plural value={emptied} one="Delete # file from disk?" other="Delete # files from disk?" />}
         confirmLabel={

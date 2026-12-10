@@ -35,6 +35,7 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
   const [editLabel, setEditLabel] = useState('')
   const [deleting, setDeleting] = useState<{ id: number; label: string; seriesCount: number } | null>(null)
   const deletingSeriesCount = deleting?.seriesCount ?? 0
+  const deletingLabel = deleting?.label
 
   const create = () => {
     const label = newLabel.trim()
@@ -180,7 +181,7 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
       <ConfirmDialog
         opened={deleting !== null}
         onClose={() => setDeleting(null)}
-        title={deleting ? t`Delete ${deleting.label}?` : <Trans>Delete this tag?</Trans>}
+        title={deletingLabel ? t`Delete ${deletingLabel}?` : <Trans>Delete this tag?</Trans>}
         confirmLabel={<Trans>Delete tag</Trans>}
         loading={deleteTag.isPending}
         onConfirm={() => deleting && deleteTag.mutate(deleting.id, { onSuccess: () => setDeleting(null) })}

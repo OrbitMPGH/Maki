@@ -229,7 +229,7 @@ export const ReviewKeptDuplicate: Story = {
   },
 }
 
-/** Deleting the kept copy is offered only because an identical copy in the same folder takes its chapters. */
+/** Deleting the kept copy is offered only because an identical copy in the same folder takes its chapters. Cancel keeps it; the confirm deletes it and closes the review. */
 export const ReviewKeptDuplicateDeleteInstead: Story = {
   parameters: { ...tab('files'), msw: [fileDetail(keptDuplicateDetail)] },
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -242,6 +242,12 @@ export const ReviewKeptDuplicateDeleteInstead: Story = {
     await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(body.queryByRole('dialog', { name: 'Delete this copy?' })).toBeNull())
     await expect(within(dialog).getByText('Identical copies')).toBeVisible()
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Keep the other copy and delete this one instead' }))
+    const again = await body.findByRole('dialog', { name: 'Delete this copy?' })
+    await userEvent.click(within(again).getByRole('button', { name: 'Delete this copy' }))
+    await expect(await body.findByText(/^Deleted this copy\. Its chapters now read from /)).toBeVisible()
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Review archive' })).toBeNull())
   },
 }
 

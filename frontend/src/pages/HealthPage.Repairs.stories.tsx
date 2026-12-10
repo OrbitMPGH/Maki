@@ -68,6 +68,42 @@ export const ReviewMissingClearRecord: Story = {
   },
 }
 
+/** A failed clear closes the confirm, so the error under the panel is not hidden behind it. */
+export const ReviewMissingClearRecordFails: Story = {
+  parameters: {
+    ...tab('files'),
+    msw: [http.post(api('/health/deletions'), () => failWith(409, 'The file changed since it was read'))],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click((await canvas.findAllByRole('button', { name: 'Review' }))[3])
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await body.findByRole('dialog', { name: 'Review archive' })
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Clear the record' }))
+    const confirm = await body.findByRole('dialog', { name: /^Clear the record for .+\?$/ })
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Clear the record' }))
+    await waitFor(() => expect(body.queryByRole('dialog', { name: /^Clear the record for / })).toBeNull())
+    await expect(await within(dialog).findByText('The file changed since it was read')).toBeVisible()
+  },
+}
+
+/** Escape on a panel's confirm closes only the confirm: Mantine listens for Escape once per open modal. */
+export const ReviewEscapeClosesOnlyTheConfirm: Story = {
+  parameters: tab('files'),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click((await canvas.findAllByRole('button', { name: 'Review' }))[3])
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await body.findByRole('dialog', { name: 'Review archive' })
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Clear the record' }))
+    await body.findByRole('dialog', { name: /^Clear the record for .+\?$/ })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(body.queryByRole('dialog', { name: /^Clear the record for / })).toBeNull())
+    await expect(body.getByRole('dialog', { name: 'Review archive' })).toBeVisible()
+    // With the confirm gone, Escape closes the review as before.
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Review archive' })).toBeNull())
+  },
+}
+
 /** The folder was renamed: the same chapter sits at a new path, and one click points the record there. */
 export const ReviewMissingFoundElsewhere: Story = {
   parameters: { ...tab('files'), msw: [fileDetail(missingMovedDetail)] },

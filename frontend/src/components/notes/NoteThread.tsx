@@ -53,12 +53,13 @@ export default function NoteThread({
   const [shown, setShown] = useState(false)
   const [editing, setEditing] = useState<number | null>(null)
   const [replying, setReplying] = useState(false)
-  const [deleting, setDeleting] = useState<number | null>(null)
+  // The note stays set after the confirm closes, so its title holds through the exit transition.
+  const [deleting, setDeleting] = useState<NoteDto | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const layer = useNoteDialogLayer()
   const onDialogChange = layer.onDialogChange
-  const confirmOpen = deleting !== null
   useEffect(() => {
     if (!confirmOpen) return
     onDialogChange?.(true)
@@ -215,7 +216,8 @@ export default function NoteThread({
                 disabled={readOnly}
                 onClick={() => {
                   setError(null)
-                  setDeleting(n.id)
+                  setDeleting(n)
+                  setConfirmOpen(true)
                 }}
               >
                 <Trans>Delete</Trans>
@@ -228,7 +230,7 @@ export default function NoteThread({
   }
 
   const canReply = note.visibility === 'shared' && note.deleted === null && !singleUser
-  const deletingNote = deleting === null ? undefined : deleting === note.id ? note : replies.find((r) => r.id === deleting)
+  const deletingRoot = deleting?.parentId === null
   // The server keeps a root as a tombstone when someone other than its author replied.
   const othersReplied = replies.some((r) => r.author?.id !== note.author?.id)
 
@@ -266,24 +268,25 @@ export default function NoteThread({
           ))}
       </Stack>
       <ConfirmDialog
-        opened={deletingNote !== undefined}
-        onClose={() => setDeleting(null)}
+        opened={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
         zIndex={layer.zIndex}
-        title={deletingNote?.parentId === null ? t`Delete this note?` : t`Delete this reply?`}
-        confirmLabel={deletingNote?.parentId === null ? t`Delete note` : t`Delete reply`}
+        title={deletingRoot ? t`Delete this note?` : t`Delete this reply?`}
+        confirmLabel={deletingRoot ? t`Delete note` : t`Delete reply`}
         loading={busy}
         onConfirm={() => {
-          if (!deletingNote) return
+          if (!deleting) return
+          const { id } = deleting
           // A failure closes the dialog too, so the error shows under the thread.
           void run(
-            () => actions.remove(deletingNote.id),
-            () => setDeleting(null),
-          ).catch(() => setDeleting(null))
+            () => actions.remove(id),
+            () => setConfirmOpen(false),
+          ).catch(() => setConfirmOpen(false))
         }}
       >
-        {deletingNote?.parentId === null && othersReplied ? (
+        {deletingRoot && othersReplied ? (
           <Trans>Replies from other people stay under a "Note deleted" line. This can't be undone.</Trans>
-        ) : deletingNote?.parentId === null && replies.length > 0 ? (
+        ) : deletingRoot && replies.length > 0 ? (
           <Trans>The replies under it go with it. This can't be undone.</Trans>
         ) : (
           <Trans>This can't be undone.</Trans>
