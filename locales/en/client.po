@@ -23059,8 +23059,8 @@ msgid "Set"
 msgstr "Set"
 
 #: src/components/series/ReadingStatus.tsx
-msgid "Set automatically after a while without reading"
-msgstr "Set automatically after a while without reading"
+msgid "Set automatically"
+msgstr "Set automatically"
 
 #: src/components/series/MetadataHistoryModal.tsx
 msgid "Set by {user}"

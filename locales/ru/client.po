@@ -28138,7 +28138,7 @@ msgid "Set"
 msgstr "Задано"
 
 #: src/components/series/ReadingStatus.tsx
-msgid "Set automatically after a while without reading"
+msgid "Set automatically"
 msgstr ""
 
 #: src/components/series/MetadataHistoryModal.tsx

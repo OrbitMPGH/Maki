@@ -53,7 +53,7 @@ export const ReadingStatus: Story = {
     await userEvent.click(chip)
     const body = within(canvasElement.ownerDocument.body)
     // A rule set it, which a touch user cannot learn from the hover tooltip.
-    await expect(await body.findByText('Set automatically after a while without reading')).toBeVisible()
+    await expect(await body.findByText('Set automatically')).toBeVisible()
     await userEvent.click(await body.findByRole('menuitem', { name: 'Dropped' }))
     await waitFor(() => expect(args.onSetReadingStatus).toHaveBeenCalledWith('Dropped'))
   },

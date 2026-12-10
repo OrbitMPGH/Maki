@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Menu, Tooltip } from '@mantine/core'
+import { Button, Menu, Text, Tooltip } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
 import { errorText } from '../../api/errorText'
 import { useSetReadingStatus } from '../../api/hooks'
@@ -58,8 +58,6 @@ export function ReadingStatusMenu({
         </Tooltip>
       </Menu.Target>
       <Menu.Dropdown>
-        {/* A tap opens the menu, not the tooltip, so touch users learn here that a rule set it. */}
-        {auto && <Menu.Label>{t`Set automatically after a while without reading`}</Menu.Label>}
         {READING_STATUSES.map((value) => {
           const visual = readingStatusVisual(value)
           return (
@@ -70,6 +68,12 @@ export function ReadingStatusMenu({
               onClick={() => value !== status && onChange(value)}
             >
               {label(visual.label)}
+              {/* A tap opens the menu, not the tooltip, so touch users learn here that a rule set it. */}
+              {auto && value === status && (
+                <Text component="span" display="block" size="xs" c="var(--ink-3)">
+                  {t`Set automatically`}
+                </Text>
+              )}
             </Menu.Item>
           )
         })}
