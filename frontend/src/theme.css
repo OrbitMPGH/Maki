@@ -13627,6 +13627,10 @@ button.import-plan-folder-head:hover {
   background-color: color-mix(in srgb, var(--danger) 14%, transparent);
   color: var(--danger);
 }
+.confirm-tile[data-tone='default'] {
+  background-color: var(--brand-soft);
+  color: var(--brand-fg);
+}
 .confirm-title-text {
   min-width: 0;
 }
