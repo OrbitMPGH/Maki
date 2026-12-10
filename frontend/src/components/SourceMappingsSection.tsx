@@ -1,5 +1,5 @@
 import { errorText } from '../api/errorText'
-import { Fragment, Suspense, useEffect, useId, useMemo, useRef, useState, type DragEvent } from 'react'
+import { Fragment, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import {
   ActionIcon,
   Box,
@@ -62,7 +62,7 @@ import {
   useUpdateMapping,
   type SourceOrderMode,
 } from '../api/hooks'
-import { MeasureProgress, MeasureResult, ScoutCell } from './SourceMeasurePanel'
+import { FoldCheckProgress, MeasureProgress, MeasureResult, ScoutCell } from './SourceMeasurePanel'
 import type { LocalizedTitle, SourceMappingDto } from '../api/types'
 import { englishSearchTitles } from '../api/titles'
 import {
@@ -154,12 +154,14 @@ export function SourceMappingsSection({
   /** Pairs from `Series.numberingClash`, so each row involved can say which side of a clash it is on. */
   numberingClashes?: NumberingClashPair[]
 }) {
-  const { data: mappings } = useSourceMappings(seriesId)
+  const { data: mappings, isFetching: mappingsFetching } = useSourceMappings(seriesId)
   const { data: sourceOrder } = useSourceOrder(seriesId)
   const setOrderMode = useSetSourceOrderMode(seriesId)
   const measureSources = useMeasureSources(seriesId)
   const scout = sourceOrder?.scout
   const scouting = scout?.running ?? false
+  const foldCheck = sourceOrder?.foldCheck ?? null
+  const folding = foldCheck?.running ?? false
   const scoutPlanned = scout?.probes ?? 0
   const scoutMeasured = scout?.measured ?? 0
   const reorderMappings = useReorderMappings()
@@ -261,27 +263,113 @@ export function SourceMappingsSection({
   // Sources whose row has finished fading out. Kept here rather than derived, because "the exit
   // animation has played" is a fact about this table and nothing else knows it.
   const [faded, setFaded] = useState<Record<string, true>>({})
+  const hasProgress = Object.keys(progress ?? {}).length > 0
   // Cleared off the back of the progress map emptying, which `sourceMatchFinished` does. Hanging it
   // off `matching` instead would race the pushes: a run's `Searching` lines land before the client
   // has noticed the series went back to matching.
   useEffect(() => {
-    if (Object.keys(progress ?? {}).length === 0) setFaded({})
-  }, [progress])
+    if (!hasProgress) setFaded({})
+  }, [hasProgress])
+  // Polling fallback: if `matching` transitioned true -> false without a `sourceMatchFinished`
+  // push (e.g. a dropped hub connection), clear stale progress once mappings finish refetching.
+  // Never clear when `matching` was already false: a new run's `Searching` pushes arrive before
+  // the series query notices `sourceMatchPending` flipped back to true.
+  const sawMatchingRef = useRef(matching)
+  if (matching) sawMatchingRef.current = true
+  useEffect(() => {
+    if (sawMatchingRef.current && !matching && !mappingsFetching && hasProgress) {
+      sawMatchingRef.current = false
+      queryClient.setQueryData(['sourcematch-progress', seriesId], {})
+    }
+  }, [matching, mappingsFetching, hasProgress, queryClient, seriesId])
+
+  // Refresh the series row and chapters once the background split-chapter merge finishes so
+  // resolved clashes and folded chapters appear without a reload.
+  const wasFoldingRef = useRef(folding)
+  useEffect(() => {
+    if (wasFoldingRef.current && !folding) {
+      void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
+      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
+    }
+    wasFoldingRef.current = folding
+  }, [folding, queryClient, seriesId])
+
+  const [clashesOpen, setClashesOpen] = useState(false)
+
+  const [statusMounted, setStatusMounted] = useState(matching)
+  if (matching && !statusMounted) setStatusMounted(true)
 
   /**
    * The rows to draw for sources the matcher is still working through — the server announces every
    * source it is about to search before it searches any of them, in priority order, so this is that
-   * list minus the ones that have since resolved. Deliberately not backfilled from the source list:
-   * a client whose hub connection missed the announcements shows the plain spinner it always did,
-   * rather than skeletons for sources that may already be done.
+   * list minus the ones that have since resolved. Kept visible while `progress` still holds entries
+   * from a just-finished run so the table never collapses while mappings and order refetch.
    */
   const pendingRows = useMemo(() => {
-    if (!matching) return []
+    if (!matching && !hasProgress) return []
     const linked = new Set(mappings?.map((m) => m.sourceName) ?? [])
     return Object.entries(progress ?? {})
       .filter(([name]) => !linked.has(name) && !faded[name])
       .map(([name, state]) => ({ name, state }))
-  }, [matching, mappings, progress, faded])
+  }, [matching, hasProgress, mappings, progress, faded])
+
+  // FLIP reorder + cell settle-in when pending rows swap into real mappings or rows reorder into
+  // their final quality order. Uses `offsetTop` (unaffected by in-flight transforms) and skips
+  // FLIP on row removal so deleting a source never bumps the remaining rows up and down.
+  const tbodyRef = useRef<HTMLTableSectionElement>(null)
+  const prevRowTopsRef = useRef<Map<string, number>>(new Map())
+  const prevPendingRef = useRef<Set<string>>(new Set())
+  useLayoutEffect(() => {
+    const tbody = tbodyRef.current
+    const currentPending = new Set(pendingRows.map((r) => r.name))
+    const nextTops = new Map<string, number>()
+
+    if (tbody) {
+      const reducedMotion =
+        document.documentElement.hasAttribute('data-reduce-motion') ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+      const rows = Array.from(tbody.querySelectorAll<HTMLTableRowElement>('tr[data-source]'))
+      const nextSources = rows.map((tr) => tr.dataset.source).filter((s): s is string => !!s)
+      const prevTops = prevRowTopsRef.current
+      const sameRowSet =
+        prevTops.size === nextSources.length && nextSources.every((source) => prevTops.has(source))
+      const shouldFlip = prevPendingRef.current.size > 0 || sameRowSet
+
+      rows.forEach((tr) => {
+        const source = tr.dataset.source
+        if (!source) return
+        const top = tr.offsetTop
+        nextTops.set(source, top)
+
+        if (reducedMotion) return
+
+        const prevTop = prevTops.get(source)
+        if (shouldFlip && prevTop !== undefined && Math.abs(prevTop - top) > 1 && typeof tr.animate === 'function') {
+          tr.animate(
+            [{ transform: `translateY(${prevTop - top}px)` }, { transform: 'translateY(0)' }],
+            { duration: 250, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
+          )
+        }
+
+        if (prevPendingRef.current.has(source) && !currentPending.has(source)) {
+          // Keep the source icon and name steady; gently fade in the newly resolved cells and badges.
+          const settleTargets = tr.querySelectorAll<HTMLElement>(':scope > td:not([data-stack="lead"]), [data-settle]')
+          settleTargets.forEach((el) => {
+            if (typeof el.animate === 'function') {
+              el.animate([{ opacity: 0 }, { opacity: 1 }], {
+                duration: 220,
+                easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+              })
+            }
+          })
+        }
+      })
+    }
+
+    prevRowTopsRef.current = nextTops
+    prevPendingRef.current = currentPending
+  }, [orderedMappings, pendingRows])
   // Both switches, as everywhere else: a mapping is only live if its own toggle is on *and* the
   // source isn't switched off globally. Comparing one source against nothing proves nothing.
   const comparable =
@@ -473,16 +561,93 @@ export function SourceMappingsSection({
         </Group>
       </Group>
 
-      {matching && (
-        <StatusDot tone="info" live role="status">
-          {mappings && mappings.length > 0 ? (
-            <Trans>Matching the remaining sources…</Trans>
-          ) : (
-            <Trans>Searching sources for a match…</Trans>
-          )}
-        </StatusDot>
+      {statusMounted && (
+        <div
+          className="source-match-status"
+          data-open={matching || undefined}
+          aria-hidden={!matching || undefined}
+          onTransitionEnd={(e) => {
+            if (!matching && e.propertyName === 'grid-template-rows') setStatusMounted(false)
+          }}
+        >
+          <div className="source-match-status-inner">
+            <div className="source-match-status-content">
+              <StatusDot tone="info" live={matching} role={matching ? 'status' : undefined}>
+                {mappings && mappings.length > 0 ? (
+                  <Trans>Matching the remaining sources…</Trans>
+                ) : (
+                  <Trans>Searching sources for a match…</Trans>
+                )}
+              </StatusDot>
+            </div>
+          </div>
+        </div>
       )}
 
+      {foldCheck && folding && <FoldCheckProgress foldCheck={foldCheck} />}
+      {!folding && numberingClashes.length > 0 && (
+        <Callout
+          tone="warn"
+          mt="sm"
+          mb="sm"
+          title={t`Sources disagree on chapter numbering`}
+        >
+          {numberingClashes.length === 1 ? (
+            <Text size="sm">
+              <Trans>
+                <Text span inherit fw={600}>
+                  {sourceLabel(numberingClashes[0].sub)}
+                </Text>{' '}
+                lists sub-chapters (1.1, 1.2, …) where{' '}
+                <Text span inherit fw={600}>
+                  {sourceLabel(numberingClashes[0].whole)}
+                </Text>{' '}
+                lists whole chapters. Maki merges split chapters once their pages match; disabling one of the two sources removes the rest.
+              </Trans>
+            </Text>
+          ) : (
+            (() => {
+              const involvedCount = new Set(numberingClashes.flatMap((p) => [p.sub, p.whole])).size
+              return (
+                <Stack gap={6}>
+                  <Text size="sm">
+                    <Trans>
+                      {involvedCount} sources disagree on sub-chapters vs. whole chapters, so unmerged chapters appear as separate rows. Each row's badge below shows its side; disabling the sources you don't need removes the duplicates.
+                    </Trans>
+                  </Text>
+                  <Box>
+                    <Button
+                      variant="subtle"
+                      size="compact-xs"
+                      px={6}
+                      rightSection={clashesOpen ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
+                      aria-expanded={clashesOpen}
+                      onClick={() => setClashesOpen((o) => !o)}
+                    >
+                      {clashesOpen ? (
+                        <Trans>Hide pairs</Trans>
+                      ) : (
+                        <Trans>Show pairs ({numberingClashes.length})</Trans>
+                      )}
+                    </Button>
+                  </Box>
+                  {clashesOpen && (
+                    <Group gap={6} wrap="wrap">
+                      {numberingClashes.map((pair) => (
+                        <LightBadge key={`${pair.sub}|${pair.whole}`} color="var(--warn)">
+                          <Trans>
+                            {sourceLabel(pair.sub)} → {sourceLabel(pair.whole)}
+                          </Trans>
+                        </LightBadge>
+                      ))}
+                    </Group>
+                  )}
+                </Stack>
+              )
+            })()
+          )}
+        </Callout>
+      )}
       {sourceOrder && scouting && <MeasureProgress order={sourceOrder} />}
       {sourceOrder && showScoutResult && (
         <MeasureResult
@@ -515,7 +680,7 @@ export function SourceMappingsSection({
       )}
 
       {(mappings?.length ?? 0) === 0 && pendingRows.length === 0 ? (
-        !matching && (
+        !matching && !mappingsFetching && (
           <EmptyState compact mood="asleep" title={t`No sources linked. Chapters cannot be synced or downloaded.`} />
         )
       ) : (
@@ -543,7 +708,7 @@ export function SourceMappingsSection({
               <Table.Th w={byQuality ? 80 : 144}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>
             </Table.Tr>
             </Table.Thead>
-            <Table.Tbody>
+            <Table.Tbody ref={tbodyRef}>
               {(orderedMappings ?? []).map((m, index) => {
               const { sourceName: sourceKey } = m
               const sourceName = sourceLabel(sourceKey)
@@ -554,8 +719,8 @@ export function SourceMappingsSection({
               const open = expanded[m.id] ?? false
               const detailsId = `${hintId}-details-${m.id}`
               return (
-              <Fragment key={m.id}>
-              <Table.Tr {...(byQuality ? {} : reorder.rowProps(index))}>
+              <Fragment key={m.sourceName}>
+              <Table.Tr data-source={m.sourceName} {...(byQuality ? {} : reorder.rowProps(index))}>
                 <Table.Td data-stack="start">
                   {byQuality ? (
                     tryOrder.has(m.id) && (
@@ -616,7 +781,7 @@ export function SourceMappingsSection({
                           </StatusDot>
                         )}
                         {m.origin && m.origin != "Unknown" && <HoverTooltip label={m.origin == "CrossId" ? t`Resolved using ID. High accuracy` : m.origin == "TitleSearch" ? t`Resolved using fuzzy title search. Medium accuracy` : t`Added manually`}>
-                          <LightBadge color={ORIGIN_COLORS[m.origin] ?? 'var(--neutral)'} style={{ flexShrink: 0 }}>
+                          <LightBadge data-settle="" color={ORIGIN_COLORS[m.origin] ?? 'var(--neutral)'} style={{ flexShrink: 0 }}>
                             {renderLabel(ORIGIN_LABELS[m.origin] ?? m.origin)}
                           </LightBadge>
                         </HoverTooltip>}
@@ -766,7 +931,8 @@ export function SourceMappingsSection({
                   each of these for the real thing. */}
               {pendingRows.map(({ name, state }) => (
                 <Table.Tr
-                  key={`pending-${name}`}
+                  key={name}
+                  data-source={name}
                   className={
                     state === 'NoMatch'
                       ? 'source-row-leaving'
@@ -784,55 +950,60 @@ export function SourceMappingsSection({
                   }}
                 >
                   <Table.Td data-stack="start">
-                    <Skeleton height={10} width={16} radius="sm" ml={{ base: 0, sm: 20 }} animate={state === 'Searching'} />
+                    <Skeleton height={14} width={16} radius="sm" ml={{ base: 0, sm: 20 }} animate={state === 'Searching'} />
                   </Table.Td>
                   <Table.Td data-stack="lead">
-                    <Group gap="xs" wrap="nowrap">
+                    <Group gap="xs" wrap="nowrap" align="flex-start">
                       {SOURCE_ICONS[name] && (
                         <Image
                           src={SOURCE_ICONS[name]}
                           alt=""
                           w={16}
                           h={16}
+                          mt={3}
                           fit="contain"
                           style={{ flex: '0 0 auto' }}
                         />
                       )}
-                      <Stack gap={4} miw={0} style={{ flex: 1 }}>
-                        <Group gap={6} wrap="nowrap">
-                          <Text fw={600} size="sm" truncate>
-                            {sourceLabel(name)}
-                          </Text>
-                          {state === 'Matched' ? (
-                            <StatusDot tone="ok" style={{ flexShrink: 0 }}>
-                              <Trans>Found</Trans>
-                            </StatusDot>
-                          ) : state === 'NoMatch' ? (
-                            <StatusDot tone="neutral" style={{ flexShrink: 0 }}>
-                              <Trans>No match</Trans>
-                            </StatusDot>
-                          ) : state === 'Failed' ? (
-                            <StatusDot tone="warn" style={{ flexShrink: 0 }}>
-                              <Trans>Search failed</Trans>
-                            </StatusDot>
-                          ) : (
-                            <StatusDot tone="info" live style={{ flexShrink: 0 }}>
-                              <Trans>Searching</Trans>
-                            </StatusDot>
-                          )}
-                        </Group>
-                        <Skeleton height={8} width="55%" radius="sm" animate={state === 'Searching'} />
-                      </Stack>
+                      <Group gap={6} miw={0} style={{ rowGap: 4 }}>
+                        <Text fw={600} size="sm" truncate>
+                          {sourceLabel(name)}
+                        </Text>
+                        {state === 'Matched' ? (
+                          <StatusDot tone="ok" style={{ flexShrink: 0 }}>
+                            <Trans>Found</Trans>
+                          </StatusDot>
+                        ) : state === 'NoMatch' ? (
+                          <StatusDot tone="neutral" style={{ flexShrink: 0 }}>
+                            <Trans>No match</Trans>
+                          </StatusDot>
+                        ) : state === 'Failed' ? (
+                          <StatusDot tone="warn" style={{ flexShrink: 0 }}>
+                            <Trans>Search failed</Trans>
+                          </StatusDot>
+                        ) : (
+                          <StatusDot tone="info" live style={{ flexShrink: 0 }}>
+                            <Trans>Searching</Trans>
+                          </StatusDot>
+                        )}
+                      </Group>
                     </Group>
                   </Table.Td>
                   <Table.Td>
-                    <Skeleton height={10} width={44} radius="sm" animate={state === 'Searching'} />
+                    <Skeleton height={12} width={28} radius="sm" animate={state === 'Searching'} />
                   </Table.Td>
                   <Table.Td>
-                    <Skeleton height={10} width="45%" radius="sm" animate={state === 'Searching'} />
+                    <Skeleton height={20} width={72} radius="sm" animate={state === 'Searching'} />
                   </Table.Td>
-                  <Table.Td data-stack="end" />
-                  <Table.Td />
+                  <Table.Td ta="center" data-stack="end">
+                    <Skeleton height={16} width={30} radius="xl" mx="auto" animate={state === 'Searching'} />
+                  </Table.Td>
+                  <Table.Td className="sources-row-actions">
+                    <Group gap={6} wrap="nowrap" justify="flex-end" pr={3}>
+                      <Skeleton height={22} width={22} radius="sm" animate={state === 'Searching'} />
+                      <Skeleton height={22} width={22} radius="sm" animate={state === 'Searching'} />
+                    </Group>
+                  </Table.Td>
                 </Table.Tr>
               ))}
             </Table.Tbody>

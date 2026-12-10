@@ -4362,6 +4362,7 @@ export function useUpdateMapping() {
     onSuccess: (_d, v) => {
       void queryClient.invalidateQueries({ queryKey: ['sourcemappings', v.seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['source-order', v.seriesId] })
+      void queryClient.invalidateQueries({ queryKey: ['series', v.seriesId] })
     },
   })
 }
@@ -4446,6 +4447,7 @@ export function useDeleteMapping() {
     onSuccess: (_d, v) => {
       void queryClient.invalidateQueries({ queryKey: ['sourcemappings', v.seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['source-order', v.seriesId] })
+      void queryClient.invalidateQueries({ queryKey: ['series', v.seriesId] })
     },
   })
 }

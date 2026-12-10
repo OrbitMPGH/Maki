@@ -131,7 +131,10 @@ public class SeriesPageController(
                     var sourceMappings = ScopedBundleRunner.UnwrapResult(await mCtrl.List(id, ct));
                     var nearMisses = ScopedBundleRunner.UnwrapResult(await mCtrl.NearMisses(id, ct));
                     var sourceQuality = ScopedBundleRunner.UnwrapResult(await mCtrl.Quality(
-                        id, s.GetRequiredService<UpgradeEvaluationService>(), ct));
+                        id,
+                        s.GetRequiredService<UpgradeEvaluationService>(),
+                        s.GetRequiredService<ChapterFoldChecks>(),
+                        ct));
                     return (sourceMappings, nearMisses, sourceQuality);
                 })
             : Task.FromResult<(object? sourceMappings, object? nearMisses, object? sourceQuality)>((null, null, null));

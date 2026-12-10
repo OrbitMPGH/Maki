@@ -11294,6 +11294,30 @@ button.upscale-device:focus-visible {
    are what the card shows in the meantime, and each one resolves into either the real row or
    nothing. */
 
+/* Collapses the matching status line smoothly instead of snapping the table up when it ends. */
+.source-match-status {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--dur-slide) var(--ease),
+    opacity var(--dur-base) var(--ease);
+}
+.source-match-status[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.source-match-status-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+.source-match-status-content {
+  padding-block: 4px 2px;
+}
+:root[data-reduce-motion] .source-match-status {
+  transition-duration: 1ms;
+}
+
 /* Found. A single ring pulse, then it sits there wearing its "Found" badge until the real row
    arrives. Modelled on .settings-flash: brief, one shot, no lingering highlight. */
 .source-row-found > td {

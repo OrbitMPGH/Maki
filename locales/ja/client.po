@@ -555,6 +555,11 @@ msgstr "{0, plural, other {#件をスキップ}}"
 msgid "{0, plural, one {# source checked} other {# sources checked}}"
 msgstr "{0, plural, other {#件のソースを確認}}"
 
+#. placeholder {0}: foldCheck.folded
+#: src/components/SourceMeasurePanel.tsx
+msgid "{0, plural, one {# split chapter merged so far} other {# split chapters merged so far}}"
+msgstr ""
+
 #. placeholder {0}: spoilers.length
 #: src/components/TagBuckets.tsx
 #, fuzzy
@@ -638,6 +643,11 @@ msgstr "{0, plural, other {#シリーズの既読ファイルを整理}}"
 msgid "{0, plural, one {Clear # queued download?} other {Clear # queued downloads?}}"
 msgstr "{0, plural, other {キューにあるダウンロードを#件削除しますか？}}"
 
+#. placeholder {0}: foldCheck.hashed
+#: src/components/SourceMeasurePanel.tsx
+msgid "{0, plural, one {Comparing pages (# chapter checked)} other {Comparing pages (# chapters checked)}}"
+msgstr ""
+
 #. placeholder {0}: r.failed
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -650,6 +660,11 @@ msgstr "{0, plural, other {#件のファイルを削除できませんでした�
 #, fuzzy
 msgid "{0, plural, one {Couldn't finish # file, check the log} other {Couldn't finish # files, check the log}}"
 msgstr "{0, plural, other {#件の処理を完了できませんでした。ログを確認してください}}"
+
+#. placeholder {0}: foldCheck.counted
+#: src/components/SourceMeasurePanel.tsx
+msgid "{0, plural, one {Counting pages (# chapter checked)} other {Counting pages (# chapters checked)}}"
+msgstr ""
 
 #. placeholder {0}: result.done
 #: src/components/settings/RecycleBinModal.tsx
@@ -959,6 +974,12 @@ msgstr "{0, plural, other {#日後に警告}}"
 #, fuzzy
 msgid "{0, plural, other {# ahead}}"
 msgstr "{0, plural, other {#章先行}}"
+
+#. placeholder {0}: sourceLabel(pair.sub)
+#. placeholder {1}: sourceLabel(pair.whole)
+#: src/components/SourceMappingsSection.tsx
+msgid "{0} → {1}"
+msgstr ""
 
 #. placeholder {0}: site.hostTaken.displayName
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -2378,6 +2399,10 @@ msgstr "{intoLevel} / {levelSpan} XP、レベル{nextLevel}まで"
 #, fuzzy
 msgid "{inTrash, plural, one {# of them still has its original in the trash. Undo it from the series page.} other {# of them still have their original in the trash. Undo them from the series page.}}"
 msgstr "{inTrash, plural, other {そのうち#件は元のファイルがまだゴミ箱にあります。シリーズページから元に戻してください。}}"
+
+#: src/components/SourceMappingsSection.tsx
+msgid "{involvedCount} sources disagree on sub-chapters vs. whole chapters, so unmerged chapters appear as separate rows. Each row's badge below shows its side; disabling the sources you don't need removes the duplicates."
+msgstr ""
 
 #: src/pages/settings/CustomSourceReport.tsx
 #, fuzzy
@@ -4701,6 +4726,12 @@ msgstr "+ きわどいタイトル"
 msgid "+{abs} pt"
 msgstr "+{abs} 点"
 
+#. placeholder {0}: sourceLabel(numberingClashes[0].sub)
+#. placeholder {1}: sourceLabel(numberingClashes[0].whole)
+#: src/components/SourceMappingsSection.tsx
+msgid "<0>{0}</0> lists sub-chapters (1.1, 1.2, …) where <1>{1}</1> lists whole chapters. Maki merges split chapters once their pages match; disabling one of the two sources removes the rest."
+msgstr ""
+
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
 msgid "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {days, plural, one {# reading day} other {# reading days}}. {trend}"
@@ -4725,11 +4756,6 @@ msgstr "有効なソース: <0>{enabledCount}</0> / {total, plural, other {# 件
 #, fuzzy
 msgid "<0>{seriesCount, plural, one {# series} other {# series}}</0> and <1>{diskSize}</1> on disk."
 msgstr "<0>{seriesCount, plural, other {# 件のシリーズ}}</0>、<1>{diskSize}</1>をディスク上に保存"
-
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "<0>{sub}</0> lists sub-chapters (1.1, 1.2, …) where <1>{whole}</1> lists whole chapters for the same content, so both appear as separate rows below."
-msgstr "<0>{sub}</0>はサブ章（1.1、1.2、…）を示し、<1>{whole}</1>は同じ内容の全体章を示します。どちらも下に別々の行として表示されます。"
 
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
@@ -9853,6 +9879,10 @@ msgstr "このページを比較"
 msgid "Compare with other users on this instance"
 msgstr "このインスタンスの他のユーザーと比較"
 
+#: src/components/SourceMeasurePanel.tsx
+msgid "Comparing pages to confirm matches…"
+msgstr ""
+
 #: src/components/pageconversion/CompareView.tsx
 #, fuzzy
 msgid "Comparison divider"
@@ -10905,6 +10935,10 @@ msgstr "巻の検索を開始できませんでした"
 msgid "Counting files"
 msgstr "ファイルを数えています"
 
+#: src/components/SourceMeasurePanel.tsx
+msgid "Counting pages across split chapters…"
+msgstr ""
+
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
 msgid "Counting the files to sample"
@@ -11822,16 +11856,6 @@ msgstr "無効化"
 #, fuzzy
 msgid "Disabled"
 msgstr "無効"
-
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Disabling one of the two source mappings removes them."
-msgstr "2つのソース対応のどちらかをオフにすると、両方とも削除されます。"
-
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Disabling one source mapping in each pair removes them."
-msgstr "各組の対応をひとつオフにすると、その組は削除されます。"
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/SettingsSection.tsx
@@ -15111,6 +15135,10 @@ msgstr "「見つける」全体で非表示"
 msgid "Hide last pages"
 msgstr ""
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Hide pairs"
+msgstr ""
+
 #: src/components/home/ContinueHeroViews.tsx
 msgid "Hide reading map"
 msgstr ""
@@ -17931,11 +17959,6 @@ msgstr "この端末では{used} / {quota}を使用しています。保存し�
 msgid "Maki loaded the first page ({0})."
 msgstr "Makiは最初のページを読み込みました（{0}）。"
 
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Maki merges split chapters into the whole chapter once their pages match, so these are the ones it could not confirm."
-msgstr "ページが一致すると、Makiは分割された章を1つの章にまとめます。ここにあるのは、まだ確認できなかったものです。"
-
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
 msgid "Maki removes a torrent once it reaches either target, whichever comes first. Leave a field empty for no target."
@@ -18567,10 +18590,18 @@ msgstr "別のグループに統合"
 msgid "Merged {from} into {into}"
 msgstr "{from}を{into}に統合しました"
 
+#: src/components/SourceMeasurePanel.tsx
+msgid "Merging confirmed split chapters…"
+msgstr ""
+
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgid "Merging folder"
 msgstr "フォルダーを統合中"
+
+#: src/components/SourceMeasurePanel.tsx
+msgid "Merging split chapters…"
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -28826,6 +28857,11 @@ msgstr "ほかのおすすめを表示"
 msgid "Show page number"
 msgstr "ページ番号を表示"
 
+#. placeholder {0}: numberingClashes.length
+#: src/components/SourceMappingsSection.tsx
+msgid "Show pairs ({0})"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Show passing"
@@ -29566,7 +29602,7 @@ msgstr "ソース：{synopsisSource}"
 msgid "Sources"
 msgstr "ソース"
 
-#: src/pages/SeriesDetailPage.tsx
+#: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Sources disagree on chapter numbering"
 msgstr "ソース間で章番号が一致しません"
@@ -29682,6 +29718,10 @@ msgstr "スピンオフ"
 #, fuzzy
 msgid "Split"
 msgstr "分割"
+
+#: src/components/SourceMeasurePanel.tsx
+msgid "Split chapter merge progress"
+msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy

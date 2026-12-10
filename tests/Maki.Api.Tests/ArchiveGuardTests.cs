@@ -857,7 +857,11 @@ public sealed class ArchiveGuardTests : IDisposable
                 NullLogger<SourceScoutService>.Instance),
             new TestCurrentUser(1), NullLogger<SourceMappingController>.Instance);
 
-        var result = await controller.Quality(archived, new UpgradeEvaluationService(db, TestQuality.Create(registry)), default);
+        var result = await controller.Quality(
+            archived,
+            new UpgradeEvaluationService(db, TestQuality.Create(registry)),
+            new ChapterFoldChecks(_db.ScopeFactory(), NullLogger<ChapterFoldChecks>.Instance),
+            default);
 
         Assert.IsType<OkObjectResult>(result);
     }

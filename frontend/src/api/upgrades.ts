@@ -610,6 +610,18 @@ export interface SourceOrderDto {
   tiers: Record<number, QualityTierName>
   /** Per mapping id that best quality first tries last whatever its score, and why. */
   demoted: Record<number, SourceDemotion>
+  /** Live progress of the post-match split-chapter fold check, or null. */
+  foldCheck?: FoldCheckSnapshot | null
+}
+
+export interface FoldCheckSnapshot {
+  running: boolean
+  phase: 'counting' | 'comparing' | 'folding' | 'done'
+  counted: number
+  hashed: number
+  folded: number
+  startedAtUtc: string
+  finishedAtUtc: string | null
 }
 
 /** `unreliable`: its downloads keep failing. `truncated`: its chapters look like previews. */
@@ -674,7 +686,8 @@ export function useSourceOrder(seriesId: number) {
   return useQuery({
     queryKey: sourceOrderKey(seriesId),
     queryFn: () => api<SourceOrderDto>(`/sourcemapping/quality?seriesId=${seriesId}`),
-    refetchInterval: (query) => (query.state.data?.scout?.running ? 2000 : false),
+    refetchInterval: (query) =>
+      query.state.data?.scout?.running || query.state.data?.foldCheck?.running ? 2000 : false,
   })
 }
 

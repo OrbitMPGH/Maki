@@ -470,6 +470,11 @@ msgstr "{0, plural, one {# skipped} other {# skipped}}"
 msgid "{0, plural, one {# source checked} other {# sources checked}}"
 msgstr "{0, plural, one {# source checked} other {# sources checked}}"
 
+#. placeholder {0}: foldCheck.folded
+#: src/components/SourceMeasurePanel.tsx
+msgid "{0, plural, one {# split chapter merged so far} other {# split chapters merged so far}}"
+msgstr "{0, plural, one {# split chapter merged so far} other {# split chapters merged so far}}"
+
 #. placeholder {0}: spoilers.length
 #: src/components/TagBuckets.tsx
 msgid "{0, plural, one {# spoiler tag} other {# spoiler tags}}"
@@ -540,6 +545,11 @@ msgstr "{0, plural, one {Clean up read files for # series} other {Clean up read 
 msgid "{0, plural, one {Clear # queued download?} other {Clear # queued downloads?}}"
 msgstr "{0, plural, one {Clear # queued download?} other {Clear # queued downloads?}}"
 
+#. placeholder {0}: foldCheck.hashed
+#: src/components/SourceMeasurePanel.tsx
+msgid "{0, plural, one {Comparing pages (# chapter checked)} other {Comparing pages (# chapters checked)}}"
+msgstr "{0, plural, one {Comparing pages (# chapter checked)} other {Comparing pages (# chapters checked)}}"
+
 #. placeholder {0}: r.failed
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -550,6 +560,11 @@ msgstr "{0, plural, one {Couldn't delete # file, check the log} other {Couldn't 
 #: src/components/settings/RecycleBinModal.tsx
 msgid "{0, plural, one {Couldn't finish # file, check the log} other {Couldn't finish # files, check the log}}"
 msgstr "{0, plural, one {Couldn't finish # file, check the log} other {Couldn't finish # files, check the log}}"
+
+#. placeholder {0}: foldCheck.counted
+#: src/components/SourceMeasurePanel.tsx
+msgid "{0, plural, one {Counting pages (# chapter checked)} other {Counting pages (# chapters checked)}}"
+msgstr "{0, plural, one {Counting pages (# chapter checked)} other {Counting pages (# chapters checked)}}"
 
 #. placeholder {0}: result.done
 #: src/components/settings/RecycleBinModal.tsx
@@ -808,6 +823,12 @@ msgstr "{0, plural, one {Warn after # day} other {Warn after # days}}"
 #: src/pages/ScrobblePage.tsx
 msgid "{0, plural, other {# ahead}}"
 msgstr "{0, plural, other {# ahead}}"
+
+#. placeholder {0}: sourceLabel(pair.sub)
+#. placeholder {1}: sourceLabel(pair.whole)
+#: src/components/SourceMappingsSection.tsx
+msgid "{0} → {1}"
+msgstr "{0} → {1}"
 
 #. placeholder {0}: site.hostTaken.displayName
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -1969,6 +1990,10 @@ msgstr "{intoLevel} / {levelSpan} XP to level {nextLevel}"
 #: src/components/pageconversion/PlanEstimate.tsx
 msgid "{inTrash, plural, one {# of them still has its original in the trash. Undo it from the series page.} other {# of them still have their original in the trash. Undo them from the series page.}}"
 msgstr "{inTrash, plural, one {# of them still has its original in the trash. Undo it from the series page.} other {# of them still have their original in the trash. Undo them from the series page.}}"
+
+#: src/components/SourceMappingsSection.tsx
+msgid "{involvedCount} sources disagree on sub-chapters vs. whole chapters, so unmerged chapters appear as separate rows. Each row's badge below shows its side; disabling the sources you don't need removes the duplicates."
+msgstr "{involvedCount} sources disagree on sub-chapters vs. whole chapters, so unmerged chapters appear as separate rows. Each row's badge below shows its side; disabling the sources you don't need removes the duplicates."
 
 #: src/pages/settings/CustomSourceReport.tsx
 msgid "{kb} KB"
@@ -3876,6 +3901,12 @@ msgstr "+ suggestive titles"
 msgid "+{abs} pt"
 msgstr "+{abs} pt"
 
+#. placeholder {0}: sourceLabel(numberingClashes[0].sub)
+#. placeholder {1}: sourceLabel(numberingClashes[0].whole)
+#: src/components/SourceMappingsSection.tsx
+msgid "<0>{0}</0> lists sub-chapters (1.1, 1.2, …) where <1>{1}</1> lists whole chapters. Maki merges split chapters once their pages match; disabling one of the two sources removes the rest."
+msgstr "<0>{0}</0> lists sub-chapters (1.1, 1.2, …) where <1>{1}</1> lists whole chapters. Maki merges split chapters once their pages match; disabling one of the two sources removes the rest."
+
 #: src/pages/stats/sections/ReadingSection.tsx
 msgid "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {days, plural, one {# reading day} other {# reading days}}. {trend}"
 msgstr "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {days, plural, one {# reading day} other {# reading days}}. {trend}"
@@ -3895,10 +3926,6 @@ msgstr "<0>{enabledCount}</0> of {total, plural, one {# source} other {# sources
 #: src/pages/stats/sections/LibrarySection.tsx
 msgid "<0>{seriesCount, plural, one {# series} other {# series}}</0> and <1>{diskSize}</1> on disk."
 msgstr "<0>{seriesCount, plural, one {# series} other {# series}}</0> and <1>{diskSize}</1> on disk."
-
-#: src/pages/SeriesDetailPage.tsx
-msgid "<0>{sub}</0> lists sub-chapters (1.1, 1.2, …) where <1>{whole}</1> lists whole chapters for the same content, so both appear as separate rows below."
-msgstr "<0>{sub}</0> lists sub-chapters (1.1, 1.2, …) where <1>{whole}</1> lists whole chapters for the same content, so both appear as separate rows below."
 
 #: src/pages/stats/sections/ReadingSection.tsx
 msgid "<0>{time}</0> of reading<1>, no chapter finished yet.</1>"
@@ -8222,6 +8249,10 @@ msgstr "Compare this page"
 msgid "Compare with other users on this instance"
 msgstr "Compare with other users on this instance"
 
+#: src/components/SourceMeasurePanel.tsx
+msgid "Comparing pages to confirm matches…"
+msgstr "Comparing pages to confirm matches…"
+
 #: src/components/pageconversion/CompareView.tsx
 msgid "Comparison divider"
 msgstr "Comparison divider"
@@ -9126,6 +9157,10 @@ msgstr "Couldn't start the volume search"
 msgid "Counting files"
 msgstr "Counting files"
 
+#: src/components/SourceMeasurePanel.tsx
+msgid "Counting pages across split chapters…"
+msgstr "Counting pages across split chapters…"
+
 #: src/components/pageconversion/PlanEstimate.tsx
 msgid "Counting the files to sample"
 msgstr "Counting the files to sample"
@@ -9880,14 +9915,6 @@ msgstr "Disable"
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Disabled"
 msgstr "Disabled"
-
-#: src/pages/SeriesDetailPage.tsx
-msgid "Disabling one of the two source mappings removes them."
-msgstr "Disabling one of the two source mappings removes them."
-
-#: src/pages/SeriesDetailPage.tsx
-msgid "Disabling one source mapping in each pair removes them."
-msgstr "Disabling one source mapping in each pair removes them."
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/SettingsSection.tsx
@@ -12571,6 +12598,10 @@ msgstr "Hide everywhere on Discover"
 msgid "Hide last pages"
 msgstr "Hide last pages"
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Hide pairs"
+msgstr "Hide pairs"
+
 #: src/components/home/ContinueHeroViews.tsx
 msgid "Hide reading map"
 msgstr "Hide reading map"
@@ -14878,10 +14909,6 @@ msgstr "Maki is using {used} of {quota} here. Remove some saved chapters and try
 msgid "Maki loaded the first page ({0})."
 msgstr "Maki loaded the first page ({0})."
 
-#: src/pages/SeriesDetailPage.tsx
-msgid "Maki merges split chapters into the whole chapter once their pages match, so these are the ones it could not confirm."
-msgstr "Maki merges split chapters into the whole chapter once their pages match, so these are the ones it could not confirm."
-
 #: src/components/settings/TorrentLifecycleFields.tsx
 msgid "Maki removes a torrent once it reaches either target, whichever comes first. Leave a field empty for no target."
 msgstr "Maki removes a torrent once it reaches either target, whichever comes first. Leave a field empty for no target."
@@ -15404,9 +15431,17 @@ msgstr "Merge into another group"
 msgid "Merged {from} into {into}"
 msgstr "Merged {from} into {into}"
 
+#: src/components/SourceMeasurePanel.tsx
+msgid "Merging confirmed split chapters…"
+msgstr "Merging confirmed split chapters…"
+
 #: src/pages/ImportPage.tsx
 msgid "Merging folder"
 msgstr "Merging folder"
+
+#: src/components/SourceMeasurePanel.tsx
+msgid "Merging split chapters…"
+msgstr "Merging split chapters…"
 
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -23840,6 +23875,11 @@ msgstr "Show other picks"
 msgid "Show page number"
 msgstr "Show page number"
 
+#. placeholder {0}: numberingClashes.length
+#: src/components/SourceMappingsSection.tsx
+msgid "Show pairs ({0})"
+msgstr "Show pairs ({0})"
+
 #: src/pages/HealthPage.tsx
 msgid "Show passing"
 msgstr "Show passing"
@@ -24448,7 +24488,7 @@ msgstr "Source: {synopsisSource}"
 msgid "Sources"
 msgstr "Sources"
 
-#: src/pages/SeriesDetailPage.tsx
+#: src/components/SourceMappingsSection.tsx
 msgid "Sources disagree on chapter numbering"
 msgstr "Sources disagree on chapter numbering"
 
@@ -24542,6 +24582,10 @@ msgstr "Spin-offs"
 #: src/pages/reader/ReaderSettings.tsx
 msgid "Split"
 msgstr "Split"
+
+#: src/components/SourceMeasurePanel.tsx
+msgid "Split chapter merge progress"
+msgstr "Split chapter merge progress"
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 msgid "Split from the tier above"

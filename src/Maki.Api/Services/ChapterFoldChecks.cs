@@ -7,6 +7,17 @@ using Quartz;
 
 namespace Maki.Api.Services;
 
+/// <summary>Live progress of the post-match split-chapter fold check for one series.</summary>
+/// <param name="Phase">"counting", "comparing", "folding", or "done".</param>
+public sealed record FoldCheckSnapshot(
+    bool Running,
+    string Phase,
+    int Counted,
+    int Hashed,
+    int Folded,
+    DateTime StartedAtUtc,
+    DateTime? FinishedAtUtc);
+
 /// <summary>
 /// The fold check for one series, right after it is matched: counts the pages its split floors wait
 /// on, hashes the pages the merges those counts nominate wait on, and folds what the pages confirm,
@@ -27,7 +38,11 @@ public sealed class ChapterFoldChecks(IServiceScopeFactory scopes, ILogger<Chapt
 
     private readonly ConcurrentDictionary<int, byte> _expected = new();
 
+    private readonly ConcurrentDictionary<int, FoldCheckSnapshot> _snapshots = new();
+
     public bool Running(int seriesId) => _running.ContainsKey(seriesId) || _expected.ContainsKey(seriesId);
+
+    public FoldCheckSnapshot? Snapshot(int seriesId) => _snapshots.GetValueOrDefault(seriesId);
 
     /// <summary>
     /// Holds Smart for a series whose check starts once its match sync is saved, so a Smart tick between
@@ -41,10 +56,19 @@ public sealed class ChapterFoldChecks(IServiceScopeFactory scopes, ILogger<Chapt
     {
         if (_running.TryAdd(seriesId, 0))
         {
+            _snapshots[seriesId] = new FoldCheckSnapshot(true, "counting", 0, 0, 0, DateTime.UtcNow, null);
             _ = Task.Run(() => RunAsync(seriesId));
         }
 
         _expected.TryRemove(seriesId, out _);
+    }
+
+    private void UpdateSnapshot(int seriesId, Func<FoldCheckSnapshot, FoldCheckSnapshot> update)
+    {
+        _snapshots.AddOrUpdate(
+            seriesId,
+            _ => update(new FoldCheckSnapshot(true, "counting", 0, 0, 0, DateTime.UtcNow, null)),
+            (_, existing) => update(existing));
     }
 
     private async Task RunAsync(int seriesId)
@@ -75,6 +99,7 @@ public sealed class ChapterFoldChecks(IServiceScopeFactory scopes, ILogger<Chapt
         finally
         {
             _running.TryRemove(seriesId, out _);
+            UpdateSnapshot(seriesId, s => s with { Running = false, Phase = "done", FinishedAtUtc = DateTime.UtcNow });
             await TriggerSmartAsync(seriesId);
         }
     }
@@ -89,13 +114,26 @@ public sealed class ChapterFoldChecks(IServiceScopeFactory scopes, ILogger<Chapt
             int progress;
             using (var scope = scopes.CreateScope())
             {
+                UpdateSnapshot(seriesId, s => s with { Phase = "counting" });
                 var counts = await scope.ServiceProvider.GetRequiredService<ChapterPageCountService>()
                     .RunAsync(ChaptersPerRound, ct, seriesId);
+                if (counts.Counted > 0)
+                {
+                    UpdateSnapshot(seriesId, s => s with { Counted = s.Counted + counts.Counted });
+                }
+
+                UpdateSnapshot(seriesId, s => s with { Phase = "comparing" });
                 var hashes = await scope.ServiceProvider.GetRequiredService<ChapterPageHashService>()
                     .RunAsync(ChaptersPerRound, ct, seriesId);
+                if (hashes.Hashed > 0)
+                {
+                    UpdateSnapshot(seriesId, s => s with { Hashed = s.Hashed + hashes.Hashed });
+                }
+
                 progress = counts.Counted + hashes.Hashed;
             }
 
+            UpdateSnapshot(seriesId, s => s with { Phase = "folding" });
             await FoldAsync(seriesId, ct);
             if (progress == 0)
             {
@@ -110,6 +148,7 @@ public sealed class ChapterFoldChecks(IServiceScopeFactory scopes, ILogger<Chapt
         var folded = await scope.ServiceProvider.GetRequiredService<ChapterFoldService>().ApplyAsync(seriesId, ct);
         if (folded > 0)
         {
+            UpdateSnapshot(seriesId, s => s with { Folded = s.Folded + folded });
             logger.LogInformation("Folded {Count} split chapter(s) of series {SeriesId} after matching", folded, seriesId);
         }
     }

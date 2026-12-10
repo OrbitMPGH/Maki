@@ -18,7 +18,6 @@ import {
   Checkbox,
   Divider,
   Group,
-  List,
   Loader,
   Menu,
   NumberInput,
@@ -227,7 +226,6 @@ import {
 import { readStored, writeStored } from '../components/ui/viewPrefs'
 import { MonoValue } from '../components/ui/MonoValue'
 import { Callout } from '../components/ui/Callout'
-import { useSourceLabel } from '../sourceLabels'
 import { parseNumberingClash } from '../lib/numberingClash'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { RemoveOfflineSeriesDialog, useRemoveOfflineChapter } from '../components/OfflineRemoval'
@@ -614,7 +612,6 @@ function SeriesDetailBody() {
 
   // Registered sources are cached with staleTime Infinity, so this is a lookup, not a fetch per row.
   const { data: sources } = useSources()
-  const sourceLabel = useSourceLabel()
   const numberingClashes = useMemo(() => parseNumberingClash(series?.numberingClash), [series?.numberingClash])
   /**
    * ChapterFile.SourceName is a scrape source's name, the sentinel "import" for a file the user
@@ -3461,48 +3458,6 @@ function SeriesDetailBody() {
 
               <div className="series-split-row">
                 <Panel className="series-detail-source-panel series-machine">
-                  {numberingClashes.length > 0 && (
-                      <Callout
-                          style={{ marginBottom: 'var(--mantine-spacing-md)' }}
-                          title={t`Sources disagree on chapter numbering`}
-                      >
-                        {(() => {
-                          const sentences = numberingClashes.map((pair) => {
-                            const sub = sourceLabel(pair.sub)
-                            const whole = sourceLabel(pair.whole)
-                            return (
-                                <Trans key={`${pair.sub}|${pair.whole}`}>
-                                  <Text span inherit fw={600}>
-                                    {sub}
-                                  </Text>{' '}
-                                  lists sub-chapters (1.1, 1.2, …) where{' '}
-                                  <Text span inherit fw={600}>
-                                    {whole}
-                                  </Text>{' '}
-                                  lists whole chapters for the same content, so both appear as separate rows below.
-                                </Trans>
-                            )
-                          })
-                          return numberingClashes.length === 1 ? (
-                              <>
-                                {sentences[0]}{' '}
-                                <Trans>Maki merges split chapters into the whole chapter once their pages match, so these are the ones it could not confirm.</Trans>{' '}
-                                <Trans>Disabling one of the two source mappings removes them.</Trans>
-                              </>
-                          ) : (
-                              <>
-                                <List size="sm" spacing={4} my={4}>
-                                  {sentences.map((sentence, i) => (
-                                      <List.Item key={i}>{sentence}</List.Item>
-                                  ))}
-                                </List>
-                                <Trans>Maki merges split chapters into the whole chapter once their pages match, so these are the ones it could not confirm.</Trans>{' '}
-                                <Trans>Disabling one source mapping in each pair removes them.</Trans>
-                              </>
-                          )
-                        })()}
-                      </Callout>
-                  )}
                   <FigureStripReveal shown={delistedWithFileIds.length > 0}>
                     {alertDelistedIds.length > 0 && (
                       <Callout
