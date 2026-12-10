@@ -137,7 +137,8 @@ const WHEEL_LINE_PX = 40
 // Long continuous chapters release decoded bitmap memory for pages far offscreen while keeping the
 // exact `<img>` DOM node and its measured aspect ratio in place so scroll geometry never jumps.
 const WINDOW_MIN_PAGES = 40
-const WINDOW_RADIUS = 20
+const WINDOW_RADIUS = 24
+const WINDOW_STEP = 8
 const EMPTY_IMG = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>'
 
 interface StripPageProps {
@@ -338,7 +339,7 @@ const StripPage = memo(function StripPage({
  * one owns the middle of the viewport, tracked with an IntersectionObserver rather than a scroll
  * handler so long chapters don't run layout maths on every frame.
  */
-export default function ContinuousView({
+export default memo(function ContinuousView({
   urls,
   first = 0,
   page: chapterPage,
@@ -993,6 +994,9 @@ export default function ContinuousView({
     startState.current = { urls, atStart: page === first }
   }
   const openedAtStart = startState.current.atStart
+  // Quantize the parking window center so scrolling across single page boundaries does not
+  // thrash park/unpark and image re-decode on adjacent pages.
+  const windowCenter = Math.floor(page / WINDOW_STEP) * WINDOW_STEP
 
   return (
     <>
@@ -1025,7 +1029,7 @@ export default function ContinuousView({
             shaped={shape !== null}
             tone={tone}
             eager={isEager(index)}
-            parkable={urls.length > WINDOW_MIN_PAGES && index !== urls.length - 1 && Math.abs(index - page) > WINDOW_RADIUS}
+            parkable={urls.length > WINDOW_MIN_PAGES && index !== urls.length - 1 && Math.abs(index - windowCenter) > WINDOW_RADIUS}
             enhance={pageEnhance && inRange.has(index) ? pageEnhance : null}
             server={pageEnhance && inRange.has(index) ? server : null}
             priority={pageEnhance && inRange.has(index) ? (index >= page ? (index - page) * 2 : (page - index) * 2 + 1) : 0}
@@ -1050,4 +1054,4 @@ export default function ContinuousView({
       )}
     </>
   )
-}
+})
