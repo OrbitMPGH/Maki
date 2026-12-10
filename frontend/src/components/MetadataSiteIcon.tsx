@@ -23,12 +23,13 @@ export function MetadataSiteIcon({
 }) {
   const icon = SITE_ICONS[site]
   // A favicon that fails to load falls back to the monogram rather than leaving an empty chip.
-  const [broken, setBroken] = useState(false)
-  if (icon && !broken) {
+  // Keyed by URL, so a row reused for another site tries that site's icon.
+  const [broken, setBroken] = useState<string | null>(null)
+  if (icon && broken !== icon) {
     return (
       <img
         src={icon}
-        onError={() => setBroken(true)}
+        onError={() => setBroken(icon)}
         alt=""
         width={size}
         height={size}

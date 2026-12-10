@@ -434,7 +434,7 @@ msgstr "{0, plural, one {# línea} many {# líneas} other {# líneas}}"
 
 #. placeholder {0}: review.length
 #: src/components/ImportListsSection.tsx
-msgid "{0, plural, one {# list entry was not added to the library.} other {# list entries were not added to the library.}}"
+msgid "{0, plural, one {# list entry is ignored.} other {# list entries are ignored.}}"
 msgstr ""
 
 #. placeholder {0}: c.looseFiles.length
@@ -4128,6 +4128,10 @@ msgstr "{unmatched, plural, one {No se pudo encontrar un capítulo para # archiv
 #, fuzzy
 msgid "{unmatched, plural, one {# file Maki could not match to a chapter} other {# files Maki could not match to a chapter}}"
 msgstr "{unmatched, plural, one {Maki no pudo vincular # archivo a un capítulo} many {Maki no pudo vincular # archivos a un capítulo} other {Maki no pudo vincular # archivos a un capítulo}}"
+
+#: src/components/ImportListsSection.tsx
+msgid "{unmatched, plural, one {# list entry could not be matched and was not added to the library.} other {# list entries could not be matched and were not added to the library.}}"
+msgstr ""
 
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
@@ -12181,6 +12185,10 @@ msgstr "abandonada en el cap. {maxChapter}"
 #, fuzzy
 msgid "Due"
 msgstr "Vence"
+
+#: src/pages/ScrobblePage.tsx
+msgid "Due now"
+msgstr ""
 
 #: src/components/rails/CustomRailSection.tsx
 #: src/pages/HealthPage.tsx

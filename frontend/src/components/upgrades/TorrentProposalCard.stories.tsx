@@ -87,6 +87,7 @@ export const DismissFailsBriefly: Story = {
     await expect(await within(canvasElement.ownerDocument.body).findByText('The server is busy')).toBeVisible()
     // A passing failure keeps both choices open for another try.
     await expect(canvas.getByRole('button', { name: 'Dismiss' })).toBeEnabled()
+    await expect(canvas.getByRole('button', { name: 'Grab' })).toBeEnabled()
   },
 }
 

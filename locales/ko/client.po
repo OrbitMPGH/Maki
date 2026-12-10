@@ -434,7 +434,7 @@ msgstr "{0, plural, other {#줄}}"
 
 #. placeholder {0}: review.length
 #: src/components/ImportListsSection.tsx
-msgid "{0, plural, one {# list entry was not added to the library.} other {# list entries were not added to the library.}}"
+msgid "{0, plural, one {# list entry is ignored.} other {# list entries are ignored.}}"
 msgstr ""
 
 #. placeholder {0}: c.looseFiles.length
@@ -4128,6 +4128,10 @@ msgstr "{unmatched, plural, other {챕터와 일치하지 않는 파일 #개입�
 #, fuzzy
 msgid "{unmatched, plural, one {# file Maki could not match to a chapter} other {# files Maki could not match to a chapter}}"
 msgstr "{unmatched, plural, other {Maki가 챕터와 연결하지 못한 파일 #개}}"
+
+#: src/components/ImportListsSection.tsx
+msgid "{unmatched, plural, one {# list entry could not be matched and was not added to the library.} other {# list entries could not be matched and were not added to the library.}}"
+msgstr ""
 
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
@@ -12047,6 +12051,10 @@ msgstr "{maxChapter}화에서 제외됨"
 #, fuzzy
 msgid "Due"
 msgstr "예정"
+
+#: src/pages/ScrobblePage.tsx
+msgid "Due now"
+msgstr ""
 
 #: src/components/rails/CustomRailSection.tsx
 #: src/pages/HealthPage.tsx

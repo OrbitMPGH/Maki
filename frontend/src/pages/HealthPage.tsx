@@ -4162,7 +4162,7 @@ function CachePanel() {
     <Stack gap="sm">
       <SectionHeader icon={IconPhotoScan} title={t`Image cache and backups`} />
       <Panel p="lg">
-        {!cache.error && (
+        {(cache.data || !cache.error) && (
           <FigureStrip
             flush
             loading={!cache.data}

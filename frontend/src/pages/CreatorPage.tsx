@@ -171,8 +171,15 @@ export default function CreatorPage() {
   // Until the page and, when filtered, the overview answer, the strip keeps its four labels.
   const figuresLoading = !data || (!pageCoversAll && overviewRequest != null && overview === undefined && !overviewFailed)
   const figures = useMemo(() => {
+    // Before the first page, the usual four cells. Once it is here, only the cells the full list can
+    // fill: past the cap there is no list, and a page with years or scores means the list has them.
     if (!data || figuresLoading) {
-      return [t`Titles`, t`In library`, t`Active since`, t`Average score`].map((label): Figure => ({ label, value: '' }))
+      const labels = [t`Titles`]
+      if (!data || data.workCount < MAX_WORKS) labels.push(t`In library`)
+      if (!data || data.items.some((w) => w.year != null && w.year > 0)) labels.push(t`Active since`)
+      if (!data || data.items.some((w) => w.rating != null)) labels.push(t`Average score`)
+      if (data && data.workCount >= MAX_WORKS) labels.splice(1)
+      return labels.map((label): Figure => ({ label, value: '' }))
     }
     const list: Figure[] = [{ label: t`Titles`, value: data.workCount }]
     if (!works) return list

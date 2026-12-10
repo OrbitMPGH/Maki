@@ -366,8 +366,8 @@ msgstr "{0, plural, one {# line} other {# lines}}"
 
 #. placeholder {0}: review.length
 #: src/components/ImportListsSection.tsx
-msgid "{0, plural, one {# list entry was not added to the library.} other {# list entries were not added to the library.}}"
-msgstr "{0, plural, one {# list entry was not added to the library.} other {# list entries were not added to the library.}}"
+msgid "{0, plural, one {# list entry is ignored.} other {# list entries are ignored.}}"
+msgstr "{0, plural, one {# list entry is ignored.} other {# list entries are ignored.}}"
 
 #. placeholder {0}: c.looseFiles.length
 #: src/pages/ImportPage.tsx
@@ -3355,6 +3355,10 @@ msgstr "{unmatched, plural, one {# file could not be matched to a chapter. Link 
 #: src/components/RelinkFilesModal.tsx
 msgid "{unmatched, plural, one {# file Maki could not match to a chapter} other {# files Maki could not match to a chapter}}"
 msgstr "{unmatched, plural, one {# file Maki could not match to a chapter} other {# files Maki could not match to a chapter}}"
+
+#: src/components/ImportListsSection.tsx
+msgid "{unmatched, plural, one {# list entry could not be matched and was not added to the library.} other {# list entries could not be matched and were not added to the library.}}"
+msgstr "{unmatched, plural, one {# list entry could not be matched and was not added to the library.} other {# list entries could not be matched and were not added to the library.}}"
 
 #: src/pages/stats/sections/HabitsSection.tsx
 msgid "{unread, plural, one {# chapter} other {# chapters}} you own but have not read."
@@ -9969,6 +9973,10 @@ msgstr "dropped at ch. {maxChapter}"
 #: src/components/library/LibraryTable.tsx
 msgid "Due"
 msgstr "Due"
+
+#: src/pages/ScrobblePage.tsx
+msgid "Due now"
+msgstr "Due now"
 
 #: src/components/rails/CustomRailSection.tsx
 #: src/pages/HealthPage.tsx
