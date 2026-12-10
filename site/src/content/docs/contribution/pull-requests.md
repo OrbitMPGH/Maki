@@ -62,4 +62,4 @@ These rules come from the repo's `AGENTS.md` and apply to code comments, docs an
 - Run the backend and frontend checks, and the Storybook tests if you touched UI.
 - Commit any catalogue changes the checks ask for.
 - Add a `changes/` entry if a user would notice the change.
-- Fill in [the pull request template](https://github.com/OrbitMPGH/Maki/blob/main/.github/pull_request_template.md) section by section. `gh pr create` skips it unless you pass it, so write it to a file and use `gh pr create --body-file`.
+- Fill in [the pull request template](https://github.com/OrbitMPGH/Maki/blob/main/.github/pull_request_template.md) in under 300 words. `gh pr create` skips it unless you pass it, so write it to a file and use `gh pr create --body-file`.
