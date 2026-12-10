@@ -259,13 +259,19 @@ export function SourceCompareModal({
   }
 
   /** The touch and keyboard path to the same order the drag sets: one place left or right. */
-  function moveColumn(from: number, delta: -1 | 1) {
+  function moveColumn(from: number, delta: -1 | 1, name: string) {
     const to = from + delta
     if (to < 0 || to >= panels.length) return
     const next = panels.map((p) => p.mappingId)
     ;[next[from], next[to]] = [next[to], next[from]]
     setOrder(next)
     setRanked(true)
+    // Keep focus on the moved column. At an end the pressed arrow turns disabled, so the other one takes it.
+    const atEnd = delta < 0 ? to === 0 : to === panels.length - 1
+    const label = (delta < 0) !== atEnd ? t`Move ${name} left` : t`Move ${name} right`
+    requestAnimationFrame(() => {
+      rowRef.current?.querySelector<HTMLElement>(`.compare-moves [aria-label="${CSS.escape(label)}"]`)?.focus()
+    })
   }
 
   function commitDrag() {
@@ -630,7 +636,7 @@ export function SourceCompareModal({
                               aria-label={t`Move ${name} left`}
                               disabled={i === 0}
                               draggable={false}
-                              onClick={() => moveColumn(i, -1)}
+                              onClick={() => moveColumn(i, -1, name)}
                             >
                               <IconChevronLeft size={16} />
                             </ActionIcon>
@@ -641,7 +647,7 @@ export function SourceCompareModal({
                               aria-label={t`Move ${name} right`}
                               disabled={i === panels.length - 1}
                               draggable={false}
-                              onClick={() => moveColumn(i, 1)}
+                              onClick={() => moveColumn(i, 1, name)}
                             >
                               <IconChevronRight size={16} />
                             </ActionIcon>

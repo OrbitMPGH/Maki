@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Group, Text, UnstyledButton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -246,11 +246,32 @@ export function TasteThemes({
   const ordered = useMemo(() => [...groups].sort((a, b) => b.share - a.share), [groups])
   const group = ordered.find((g) => g.label === selected) ?? ordered[0]
   const maxShare = Math.max(0, ...groups.map((g) => g.share))
+  // Below 62em the list is a sideways strip; its end fades only while a theme sits past the edge.
+  const listRef = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState(false)
+  const measure = useCallback(() => {
+    const el = listRef.current
+    if (el) setMore(el.scrollWidth - el.clientWidth - el.scrollLeft > 1)
+  }, [])
+  useLayoutEffect(measure, [measure, ordered.length])
+  useEffect(() => {
+    const el = listRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [measure])
   if (!group) return null
 
   return (
     <div className="taste-themes">
-      <Panel p={0} className="taste-theme-list">
+      <Panel
+        p={0}
+        ref={listRef}
+        className="taste-theme-list"
+        onScroll={measure}
+        data-fade-end={more || undefined}
+      >
         {ordered.map((g) => (
           <ThemeRow
             key={g.label}

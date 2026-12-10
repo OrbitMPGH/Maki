@@ -335,8 +335,9 @@ a:focus-visible > .taste-cover {
     max-width: 17rem;
     grid-template-columns: minmax(0, auto) auto;
   }
-  /* The strip's end fades, so a theme cut at the edge reads as more to swipe to. */
-  .taste-theme-list {
+  /* While a theme sits past the edge the strip's end fades, so the cut one reads as more to swipe to. */
+  .taste-theme-list[data-fade-end] {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
     mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
   }
   .taste-theme-row .taste-theme-bar {
