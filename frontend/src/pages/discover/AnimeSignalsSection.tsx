@@ -179,9 +179,10 @@ export function AnimeSignalsSection({ onOpenList }: { onOpenList: () => void }) 
             </Text>
           </div>
           <Switch
-            checked={data.enabled} onChange={(event) => void toggle(event.currentTarget.checked)}
+            checked={data.enabled && !noTracker}
+            onChange={(event) => void toggle(event.currentTarget.checked)}
             disabled={setEnabled.isPending || noTracker}
-            label={data.enabled ? t`On` : t`Off`}
+            label={data.enabled && !noTracker ? t`On` : t`Off`}
           />
         </Group>
 

@@ -23,6 +23,8 @@ export function useStartSeriesPreview() {
   return useMutation({
     mutationFn: (providerId: string) =>
       api<SeriesPreview>(`/preview/${encodeURIComponent(providerId)}`, { method: 'POST' }),
+    // The preview button shows the failure as its caption.
+    meta: { silent: true },
     onSuccess: (snapshot, providerId) => {
       queryClient.setQueryData(key(providerId), snapshot)
     },
@@ -36,6 +38,8 @@ export function useSeriesPreview(providerId: string, enabled: boolean) {
     queryFn: () => api<SeriesPreview>(`/preview/${encodeURIComponent(providerId)}`),
     enabled,
     retry: false,
+    // The preview button and the preview reader both show a lost preview in place.
+    meta: { silent: true },
     refetchInterval: (query) => {
       const status = query.state.data?.status
       return status === 'searching' || status === 'fetching' ? 1000 : false

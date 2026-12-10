@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef } from 'react'
 import { Thumb } from './ui/Thumb'
 import { ActionIcon, Box, Button, Group, Popover, Progress, ScrollArea, Stack, Text, Tooltip, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
-import { IconAlertTriangle, IconCircleCheck, IconDownload } from '../lib/icons'
+import { IconAlertOctagon, IconCircleCheck, IconDownload } from '../lib/icons'
 import { Link, useNavigate } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -157,9 +157,9 @@ function ActivityDropdown({ active, failed, onClose }: { active: number; failed:
         <Stack align="center" gap={6} px="sm" py="lg" className="activity-settled">
           {failed > 0 ? (
             <>
-              <IconAlertTriangle size={22} color="var(--warn)" aria-hidden />
+              <IconAlertOctagon size={22} color="var(--danger)" aria-hidden />
               <Text size="xs" c="var(--ink-3)">
-                <Trans>No downloads in progress</Trans>
+                <Plural value={failed} one="# download failed" other="# downloads failed" />
               </Text>
             </>
           ) : (

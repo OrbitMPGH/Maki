@@ -153,6 +153,7 @@ import {
 import { useModalHistory } from '../lib/useModalHistory'
 import { useTabFade } from '../lib/useTabSwitch'
 import { Callout } from '../components/ui/Callout'
+import { useShownInline } from '../lib/inlineErrors'
 import { realLoad } from '../lib/routePreload'
 
 const DENSITY_VALUES: readonly Density[] = ['compact', 'default', 'comfortable']
@@ -500,6 +501,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
     isFetchingNextPage,
     isFetchNextPageError,
   } = useRecommendations(applied, hydrated, true)
+  useShownInline(error)
   // The headings describe the picks on screen, which trail the bar while a live change loads.
   const appliedSeeded = (applied.seedIds?.length ?? 0) > 0
   const appliedCustomized =
@@ -1224,6 +1226,7 @@ function FeedExpandModal({
       ? cohortQuery.isFetching
       : feedQuery.isFetching
   const error = personalised ? recQuery.error : cohort ? cohortQuery.error : feedQuery.error
+  useShownInline(error, rail != null)
 
   return (
     <Modal
@@ -1647,6 +1650,7 @@ function DiscoverBrowseTab({
   // The catalogue query's failure and loading states. They live with the catalogue section rather
   // than at the top of the page, since the hero and the personalised rows come from other endpoints
   // and survive this one being down; with that section off they move to Trending instead.
+  useShownInline(error, on('catalogue') || on('trending'))
   const catalogueStatus = error ? (
     <Callout tone="warn" role="alert" icon={IconAlertTriangle} title={t`Catalogue unavailable`}>
       <Stack gap="sm" align="flex-start">

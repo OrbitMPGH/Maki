@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { Button, Group, Progress, Switch, Text } from '@mantine/core'
 import { useDownloadPrebuiltIndex, type RecommendationIndexStatus } from '../api/hooks'
 import { notifications } from '../lib/toast'
+import { Note } from './ui/Note'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now, plural } from '@lingui/core/macro'
 import { formatDate, formatDateTime, formatNumber } from '../format'
@@ -104,7 +105,8 @@ export function RecommendationModelSwitch({
       {(running || switching || pct !== null) && selected !== 'off' && (
         <Progress
           mt="sm"
-          value={(running || switching) && pct === null ? 100 : (pct ?? 0)}
+          // A switch counts nothing until indexing starts, so it shows a full striped bar.
+          value={running && pct !== null ? pct : running || switching ? 100 : (pct ?? 0)}
           animated={running || switching}
           striped={running || switching}
           color={status?.lastError ? 'var(--danger)' : undefined}
@@ -121,7 +123,7 @@ export function RecommendationModelSwitch({
           size="xs"
           mt="sm"
           loading={download.isPending}
-          disabled={running || download.isPending || off}
+          disabled={!status || running || switching || download.isPending || off}
           onClick={() =>
             download.mutate(undefined, {
               onSuccess: (r) =>
@@ -145,14 +147,14 @@ export function RecommendationModelSwitch({
         </Button>
       </Group>
       {modelSwitchError && !switching && (
-        <Text size="xs" c="var(--danger)">
+        <Note tone="danger">
           <Trans>Model switch: {modelSwitchError}</Trans>
-        </Text>
+        </Note>
       )}
       {lastError && (
-        <Text size="xs" c="var(--danger)">
+        <Note tone="danger">
           <Trans>Last error: {lastError}</Trans>
-        </Text>
+        </Note>
       )}
     </>
   )

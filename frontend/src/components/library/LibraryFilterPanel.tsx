@@ -313,7 +313,7 @@ export function LibraryFilterPanel({
               {row('chapters', IconFileText, t`Chapters`, text.chapters)}
               {row('year', IconCalendar, t`Year`, text.year)}
               {hasCommunityRatings &&
-                row('community', IconRanking, t({ message: 'Rating', context: 'MangaBaka score filter' }), text.community)}
+                row('community', IconRanking, t`Community score`, text.community)}
               {row('anime', IconDeviceTv, t`Anime adaptation`, text.anime)}
               {row('credits', IconFeather, t`Author or artist`, text.credits)}
               {row('publishers', IconBooks, t`Publisher`, text.publishers)}
@@ -385,7 +385,7 @@ export function LibraryFilterPanel({
           />,
         )
       case 'community': {
-        const title = t({ message: 'Rating', context: 'MangaBaka score filter' })
+        const title = t`Community score`
         return sub(
           title,
           <DrillSliderRange

@@ -7,6 +7,7 @@ import { onRovingKeyDown } from '../../lib/rovingFocus'
 import { RecommendationCard, type OpenItem } from '../ui/DiscoverRail'
 import { sectionSource } from '../../api/shortlist'
 import { CATALOGUE_PAGE, useWholeRows } from '../../lib/wholeRows'
+import { EmptyState } from '../ui/EmptyState'
 
 /**
  * The catalogue rails as one grid with a chip row, instead of five stacked rails.
@@ -60,6 +61,10 @@ export function DiscoverCatalogue({
         ))}
       </div>
 
+      {active.items.length === 0 ? (
+        <EmptyState compact framed mood="asleep" title={t`Nothing in this feed right now`} />
+      ) : (
+        <>
       <Group justify="space-between" mt="md" mb="sm">
         <Text c="var(--ink-3)" size="sm">
           <Plural value={shown.length} one="# title" other="# titles" />
@@ -96,6 +101,8 @@ export function DiscoverCatalogue({
           <Trans>Show more</Trans>
         </Button>
       </Group>
+        </>
+      )}
     </>
   )
 }

@@ -65,7 +65,8 @@ function show(data: ToastData): string {
   const Tone = TONE_ICONS[data.color ?? ''] ?? IconInfoCircle
   const icon = data.loading ? undefined : (data.icon ?? <Tone size={18} />)
   const id = data.id ?? `toast-${++nextId}`
-  const asked = data.autoClose ?? TOAST_DURATION
+  // A loading toast stays until the call that started it replaces or hides it.
+  const asked = data.autoClose ?? (data.loading ? false : TOAST_DURATION)
   // The Notification timing choice applies here, once, so no call site has to know about it. It
   // scales the action floor too, so Longer gives an Undo more time than Standard.
   const duration = asked === false ? Infinity : toastDuration(asked, data.withAction ? ACTION_DURATION : 0)

@@ -48,7 +48,11 @@ export function RatingsSection() {
         </div>
         <SettingsSummaryRow
           label={<Trans>Breakdown categories</Trans>}
-          summary={<Text size="sm" c="var(--ink-3)" truncate>{formatList(enabled)}</Text>}
+          summary={
+            <Text size="sm" c="var(--ink-3)" truncate>
+              {enabled.length > 0 ? formatList(enabled) : t`None selected`}
+            </Text>
+          }
           icon={IconListCheck}
           action={<Trans>Choose categories</Trans>}
           disabled={!data}

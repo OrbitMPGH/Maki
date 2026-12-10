@@ -94,7 +94,10 @@ export function OfflineHome({
               page and they'll be here to read without a connection.
             </Trans>
           ) : (
-            <Trans>Maki can't reach the server. Home comes back as soon as it does.</Trans>
+            <Trans>
+              Home comes back once Maki can reach the server. Saving chapters to read offline needs Maki
+              opened over HTTPS.
+            </Trans>
           )
         }
         actionLabel={t`Try again`}

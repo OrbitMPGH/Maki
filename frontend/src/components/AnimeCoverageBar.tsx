@@ -295,7 +295,8 @@ export function AnimeCoverageBar({
                 <Trans>You: ch. {readChapter}</Trans>
               </span>
           )}
-          <span>{domainMax}</span>
+          {/* Without a chapter count the axis end is padding, not a chapter the series has. */}
+          <span>{totalChapters == null ? '?' : domainMax}</span>
         </div>
 
         <Group gap={14} mt={10} wrap="wrap">

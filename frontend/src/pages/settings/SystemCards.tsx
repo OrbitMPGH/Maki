@@ -425,7 +425,8 @@ export function UpdatesSection() {
       <Stack gap="sm">
         <Switch
           label={t`Check for updates`}
-          checked={settings?.checkForUpdates ?? true}
+          checked={!status?.isDevBuild && (settings?.checkForUpdates ?? true)}
+          disabled={status?.isDevBuild}
           onChange={(e) => save.mutate(e.currentTarget.checked)}
         />
         <Group justify="space-between">

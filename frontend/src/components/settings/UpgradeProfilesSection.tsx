@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
 import {
   ActionIcon,
@@ -7,7 +7,6 @@ import {
   MultiSelect,
   NumberInput,
   Select,
-  Skeleton,
   Stack,
   Switch,
   Text,
@@ -29,9 +28,8 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { msg, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { EmptyState } from '../ui/EmptyState'
-import { ListError, listState, type ListQuery } from '../ui/ListState'
 import { TagChip } from '../ui/TagChip'
-import { SettingsRow, SettingsRows, SettingsRowsBlock } from './SettingsRow'
+import { SettingsRow, SettingsRows, SettingsRowsBlock, SettingsRowsState } from './SettingsRow'
 import {
   FORMAT_CONDITION_TYPE_LABELS,
   FORMAT_CONDITION_TYPES,
@@ -134,46 +132,6 @@ function withScore(formatScores: FormatScoreDto[], formatId: number, score: numb
 }
 
 /**
- * A settings-rows list fed by one query: row-shaped bars while pending, ListError when it failed,
- * otherwise the rows (and their empty state) the caller draws.
- */
-function RowsState({ query, errorTitle, children }: { query: ListQuery; errorTitle: string; children: ReactNode }) {
-  const { t } = useLingui()
-  const phase = listState(query)
-  if (phase === 'pending') {
-    return (
-      <div className="settings-rows delayed-fallback" aria-busy>
-        {[0, 1].map((i) => (
-          <div key={i} className="settings-row">
-            <div className="settings-row-head">
-              <div className="settings-row-text">
-                <Skeleton h={16} w={180} maw="100%" radius="sm" />
-                <Skeleton h={12} w={260} maw="100%" radius="sm" />
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-    )
-  }
-  if (phase === 'offline') {
-    return (
-      <SettingsRowsBlock>
-        <EmptyState compact title={t`Not available offline`} />
-      </SettingsRowsBlock>
-    )
-  }
-  if (phase === 'error') {
-    return (
-      <SettingsRowsBlock>
-        <ListError title={errorTitle} error={query.error} onRetry={query.refetch} />
-      </SettingsRowsBlock>
-    )
-  }
-  return children
-}
-
-/**
  * Which release tiers an upgrade profile prefers, in what order, and how much of a score gain it
  * takes to replace what's already on disk. Sits above the format score table, which is scored per
  * profile but shared across them, which is why formats get their own section below.
@@ -226,7 +184,7 @@ export function UpgradeProfilesSection() {
         </SettingsRowsBlock>
       )}
 
-      <RowsState query={profilesQuery} errorTitle={t`Couldn't load quality profiles`}>
+      <SettingsRowsState query={profilesQuery} errorTitle={t`Couldn't load quality profiles`}>
         <SettingsRows>
           {(profiles ?? []).map((profile) => (
             <ProfileRow key={profile.id} profile={profile} formats={formats ?? []} />
@@ -242,7 +200,7 @@ export function UpgradeProfilesSection() {
             />
           </SettingsRowsBlock>
         )}
-      </RowsState>
+      </SettingsRowsState>
     </SettingsSection>
   )
 }
@@ -764,7 +722,7 @@ export function QualityFormatsSection() {
         </SettingsRowsBlock>
       )}
 
-      <RowsState query={formatsQuery} errorTitle={t`Couldn't load quality formats`}>
+      <SettingsRowsState query={formatsQuery} errorTitle={t`Couldn't load quality formats`}>
         <SettingsRows>
           {(formats ?? []).map((format) => (
             <FormatRow key={format.id} format={format} />
@@ -775,7 +733,7 @@ export function QualityFormatsSection() {
             <EmptyState compact mood="asleep" title={t`No quality formats yet.`} />
           </SettingsRowsBlock>
         )}
-      </RowsState>
+      </SettingsRowsState>
     </SettingsSection>
   )
 }

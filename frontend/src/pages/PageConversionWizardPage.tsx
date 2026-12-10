@@ -52,6 +52,7 @@ import { ModalHeading } from '../components/ui/ModalShell'
 import { Callout } from '../components/ui/Callout'
 import { useShownInline } from '../lib/inlineErrors'
 import { Note } from '../components/ui/Note'
+import { ListError } from '../components/ui/ListState'
 
 const SETTINGS_URL = '/settings?tab=library&s=page-conversion'
 
@@ -64,7 +65,9 @@ const COUNT_DEBOUNCE_MS = 400
  */
 export default function PageConversionWizardPage() {
   const navigate = useNavigate()
-  const { data: status } = usePageConversion()
+  const { t } = useLingui()
+  const { data: status, isError: statusFailed, error: statusError, refetch: refetchStatus, isFetching: statusFetching } =
+    usePageConversion()
   const [edits, setEdits] = useState<Partial<PageConversionSettings>>({})
   const { data: savedRules, isError: rulesLoadFailed, error: rulesError, refetch: refetchRules } = usePageConversionRules()
   // A query with no data goes back to pending while it refetches, so the failure is held on screen,
@@ -92,7 +95,14 @@ export default function PageConversionWizardPage() {
           </Button>
         }
       />
-      {!draft || !status ? (
+      {!status && statusFailed ? (
+        <ListError
+          title={t`Couldn't load page conversion`}
+          error={statusError}
+          onRetry={refetchStatus}
+          retrying={statusFetching}
+        />
+      ) : !draft || !status ? (
         <Panel p="md">
           <Stack gap="sm">
             <Skeleton height={28} width="40%" />

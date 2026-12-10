@@ -24,6 +24,7 @@ body.reader-open {
 :is(.reader-bar, .reader-end, .reader-message, .reader-shortcuts) {
   --ink-2: var(--reader-ink-2);
   --ink-3: var(--reader-ink-3);
+  --neutral: var(--reader-ink-2);
   --mantine-color-dimmed: var(--reader-ink-3);
   --mantine-color-gray-light: var(--reader-border);
   --mantine-color-gray-light-hover: rgba(255, 255, 255, 0.14);
@@ -711,6 +712,10 @@ body.reader-open {
   animation: reader-enhance-status-in var(--dur-medium) var(--ease);
   transition: opacity var(--dur-medium) var(--ease);
 }
+/* Clears the bottom bar while it is up. */
+.reader-root:has(.reader-bar-bottom[data-visible='true']) .reader-next-chapter-hint {
+  bottom: calc(56px + 16px + env(safe-area-inset-bottom, 0px));
+}
 /* Held still first, then faded, ending with HINT_LINGER_MS in ContinuousView. */
 .reader-next-chapter-hint[data-leaving] {
   opacity: 0;
@@ -736,6 +741,12 @@ body.reader-open {
 .reader-ring-glyph {
   width: calc(var(--rc) * 16);
   height: calc(var(--rc) * 16);
+}
+.reader-ring-glyph[data-spin] {
+  animation: reader-enhance-spin var(--dur-spin) linear infinite;
+}
+:root[data-reduce-motion] .reader-ring-glyph[data-spin] {
+  animation: none;
 }
 .reader-ring-track {
   stroke: rgba(255, 255, 255, 0.14);
@@ -1028,6 +1039,21 @@ body.reader-open {
 }
 .reader-bar .mantine-ActionIcon-root {
   --ai-size: 36px;
+}
+/* The preview's Paged / Scroll switch, which otherwise takes the app's light track on the dark bar. */
+.reader-bar .mantine-SegmentedControl-root {
+  background-color: var(--reader-surface-2);
+  border: 1px solid var(--reader-border);
+}
+.reader-bar .mantine-SegmentedControl-indicator {
+  background-color: rgba(255, 255, 255, 0.14);
+  box-shadow: none;
+}
+.reader-bar .mantine-SegmentedControl-label {
+  color: var(--reader-ink-3);
+}
+.reader-bar .mantine-SegmentedControl-label[data-active] {
+  color: var(--reader-ink);
 }
 /* On a phone the top bar keeps Mantine's size: its two buttons would otherwise push the series
    meter's text into an ellipsis. */

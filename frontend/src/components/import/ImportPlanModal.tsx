@@ -544,7 +544,7 @@ export function ImportPlanModal({
             ))}
           </div>
         )}
-        {plan.isError && <ModalNote>{errorText(plan.error)}</ModalNote>}
+        {plan.isError && <ModalNote tone="danger">{errorText(plan.error)}</ModalNote>}
         {plans.length >= SEARCH_FROM ? (
           <PlanList plans={plans} />
         ) : (

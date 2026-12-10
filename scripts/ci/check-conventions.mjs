@@ -129,8 +129,8 @@ for (const f of present.filter((f) => /^frontend\/src\/.*\.tsx$/.test(f) && !/\.
   if (/list-state-file:/.test(raw)) continue
   const code = stripComments(raw)
   if (!/<EmptyState\b(?:(?!\/>)[\s\S])*?\bmood=/.test(code) || !/const\s*\{[^}]*\bdata\b[^}]*\}\s*=\s*use[A-Z]\w*\(/.test(code)) continue
-  const failure = /\b(isError|listState|ListState)\b|\berror\s*[:,}]|\.error\b/.test(code)
-  const pending = /\b(isPending|isLoading|listState|ListState)\b|===\s*undefined/.test(code)
+  const failure = /\b(isError|listState|ListState|SettingsRowsState)\b|\berror\s*[:,}]|\.error\b/.test(code)
+  const pending = /\b(isPending|isLoading|listState|ListState|SettingsRowsState)\b|===\s*undefined/.test(code)
   if (!failure || !pending) fail('list-state', `${f}: renders an empty state but never reads the query's ${!failure ? 'failure' : 'pending state'}; use ListState or listState()`)
 }
 

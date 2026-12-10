@@ -14,7 +14,7 @@ import {
 import { Trans, useLingui } from '@lingui/react/macro'
 import { AuthError, AuthFrame } from '../components/auth/AuthFrame'
 import { useLogin, useVerifyTwoFactor } from '../api/auth'
-import { getInitialize } from '../api/client'
+import { getInitialize, initializeNow, type InitializeInfo } from '../api/client'
 import { ssoErrorLabel } from '../api/ssoErrors'
 import { useLabel } from '../i18n-context'
 
@@ -34,6 +34,22 @@ function ssoReturnUrl() {
  * on purpose: distinguishing "no such user" from "wrong password" turns this form into an account
  * enumerator on an instance reachable from the internet.
  */
+interface SsoInfo {
+  enabled: boolean
+  displayName: string
+  restricted: boolean
+}
+
+const NO_SSO: SsoInfo = { enabled: false, displayName: '', restricted: false }
+
+function ssoOf(init: InitializeInfo): SsoInfo {
+  return {
+    enabled: init.oidc.enabled,
+    displayName: init.oidc.displayName,
+    restricted: init.oidc.localLoginRestricted,
+  }
+}
+
 export function LoginPage() {
   const { t } = useLingui()
   const renderLabel = useLabel()
@@ -44,10 +60,11 @@ export function LoginPage() {
   const [needsCode, setNeedsCode] = useState(false)
   // For someone who lost their authenticator: one of the codes shown when two-factor was turned on.
   const [useRecovery, setUseRecovery] = useState(false)
-  const [sso, setSso] = useState<{ enabled: boolean; displayName: string; restricted: boolean }>({
-    enabled: false,
-    displayName: '',
-    restricted: false,
+  // Read synchronously when the bootstrap is already in, so a restricted instance never flashes the
+  // password form before swapping it for the provider button.
+  const [sso, setSso] = useState<SsoInfo | null>(() => {
+    const init = initializeNow()
+    return init ? ssoOf(init) : null
   })
 
   // Whether the identity provider redirected back with a failure. Read once on mount: the server
@@ -87,14 +104,11 @@ export function LoginPage() {
     let active = true
     void getInitialize()
       .then((init) => {
-        if (!active) return
-        setSso({
-          enabled: init.oidc.enabled,
-          displayName: init.oidc.displayName,
-          restricted: init.oidc.localLoginRestricted,
-        })
+        if (active) setSso(ssoOf(init))
       })
-      .catch(() => {})
+      .catch(() => {
+        if (active) setSso((current) => current ?? NO_SSO)
+      })
     return () => {
       active = false
     }
@@ -102,10 +116,10 @@ export function LoginPage() {
 
   const error = login.error ?? verify.error
   const busy = login.isPending || verify.isPending
-  const passwordHidden = sso.enabled && sso.restricted && !showPassword
+  const passwordHidden = sso !== null && sso.enabled && sso.restricted && !showPassword
   // The server sends an empty string when no admin has typed a button label: an admin's own words
   // go out verbatim, but the English default has to go through this page's own language instead.
-  const displayName = sso.displayName || t`Single sign-on`
+  const displayName = sso?.displayName || t`Single sign-on`
 
   function submitPassword(event: React.FormEvent) {
     event.preventDefault()
@@ -134,6 +148,15 @@ export function LoginPage() {
     <AuthFrame
       mood={entering ? 'pleased' : error || ssoError ? 'asking' : 'awake'}
       title={needsCode ? t`Two-factor code` : t`Sign in`}
+      subtitle={
+        needsCode ? (
+          useRecovery ? (
+            <Trans>Enter one of the recovery codes you saved when you turned on two-factor.</Trans>
+          ) : (
+            <Trans>Enter the 6-digit code from your authenticator app.</Trans>
+          )
+        ) : undefined
+      }
     >
       {needsCode ? (
         <form onSubmit={submitCode}>
@@ -213,7 +236,7 @@ export function LoginPage() {
         <Stack>
           {ssoError && <AuthError>{renderLabel(ssoErrorLabel(ssoError))}</AuthError>}
 
-          {sso.enabled && (
+          {sso?.enabled && (
             <>
               {/* A link, not a fetch: the browser has to leave this origin entirely, and an
                   XHR to the challenge endpoint would only follow the redirect in the background
@@ -230,7 +253,7 @@ export function LoginPage() {
             </>
           )}
 
-          {passwordHidden ? (
+          {sso === null ? null : passwordHidden ? (
             <Button variant="subtle" size="compact-sm" fullWidth onClick={() => setShowPassword(true)}>
               <Trans>Sign in with a password</Trans>
             </Button>

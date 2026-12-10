@@ -1,7 +1,7 @@
 import { Button, Checkbox, Group, Stack, Text } from '@mantine/core'
 import { RatingScoreButtons } from './RatingScoreButtons'
 import { useRatingFormat } from '../../api/ratings'
-import { IconAdjustmentsHorizontal } from '../../lib/icons'
+import { IconAdjustmentsHorizontal, IconArchive, IconTrash } from '../../lib/icons'
 import { RatingPanelOpener } from './RatingPanelOpener'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
@@ -68,6 +68,9 @@ export function ArchiveSeriesDialog({
       onClose={onClose}
       title={t({ message: `Archive ${title}?`, context: 'series' })}
       confirmLabel={<Trans context="series">Archive</Trans>}
+      // Archiving keeps everything; only removing the files with it is a delete.
+      tone={removeFiles && canRemoveFiles ? 'danger' : 'default'}
+      icon={removeFiles && canRemoveFiles ? IconTrash : IconArchive}
       onConfirm={onConfirm}
       loading={loading}
     >

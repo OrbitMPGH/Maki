@@ -432,6 +432,31 @@ export function DiscoverLibraryRail({
             </Trans>
           </Callout>
         </>
+      ) : canAdd && can('Admin') && rootFolders !== undefined && rootFolders.length === 0 ? (
+        <>
+          <PanelTitle order={2}>
+            <Trans>Add to library</Trans>
+          </PanelTitle>
+          <Callout
+            tone="warn"
+            role="alert"
+            mt="md"
+            actions={
+              <Button
+                size="xs"
+                variant="default"
+                onClick={() => {
+                  onClose()
+                  navigate('/settings?tab=library&s=root-folders')
+                }}
+              >
+                <Trans>Open library settings</Trans>
+              </Button>
+            }
+          >
+            <Trans>There is no root folder to add series to yet. Add one in Settings, Library.</Trans>
+          </Callout>
+        </>
       ) : canAdd ? (
         // A drill panel like the series menu's: the settings people check on every add (where it
         // goes, whether it stays private) are rows on the first page, and the ones usually left

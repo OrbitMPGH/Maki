@@ -526,7 +526,11 @@ function FolderImport() {
                   setConfirmOpen(true)
                 }}
               >
-                <Plural value={selectedCount} one="Import # selected" other="Import # selected" />
+                {restoresOnly ? (
+                  <Plural value={selectedCount} one="Restore # selected" other="Restore # selected" />
+                ) : (
+                  <Plural value={selectedCount} one="Import # selected" other="Import # selected" />
+                )}
               </Button>
             </Group>
           )}
@@ -538,7 +542,13 @@ function FolderImport() {
         onClose={() => setConfirmOpen(false)}
         title={
           <ModalHeading
-            title={<Plural value={selectedCount} one="Import # folder?" other="Import # folders?" />}
+            title={
+              restoresOnly ? (
+                <Plural value={selectedCount} one="Restore # folder?" other="Restore # folders?" />
+              ) : (
+                <Plural value={selectedCount} one="Import # folder?" other="Import # folders?" />
+              )
+            }
             description={<Trans>Folders are renamed to the English title.</Trans>}
           />
         }

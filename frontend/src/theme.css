@@ -11960,8 +11960,12 @@ button.step-strip-item:disabled {
     align-items: center;
     padding-top: 0;
   }
-  .step-strip-hint {
+  /* A warning still shows: it is the one hint that asks for something. */
+  .step-strip-hint:not([data-tone='warn']) {
     display: none;
+  }
+  .step-strip-hint[data-tone='warn'] {
+    white-space: normal;
   }
   /* Five steps in a phone row left each label about 60px, and "What to convert" broke over three
      lines. Past three steps only the current one is named; the rest keep their number. */
@@ -13988,7 +13992,7 @@ button.import-plan-folder-head:hover {
   color: var(--brand-fg);
 }
 .callout-body {
-  flex: 1 1 20rem;
+  flex: 1 1 12rem;
   min-width: 0;
 }
 .callout-title {
@@ -14612,6 +14616,14 @@ button.import-plan-folder-head:hover {
   .scrobble-recent-table [data-priority='low'] {
     display: none;
   }
+  .scrobble-recent-table .scrobble-recent-when {
+    display: block;
+  }
+}
+/* The date under the result, for when the When column is hidden. */
+.scrobble-recent-when {
+  display: none;
+  margin-top: 4px;
 }
 .scrobble-not-updated {
   display: inline-flex;
@@ -15060,7 +15072,7 @@ button.import-plan-folder-head:hover {
 .health-history-status {
   padding: 0 6px;
   border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
-  border-radius: var(--radius-pill);
+  border-radius: var(--mantine-radius-sm);
   color: var(--tone);
   background: color-mix(in srgb, var(--tone) 14%, transparent);
   font-weight: var(--fw-semibold);
@@ -17098,14 +17110,13 @@ html[data-layout-no-anim] .layout-drop-slot {
   --font-scale: 2;
 }
 /* Segmented controls wrap instead of clipping options off a narrow screen. The Accessibility card's
-   own controls always may, so Text size stays reachable at any width. */
+   own controls always may, whole segments at a time, so Text size stays reachable at any width. */
 :root[data-text-scale] .mantine-SegmentedControl-root,
 .a11y-choice.mantine-SegmentedControl-root {
   flex-wrap: wrap;
   max-width: 100%;
 }
-:root[data-text-scale] .mantine-SegmentedControl-label,
-.a11y-choice .mantine-SegmentedControl-label {
+:root[data-text-scale] .mantine-SegmentedControl-label {
   white-space: normal;
 }
 /* On a phone every segmented control may wrap, and the segments on a row share its width, so an

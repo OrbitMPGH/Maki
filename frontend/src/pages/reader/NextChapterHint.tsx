@@ -1,5 +1,5 @@
 import { Trans } from '@lingui/react/macro'
-import { IconArrowDown, IconArrowUp, IconCheck } from '../../lib/icons'
+import { IconArrowDown, IconArrowUp, IconCheck, IconLoader2 } from '../../lib/icons'
 
 const RING_RADIUS = 15.5
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS
@@ -60,7 +60,10 @@ export default function NextChapterHint({
       ))
   }
 
-  const Glyph = ready ? IconCheck : pulling || atEnd ? IconArrowUp : IconArrowDown
+  // The check means a release will open the next chapter; once it is opening, a spinner. The end
+  // of the series has nowhere to pull to, so it gets no arrow.
+  const spinning = opening && !atEnd
+  const Glyph = spinning ? IconLoader2 : ready || atEnd ? IconCheck : pulling ? IconArrowUp : IconArrowDown
   const fill = atEnd ? 0 : opening ? 1 : Math.min(1, progress)
 
   return (
@@ -77,7 +80,7 @@ export default function NextChapterHint({
             strokeDashoffset={RING_LENGTH * (1 - fill)}
           />
         </svg>
-        <Glyph size={16} className="reader-ring-glyph" />
+        <Glyph size={16} className="reader-ring-glyph" data-spin={spinning || undefined} />
       </span>
       <div className="reader-card-text">
         {eyebrow && <span className="reader-card-eyebrow">{eyebrow}</span>}

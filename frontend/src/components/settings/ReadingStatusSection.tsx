@@ -5,6 +5,8 @@ import { t as now } from '@lingui/core/macro'
 import { useReadingStatusSettings, useSaveReadingStatusSettings, type ReadingStatusSettings } from '../../api/hooks'
 import { notifications } from '../../lib/toast'
 import { SettingsSection } from '../../pages/settings/SettingsSection'
+import { EmptyState } from '../ui/EmptyState'
+import { ListError, SkeletonRows, listState } from '../ui/ListState'
 
 const DEFAULT_HOLD_DAYS = 30
 const DEFAULT_DROP_DAYS = 90
@@ -12,7 +14,8 @@ const DEFAULT_DROP_DAYS = 90
 /** The two optional rules that move a series to On hold or Dropped after a stretch without reading. */
 export function ReadingStatusSection() {
   const { t } = useLingui()
-  const { data } = useReadingStatusSettings()
+  const query = useReadingStatusSettings()
+  const { data } = query
   const save = useSaveReadingStatusSettings()
   const [draft, setDraft] = useState<Partial<Record<keyof ReadingStatusSettings, number | ''>>>({})
 
@@ -44,7 +47,6 @@ export function ReadingStatusSection() {
         <Switch
           label={switchLabel}
           checked={days != null}
-          disabled={!data}
           onChange={(e) => update({ [field]: e.currentTarget.checked ? fallback : null })}
         />
         <Text size="xs" c="var(--ink-3)" mt={4}>
@@ -68,6 +70,28 @@ export function ReadingStatusSection() {
           />
         )}
       </div>
+    )
+  }
+
+  if (!data) {
+    const phase = listState(query)
+    return (
+      <SettingsSection id="reading-status" title={<Trans>Reading status</Trans>}>
+        {phase === 'error' ? (
+          <ListError
+            title={t`Couldn't load your reading status rules`}
+            error={query.error}
+            onRetry={query.refetch}
+            retrying={query.isFetching}
+          />
+        ) : phase === 'offline' ? (
+          <EmptyState compact title={t`Not available offline`} />
+        ) : (
+          <div className="delayed-fallback" aria-busy>
+            <SkeletonRows rows={2} height={64} gap={16} />
+          </div>
+        )}
+      </SettingsSection>
     )
   }
 

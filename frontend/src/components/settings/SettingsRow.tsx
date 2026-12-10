@@ -1,7 +1,10 @@
 import '../../styles/settings.css'
 import { useId, type ReactNode } from 'react'
-import { Collapse, UnstyledButton } from '@mantine/core'
+import { Collapse, Skeleton, UnstyledButton } from '@mantine/core'
+import { useLingui } from '@lingui/react/macro'
 import { IconChevronDown } from '../../lib/icons'
+import { EmptyState } from '../ui/EmptyState'
+import { ListError, listState, type ListQuery } from '../ui/ListState'
 import { StatusDot } from '../ui/StatusDot'
 
 export interface RowStatus {
@@ -20,6 +23,46 @@ export function SettingsRows({ children }: { children: ReactNode }) {
 
 export function SettingsRowsBlock({ children }: { children: ReactNode }) {
   return <div className="settings-rows-block">{children}</div>
+}
+
+/**
+ * A settings-rows list fed by one query: row-shaped bars while pending, ListError when it failed,
+ * otherwise the rows (and their empty state) the caller draws.
+ */
+export function SettingsRowsState({ query, errorTitle, children }: { query: ListQuery; errorTitle: string; children: ReactNode }) {
+  const { t } = useLingui()
+  const phase = listState(query)
+  if (phase === 'pending') {
+    return (
+      <div className="settings-rows delayed-fallback" aria-busy>
+        {[0, 1].map((i) => (
+          <div key={i} className="settings-row">
+            <div className="settings-row-head">
+              <div className="settings-row-text">
+                <Skeleton h={16} w={180} maw="100%" radius="sm" />
+                <Skeleton h={12} w={260} maw="100%" radius="sm" />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    )
+  }
+  if (phase === 'offline') {
+    return (
+      <SettingsRowsBlock>
+        <EmptyState compact title={t`Not available offline`} />
+      </SettingsRowsBlock>
+    )
+  }
+  if (phase === 'error') {
+    return (
+      <SettingsRowsBlock>
+        <ListError title={errorTitle} error={query.error} onRetry={query.refetch} />
+      </SettingsRowsBlock>
+    )
+  }
+  return children
 }
 
 /**

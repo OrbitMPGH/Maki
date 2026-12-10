@@ -9,6 +9,7 @@ import { formatDecimal } from '../format'
 import { EmptyState } from './ui/EmptyState'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 import { useQueryClient } from '@tanstack/react-query'
+import { useShownInline } from '../lib/inlineErrors'
 import {
   useApplyRatingImport,
   useRatingImport,
@@ -36,6 +37,7 @@ export function RatingImportModal({
   const start = useStartRatingImport()
   const { data, isFetching, isError: queryIsError, error: queryError } = useRatingImport(service, opened)
   const apply = useApplyRatingImport()
+  useShownInline(queryError, opened)
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const defaultedRef = useRef<string | null>(null)
 
@@ -110,7 +112,7 @@ export function RatingImportModal({
     if (errorMessage) {
       return (
         <Stack gap="xs" align="flex-start">
-          <ModalNote>{errorMessage}</ModalNote>
+          <ModalNote tone="danger">{errorMessage}</ModalNote>
           <Button size="xs" variant="default" onClick={retry}>
             <Trans>Retry</Trans>
           </Button>
@@ -207,8 +209,8 @@ export function RatingImportModal({
         </Button>
         <Button
           onClick={applyChosen}
-          disabled={running || start.isPending || selected.size === 0}
-          loading={apply.isPending || isFetching}
+          disabled={running || start.isPending || isFetching || selected.size === 0}
+          loading={apply.isPending}
         >
           {selectedCount > 0 ? t`Apply ${selectedCount}` : t`Apply`}
         </Button>

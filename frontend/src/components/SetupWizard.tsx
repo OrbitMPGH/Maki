@@ -72,6 +72,8 @@ import { PriorityList } from './PriorityList'
 import { RecommendationModelSwitch } from './RecommendationModelSwitch'
 import { UnsavedSettingsContext } from './settings/SaveButton'
 import { ConfirmDialog } from './ui/ConfirmDialog'
+import { Note } from './ui/Note'
+import { errorText } from '../api/errorText'
 import { useApplyLanguage, useLanguageOptions } from './ui/language'
 
 const STEP_IDS = ['welcome', 'library', 'discovery', 'downloads', 'connections', 'finish'] as const
@@ -231,7 +233,10 @@ function LibraryStep() {
               placeholder={t`C:\\Manga or /library`}
               leftSection={<IconFolderPlus size={16} />}
               value={newPath}
-              onChange={(e) => setNewPath(e.currentTarget.value)}
+              onChange={(e) => {
+                setNewPath(e.currentTarget.value)
+                addFolder.reset()
+              }}
               onKeyDown={(e) => e.key === 'Enter' && add()}
               style={{ flex: '1 1 16rem' }}
             />
@@ -242,6 +247,11 @@ function LibraryStep() {
               <Trans>Add folder</Trans>
             </Button>
           </div>
+          {addFolder.error && (
+            <Note tone="danger" role="alert">
+              {errorText(addFolder.error)}
+            </Note>
+          )}
         </SetupPanel>
       </section>
 

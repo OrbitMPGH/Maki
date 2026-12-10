@@ -1151,6 +1151,11 @@ msgstr "{applied, plural, one {Улучшено: #} few {Улучшено: #} ma
 msgid "{applied, plural, one {Imported # rating} other {Imported # ratings}}"
 msgstr "{applied, plural, one {Импортирована # оценка} few {Импортированы # оценки} many {Импортировано # оценок} other {Импортирована # оценка}}"
 
+#: src/pages/RequestsPage.tsx
+msgctxt "request and chapter range"
+msgid "{approvingTitle}: {approvingRange}"
+msgstr ""
+
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "{archiveCount, plural, one {# series} other {# series}}"
@@ -1980,6 +1985,10 @@ msgstr "{expiringSoon, plural, one {# удаляется в течение {SOON
 #, fuzzy
 msgid "{exposed} read or watched elsewhere"
 msgstr "{exposed} прочитано или просмотрено в другом месте"
+
+#: src/components/ActivityButton.tsx
+msgid "{failed, plural, one {# download failed} other {# downloads failed}}"
+msgstr ""
 
 #: src/components/discover/RabbitHoleTrail.tsx
 #, fuzzy
@@ -2925,6 +2934,11 @@ msgstr "{name}: {read} в ваших прочтениях, {anime} в аниме
 msgid "{name}: {reason}"
 msgstr "{name}: {reason}"
 
+#: src/pages/settings/CustomRepositoriesPanel.tsx
+msgctxt "failed install step"
+msgid "{name}: {reason}"
+msgstr ""
+
 #: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{name}: {value}"
@@ -3022,6 +3036,16 @@ msgstr "Также найдено: {otherName}. Maki никогда не выб�
 #, fuzzy
 msgid "{otherReaders, plural, one {# other reader is partway through this series. Archiving stops new chapters for everyone.} other {# other readers are partway through this series. Archiving stops new chapters for everyone.}}"
 msgstr "{otherReaders, plural, one {# другой читатель уже читает эту серию. Архивация останавливает новые главы для всех.} few {# других читателя уже читают эту серию. Архивация останавливает новые главы для всех.} many {# других читателей уже читают эту серию. Архивация останавливает новые главы для всех.} other {# других читателя уже читают эту серию. Архивация останавливает новые главы для всех.}}"
+
+#: src/pages/RequestsPage.tsx
+msgctxt "request outcome"
+msgid "{outcome}, {queued}"
+msgstr ""
+
+#: src/pages/RequestsPage.tsx
+msgctxt "request outcome"
+msgid "{outcomeLine}. {resolutionNote}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteReach.tsx
 #, fuzzy
@@ -3371,6 +3395,11 @@ msgstr "{requested, plural, one {# серия отправлена на одоб
 msgid "{requested, plural, one {Requested # replacement} other {Requested # replacements}}"
 msgstr "{requested, plural, one {Запрошена # замена} few {Запрошены # замены} many {Запрошено # замен} other {Запрошены # замены}}"
 
+#: src/pages/RequestsPage.tsx
+msgctxt "request byline"
+msgid "{requestedBy}, <0/>"
+msgstr ""
+
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
 msgid "{requestsOpen} open"
@@ -3561,6 +3590,14 @@ msgstr "{selectedCount, plural, one {Удалить файлы серий: #?} f
 #, fuzzy
 msgid "{selectedCount, plural, one {Rename files of # series} other {Rename files of # series}}"
 msgstr "{selectedCount, plural, one {Переименовать файлы # серии} few {Переименовать файлы # серий} many {Переименовать файлы # серий} other {Переименовать файлы # серий}}"
+
+#: src/pages/ImportPage.tsx
+msgid "{selectedCount, plural, one {Restore # folder?} other {Restore # folders?}}"
+msgstr ""
+
+#: src/pages/ImportPage.tsx
+msgid "{selectedCount, plural, one {Restore # selected} other {Restore # selected}}"
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -5900,6 +5937,10 @@ msgid "Acknowledge all"
 msgstr "Подтвердить все"
 
 #: src/pages/HealthPage.tsx
+msgid "Acknowledge all issues"
+msgstr ""
+
+#: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Acknowledged"
 msgstr "Подтверждено"
@@ -7541,9 +7582,8 @@ msgid "Automatic downloads from sources wait for it until {holdUntil}."
 msgstr "Автоматические загрузки из источников ждут до {holdUntil}."
 
 #: src/pages/settings/PreferenceCards.tsx
-#, fuzzy
-msgid "Automatic is using Bar, since you have read in Maki's reader on 3 days in the last 30."
-msgstr "Автоматически используется Полоса, так как вы читали в читалке Maki 3 дня из последних 30."
+msgid "Automatic is using Bar, since you have read in Maki's reader on at least 3 days in the last 30."
+msgstr ""
 
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
@@ -9405,6 +9445,10 @@ msgstr "Очистить кэш"
 msgid "Clear default"
 msgstr "Очистить значение по умолчанию"
 
+#: src/pages/NotificationsPage.tsx
+msgid "Clear everything"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -9748,6 +9792,7 @@ msgid "Comma-separated IPs or CIDR networks. Needed behind a reverse proxy."
 msgstr "IP-адреса или сети CIDR через запятую. Нужно за обратным прокси."
 
 #: src/components/library/libraryColumns.ts
+#: src/components/library/LibraryFilterPanel.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "Community score"
@@ -10449,6 +10494,10 @@ msgstr ""
 msgid "Couldn't load declined releases"
 msgstr ""
 
+#: src/components/ImportListsSection.tsx
+msgid "Couldn't load import lists"
+msgstr ""
+
 #: src/pages/stats/sections/LibrarySection.tsx
 msgid "Couldn't load library growth"
 msgstr ""
@@ -10470,6 +10519,7 @@ msgstr "Не удалось загрузить подключения уведо
 msgid "Couldn't load notifications"
 msgstr ""
 
+#: src/pages/PageConversionWizardPage.tsx
 #: src/pages/settings/PageConversionSection.tsx
 msgid "Couldn't load page conversion"
 msgstr ""
@@ -10646,8 +10696,16 @@ msgstr "Не удалось загрузить уведомления"
 msgid "Couldn't load your progress settings"
 msgstr ""
 
+#: src/components/settings/RatingPromptsSection.tsx
+msgid "Couldn't load your rating prompt settings"
+msgstr ""
+
 #: src/pages/stats/sections/TasteSection.tsx
 msgid "Couldn't load your ratings"
+msgstr ""
+
+#: src/components/settings/ReadingProfilesSection.tsx
+msgid "Couldn't load your reader profiles"
 msgstr ""
 
 #: src/pages/stats/sections/ReadingSection.tsx
@@ -10665,6 +10723,10 @@ msgstr "Не удалось загрузить прогресс чтения"
 
 #: src/pages/stats/sections/RhythmSection.tsx
 msgid "Couldn't load your reading rhythm"
+msgstr ""
+
+#: src/components/settings/ReadingStatusSection.tsx
+msgid "Couldn't load your reading status rules"
 msgstr ""
 
 #: src/pages/settings/CustomRepositoriesPanel.tsx
@@ -11711,6 +11773,7 @@ msgstr "Отключить"
 
 #: src/components/library/LibraryTable.tsx
 #: src/components/settings/UsersSection.tsx
+#: src/pages/HealthPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Disabled"
@@ -12809,6 +12872,14 @@ msgstr "Enter"
 #, fuzzy
 msgid "Enter a title"
 msgstr "Введите название"
+
+#: src/pages/LoginPage.tsx
+msgid "Enter one of the recovery codes you saved when you turned on two-factor."
+msgstr ""
+
+#: src/pages/LoginPage.tsx
+msgid "Enter the 6-digit code from your authenticator app."
+msgstr ""
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -15126,6 +15197,10 @@ msgstr "Удерживайте, чтобы увидеть оригинал ст�
 #, fuzzy
 msgid "Home"
 msgstr "Главная"
+
+#: src/components/home/OfflineHome.tsx
+msgid "Home comes back once Maki can reach the server. Saving chapters to read offline needs Maki opened over HTTPS."
+msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -17672,11 +17747,6 @@ msgstr "Maki 2x тратит около {seconds} с на страницу."
 msgid "Maki can only preview pages from CBZ and ZIP files, and could not open this one."
 msgstr "Maki может показывать страницы только из файлов CBZ и ZIP, и этот файл открыть не удалось."
 
-#: src/components/home/OfflineHome.tsx
-#, fuzzy
-msgid "Maki can't reach the server. Home comes back as soon as it does."
-msgstr "Maki не может связаться с сервером. «Главная» вернётся, как только связь появится."
-
 #: src/components/SetupWizard.tsx
 #, fuzzy
 msgid "Maki can't reach this folder"
@@ -18077,6 +18147,10 @@ msgstr ""
 #, fuzzy
 msgid "Mark completed"
 msgstr "Отметить завершённой"
+
+#: src/pages/NotificationsPage.tsx
+msgid "Mark everything read"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #: src/pages/LibraryPage.tsx
@@ -19055,6 +19129,10 @@ msgstr "Перенос серий"
 msgid "Multi-user mode is on because more than one account is enabled. Disable or delete the others to switch back."
 msgstr "Многопользовательский режим включён, потому что активны несколько аккаунтов. Отключите или удалите остальные, чтобы вернуться."
 
+#: src/components/RequestForm.tsx
+msgid "Must be at least From"
+msgstr ""
+
 #: src/components/ui/CoverCardMenu.tsx
 #, fuzzy
 msgid "Mute notifications"
@@ -19835,11 +19913,6 @@ msgstr "Пока нет данных о демографии"
 msgid "No difference we could see."
 msgstr "Заметной разницы нет."
 
-#: src/components/ActivityButton.tsx
-#, fuzzy
-msgid "No downloads in progress"
-msgstr "Загрузок сейчас нет"
-
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "No feedback yet"
@@ -20516,6 +20589,10 @@ msgstr "Ни одна из удалённых глав больше не зап�
 msgid "None of these chapters has a file on disk."
 msgstr "Ни у одной из этих глав нет файла на диске."
 
+#: src/components/settings/RatingsSection.tsx
+msgid "None selected"
+msgstr ""
+
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
 msgid "None selected means an empty library."
@@ -20609,8 +20686,10 @@ msgstr "Недоступно"
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/FolderBrowserModal.tsx
 #: src/components/settings/ProgressSection.tsx
+#: src/components/settings/RatingPromptsSection.tsx
+#: src/components/settings/ReadingStatusSection.tsx
 #: src/components/settings/SecuritySection.tsx
-#: src/components/settings/UpgradeProfilesSection.tsx
+#: src/components/settings/SettingsRow.tsx
 #: src/components/settings/UsersSection.tsx
 #: src/components/ui/CoverCard.tsx
 #: src/components/ui/ListState.tsx
@@ -20959,6 +21038,10 @@ msgstr "Не обновлено"
 msgid "Not upscaled"
 msgstr "Не улучшено"
 
+#: src/components/series/UndoConversionModal.tsx
+msgid "Not used when converting again."
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Not verified yet. Replacing or deleting this file needs a verify first."
@@ -21142,6 +21225,10 @@ msgstr "В библиотеке пока ничего нет."
 #, fuzzy
 msgid "Nothing in the queue"
 msgstr "Очередь пуста"
+
+#: src/components/discover/DiscoverCatalogue.tsx
+msgid "Nothing in this feed right now"
+msgstr ""
 
 #: src/pages/HomePage.tsx
 #, fuzzy
@@ -22072,6 +22159,10 @@ msgstr "Открыть «Состояние системы»"
 #, fuzzy
 msgid "Open library"
 msgstr "Открыть библиотеку"
+
+#: src/components/discover/DiscoverLibraryRail.tsx
+msgid "Open library settings"
+msgstr ""
 
 #: src/pages/settings/LogsSection.tsx
 #, fuzzy
@@ -23840,7 +23931,6 @@ msgid "Rating"
 msgstr "Рейтинг"
 
 #: src/components/library/libraryFilterChips.ts
-#: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgctxt "MangaBaka score filter"
 msgid "Rating"
@@ -26015,6 +26105,10 @@ msgctxt "series"
 msgid "Restored to the library, but the removed chapters were not queued: {queueError}"
 msgstr "Возвращено в библиотеку, но удалённые главы не попали в очередь: {queueError}"
 
+#: src/components/series/RestoreSeriesDialog.tsx
+msgid "Restores the series without downloading anything."
+msgstr ""
+
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgctxt "series"
@@ -27568,6 +27662,10 @@ msgstr "Поиск индексаторов…"
 #, fuzzy
 msgid "Searching sources for a match…"
 msgstr "Поиск совпадения в источниках…"
+
+#: src/components/CreditPicker.tsx
+msgid "Searching…"
+msgstr ""
 
 #: src/components/AnimeCoverageBar.tsx
 #, fuzzy
@@ -29666,6 +29764,7 @@ msgstr "Статистика, Rewind, XP"
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/ActivityPage.tsx
+#: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/pages/settings/UpscalingSection.tsx
@@ -31430,6 +31529,10 @@ msgstr "тема, тёмная тема, светлая тема, цвет ак�
 #. Read out on a Rewind slide after the most read series: the next most read titles, as a list
 #: src/pages/rewind/slides.tsx
 msgid "Then {runnersUp}"
+msgstr ""
+
+#: src/components/discover/DiscoverLibraryRail.tsx
+msgid "There is no root folder to add series to yet. Add one in Settings, Library."
 msgstr ""
 
 #: src/pages/HealthPage.tsx

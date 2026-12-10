@@ -47,6 +47,7 @@ export function RequestForm({
 }) {
   const { t } = useLingui()
   const buttonLabel = label ?? t`Request series`
+  const backwards = chapterStart !== '' && chapterEnd !== '' && chapterEnd < chapterStart
 
   return (
     <Stack
@@ -55,7 +56,7 @@ export function RequestForm({
       mt="xs"
       onSubmit={(e: FormEvent) => {
         e.preventDefault()
-        onSubmit()
+        if (!backwards) onSubmit()
       }}
     >
       <Text size="xs" c="var(--ink-3)">
@@ -83,6 +84,7 @@ export function RequestForm({
           label={t`To`}
           placeholder={t`latest`}
           value={chapterEnd}
+          error={backwards ? t`Must be at least From` : undefined}
           onChange={(v) => onChapterEnd(typeof v === 'number' ? v : '')}
           min={0}
           step={1}
@@ -105,13 +107,13 @@ export function RequestForm({
           <Button variant="default" onClick={onCancel}>
             <Trans>Cancel</Trans>
           </Button>
-          <Button type="submit" leftSection={<IconSend size={16} />} loading={pending}>
+          <Button type="submit" leftSection={<IconSend size={16} />} loading={pending} disabled={backwards}>
             {buttonLabel}
           </Button>
         </ModalFooter>
       ) : (
         <Group grow={dense}>
-          <Button type="submit" leftSection={<IconSend size={16} />} loading={pending}>
+          <Button type="submit" leftSection={<IconSend size={16} />} loading={pending} disabled={backwards}>
             {buttonLabel}
           </Button>
         </Group>

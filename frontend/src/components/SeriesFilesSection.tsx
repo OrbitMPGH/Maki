@@ -103,6 +103,8 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
   const closeConfirm = () => {
     setConfirmOpen(false)
     setBinRefused(false)
+    // A row's own delete button selects just that file; cancelling leaves nothing selected.
+    if (!selectMode) setSelected(new Set())
   }
 
   const deleteSelected = (permanent: boolean) =>
@@ -500,7 +502,6 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                                 disabled={!f.onDisk}
                                 onClick={() => {
                                   setSelected(new Set([f.relativePath]))
-                                  setSelectMode(true)
                                   setConfirmOpen(true)
                                 }}
                                 aria-label={t`Delete ${fileName}`}

@@ -95,7 +95,14 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
                         aria-label={t`Rename ${label}`}
                         value={editLabel}
                         onChange={(e) => setEditLabel(e.currentTarget.value)}
-                        onKeyDown={(e) => e.key === 'Enter' && saveLabel(id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') saveLabel(id)
+                          else if (e.key === 'Escape') {
+                            // Cancels the rename, not the whole dialog.
+                            e.stopPropagation()
+                            setEditingId(null)
+                          }
+                        }}
                         size="xs"
                         style={{ flex: 1 }}
                         autoFocus

@@ -595,7 +595,7 @@ function UnmatchedCard({ item }: { item: ScrobbleUnmatchedItem }) {
               onChange={(e) => setInput(e.currentTarget.value)}
               onKeyDown={(e) => e.key === 'Enter' && assign(input)}
             />
-            <Button size="compact-sm" onClick={() => assign(input)} loading={match.isPending}>
+            <Button size="compact-sm" onClick={() => assign(input)} loading={match.isPending} disabled={!input.trim()}>
               <Trans>Assign</Trans>
             </Button>
             <Button
@@ -808,6 +808,9 @@ export default function ScrobblePage() {
                         <Table.Td>
                           <div className="scrobble-result-cell">
                             <RecentSyncResult group={group} connections={data.connections} />
+                            <Text size="xs" c="var(--ink-3)" className="scrobble-recent-when">
+                              <TimeAgo value={group.at} />
+                            </Text>
                           </div>
                         </Table.Td>
                         <Table.Td data-priority="low">

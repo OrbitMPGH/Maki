@@ -12,7 +12,7 @@ import {
   IconRoute,
 } from '../../lib/icons'
 import type { RecommendationItem } from '../../api/hooks'
-import { useRemoveManyFromShortlist, useSaveManyToShortlist } from '../../api/shortlist'
+import { useRemoveManyFromShortlist, useSaveManyToShortlist, useShortlistIds } from '../../api/shortlist'
 import { useShortlistToggle } from './shortlistActions'
 import { notifications } from '../../lib/toast'
 import { seenCount, stopSource, stripStops, type Trail, type TrailStop } from './hopTrail'
@@ -101,11 +101,13 @@ function TrailButtons({
   const { t } = useLingui()
   const saveMany = useSaveManyToShortlist()
   const removeMany = useRemoveManyFromShortlist()
-  // The reader's own series and anything since added to the library are not shortlist material.
+  const { data: shortlisted } = useShortlistIds()
+  // The reader's own series, anything since added to the library, and what is already on the
+  // shortlist are left out.
   const savable = trail.stops
     .filter((s) => !s.origin && seriesIdFor(s.item) == null)
     .map((s) => ({ id: Number(s.item.providerId), source: stopSource(s) }))
-    .filter(({ id }) => Number.isSafeInteger(id) && id > 0)
+    .filter(({ id }) => Number.isSafeInteger(id) && id > 0 && !shortlisted?.has(id))
   const count = savable.length
 
   const shortlistAll = () => {

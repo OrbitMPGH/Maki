@@ -14,6 +14,7 @@ import ContinuousView from '../../pages/reader/ContinuousView'
 import PagedView from '../../pages/reader/PagedView'
 import { DEFAULT_PREFS } from '../../pages/reader/prefs'
 import { pagesFrom, usePreload } from '../../pages/reader/usePageUrls'
+import { useReaderGround } from '../../pages/reader/useEdgeBackground'
 
 const NATIVE_SCROLL_KEYS = new Set(['Space', 'Shift+Space', 'PageDown', 'PageUp'])
 
@@ -99,6 +100,8 @@ export function SeriesPreviewReader({
     [page, mode, prefs.preload],
   )
   usePreload(urls, preloadPages)
+  // The same ground as the reader, so Auto resolves to a colour and a light ground darkens the ink.
+  const ground = useReaderGround(prefs.background, urls, page, page, mode === 'vertical')
 
   const next = useCallback(() => {
     if (atEnd) return
@@ -291,7 +294,7 @@ export function SeriesPreviewReader({
             zoom={1}
             scale={prefs.scale}
             label={label}
-            onMeasure={() => {}}
+            onMeasure={ground.note}
           />
         )}
       </div>
@@ -300,7 +303,12 @@ export function SeriesPreviewReader({
 
   return (
     <Portal>
-      <div className="reader-root" data-preview style={{ background: prefs.background }}>
+      <div
+        className="reader-root"
+        data-preview
+        data-ground={ground.light ? 'light' : undefined}
+        style={{ background: ground.background }}
+      >
         <div className="reader-bar reader-bar-top" data-visible onClick={(e) => e.stopPropagation()}>
           <Group gap="sm" wrap="nowrap" px="md" h="100%">
             <ActionIcon variant="subtle" color="var(--neutral)" aria-label={t`Close preview`} onClick={onClose}>

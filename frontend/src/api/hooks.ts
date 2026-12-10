@@ -3795,11 +3795,13 @@ export function useTags(enabled = true) {
 }
 
 /** Creating an existing label is a no-op server-side: it hands back the tag that's already there. */
-export function useCreateTag() {
+/** `silent` for a caller that shows the failure itself. */
+export function useCreateTag({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ label, color }: { label: string; color?: string }) =>
       api<TagDto>('/tags', { method: 'POST', body: JSON.stringify({ label, color }) }),
+    meta: { silent },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['tags'] })
     },
@@ -3838,6 +3840,8 @@ export function useSetSeriesTags() {
         method: 'PUT',
         body: JSON.stringify({ tagIds }),
       }),
+    // The series tag editor shows the failure under its input.
+    meta: { silent: true },
     onSuccess: (_data, { seriesId }) => {
       void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['series'] })
@@ -5436,6 +5440,8 @@ export function useAddRootFolder() {
   return useMutation({
     mutationFn: (path: string) =>
       api<RootFolder>('/rootfolder', { method: 'POST', body: JSON.stringify({ path }) }),
+    // Both forms that add a folder show the refusal under the path.
+    meta: { silent: true },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['rootfolders'] })
     },
@@ -5723,6 +5729,8 @@ export function useStartRatingImport() {
   return useMutation({
     mutationFn: (service: string) =>
       api<{ started: boolean }>(`/scrobble/import-ratings/${service}/preview`, { method: 'POST' }),
+    // The rating import dialog shows the failure with Retry.
+    meta: { silent: true },
     onSuccess: (_data, service) => {
       void queryClient.invalidateQueries({ queryKey: ['rating-import', service] })
     },

@@ -236,7 +236,9 @@ function LogViewer() {
       <LogLines key={source} entries={entries} loading={loading} failed={failed} />
 
       <Text size="xs" c="var(--ink-3)" className="tnum log-viewer-status">
-        {entries.length < total ? (
+        {(loading || failed) && entries.length === 0 ? (
+          '\u00a0'
+        ) : entries.length < total ? (
           <Plural value={total} one={`Newest ${shown} of # line`} other={`Newest ${shown} of # lines`} />
         ) : (
           <Plural value={entries.length} one="# line" other="# lines" />

@@ -6,6 +6,8 @@ import { MultiSelect } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { useCreditSuggestions, type CatalogueCredit } from '../api/hooks'
 import { useLabel } from '../i18n-context'
+import { errorText } from '../api/errorText'
+import { useShownInline } from '../lib/inlineErrors'
 
 /** Descriptors, rendered with `useLabel()`. */
 export const CREDIT_ROLE_LABELS: Record<string, MessageDescriptor> = {
@@ -37,7 +39,9 @@ export function CreditPicker({
   const renderLabel = useLabel()
   const [search, setSearch] = useState('')
   const [debounced] = useDebouncedValue(search, 250)
-  const { data: suggestions } = useCreditSuggestions(debounced)
+  const { data: suggestions, isFetching, isError, error } = useCreditSuggestions(debounced)
+  // The dropdown says why there is nothing to pick, so the app's toast stays quiet.
+  useShownInline(error, isError)
 
   const labelOf = (c: CatalogueCredit) =>
     c.role ? `${c.name} (${renderLabel(CREDIT_ROLE_LABELS[c.role] ?? c.role)})` : c.name
@@ -66,7 +70,15 @@ export function CreditPicker({
       // The server already matched the name, romanization and all; a second pass on the label
       // would drop "Junji Itou" for "ito".
       filter={({ options }) => options}
-      nothingFoundMessage={debounced.trim().length >= 2 ? t`No matches` : t`Type to search…`}
+      nothingFoundMessage={
+        debounced.trim().length < 2
+          ? t`Type to search…`
+          : isError
+            ? errorText(error)
+            : isFetching
+              ? t`Searching…`
+              : t`No matches`
+      }
       hidePickedOptions
       clearable
       maxDropdownHeight={260}
