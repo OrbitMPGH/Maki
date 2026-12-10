@@ -5,7 +5,8 @@
  * imports this module first), so it runs ahead of theirs and can stop the event reaching them.
  *
  * A control that keeps Escape for itself (a Select's dropdown, marked `data-mantine-stop-propagation`)
- * still gets it; Mantine's own listeners skip such a target too.
+ * still gets it; Mantine's own listeners skip such a target too. So does a non-confirm dialog that
+ * holds focus above the confirm, such as the command palette.
  */
 
 const open: { close: () => void }[] = []
@@ -14,6 +15,10 @@ function onKeyDown(event: KeyboardEvent): void {
   if (event.key !== 'Escape' || event.isComposing || open.length === 0) return
   const target = event.target instanceof Element ? event.target : null
   if (target?.getAttribute('data-mantine-stop-propagation') === 'true') return
+  // Escape belongs to the dialog that holds focus. When that is another dialog opened over the
+  // confirm (the command palette, say), it is left to close that one.
+  const dialog = target?.closest('[role="dialog"]')
+  if (dialog && !dialog.querySelector('.confirm-title')) return
   event.stopImmediatePropagation()
   open[open.length - 1].close()
 }

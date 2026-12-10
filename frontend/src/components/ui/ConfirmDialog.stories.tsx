@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { Modal, TextInput } from '@mantine/core'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { IconEye } from '../../lib/icons'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -73,5 +75,29 @@ export const DefaultTone: Story = {
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog', { name: 'Mark chapters 1 to 24 watched?' })
     await expect(dialog.querySelector('.confirm-tile')).toHaveAttribute('data-tone', 'default')
+  },
+}
+
+/** Escape in another dialog opened over the confirm (the command palette, say) closes that one, not the confirm. */
+export const EscapeInDialogAbove: Story = {
+  render: (args) => {
+    const [above, setAbove] = useState(true)
+    return (
+      <>
+        <ConfirmDialog {...args} />
+        <Modal opened={above} onClose={() => setAbove(false)} title="Search" zIndex={1100}>
+          <TextInput aria-label="Search" data-autofocus />
+        </Modal>
+      </>
+    )
+  },
+  play: async ({ args, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const search = await body.findByRole('textbox', { name: 'Search' })
+    search.focus()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(body.queryByRole('textbox', { name: 'Search' })).toBeNull())
+    await expect(args.onClose).not.toHaveBeenCalled()
+    await expect(body.getByRole('dialog', { name: 'Delete Favourites?' })).toBeVisible()
   },
 }
