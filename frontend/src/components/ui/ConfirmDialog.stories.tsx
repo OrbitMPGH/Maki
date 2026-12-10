@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Modal, TextInput } from '@mantine/core'
 import { expect, fn, waitFor, within } from 'storybook/test'
@@ -79,18 +79,20 @@ export const DefaultTone: Story = {
 }
 
 /** Escape in another dialog opened over the confirm (the command palette, say) closes that one, not the confirm. */
+function WithDialogAbove(args: ComponentProps<typeof ConfirmDialog>) {
+  const [above, setAbove] = useState(true)
+  return (
+    <>
+      <ConfirmDialog {...args} />
+      <Modal opened={above} onClose={() => setAbove(false)} title="Search" zIndex={1100}>
+        <TextInput aria-label="Search" data-autofocus />
+      </Modal>
+    </>
+  )
+}
+
 export const EscapeInDialogAbove: Story = {
-  render: (args) => {
-    const [above, setAbove] = useState(true)
-    return (
-      <>
-        <ConfirmDialog {...args} />
-        <Modal opened={above} onClose={() => setAbove(false)} title="Search" zIndex={1100}>
-          <TextInput aria-label="Search" data-autofocus />
-        </Modal>
-      </>
-    )
-  },
+  render: (args) => <WithDialogAbove {...args} />,
   play: async ({ args, canvasElement, userEvent }) => {
     const body = within(canvasElement.ownerDocument.body)
     const search = await body.findByRole('textbox', { name: 'Search' })
