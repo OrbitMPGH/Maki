@@ -154,6 +154,128 @@ public static class ArchiveHealthAnalyzer
                 ? (int)Math.Min(budget, Math.Max(1, MaxInFlightBytes / largestPooledEntry))
                 : budget;
 
+            if (affordable > 1 && archive.Entries.Count >= 8)
+            {
+                var limitCount = 0;
+                foreach (var e in archive.Entries)
+                {
+                    if (e.Length > MaxEntryBytes)
+                    {
+                        stopped = "health.finding.entryTooLarge";
+                        break;
+                    }
+
+                    expanded += e.Length;
+                    if (expanded > MaxExpandedBytes)
+                    {
+                        stopped = "health.finding.expandedTooLarge";
+                        break;
+                    }
+
+                    limitCount++;
+                }
+
+                var workerCount = Math.Min(affordable, limitCount);
+                if (workerCount > 1)
+                {
+                    await Parallel.ForEachAsync(Enumerable.Range(0, workerCount),
+                        new ParallelOptions { MaxDegreeOfParallelism = workerCount, CancellationToken = token },
+                        (workerId, cancel) =>
+                        {
+                            using var workerFile = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+                                65536, FileOptions.SequentialScan);
+                            using var workerArchive = new ZipArchive(workerFile, ZipArchiveMode.Read);
+                            using var workerPool = new NativeEntryPool(Math.Max(1, largestPooledEntry));
+                            using var workerHasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                            var workerScratch = ArrayPool<byte>.Shared.Rent(StreamingChunkBytes);
+                            try
+                            {
+                                var entries = workerArchive.Entries;
+                                for (var i = workerId; i < limitCount; i += workerCount)
+                                {
+                                    cancel.ThrowIfCancellationRequested();
+                                    var entry = entries[i];
+                                    if (!CbzReader.IsImage(entry.FullName))
+                                    {
+                                        VerifyNonImageEntry(entry, workerScratch, problems);
+                                        continue;
+                                    }
+
+                                    if (ShouldStreamLargeEntry(entry))
+                                    {
+                                        if (StreamLargeImageEntry(entry, workerScratch, workerHasher, problems,
+                                                headerFallbacks, cancel, out var queued))
+                                        {
+                                            ProcessPrefixEntry(queued, problems, incomplete, fingerprints,
+                                                headerFallbacks.Add, cancel);
+                                        }
+
+                                        continue;
+                                    }
+
+                                    var length = (int)entry.Length;
+                                    var buffer = workerPool.Rent(length);
+                                    try
+                                    {
+                                        var span = buffer.WritableSpan[..length];
+                                        int filled;
+                                        bool overrun;
+                                        using (var stream = entry.Open())
+                                        {
+                                            filled = stream.ReadAtLeast(span, length, throwOnEndOfStream: false);
+                                            overrun = stream.ReadByte() != -1;
+                                        }
+
+                                        if (filled != length || overrun)
+                                        {
+                                            problems.Add(new("corrupt", "error", "health.finding.entrySizeMismatch",
+                                                Params(new { entry = entry.FullName })));
+                                            continue;
+                                        }
+
+                                        var bytes = buffer.Span[..length];
+                                        if (~UpdateCrc32(uint.MaxValue, bytes) != entry.Crc32)
+                                        {
+                                            problems.Add(new("corrupt", "error", "health.finding.entryChecksumFailed",
+                                                Params(new { entry = entry.FullName })));
+                                        }
+
+                                        var rawHash = Convert.ToHexString(SHA256.HashData(bytes));
+                                        IdentifyEntryBytes(entry.FullName, bytes, rawHash, problems, incomplete,
+                                            fingerprints, cancel);
+                                    }
+                                    finally
+                                    {
+                                        workerPool.Return(buffer);
+                                    }
+                                }
+                            }
+                            finally
+                            {
+                                ArrayPool<byte>.Shared.Return(workerScratch);
+                            }
+
+                            return ValueTask.CompletedTask;
+                        });
+
+                    result.Problems.AddRange(problems);
+                    foreach (var (fbEntry, fbHash, fbJxl) in headerFallbacks)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        IdentifyFallbackEntry(fbEntry, fbHash, fbJxl, problems, incomplete, fingerprints);
+                    }
+
+                    result.Pages.AddRange(fingerprints);
+                    result.Pages.Sort((a, b) => NaturalFileNameComparer.Instance.Compare(a.Name, b.Name));
+                    foreach (var key in incomplete.Distinct()) result = Partial(result, key);
+                    if (stopped != null) return Partial(result, stopped);
+                    return result;
+                }
+
+                expanded = 0;
+                stopped = null;
+            }
+
             using var bufferPool = new NativeEntryPool(MaxInFlightBytes);
             using var streamedHasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var streamScratch = ArrayPool<byte>.Shared.Rent(StreamingChunkBytes);
@@ -216,8 +338,6 @@ public static class ArchiveHealthAnalyzer
                             problems.Add(new("corrupt", "error", "health.finding.entrySizeMismatch", Params(new { entry = entry.FullName })));
                             continue;
                         }
-                        if (~UpdateCrc32(uint.MaxValue, span) != entry.Crc32)
-                            problems.Add(new("corrupt", "error", "health.finding.entryChecksumFailed", Params(new { entry = entry.FullName })));
                         handedOff = true;
                         yield return new(entry, buffer, null, length, null);
                     }
@@ -240,35 +360,7 @@ public static class ArchiveHealthAnalyzer
                         var name = item.Entry.FullName;
                         if (item.Prefix is not null)
                         {
-                            try
-                            {
-                                cancel.ThrowIfCancellationRequested();
-                                var prefix = item.Prefix.AsSpan(0, item.Length);
-                                try
-                                {
-                                    var info = ImageCodec.Identify(prefix);
-                                    if ((long)info.Width * info.Height > MaxPixels)
-                                        incomplete.Add("health.finding.pixelLimit");
-                                    fingerprints.Add(new(name, item.PrecomputedHash!, info.Width, info.Height));
-                                }
-                                catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
-                                {
-                                    if (!JpegXl.IsAvailable && JpegXl.HasSignature(prefix))
-                                    {
-                                        incomplete.Add("health.finding.unsupportedDecoder");
-                                        fingerprints.Add(new(name, item.PrecomputedHash!, 0, 0));
-                                    }
-                                    else
-                                    {
-                                        headerFallbacks.Add((item.Entry, item.PrecomputedHash!, JpegXl.HasSignature(prefix)));
-                                    }
-                                }
-                            }
-                            finally
-                            {
-                                ArrayPool<byte>.Shared.Return(item.Prefix);
-                            }
-
+                            ProcessPrefixEntry(item, problems, incomplete, fingerprints, headerFallbacks.Add, cancel);
                             return ValueTask.CompletedTask;
                         }
 
@@ -277,29 +369,10 @@ public static class ArchiveHealthAnalyzer
                         try
                         {
                             var bytes = buffer.Span[..length];
+                            if (~UpdateCrc32(uint.MaxValue, bytes) != item.Entry.Crc32)
+                                problems.Add(new("corrupt", "error", "health.finding.entryChecksumFailed", Params(new { entry = name })));
                             var rawHash = Convert.ToHexString(SHA256.HashData(bytes));
-                            try
-                            {
-                                cancel.ThrowIfCancellationRequested();
-                                var info = ImageCodec.Identify(bytes);
-                                if ((long)info.Width * info.Height > MaxPixels)
-                                    incomplete.Add("health.finding.pixelLimit");
-                                fingerprints.Add(new(name, rawHash, info.Width, info.Height));
-                            }
-                            // A malformed header surfaces as more than the two documented types (BMP throws
-                            // NotSupportedException, JPEG and PNG can throw NullReference or range errors),
-                            // and none of them should abort the whole archive's analysis.
-                            catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
-                            {
-                                // libheif does not cover every AVIF a browser shows, so an unreadable one
-                                // says more about the decoder than about the file; so does a JPEG XL page on
-                                // an install without libjxl.
-                                if (Path.GetExtension(name).Equals(".avif", StringComparison.OrdinalIgnoreCase) ||
-                                    (!JpegXl.IsAvailable && JpegXl.HasSignature(bytes)))
-                                    incomplete.Add("health.finding.unsupportedDecoder");
-                                else problems.Add(new("damagedImage", "error", "health.finding.cannotRead", Params(new { name })));
-                                fingerprints.Add(new(name, rawHash, 0, 0));
-                            }
+                            IdentifyEntryBytes(name, bytes, rawHash, problems, incomplete, fingerprints, cancel);
                         }
                         finally
                         {
@@ -346,6 +419,78 @@ public static class ArchiveHealthAnalyzer
         }
 
         return result;
+    }
+
+    private static void ProcessPrefixEntry(
+        QueuedEntry item,
+        ConcurrentBag<ArchiveProblem> problems,
+        ConcurrentBag<string> incomplete,
+        ConcurrentBag<PageFingerprint> fingerprints,
+        Action<(ZipArchiveEntry Entry, string RawHash, bool HasJxlSignature)> addFallback,
+        CancellationToken cancel)
+    {
+        var name = item.Entry.FullName;
+        try
+        {
+            cancel.ThrowIfCancellationRequested();
+            var prefix = item.Prefix.AsSpan(0, item.Length);
+            try
+            {
+                var info = ImageCodec.Identify(prefix);
+                if ((long)info.Width * info.Height > MaxPixels)
+                    incomplete.Add("health.finding.pixelLimit");
+                fingerprints.Add(new(name, item.PrecomputedHash!, info.Width, info.Height));
+            }
+            catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+            {
+                if (!JpegXl.IsAvailable && JpegXl.HasSignature(prefix))
+                {
+                    incomplete.Add("health.finding.unsupportedDecoder");
+                    fingerprints.Add(new(name, item.PrecomputedHash!, 0, 0));
+                }
+                else
+                {
+                    addFallback((item.Entry, item.PrecomputedHash!, JpegXl.HasSignature(prefix)));
+                }
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(item.Prefix!);
+        }
+    }
+
+    private static void IdentifyEntryBytes(
+        string name,
+        ReadOnlySpan<byte> bytes,
+        string rawHash,
+        ConcurrentBag<ArchiveProblem> problems,
+        ConcurrentBag<string> incomplete,
+        ConcurrentBag<PageFingerprint> fingerprints,
+        CancellationToken cancel)
+    {
+        try
+        {
+            cancel.ThrowIfCancellationRequested();
+            var info = ImageCodec.Identify(bytes);
+            if ((long)info.Width * info.Height > MaxPixels)
+                incomplete.Add("health.finding.pixelLimit");
+            fingerprints.Add(new(name, rawHash, info.Width, info.Height));
+        }
+        // A malformed header surfaces as more than the two documented types (BMP throws
+        // NotSupportedException, JPEG and PNG can throw NullReference or range errors),
+        // and none of them should abort the whole archive's analysis.
+        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+        {
+            // libheif does not cover every AVIF a browser shows, so an unreadable one
+            // says more about the decoder than about the file; so does a JPEG XL page on
+            // an install without libjxl.
+            if (Path.GetExtension(name).Equals(".avif", StringComparison.OrdinalIgnoreCase) ||
+                (!JpegXl.IsAvailable && JpegXl.HasSignature(bytes)))
+                incomplete.Add("health.finding.unsupportedDecoder");
+            else problems.Add(new("damagedImage", "error", "health.finding.cannotRead", Params(new { name })));
+            fingerprints.Add(new(name, rawHash, 0, 0));
+        }
     }
 
     /// <summary>
@@ -402,7 +547,7 @@ public static class ArchiveHealthAnalyzer
             }
         }
 
-        return result;
+            return result;
     }
 
     private static ArchiveAnalysis Partial(ArchiveAnalysis result, string key)
