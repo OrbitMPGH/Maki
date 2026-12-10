@@ -1,3 +1,4 @@
+import { EmptyState } from '../../components/ui/EmptyState'
 import { SearchInput } from '../../components/ui/SearchInput'
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import {
@@ -305,7 +306,7 @@ function PriorityRail({ items, onChange, labelOf }: {
   if (items.length === 0) {
     return (
       <div className="source-manager-empty">
-        <Trans>Nothing enabled.</Trans>
+        <EmptyState compact mood="asleep" title={t`Nothing enabled`} />
       </div>
     )
   }
@@ -587,6 +588,7 @@ export function ManageSourcesModal({
   const { data: sources, isFetching: sourcesFetching } = useSources()
   const { data: priority, isFetching: priorityFetching } = useSourcePriority(opened)
   const save = useSaveSourcePriority()
+  // list-state: the connection only decides whether to wait for a Suwayomi refresh; a failure skips the wait.
   const { data: suwayomi, isPending: suwayomiPending } = useSuwayomiConnection(opened)
   const refresh = useRefreshSuwayomiSources()
   const refreshSources = refresh.mutate
@@ -1172,7 +1174,17 @@ export function ManageSourcesModal({
         )}
         {ready && visible.length === 0 && sources && (
           <div className="source-manager-empty">
-            <Trans>No sources match.</Trans>
+            <EmptyState
+              compact
+              framed
+              mood="asking"
+              title={t`No sources match`}
+              actionLabel={search.trim() || activeFilters > 0 ? t`Clear filters` : undefined}
+              onAction={() => {
+                setSearch('')
+                clearFilters()
+              }}
+            />
           </div>
         )}
       </div>

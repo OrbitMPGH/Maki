@@ -235,9 +235,7 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
             <Panel p="md">
               <PanelTitle icon={IconArchive}>{t`Abandoned`}</PanelTitle>
               {behaviour.abandoned.length === 0 ? (
-                <Text c="var(--ink-3)" size="sm">
-                  {t`You haven't dropped any series.`}
-                </Text>
+                <EmptyState compact mood="pleased" title={t`You haven't dropped any series.`} />
               ) : (
                 <ul className="stats-rows">
                   {behaviour.abandoned.map((item) => (

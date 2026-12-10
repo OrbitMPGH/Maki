@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Badge, Group, SimpleGrid, Stack, Text } from '@mantine/core'
+import { Group, SimpleGrid, Stack, Text } from '@mantine/core'
 import { useReduceMotion } from '../../lib/a11yPrefs'
 import { CINEMATIC, EASE_CSS, pacedMs } from '../../lib/motion'
 import { Trans, Plural } from '@lingui/react/macro'
@@ -9,6 +9,7 @@ import { GENRE_LABELS } from '../../components/CatalogueFilters'
 import { smallCoverUrl } from '../../lib/coverSrcSet'
 import { useLabel } from '../../i18n-context'
 import { IconBrandMark } from '../../components/IconBrandMark'
+import { TagChip, TagChips } from '../../components/ui/TagChip'
 
 /** Staggered fade-up wrapper used by every slide; collapses to instant cuts under reduced motion. */
 function Reveal({ children, delay = 0 }: { children: ReactNode; delay?: number }) {
@@ -316,18 +317,16 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
           </Reveal>
           {(stats.topGenres.length > 1 || stats.topTags.length > 0) && (
             <Reveal delay={0.7}>
-              <Group gap={8} justify="center" className="rewind-chip-row">
+              <TagChips className="rewind-chip-row">
                 {stats.topGenres.slice(1, 6).map((g) => (
-                  <Badge key={g.name} size="lg" variant="white" color="dark">
+                  <TagChip key={g.name} dot="var(--brand)">
                     <GenreLabel name={g.name} />
-                  </Badge>
+                  </TagChip>
                 ))}
                 {stats.topTags.slice(0, 4).map((tag) => (
-                  <Badge key={tag.name} size="lg" variant="outline" color="gray.0">
-                    {tag.name}
-                  </Badge>
+                  <TagChip key={tag.name}>{tag.name}</TagChip>
                 ))}
-              </Group>
+              </TagChips>
             </Reveal>
           )}
         </Stack>

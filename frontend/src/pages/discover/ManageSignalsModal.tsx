@@ -26,7 +26,7 @@ import { formatRecentDate } from '../../format'
 import { useRatingFormat } from '../../api/ratings'
 import { useLabel } from '../../i18n-context'
 import { MODAL_SIZE } from '../../components/ui/modalSizes'
-import { ModalHeading } from '../../components/ui/ModalShell'
+import { ModalFooter, ModalHeading } from '../../components/ui/ModalShell'
 import { Callout } from '../../components/ui/Callout'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ListState, SkeletonRows, listState } from '../../components/ui/ListState'
@@ -291,6 +291,7 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }: {
                 total === 0 ? (
                   <EmptyState
                     compact
+                    framed
                     mood="asleep"
                     title={t`No titles yet`}
                     description={t`Rate, thumb or hide a title and it shows here.`}
@@ -298,6 +299,7 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }: {
                 ) : (
                   <EmptyState
                     compact
+                    framed
                     mood="asking"
                     title={search.trim() ? t`No titles match "${search}"` : t`No titles under ${filterLabel}`}
                     actionLabel={t`Clear filters`}
@@ -316,22 +318,20 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }: {
               </Stack>
             </ListState>
 
-            <Group justify="space-between">
-              <Text size="xs" c="var(--ink-3)">
-                {titlesPhase === 'ready' && <Trans>Showing {shown} of {total}</Trans>}
-              </Text>
+            <ModalFooter status={titlesPhase === 'ready' && <Trans>Showing {shown} of {total}</Trans>}>
               {(titlesPhase === 'ready' || titlesPhase === 'empty') && states?.nextCursor && (
-                <Button size="xs" variant="subtle" onClick={() => setCursor(states.nextCursor!)}>
+                <Button variant="default" onClick={() => setCursor(states.nextCursor!)}>
                   <Trans>Load more</Trans>
                 </Button>
               )}
-            </Group>
+              <Button variant="default" onClick={onClose}><Trans>Close</Trans></Button>
+            </ModalFooter>
           </Stack>
         </Tabs.Panel>
 
         {lab?.capabilities.animeSignals && (
           <Tabs.Panel value="anime">
-            <AnimeSignalsPanel />
+            <AnimeSignalsPanel onClose={onClose} />
           </Tabs.Panel>
         )}
       </Tabs>
@@ -343,7 +343,7 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }: {
  * The full anime-signal list: search, role filter and every matching entry, unbounded. The Taste
  * tab's panel only shows the dial and a summary; this is where a reader checks one specific title.
  */
-function AnimeSignalsPanel() {
+function AnimeSignalsPanel({ onClose }: { onClose: () => void }) {
   const { t } = useLingui()
   const queryClient = useQueryClient()
   const signalsQuery = useAnimeSignals()
@@ -426,7 +426,7 @@ function AnimeSignalsPanel() {
           <AnimeSignalsStatusLine data={data} />
         </Text>
         <Button
-          size="xs" variant="outline" loading={sync.isPending} disabled={data.syncing}
+          size="xs" variant="light" loading={sync.isPending} disabled={data.syncing}
           onClick={() => void runSync()}
         >
           <Trans>Sync now</Trans>
@@ -445,10 +445,11 @@ function AnimeSignalsPanel() {
 
       {filtered.length === 0 && (
         total === 0 ? (
-          <EmptyState compact mood="asleep" title={t`No shows yet`} />
+          <EmptyState compact framed mood="asleep" title={t`No shows yet`} />
         ) : (
           <EmptyState
             compact
+            framed
             mood="asking"
             title={search.trim() ? t`No shows match "${search}"` : t`No shows in this role`}
             actionLabel={t`Clear filters`}
@@ -468,9 +469,9 @@ function AnimeSignalsPanel() {
         </Stack>
       </div>
 
-      <Text size="xs" c="var(--ink-3)">
-        {shown > 0 && <Trans>Showing {shown} of {total}</Trans>}
-      </Text>
+      <ModalFooter status={shown > 0 && <Trans>Showing {shown} of {total}</Trans>}>
+        <Button variant="default" onClick={onClose}><Trans>Close</Trans></Button>
+      </ModalFooter>
     </Stack>
   )
 }

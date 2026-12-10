@@ -56,6 +56,7 @@ import { PreviewChapterButton } from '../../components/discover/PreviewChapterBu
 import { SeriesPreviewReader } from '../../components/discover/SeriesPreviewReader'
 import { useRemoveWithUndo } from '../../components/discover/shortlistActions'
 import { Disclosure } from '../../components/ui/Disclosure'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { MetaList } from '../../components/ui/MetaList'
 import { Panel } from '../../components/ui/Panel'
 import { SectionHeader } from '../../components/ui/SectionHeader'
@@ -462,29 +463,29 @@ function Comparison() {
 }
 
 function EmptyShortlist() {
+  const { t } = useLingui()
   const [open, setOpen] = useState(false)
   return (
-    <div className="shortlist-empty">
-      <span className="shortlist-empty-disc" aria-hidden>
-        <IconBookmark size={28} />
-      </span>
-      <Text className="empty-state-title">
-        <Trans>Nothing on your shortlist</Trans>
-      </Text>
-      <Text c="var(--ink-3)" size="sm" maw={460} ta="center">
-        <Trans>
-          Use the bookmark on any cover in Discover, or Shortlist on its card, to keep a title here without adding it.
-        </Trans>
-      </Text>
-      <Button component={Link} to="/discover" variant="default">
-        <Trans>Browse the catalogue</Trans>
-      </Button>
+    <Stack gap="md">
+      <EmptyState
+        compact
+        framed
+        mood="asleep"
+        title={t`Nothing on your shortlist`}
+        description={
+          <Trans>
+            Use the bookmark on any cover in Discover, or Shortlist on its card, to keep a title here without adding it.
+          </Trans>
+        }
+        actionLabel={t`Browse the catalogue`}
+        actionTo="/discover"
+      />
       <div className="shortlist-empty-compare">
         <Disclosure title={<Trans>How the shortlist differs from your library</Trans>} opened={open} onToggle={() => setOpen((o) => !o)}>
           <Comparison />
         </Disclosure>
       </div>
-    </div>
+    </Stack>
   )
 }
 
@@ -665,9 +666,14 @@ export function ShortlistTab() {
       )}
 
       {changedRows.length + restRows.length === 0 && (
-        <Text c="var(--ink-3)" size="sm">
-          <Trans>Nothing on your shortlist matches this filter.</Trans>
-        </Text>
+        <EmptyState
+          compact
+          framed
+          mood="asking"
+          title={t`Nothing on your shortlist matches this filter`}
+          actionLabel={t`Show all`}
+          onAction={() => setFilter('all')}
+        />
       )}
 
       {filter === 'all' && sort !== 'oldest' && waited > 0 && (

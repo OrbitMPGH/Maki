@@ -63,7 +63,7 @@ export const NoReviews: Story = {
   parameters: { msw: reviewsFor(() => HttpResponse.json({ reviews: [], quickTakes: [], unavailable: [] })) },
   play: async (context) => {
     const drawer = await openDrawer(context)
-    const empty = await within(drawer).findByText('Nobody has reviewed this yet.')
+    const empty = await within(drawer).findByText('Nobody has reviewed this yet')
     await waitFor(() => expect(empty).toBeVisible())
   },
 }

@@ -880,6 +880,14 @@ export default function HealthPage() {
 
             {files.isPending ? (
               <TableSkeleton columns={6} />
+            ) : files.data?.items.length === 0 ? (
+              <EmptyState
+                compact
+                framed
+                mood="asleep"
+                title={t`No files match`}
+                description={t`Run a scan to inventory the library.`}
+              />
             ) : (
               <>
                 <Panel p={0} className="table-panel">
@@ -1011,16 +1019,13 @@ export default function HealthPage() {
                     </Table>
                   </Table.ScrollContainer>
                 </Panel>
-                {files.data?.items.length === 0 && (
-                  <Text c="var(--ink-3)">
-                    <Trans>No files match. Run a scan to inventory the library.</Trans>
-                  </Text>
+                {(files.data?.total ?? 0) > PAGE_SIZE && (
+                  <Pagination
+                    value={page}
+                    onChange={setPage}
+                    total={Math.ceil((files.data?.total ?? 0) / PAGE_SIZE)}
+                  />
                 )}
-                <Pagination
-                  value={page}
-                  onChange={setPage}
-                  total={Math.max(1, Math.ceil((files.data?.total ?? 0) / PAGE_SIZE))}
-                />
               </>
             )}
           </Stack>
@@ -1032,15 +1037,21 @@ export default function HealthPage() {
               <OperationGroup key={group.key} group={group} onReview={setOperationId} />
             ))}
             {operations.data?.items.length === 0 && (
-              <Text c="var(--ink-3)">
-                <Trans>No repairs or deletions requested.</Trans>
-              </Text>
+              <EmptyState
+                compact
+                framed
+                mood="asleep"
+                title={t`No repairs or deletions requested`}
+                description={t`Repairs and deletions you start on the Files tab show here.`}
+              />
             )}
-            <Pagination
-              value={repairPage}
-              onChange={setRepairPage}
-              total={Math.max(1, Math.ceil((operations.data?.total ?? 0) / PAGE_SIZE))}
-            />
+            {(operations.data?.total ?? 0) > PAGE_SIZE && (
+              <Pagination
+                value={repairPage}
+                onChange={setRepairPage}
+                total={Math.ceil((operations.data?.total ?? 0) / PAGE_SIZE)}
+              />
+            )}
           </Stack>
         </Tabs.Panel>
 
@@ -1049,15 +1060,15 @@ export default function HealthPage() {
             {history.isLoading && <TableSkeleton columns={2} />}
             {!!history.data?.items.length && <HistoryTimeline entries={history.data.items} />}
             {history.data?.items.length === 0 && (
-              <Text c="var(--ink-3)">
-                <Trans>Nothing in the history yet.</Trans>
-              </Text>
+              <EmptyState compact framed mood="asleep" title={t`Nothing in the history yet`} />
             )}
-            <Pagination
-              value={historyPage}
-              onChange={setHistoryPage}
-              total={Math.max(1, Math.ceil((history.data?.total ?? 0) / PAGE_SIZE))}
-            />
+            {(history.data?.total ?? 0) > PAGE_SIZE && (
+              <Pagination
+                value={historyPage}
+                onChange={setHistoryPage}
+                total={Math.ceil((history.data?.total ?? 0) / PAGE_SIZE)}
+              />
+            )}
           </Stack>
         </Tabs.Panel>
       </Tabs>
@@ -3509,28 +3520,8 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
                 </Text>
               </Panel>
 
-              <Panel p="md">
-                {finished ? (
-                  <Group gap="sm">
-                    {data.retryable && (
-                      <Button
-                        loading={action.isPending && action.variables?.path.endsWith('/retry')}
-                        onClick={() =>
-                          action.mutate({ path: `/operations/${id}/retry` }, { onSuccess: (next) => open(next.id) })
-                        }
-                      >
-                        <Trans>Retry</Trans>
-                      </Button>
-                    )}
-                    <Button
-                      variant="default"
-                      loading={action.isPending && action.variables?.path.endsWith('/dismiss')}
-                      onClick={() => action.mutate({ path: `/operations/${id}/dismiss` }, { onSuccess: close })}
-                    >
-                      <Trans>Dismiss</Trans>
-                    </Button>
-                  </Group>
-                ) : (
+              {!finished && (data.operation.status === 'review' || (data.operation.kind === 'repair' && data.requiresReset)) && (
+                <Panel p="md">
                   <Stack gap="sm">
                     {data.operation.kind === 'repair' && data.requiresReset && (
                       <Checkbox
@@ -3540,55 +3531,85 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
                       />
                     )}
                     {data.operation.status === 'review' && (
-                      <>
-                        <Checkbox
-                          checked={confirm}
-                          onChange={(e) => setConfirm(e.currentTarget.checked)}
-                          label={
-                            data.operation.kind !== 'delete'
-                              ? t`I approve applying these replacement files.`
-                              : data.file.size < 0
-                                ? t`I confirm removing the file links for this missing archive.`
-                                : t`I confirm permanent deletion of this archive and all its file links.`
-                          }
-                        />
-                        <Button
-                          color={data.operation.kind === 'delete' ? 'var(--danger)' : 'brand'}
-                          loading={action.isPending && action.variables?.path.endsWith('/apply')}
-                          disabled={!confirm || (data.operation.kind === 'repair' && data.requiresReset && !reset)}
-                          onClick={() =>
-                            action.mutate(
-                              {
-                                path: `/operations/${id}/apply`,
-                                body: { version: data.operation.version, confirmed: confirm, resetPositions: reset },
-                              },
-                              { onSuccess: close },
-                            )
-                          }
-                        >
-                          {data.operation.kind !== 'delete' ? (
-                            <Trans>Apply replacement</Trans>
-                          ) : data.file.size < 0 ? (
-                            <Trans>Remove the record</Trans>
-                          ) : (
-                            <Trans>Permanently delete</Trans>
-                          )}
-                        </Button>
-                      </>
+                      <Checkbox
+                        checked={confirm}
+                        onChange={(e) => setConfirm(e.currentTarget.checked)}
+                        label={
+                          data.operation.kind !== 'delete'
+                            ? t`I approve applying these replacement files.`
+                            : data.file.size < 0
+                              ? t`I confirm removing the file links for this missing archive.`
+                              : t`I confirm permanent deletion of this archive and all its file links.`
+                        }
+                      />
                     )}
-                    <Button
-                      variant="default"
-                      onClick={() => action.mutate({ path: `/operations/${id}/cancel` }, { onSuccess: close })}
-                    >
-                      <Trans>Cancel operation</Trans>
-                    </Button>
                   </Stack>
-                )}
-              </Panel>
+                </Panel>
+              )}
             </div>
           </div>
         )}
       </Stack>
+      {data && (
+        <ModalFooter
+          status={<Plural value={chaptersCount} one="# affected chapter" other="# affected chapters" />}
+        >
+          {finished ? (
+            <>
+              <Button
+                variant="default"
+                loading={action.isPending && action.variables?.path.endsWith('/dismiss')}
+                onClick={() => action.mutate({ path: `/operations/${id}/dismiss` }, { onSuccess: close })}
+              >
+                <Trans>Dismiss</Trans>
+              </Button>
+              {data.retryable && (
+                <Button
+                  loading={action.isPending && action.variables?.path.endsWith('/retry')}
+                  onClick={() =>
+                    action.mutate({ path: `/operations/${id}/retry` }, { onSuccess: (next) => open(next.id) })
+                  }
+                >
+                  <Trans>Retry</Trans>
+                </Button>
+              )}
+            </>
+          ) : (
+            <>
+              <Button
+                variant="default"
+                onClick={() => action.mutate({ path: `/operations/${id}/cancel` }, { onSuccess: close })}
+              >
+                <Trans>Cancel operation</Trans>
+              </Button>
+              {data.operation.status === 'review' && (
+                <Button
+                  color={data.operation.kind === 'delete' ? 'var(--danger-fill)' : undefined}
+                  loading={action.isPending && action.variables?.path.endsWith('/apply')}
+                  disabled={!confirm || (data.operation.kind === 'repair' && data.requiresReset && !reset)}
+                  onClick={() =>
+                    action.mutate(
+                      {
+                        path: `/operations/${id}/apply`,
+                        body: { version: data.operation.version, confirmed: confirm, resetPositions: reset },
+                      },
+                      { onSuccess: close },
+                    )
+                  }
+                >
+                  {data.operation.kind !== 'delete' ? (
+                    <Trans>Apply replacement</Trans>
+                  ) : data.file.size < 0 ? (
+                    <Trans>Remove the record</Trans>
+                  ) : (
+                    <Trans>Permanently delete</Trans>
+                  )}
+                </Button>
+              )}
+            </>
+          )}
+        </ModalFooter>
+      )}
     </Modal>
   )
 }
@@ -3991,7 +4012,7 @@ function RunNowButton({
   )
   if (!heavy) return button
   return (
-    <Popover opened={asking} onChange={setAsking} position="bottom-end" withArrow width={280} shadow="md">
+    <Popover opened={asking} onChange={setAsking} position="bottom-end" withArrow width={280}>
       <Popover.Target>{button}</Popover.Target>
       <Popover.Dropdown>
         <Text size="sm">

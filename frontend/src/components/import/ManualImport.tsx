@@ -227,9 +227,7 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
               </UnstyledButton>
             ))}
             {listing && listing.folders.length === 0 && listing.files.length === 0 && (
-              <Text size="sm" c="var(--ink-3)">
-                <Trans>Nothing here.</Trans>
-              </Text>
+              <EmptyState compact framed mood="asleep" title={t`This folder is empty`} />
             )}
           </Stack>
           <Select

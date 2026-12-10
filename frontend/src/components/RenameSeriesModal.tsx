@@ -1,6 +1,5 @@
 import { Anchor, Button, Modal, Skeleton, Stack, Text } from '@mantine/core'
 import { Link } from 'react-router-dom'
-import { IconArrowRight } from '../lib/icons'
 import { notifications } from '../lib/toast'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
@@ -29,7 +28,6 @@ function RenameRow({ from, to }: { from: string; to: string }) {
   return (
     <div className="rename-row">
       <span className="rename-from">{from}</span>
-      <IconArrowRight size={16} className="rename-arrow" aria-hidden />
       <span className="rename-to">
         {head}
         {change && <mark className="rename-change">{change}</mark>}

@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react'
-import { Anchor, Button, Drawer, Group, Stack, Text } from '@mantine/core'
+import { Anchor, Button, Drawer, Group, Stack } from '@mantine/core'
 import { IconExternalLink, IconMessage2 } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useSeriesReviews, type ReviewIds } from '../../api/hooks'
 import { ReviewList } from '../discover/DiscoverReviews'
 import { ModalHeading } from '../ui/ModalShell'
+import { EmptyState } from '../ui/EmptyState'
 
 /**
  * A Reviews button beside the series page's metadata links, opening MyAnimeList, AniList and Kitsu
@@ -50,11 +51,7 @@ export function SeriesReviews({ ids }: { ids: ReviewIds }) {
         <Stack gap="md" pb="xl">
           <div>
             <ReviewList data={data} isLoading={isLoading} isError={isError} error={error} onRetry={refetch} />
-            {empty && (
-              <Text size="sm" c="var(--ink-4)">
-                <Trans>Nobody has reviewed this yet.</Trans>
-              </Text>
-            )}
+            {empty && <EmptyState compact mood="asleep" title={t`Nobody has reviewed this yet`} />}
           </div>
           <Stack gap={6}>
             {ids.malId != null && (

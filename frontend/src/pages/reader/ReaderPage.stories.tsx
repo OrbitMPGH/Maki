@@ -522,7 +522,7 @@ export const Loading: Story = {
 export const NoReadableFile: Story = {
   parameters: open(9999),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('This chapter has no readable file.')).toBeVisible()
+    await expect(await canvas.findByText('This chapter has no readable file')).toBeVisible()
     await expect(await canvas.findByRole('link', { name: 'Back to library' })).toBeVisible()
   },
 }
@@ -533,7 +533,7 @@ export const LoadFailed: Story = {
     msw: [http.get(api('/reader/chapter/:id'), () => failWith(500, 'The archive could not be opened'))],
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Could not load this chapter.')).toBeVisible()
+    await expect(await canvas.findByText('Could not load this chapter')).toBeVisible()
     await expect(await canvas.findByRole('button', { name: 'Try again' })).toBeVisible()
   },
 }

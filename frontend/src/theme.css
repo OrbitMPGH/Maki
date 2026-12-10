@@ -6616,31 +6616,23 @@ button.site-chip:hover {
 .gloss-term {
   font-weight: var(--fw-semibold);
 }
-/* The card is a popover so it can stay open under the pointer, drawn like the app's tooltips:
-   the inverse of the surrounding scheme, keyed off the attribute Mantine keys off (see `.tip`). */
+/* A popover so it can stay open under the pointer, on the raised layer like menus and popovers. */
 [data-mantine-color-scheme] .mantine-Popover-dropdown.gloss-pop {
   padding: 8px 12px;
-  border: 0;
-  background: var(--mantine-color-gray-9);
-  color: var(--mantine-color-white);
+  color: var(--ink);
   font-size: var(--type-body);
   line-height: 1.55;
 }
-[data-mantine-color-scheme='dark'] .mantine-Popover-dropdown.gloss-pop {
-  background: var(--mantine-color-gray-2);
-  color: var(--mantine-color-black);
-}
-.gloss-pop .mantine-Popover-arrow {
-  border: 0;
-  background: inherit;
+.gloss-pop .gloss-term {
+  color: var(--ink-hi);
 }
 .gloss-script {
-  opacity: 0.85;
+  color: var(--ink-2);
 }
 .gloss-lang {
   margin-inline-start: auto;
   font-size: var(--type-meta);
-  opacity: 0.75;
+  color: var(--ink-3);
 }
 .gloss-def,
 .gloss-note {
@@ -6649,11 +6641,11 @@ button.site-chip:hover {
 }
 .gloss-note {
   padding-bottom: 8px;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-bottom: 1px solid var(--hairline);
 }
 .gloss-entry[data-related] {
   padding-top: 8px;
-  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-top: 1px solid var(--hairline);
 }
 .filter-bar-excluded {
   margin-inline-start: 6px;
@@ -10029,6 +10021,13 @@ button.upscale-device:focus-visible {
 .drill-switch-text {
   flex: 1;
 }
+/* A tracker's sync switches in its settings row: one per line, flush with the fields above. */
+.tracker-sync-switches .drill-switch {
+  padding-inline: 0;
+}
+.tracker-sync-switches .drill-switch + .drill-switch {
+  border-top: 1px solid var(--hairline);
+}
 /* Pinned under the panes of a drill panel that fills a drawer. */
 .drill-footer {
   display: flex;
@@ -10503,12 +10502,16 @@ button.upscale-device:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--reader-border);
 }
+/* Ruled off like a dialog footer, so the link never reads as the last shortcut. */
 .reader-shortcuts-foot {
   display: flex;
   justify-content: flex-end;
-  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--reader-border);
 }
 .reader-shortcuts-foot .mantine-Anchor-root {
   color: var(--brand-fg-on-art);
@@ -13948,6 +13951,10 @@ button.import-plan-folder-head:hover {
 .modal-list {
   border-block: 1px solid var(--hairline);
 }
+/* A footer right under the list rules it off with its own hairline. */
+.modal-list:has(+ .modal-footer) {
+  border-bottom: 0;
+}
 .modal-list-row {
   display: flex;
   align-items: center;
@@ -14352,11 +14359,11 @@ button.import-plan-folder-head:hover {
   display: flex;
   flex-direction: column;
 }
+/* The old name over the new one: side by side, a 560px dialog broke names mid-token. */
 .rename-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--mantine-spacing-xs);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
   padding-block: 8px;
   border-bottom: 1px solid var(--hairline);
 }
@@ -14375,22 +14382,11 @@ button.import-plan-folder-head:hover {
 .rename-to {
   color: var(--ink);
 }
-.rename-arrow {
-  color: var(--ink-4);
-}
 .rename-change {
+  white-space: nowrap;
   border-radius: var(--radius-2xs);
   background-color: color-mix(in srgb, var(--brand) 18%, transparent);
   color: var(--ink-hi);
-}
-@media (max-width: 47.9375em) {
-  .rename-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
-  .rename-arrow {
-    display: none;
-  }
 }
 
 /* Manage tags: the row's own actions show on hover or focus where there is a real pointer. */
@@ -16206,7 +16202,7 @@ html[data-layout-no-anim] .layout-drop-slot {
   border-radius: var(--radius-pill);
   background: var(--surface-raised);
   border: 1px solid var(--border-strong);
-  box-shadow: var(--mantine-shadow-md);
+  box-shadow: var(--shadow-chip);
 }
 .lucky-pill-roll {
   display: inline-flex;
@@ -16376,10 +16372,7 @@ html[data-layout-no-anim] .layout-drop-slot {
   color: var(--ink-3);
 }
 .source-manager-empty {
-  padding: 24px 10px;
-  text-align: center;
-  font-size: var(--type-meta);
-  color: var(--ink-4);
+  padding: 12px 10px;
 }
 /* The modal body has no padding here, so the shared footer drops the margins that reach over it. */
 .source-manager > .modal-footer {

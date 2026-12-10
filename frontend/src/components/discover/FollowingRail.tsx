@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Anchor, Button, Group, Modal, Stack } from '@mantine/core'
+import { Anchor, Button, Group, Modal } from '@mantine/core'
 import { IconBell, IconChevronRight, IconSettings } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { useDiscoverFeed, type CatalogueCredit, type DiscoverRail, type RecommendationItem } from '../../api/hooks'
@@ -19,6 +19,7 @@ import { EmptyState } from '../ui/EmptyState'
 import { ListError, listState } from '../ui/ListState'
 import { isOfflineUnavailable } from '../../api/client'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
+import { MODAL_SIZE } from '../ui/modalSizes'
 import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
 import { TagChip } from '../ui/TagChip'
@@ -147,49 +148,48 @@ function FollowingManager({
     <Modal
       opened={opened}
       onClose={onClose}
+      size={MODAL_SIZE.default}
       title={
         <ModalHeading title={t`Creators you follow`} />
       }
     >
-      <Stack gap="sm">
-        {creators.length === 0 ? (
-          <EmptyState
-            compact
-            mood="asleep"
-            title={t`No creators followed`}
-            description={<Trans>Follow one from a creator page.</Trans>}
-          />
-        ) : (
-          <div className="modal-list">
-            {creators.map((c) => {
-              const name = c.name
-              return (
-                <div key={`${c.role ?? ''}/${name}`} className="modal-list-row">
-                  <Anchor component={Link} to={creatorHref(c)} onClick={onClose} underline="hover" size="sm" fw={600} style={{ flex: 1, minWidth: 0 }}>
-                    {name}
-                  </Anchor>
-                  {c.role && <TagChip size="sm" style={{ flex: 'none' }}>{renderLabel(CREDIT_ROLE_LABELS[c.role] ?? c.role)}</TagChip>}
-                  <Button
-                    variant="subtle"
-                    color="var(--neutral)"
-                    size="compact-sm"
-                    aria-label={t`Unfollow ${name}`}
-                    disabled={save.isPending}
-                    onClick={() => save.mutate(creators.filter((other) => !sameCredit(other, c)))}
-                  >
-                    <Trans>Unfollow</Trans>
-                  </Button>
-                </div>
-              )
-            })}
-          </div>
-        )}
-        <ModalFooter status={creators.length > 0 && <Plural value={creators.length} one="# creator" other="# creators" />}>
-          <Button variant="default" onClick={onClose}>
-            <Trans>Close</Trans>
-          </Button>
-        </ModalFooter>
-      </Stack>
+      {creators.length === 0 ? (
+        <EmptyState
+          compact
+          mood="asleep"
+          title={t`No creators followed`}
+          description={<Trans>Follow one from a creator page.</Trans>}
+        />
+      ) : (
+        <div className="modal-list">
+          {creators.map((c) => {
+            const name = c.name
+            return (
+              <div key={`${c.role ?? ''}/${name}`} className="modal-list-row">
+                <Anchor component={Link} to={creatorHref(c)} onClick={onClose} underline="hover" size="sm" fw={600} style={{ flex: 1, minWidth: 0 }}>
+                  {name}
+                </Anchor>
+                {c.role && <TagChip size="sm" style={{ flex: 'none' }}>{renderLabel(CREDIT_ROLE_LABELS[c.role] ?? c.role)}</TagChip>}
+                <Button
+                  variant="subtle"
+                  color="var(--neutral)"
+                  size="compact-sm"
+                  aria-label={t`Unfollow ${name}`}
+                  disabled={save.isPending}
+                  onClick={() => save.mutate(creators.filter((other) => !sameCredit(other, c)))}
+                >
+                  <Trans>Unfollow</Trans>
+                </Button>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      <ModalFooter status={creators.length > 0 && <Plural value={creators.length} one="# creator" other="# creators" />}>
+        <Button variant="default" onClick={onClose}>
+          <Trans>Close</Trans>
+        </Button>
+      </ModalFooter>
     </Modal>
   )
 }

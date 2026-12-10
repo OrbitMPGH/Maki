@@ -133,6 +133,7 @@ import { TableSkeleton } from '../components/ui/TableSkeleton'
 import { TYPE_LABELS, TYPE_OPTIONS } from '../components/CatalogueFilters'
 import { CoverCard, type OfflineAvailability } from '../components/ui/CoverCard'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
+import { MODAL_SIZE } from '../components/ui/modalSizes'
 import { SeriesRow } from '../components/ui/SeriesRow'
 import { EmptyState } from '../components/ui/EmptyState'
 import { DrillChoices } from '../components/ui/DrillPanel'
@@ -2954,6 +2955,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       <Modal
         opened
         onClose={() => setSaveFilterOpen(false)}
+        size={MODAL_SIZE.default}
         title={
           <ModalHeading
             title={t`Save this filter`}
@@ -3009,7 +3011,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       )}
 
       {renameTarget != null && (
-      <Modal opened onClose={() => setRenameTarget(null)} title={<ModalHeading title={t`Rename saved filter`} />}>
+      <Modal opened onClose={() => setRenameTarget(null)} size={MODAL_SIZE.narrow} title={<ModalHeading title={t`Rename saved filter`} />}>
         <Stack
           component="form"
           gap="md"
@@ -3052,6 +3054,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       <Modal
         opened
         onClose={() => setTagModalOpen(false)}
+        size={MODAL_SIZE.default}
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Tag # series', other: 'Tag # series' })}
@@ -3118,6 +3121,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       <Modal
         opened
         onClose={() => setAutoMatchModalOpen(false)}
+        size={MODAL_SIZE.narrow}
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Auto-match sources for # series', other: 'Auto-match sources for # series' })}
@@ -3161,6 +3165,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       <Modal
         opened
         onClose={() => setRenameModalOpen(false)}
+        size={MODAL_SIZE.narrow}
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Rename files of # series', other: 'Rename files of # series' })}
@@ -3197,6 +3202,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       <Modal
         opened
         onClose={() => setComicInfoModalOpen(false)}
+        size={MODAL_SIZE.narrow}
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Update ComicInfo for # series', other: 'Update ComicInfo for # series' })}
@@ -3259,6 +3265,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       <Modal
         opened
         onClose={() => setReadStateModalOpen(false)}
+        size={MODAL_SIZE.narrow}
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Mark # series read or unread', other: 'Mark # series read or unread' })}
@@ -3292,6 +3299,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       <Modal
         opened
         onClose={() => setSettingModal(null)}
+        size={MODAL_SIZE.default}
         title={
           settingModal ? (
             <ModalHeading
@@ -3445,6 +3453,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       <Modal
         opened
         onClose={() => setMonitorModalOpen(false)}
+        size={MODAL_SIZE.default}
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Set monitoring for # series', other: 'Set monitoring for # series' })}
@@ -3494,6 +3503,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       <Modal
         opened
         onClose={() => setProfileModalOpen(false)}
+        size={MODAL_SIZE.default}
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Set quality profile for # series', other: 'Set quality profile for # series' })}
@@ -3564,6 +3574,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       <Modal
         opened
         onClose={() => setReadingStatusModalOpen(false)}
+        size={MODAL_SIZE.default}
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Set reading status for # series', other: 'Set reading status for # series' })}
@@ -3621,6 +3632,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       <Modal
         opened
         onClose={() => setNotifyModalOpen(false)}
+        size={MODAL_SIZE.default}
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Set notifications for # series', other: 'Set notifications for # series' })}
@@ -3680,6 +3692,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       <Modal
         opened
         onClose={() => setMoveModalOpen(false)}
+        size={MODAL_SIZE.default}
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Move # series', other: 'Move # series' })}
@@ -3856,6 +3869,7 @@ function LibraryColumnsModal({
     <Modal
       opened={opened}
       onClose={onClose}
+      size={MODAL_SIZE.narrow}
       title={
         <ModalHeading
           title={t`Columns`}

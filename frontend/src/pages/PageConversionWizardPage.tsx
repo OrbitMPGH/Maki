@@ -324,11 +324,16 @@ function Plan({
       <Modal
         opened={detailsOpen}
         onClose={() => setDetailsOpen(false)}
-        title={<ModalHeading title={<Trans>What the pass would do</Trans>} />}
+        title={
+          <ModalHeading
+            title={<Trans>What the pass would do</Trans>}
+            description={<Trans>Sizes come from encoding a sample of each row's files. Nothing is changed.</Trans>}
+          />
+        }
         size={MODAL_SIZE.wide}
         centered
       >
-        <EstimateDetails plan={estimate} />
+        <EstimateDetails plan={estimate} onClose={() => setDetailsOpen(false)} />
       </Modal>
     </Stack>
   )

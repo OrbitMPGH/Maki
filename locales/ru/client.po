@@ -431,6 +431,11 @@ msgstr "{0, plural, one {# оставлено} few {# оставлены} many {
 msgid "{0, plural, one {# line} other {# lines}}"
 msgstr "{0, plural, one {# строка} few {# строки} many {# строк} other {# строки}}"
 
+#. placeholder {0}: review.length
+#: src/components/ImportListsSection.tsx
+msgid "{0, plural, one {# list entry is not matched or was ignored.} other {# list entries are not matched or were ignored.}}"
+msgstr ""
+
 #. placeholder {0}: c.looseFiles.length
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -476,6 +481,11 @@ msgstr "{0, plural, one {# страница} few {# страницы} many {# с
 #, fuzzy
 msgid "{0, plural, one {# recovery code left. A new set replaces the old codes.} other {# recovery codes left. A new set replaces the old codes.}}"
 msgstr "{0, plural, one {Остался # резервный код. Новый набор заменит старые коды.} few {Осталось # резервных кода. Новый набор заменит старые коды.} many {Осталось # резервных кодов. Новый набор заменит старые коды.} other {Осталось # резервного кода. Новый набор заменит старые коды.}}"
+
+#. placeholder {0}: rows.length
+#: src/components/settings/DeclinedReleasesModal.tsx
+msgid "{0, plural, one {# release skipped} other {# releases skipped}}"
+msgstr ""
 
 #. placeholder {0}: repositories.length
 #: src/pages/settings/CustomRepositoriesPanel.tsx
@@ -1934,6 +1944,10 @@ msgstr "{emptied, plural, one {Оставить этот файл} few {Оста
 #, fuzzy
 msgid "{enabledCount, plural, one {# enabled} other {# enabled}}"
 msgstr "{enabledCount, plural, one {# включён} few {# включены} many {# включено} other {# включены}}"
+
+#: src/components/settings/RatingCategoriesModal.tsx
+msgid "{enabledCount} of {MAX_ENABLED_CATEGORIES} on"
+msgstr ""
 
 #: src/components/MetadataDumpProgress.tsx
 #, fuzzy
@@ -3449,6 +3463,10 @@ msgstr "{seconds} с на пробную страницу. Проверить {n
 #, fuzzy
 msgid "{selectedCount, plural, one {# folder selected} other {# folders selected}}"
 msgstr "{selectedCount, plural, one {Выбрана # папка} few {Выбрано # папки} many {Выбрано # папок} other {Выбрано # папки}}"
+
+#: src/pages/ImportPage.tsx
+msgid "{selectedCount, plural, one {# folder will be renamed and added to the library} other {# folders will be renamed and added to the library}}"
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -5347,6 +5365,10 @@ msgstr "Сентиментальный японский жанр баллады,
 msgid "A series added without a chosen folder goes to the first rule it matches. With no match it goes to the first root folder, as before."
 msgstr "Серия, добавленная без выбранной папки, попадает в первое подходящее правило. Если подходящего правила нет, она попадает в первую корневую папку, как и раньше."
 
+#: src/components/CatalogueRules.tsx
+msgid "A series has to pass every rule."
+msgstr ""
+
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "a series page"
@@ -5844,6 +5866,10 @@ msgstr "Действия для {spanLabel}"
 msgid "Actions for {title}"
 msgstr "Действия для {title}"
 
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Actions for rule {position}"
+msgstr ""
+
 #: src/pages/CreatorPage.tsx
 #, fuzzy
 msgid "Active since"
@@ -6125,6 +6151,10 @@ msgstr "Добавление файлов"
 #, fuzzy
 msgid "Adds chapters you don't have yet"
 msgstr "Добавляет главы, которых у вас ещё нет"
+
+#: src/pages/RequestsPage.tsx
+msgid "Adds the series to your library, then queues the chapters."
+msgstr ""
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
@@ -8166,6 +8196,7 @@ msgstr "Не удаётся войти с сохранёнными данным�
 #: src/components/notes/NoteComposer.tsx
 #: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/ComparePicker.tsx
 #: src/components/pageconversion/SaveActions.tsx
 #: src/components/QueueActions.tsx
 #: src/components/rails/CustomRailEditor.tsx
@@ -9023,6 +9054,10 @@ msgstr "Проверить сейчас"
 msgid "Check quiet series less often"
 msgstr "Реже проверять тихие серии"
 
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "Check the new path before saving."
+msgstr ""
+
 #: src/components/releases/outlookText.ts
 #, fuzzy
 msgid "Checked every 2 hours while chapters keep coming."
@@ -9262,6 +9297,7 @@ msgstr "Очистить значение по умолчанию"
 
 #: src/pages/ActivityPage.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
+#: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Clear filters"
 msgstr "Сбросить фильтры"
@@ -9306,6 +9342,7 @@ msgid "Clear records"
 msgstr "Очистить записи"
 
 #: src/components/LinkChaptersModal.tsx
+#: src/components/pageconversion/ComparePicker.tsx
 #: src/components/ui/SearchInput.tsx
 #, fuzzy
 msgid "Clear search"
@@ -9370,11 +9407,14 @@ msgstr "Секрет клиента"
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/FollowingRail.tsx
+#: src/components/home/AnimeResumeRail.tsx
 #: src/components/import/IgnoredFoldersModal.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/components/ImportReviewModal.tsx
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/LuckyButton.tsx
+#: src/components/pageconversion/PlanEstimate.tsx
+#: src/components/rails/CustomRailSection.tsx
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/RenameSeriesModal.tsx
 #: src/components/ScanlationGroupsModal.tsx
@@ -10190,9 +10230,8 @@ msgid "Could not load more recommendations."
 msgstr "Не удалось загрузить больше рекомендаций."
 
 #: src/pages/reader/ReaderPage.tsx
-#, fuzzy
-msgid "Could not load this chapter."
-msgstr "Не удалось загрузить эту главу."
+msgid "Could not load this chapter"
+msgstr ""
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -10347,6 +10386,10 @@ msgstr "Не удалось загрузить Scrobble"
 msgid "Couldn't load series read mid-way"
 msgstr ""
 
+#: src/components/CatalogueRules.tsx
+msgid "Couldn't load tags"
+msgstr ""
+
 #: src/components/settings/UsersSection.tsx
 msgid "Couldn't load the accounts"
 msgstr ""
@@ -10444,6 +10487,7 @@ msgid "Couldn't load this section"
 msgstr "Не удалось загрузить этот раздел"
 
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
 msgid "Couldn't load this series' chapters"
 msgstr "Не удалось загрузить главы этой серии"
@@ -10508,6 +10552,10 @@ msgstr ""
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
 msgid "Couldn't load your rules"
+msgstr ""
+
+#: src/components/pageconversion/ComparePicker.tsx
+msgid "Couldn't load your series"
 msgstr ""
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
@@ -11274,11 +11322,6 @@ msgstr "Удалить запрос для {title}"
 msgid "Delete rule"
 msgstr "Удалить правило"
 
-#: src/components/settings/RootFolderRulesModal.tsx
-#, fuzzy
-msgid "Delete rule {position}"
-msgstr "Удалить правило {position}"
-
 #: src/components/DiscoverPresets.tsx
 #, fuzzy
 msgid "Delete saved filter {presetName}"
@@ -11724,6 +11767,7 @@ msgstr "Не хочу"
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #: src/components/settings/NotificationPrefsSection.tsx
+#: src/components/settings/RatingCategoriesModal.tsx
 #: src/components/TagBrowserModal.tsx
 #: src/components/ui/DrillControls.tsx
 #: src/pages/LibraryPage.tsx
@@ -12268,6 +12312,7 @@ msgstr "Края"
 #: src/components/notes/NoteThread.tsx
 #: src/components/rails/CustomRailSection.tsx
 #: src/components/SeriesTagsEditor.tsx
+#: src/components/settings/RootFolderRulesModal.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Edit"
@@ -12357,6 +12402,7 @@ msgstr "Изменить заметку"
 
 #: src/components/layout/SectionSettings.tsx
 #: src/components/rails/CustomRailEditor.tsx
+#: src/components/rails/CustomRailSection.tsx
 #, fuzzy
 msgid "Edit rail"
 msgstr "Изменить подборку"
@@ -12381,11 +12427,6 @@ msgstr "Изменить правило"
 #, fuzzy
 msgid "Edit rule {number}"
 msgstr "Изменить правило {number}"
-
-#: src/components/settings/RootFolderRulesModal.tsx
-#, fuzzy
-msgid "Edit rule {position}"
-msgstr "Изменить правило {position}"
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
@@ -19652,14 +19693,10 @@ msgid "No files in the series folder."
 msgstr "В папке серии нет файлов."
 
 #: src/components/pageconversion/RuleEditor.tsx
+#: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "No files match"
 msgstr "Нет подходящих файлов"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "No files match. Run a scan to inventory the library."
-msgstr "Файлов нет. Запустите сканирование, чтобы составить опись библиотеки."
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
@@ -19733,9 +19770,8 @@ msgid "No indexer set up"
 msgstr "Индексатор не настроен"
 
 #: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "No indexers configured in {backendName}."
-msgstr "В {backendName} не настроено ни одного индексатора."
+msgid "No indexers configured in {backendName}"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -19994,9 +20030,8 @@ msgid "No releases found"
 msgstr "Релизы не найдены"
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "No repairs or deletions requested."
-msgstr "Ремонт и удаление не запрошены."
+msgid "No repairs or deletions requested"
+msgstr ""
 
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
@@ -20031,6 +20066,7 @@ msgstr "Корневых папок пока нет"
 msgid "No rule matches {title}, so it would go to <0>{fallback}</0>."
 msgstr "Ни одно правило не подходит для {title}, поэтому он попадёт в <0>{fallback}</0>."
 
+#: src/components/CatalogueRules.tsx
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
@@ -20041,11 +20077,6 @@ msgstr "Правил пока нет"
 #, fuzzy
 msgid "No rules yet."
 msgstr "Правил пока нет."
-
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "No rules yet. A series has to pass every rule."
-msgstr "Правил пока нет. Серия должна проходить каждое правило."
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -20083,9 +20114,8 @@ msgid "No series found"
 msgstr "Серии не найдены"
 
 #: src/components/pageconversion/ComparePicker.tsx
-#, fuzzy
-msgid "No series match that search."
-msgstr "Ни одна серия не подходит под этот запрос."
+msgid "No series match that search"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -20096,6 +20126,10 @@ msgstr "Ни одна серия не привязана к папке, в ко�
 #, fuzzy
 msgid "No series use this root folder yet."
 msgstr "Ни одна серия пока не использует эту корневую папку."
+
+#: src/components/pageconversion/ComparePicker.tsx
+msgid "No series yet"
+msgstr ""
 
 #: src/pages/discover/ManageSignalsModal.tsx
 msgid "No shows in this role"
@@ -20161,9 +20195,8 @@ msgid "No sources linked. Chapters cannot be synced or downloaded."
 msgstr "Источники не связаны. Синхронизация и загрузка глав невозможны."
 
 #: src/pages/settings/ManageSourcesModal.tsx
-#, fuzzy
-msgid "No sources match."
-msgstr "Подходящих источников нет."
+msgid "No sources match"
+msgstr ""
 
 #: src/components/series/UpgradeNowResultModal.tsx
 #, fuzzy
@@ -20263,9 +20296,8 @@ msgid "Nobody by that name is credited in the local MangaBaka database."
 msgstr "Никто с таким именем не указан в локальной базе данных MangaBaka."
 
 #: src/components/series/SeriesReviews.tsx
-#, fuzzy
-msgid "Nobody has reviewed this yet."
-msgstr "Пока никто не оставил отзыв."
+msgid "Nobody has reviewed this yet"
+msgstr ""
 
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -20886,9 +20918,8 @@ msgid "Nothing downloaded yet."
 msgstr "Пока ничего не загружено."
 
 #: src/pages/settings/ManageSourcesModal.tsx
-#, fuzzy
-msgid "Nothing enabled."
-msgstr "Ничего не включено."
+msgid "Nothing enabled"
+msgstr ""
 
 #: src/components/import/ImportMatchFinder.tsx
 #, fuzzy
@@ -20910,11 +20941,6 @@ msgstr "Здесь ничего нет"
 msgid "Nothing here is downloaded or counted in your taste until you add it."
 msgstr "Пока вы его не добавите, здесь ничего не загружается и не учитывается в вашем вкусе."
 
-#: src/components/import/ManualImport.tsx
-#, fuzzy
-msgid "Nothing here."
-msgstr "Здесь пусто."
-
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Nothing holds these chapters yet, so importing just links them. Nothing to compare."
@@ -20931,9 +20957,8 @@ msgid "Nothing in the file explains these chapters, so the link you have today i
 msgstr "В файле нет данных об этих главах, поэтому текущая привязка считается верной."
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Nothing in the history yet."
-msgstr "В истории пока ничего нет."
+msgid "Nothing in the history yet"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -21031,9 +21056,8 @@ msgid "Nothing on your shortlist"
 msgstr "В шорт-листе ничего нет"
 
 #: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "Nothing on your shortlist matches this filter."
-msgstr "Ничего в шорт-листе не подходит под этот фильтр."
+msgid "Nothing on your shortlist matches this filter"
+msgstr ""
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -21061,9 +21085,8 @@ msgid "Nothing sits half read right now."
 msgstr "Сейчас нет серий, прочитанных наполовину."
 
 #: src/pages/discover/taste/TasteReach.tsx
-#, fuzzy
-msgid "Nothing stands out against your shelf or the catalogue yet."
-msgstr "Пока ничего не выделяется на фоне вашей полки или каталога."
+msgid "Nothing stands out against your shelf or the catalogue yet"
+msgstr ""
 
 #: src/pages/settings/IntegrationCards.tsx
 #, fuzzy
@@ -22055,6 +22078,10 @@ msgstr "Порядок"
 #, fuzzy
 msgid "Order changed"
 msgstr "Порядок изменён"
+
+#: src/components/SourceCompareModal.tsx
+msgid "Order saved."
+msgstr ""
 
 #: src/components/pageconversion/CompareView.tsx
 #: src/components/pageconversion/TargetSheet.tsx
@@ -25259,6 +25286,10 @@ msgid "Repairs"
 msgstr "Исправления"
 
 #: src/pages/HealthPage.tsx
+msgid "Repairs and deletions you start on the Files tab show here."
+msgstr ""
+
+#: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Repeats"
 msgstr "Повторы"
@@ -26253,6 +26284,10 @@ msgstr "Правила"
 msgid "Rules are checked from the top, and the first one a file matches decides what happens to it. A series set to Never or to a fixed quality in its menu ignores the rules."
 msgstr "Правила проверяются сверху вниз, и первое подходящее правило решает судьбу файла. Серия с настройкой «Никогда» или с фиксированным качеством в её меню правила не учитывает."
 
+#: src/pages/HealthPage.tsx
+msgid "Run a scan to inventory the library."
+msgstr ""
+
 #: src/components/ImportListsSection.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -26754,6 +26789,10 @@ msgstr "Не удалось сохранить для офлайн-чтения.
 #, fuzzy
 msgid "Saving on this device for offline reading"
 msgstr "Сохранение на этом устройстве для чтения офлайн"
+
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "Saving waits for the work above to finish."
+msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -28244,6 +28283,7 @@ msgid "Show again"
 msgstr "Показать снова"
 
 #: src/components/discover/DiscoverCatalogueWays.tsx
+#: src/pages/discover/ShortlistTab.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Show all"
@@ -28689,7 +28729,7 @@ msgstr "Размер файла (МБ)"
 msgid "Sizes appear here once Maki has sampled your files."
 msgstr "Размеры появятся здесь, когда Maki проверит ваши файлы."
 
-#: src/components/pageconversion/PlanEstimate.tsx
+#: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
 msgid "Sizes come from encoding a sample of each row's files. Nothing is changed."
 msgstr "Размеры получены кодированием образца файлов каждой строки. Ничего не меняется."
@@ -31273,9 +31313,8 @@ msgid "This builds the search index on this server and can keep the processor bu
 msgstr "Это построит поисковый индекс на этом сервере и может загружать процессор час или дольше."
 
 #: src/pages/reader/ReaderPage.tsx
-#, fuzzy
-msgid "This chapter has no readable file."
-msgstr "У этой главы нет читаемого файла."
+msgid "This chapter has no readable file"
+msgstr ""
 
 #: src/pages/reader/ReaderPage.tsx
 #, fuzzy
@@ -31326,6 +31365,14 @@ msgstr "Этот файл побайтно совпадает с копией, �
 #, fuzzy
 msgid "This files a request for every matching entry from your {label} list, up to the per-run limit."
 msgstr "Это отправит запрос для каждой подходящей записи из списка {label}, в пределах ограничения на один запуск."
+
+#: src/components/import/ManualImport.tsx
+msgid "This folder is empty"
+msgstr ""
+
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "This is already the root folder's path."
+msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -31452,9 +31499,8 @@ msgid "This repository lists no definitions."
 msgstr "Этот репозиторий не содержит определений."
 
 #: src/components/pageconversion/ComparePicker.tsx
-#, fuzzy
-msgid "This series has no chapter files to compare."
-msgstr "В этой серии нет файлов глав для сравнения."
+msgid "This series has no chapter files to compare"
+msgstr ""
 
 #: src/api/queue.ts
 #, fuzzy

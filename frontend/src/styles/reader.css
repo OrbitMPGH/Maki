@@ -32,6 +32,11 @@ body.reader-open {
   --mantine-primary-color-light-hover: color-mix(in srgb, var(--brand) 26%, transparent);
   --mantine-primary-color-light-color: var(--brand-fg-on-art);
 }
+/* The failure page's shared EmptyState sets its title and action in the app's top inks. */
+.reader-message {
+  --ink: var(--reader-ink);
+  --ink-hi: var(--reader-ink);
+}
 .reader-end .mantine-Rating-starSymbol:not([data-filled]) {
   fill: rgba(255, 255, 255, 0.3);
   stroke: rgba(255, 255, 255, 0.3);

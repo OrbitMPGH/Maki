@@ -1,5 +1,6 @@
+import { DrillSwitch } from './ui/DrillControls'
 import { useState } from 'react'
-import { Button, Group, Stack, Switch, Text } from '@mantine/core'
+import { Button, Group, Stack, Text } from '@mantine/core'
 import { IconDownload } from '../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { RatingImportModal } from './RatingImportModal'
@@ -47,39 +48,39 @@ export function TrackerSyncControls({
 
   return (
     <Stack gap={6} mt={4}>
-      <Group gap="lg" align="flex-start">
-        <Switch
+      <div className="tracker-sync-switches">
+        <DrillSwitch
           size="xs"
           label={t`Scrobble reading`}
           checked={reading}
           disabled={prefs.isPending || !connection}
-          onChange={(e) => setPref({ reading: e.currentTarget.checked })}
+          onChange={(checked) => setPref({ reading: checked })}
         />
-        <Switch
+        <DrillSwitch
           size="xs"
           label={t`Sync ratings`}
           checked={ratings}
           disabled={prefs.isPending || !connection}
-          onChange={(e) => setPref({ ratings: e.currentTarget.checked })}
+          onChange={(checked) => setPref({ ratings: checked })}
         />
-        <Switch
+        <DrillSwitch
           size="xs"
           label={t`Also sync "so far" ratings`}
           checked={ratings && soFar}
           disabled={prefs.isPending || !connection || !ratings}
-          onChange={(e) => setPref({ soFar: e.currentTarget.checked })}
+          onChange={(checked) => setPref({ soFar: checked })}
         />
         {animeList && (
-          <Switch
+          <DrillSwitch
             size="xs"
             label={t`Use anime for recommendation taste`}
-            description={t`Lets Discover learn from your anime list as well as your manga list.`}
+            hint={t`Lets Discover learn from your anime list as well as your manga list.`}
             checked={anime}
             disabled={prefs.isPending || !connection}
-            onChange={(e) => setPref({ anime: e.currentTarget.checked })}
+            onChange={(checked) => setPref({ anime: checked })}
           />
         )}
-      </Group>
+      </div>
       <Group gap="xs">
         <Button
           size="compact-xs"

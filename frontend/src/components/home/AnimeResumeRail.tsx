@@ -2,6 +2,7 @@ import { memo, useRef, useState, type ReactNode } from 'react'
 import { coverSrcSet, RAIL_CARD_SIZES, smallCoverUrl } from '../../lib/coverSrcSet'
 import { Link } from 'react-router-dom'
 import { ActionIcon, Button, Group, Menu, Modal, SimpleGrid, Text } from '@mantine/core'
+import { useMediaQuery } from '@mantine/hooks'
 import { IconClock, IconDeviceTv, IconDots, IconEyeOff, IconPlus } from '../../lib/icons'
 import { useDismissFromAnimeRail, useHomeFromAnimeAll, type HomeAnimeResumeItem } from '../../api/animeResume'
 import { errorText } from '../../api/errorText'
@@ -10,7 +11,8 @@ import type { RecommendationItem } from '../../api/hooks'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { PosterSkeletons } from '../PosterSkeletons'
 import { EmptyState } from '../ui/EmptyState'
-import { ModalHeading } from '../ui/ModalShell'
+import { ModalFooter, ModalHeading } from '../ui/ModalShell'
+import { MODAL_SIZE } from '../ui/modalSizes'
 import { Rail } from '../ui/Rail'
 import { DensityMenu, useDensityPref } from '../ui/viewPrefs'
 import { chapterLabel, serverChapterLabel } from '../../format'
@@ -57,12 +59,14 @@ export function AnimeResumeExpandModal({
   const { data, isLoading, isError, refetch } = useHomeFromAnimeAll(opened)
   const { density, setDensity, cols } = useDensityPref('fromanime-expand')
   const items = data?.items
+  const phone = useMediaQuery('(max-width: 48em)') ?? false
 
   return (
     <Modal
       opened={opened}
       onClose={onClose}
-      fullScreen
+      size={MODAL_SIZE.xwide}
+      fullScreen={phone}
       title={
         <span className="modal-heading-row">
           <IconDeviceTv size={16} className="panel-title-icon" aria-hidden />
@@ -76,10 +80,7 @@ export function AnimeResumeExpandModal({
         <PosterSkeletons density={density} />
       ) : (
         <>
-          <Group justify="space-between" mb="sm">
-            <Text c="var(--ink-3)" size="sm">
-              <Plural value={items.length} one="# title" other="# titles" />
-            </Text>
+          <Group justify="flex-end" mb="sm">
             <DensityMenu value={density} onChange={setDensity} />
           </Group>
           <SimpleGrid cols={cols} spacing="md">
@@ -92,6 +93,11 @@ export function AnimeResumeExpandModal({
           </SimpleGrid>
         </>
       )}
+      <ModalFooter status={items && !isError && <Plural value={items.length} one="# title" other="# titles" />}>
+        <Button variant="default" onClick={onClose}>
+          <Trans>Close</Trans>
+        </Button>
+      </ModalFooter>
     </Modal>
   )
 }

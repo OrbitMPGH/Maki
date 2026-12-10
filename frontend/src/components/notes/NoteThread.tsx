@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Badge, Button, Group, Stack, Text } from '@mantine/core'
+import { Button, Group, Stack, Text, UnstyledButton } from '@mantine/core'
 import { IconLock, IconUsers } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { LightBadge } from '../series/lightMantine'
@@ -126,18 +126,15 @@ export default function NoteThread({
           )}
           {page !== null &&
             (onGoToPage ? (
-              <Badge
-                size="sm"
-                variant="outline"
-                color="var(--neutral)"
-                component="button"
-                type="button"
+              <UnstyledButton
                 className="note-page-chip"
                 aria-label={t`Go to page ${pageNumber}`}
                 onClick={() => onGoToPage(page)}
               >
-                <Trans>Page {pageNumber}</Trans>
-              </Badge>
+                <LightBadge color="var(--neutral)">
+                  <Trans>Page {pageNumber}</Trans>
+                </LightBadge>
+              </UnstyledButton>
             ) : (
               <LightBadge color="var(--neutral)">
                 <Trans>Page {pageNumber}</Trans>

@@ -1,6 +1,6 @@
 import { SearchInput } from '../ui/SearchInput'
 import { useMemo, useState } from 'react'
-import { ActionIcon, Badge, Button, Group, Modal, Stack, Switch, Text, Tooltip, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Badge, Button, Group, Menu, Modal, Stack, Switch, Text, Tooltip, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { announce } from '../../lib/announce'
@@ -37,6 +37,7 @@ import { ConditionFieldPage, ConditionGroupRows } from './RuleConditions'
 import { conditionParents, savedGroups, useGroupsSummary } from './conditionGroups'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { MonoValue } from '../ui/MonoValue'
+import { OverflowButton } from '../ui/OverflowButton'
 
 type View = { kind: 'list' } | { kind: 'edit'; id: number | null; draft: SaveRootFolderRule } | { kind: 'check' }
 
@@ -167,7 +168,7 @@ function RuleList({
                   </Badge>
                   <VisuallyHidden>{t`Rule ${position}`}</VisuallyHidden>
                   <IconFolder size={16} aria-hidden />
-                  <MonoValue value={pathOf(rule.rootFolderId)} copy />
+                  <MonoValue value={pathOf(rule.rootFolderId)} copy wrap />
                 </Group>
                 <Text size="xs" c="var(--ink-3)">
                   {summary(rule.groups)}
@@ -188,17 +189,19 @@ function RuleList({
                 >
                   <IconArrowDown size={16} />
                 </ActionIcon>
-                <ActionIcon variant="subtle" aria-label={t`Edit rule ${position}`} onClick={() => onEdit(rule)}>
-                  <IconPencil size={16} />
-                </ActionIcon>
-                <ActionIcon
-                  variant="subtle"
-                  color="var(--danger)"
-                  aria-label={t`Delete rule ${position}`}
-                  onClick={() => setDeleting(rule)}
-                >
-                  <IconTrash size={16} />
-                </ActionIcon>
+                <Menu position="bottom-end" withinPortal>
+                  <Menu.Target>
+                    <OverflowButton aria-label={t`Actions for rule ${position}`} />
+                  </Menu.Target>
+                  <Menu.Dropdown>
+                    <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => onEdit(rule)}>
+                      <Trans>Edit</Trans>
+                    </Menu.Item>
+                    <Menu.Item color="var(--danger)" leftSection={<IconTrash size={16} />} onClick={() => setDeleting(rule)}>
+                      <Trans>Delete</Trans>
+                    </Menu.Item>
+                  </Menu.Dropdown>
+                </Menu>
               </Group>
             </Group>
           )
