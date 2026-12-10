@@ -78,7 +78,7 @@ export function SaveActions({
 
   return (
     <>
-      <Group gap="sm" wrap="nowrap">
+      <Group gap="sm" justify="flex-end">
         <Button variant="default" disabled={busy} onClick={() => request('save')}>
           <Trans>Save only</Trans>
         </Button>

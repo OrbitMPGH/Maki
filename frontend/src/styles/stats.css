@@ -758,6 +758,13 @@
   line-height: 1.4;
   white-space: nowrap;
 }
+/* At either end of the axis the median note lines up with the chart edge rather than past it. */
+.stats-hist-col:first-child .stats-hist-note {
+  justify-content: flex-start;
+}
+.stats-hist-col:last-child .stats-hist-note {
+  justify-content: flex-end;
+}
 .stats-hist-label {
   padding-top: 4px;
   border-top: 1px solid var(--hairline);
@@ -931,9 +938,18 @@
   .stats-lean {
     grid-template-columns: minmax(0, 6rem) minmax(0, 1fr) 3rem;
   }
-  .stats-dumbbell,
   .stats-stack {
     grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) auto;
+  }
+  /* A 7rem title column cut most series names to a few letters, so the title takes its own line
+     over the track, which keeps the full width. */
+  .stats-dumbbell {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+  .stats-dumbbell-title {
+    grid-column: 1 / -1;
+    margin-top: 6px;
   }
 }
 
