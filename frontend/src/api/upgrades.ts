@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tansta
 import { i18n } from '@lingui/core'
 import { msg, plural, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { api } from './client'
+import { api, ApiError } from './client'
 import { useSaveSettingsRecord } from './settingsRecord'
 import type { ChapterFileQualityDto } from './types'
 import type { SourceOrderMode } from './hooks'
@@ -896,16 +896,26 @@ export function useTorrentProposals(seriesId?: number, enabled = true) {
   })
 }
 
+/** The proposal was decided elsewhere (another tab or admin) or is gone, so asking again cannot work. */
+export function proposalSettledElsewhere(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 409 || error.status === 404)
+}
+
 function useProposalMutation(action: 'grab' | 'dismiss') {
   const queryClient = useQueryClient()
+  const refresh = (seriesId: number) => {
+    void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
+    void queryClient.invalidateQueries({ queryKey: ['queue'] })
+    void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
+    void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
+  }
   return useMutation({
     mutationFn: ({ id }: { id: number; seriesId: number }) =>
       api<{ queueItemId: number } | void>(`/upgrades/proposals/${id}/${action}`, { method: 'POST' }),
-    onSuccess: (_result, { seriesId }) => {
-      void queryClient.invalidateQueries({ queryKey: ['upgrades'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
+    onSuccess: (_result, { seriesId }) => refresh(seriesId),
+    // A proposal already resolved drops out of the list on the refetch instead of offering the same error again.
+    onError: (error, { seriesId }) => {
+      if (proposalSettledElsewhere(error)) refresh(seriesId)
     },
   })
 }

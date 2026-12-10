@@ -318,6 +318,31 @@ export const SaveWhilePassRunsAsksFirst: Story = {
   },
 }
 
+export const SaveFailsKeepsTheQuestion: Story = {
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/pageconversion'), () => HttpResponse.json(pageConversionRunning)),
+      http.put(api('/pageconversion/plan'), () => HttpResponse.json({ error: 'The plan could not be written' }, { status: 500 })),
+      recordStart,
+    ),
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    starts = 0
+    await userEvent.click(await canvas.findByRole('button', { name: chipName('Black-and-white pages, Everything else') }))
+    const sheet = within(await body(canvasElement).findByRole('dialog'))
+    await userEvent.click(sheet.getByRole('radio', { name: 'WebP' }))
+    await userEvent.click(sheet.getByRole('button', { name: 'Done' }))
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Save and start' }))
+    const dialog = within(await body(canvasElement).findByRole('dialog', { name: 'Pause the running pass?' }))
+    await userEvent.click(dialog.getByRole('button', { name: 'Restart' }))
+    await expect(await body(canvasElement).findByText('The plan could not be written')).toBeVisible()
+    // Nothing was saved, so nothing started, and the choice is still on screen to try again.
+    await expect(dialog.getByRole('button', { name: 'Restart' })).toBeEnabled()
+    expect(starts).toBe(0)
+  },
+}
+
 export const CountsFail: Story = {
   parameters: {
     msw: settingsMsw(http.post(api('/pageconversion/scope'), () => HttpResponse.json({ error: 'No' }, { status: 500 }))),
@@ -326,6 +351,7 @@ export const CountsFail: Story = {
     await expect(
       await canvas.findByText('The counts could not be loaded. The rules still save as you wrote them.'),
     ).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 
@@ -335,6 +361,7 @@ export const RulesFailToLoad: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Saved rules could not be loaded; saving will replace them.')).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
     await expect(canvas.getByText('Every file')).toBeVisible()
   },
 }

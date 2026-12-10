@@ -1,4 +1,6 @@
 import { Component, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { t as now } from '@lingui/core/macro'
+import { notifications } from '../lib/toast'
 
 /** Renders nothing once a child throws (a chunk that failed to load), instead of unmounting the app. */
 export class LazyBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
@@ -22,7 +24,8 @@ export class LazyBoundary extends Component<{ children: ReactNode; onError: () =
  * Mounts a lazily loaded overlay on its first open and keeps it mounted, so its close transition
  * runs. `children` gets `committed`, false on the overlay's first commit: a Mantine modal that
  * mounts already open skips its enter transition, so the caller holds it closed until then.
- * If the overlay fails to load, `onFailed` runs (reset the lazy, close) and the next open tries again.
+ * If the overlay fails to load, a toast says so, `onFailed` runs (reset the lazy, close) and the next
+ * open tries again.
  */
 export function LazyOverlay({
   open,
@@ -45,6 +48,10 @@ export function LazyOverlay({
         setFailed(true)
         setWanted(false)
         setCommitted(false)
+        notifications.show({
+          color: 'var(--danger)',
+          message: now`This part of Maki didn't load. Check the connection and open it again.`,
+        })
         onFailed()
       }}
     >

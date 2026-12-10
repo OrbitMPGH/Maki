@@ -2664,10 +2664,11 @@ export function useLinkChapters() {
   })
 }
 
-function useChapterEdit<TVars, TResult>(mutationFn: (vars: TVars) => Promise<TResult>) {
+function useChapterEdit<TVars, TResult>(mutationFn: (vars: TVars) => Promise<TResult>, meta?: { silent: true }) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn,
+    meta,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['chapters'] })
       void queryClient.invalidateQueries({ queryKey: ['series-files'] })
@@ -2694,6 +2695,8 @@ export function useEditChapter() {
   return useChapterEdit(
     ({ id, ...body }: { id: number; number: number | null; volume: number | null; title: string | null }) =>
       api<{ edited: number }>(`/chapter/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+    // EditChaptersModal says why in the dialog, where the fields to change are.
+    { silent: true },
   )
 }
 
@@ -2702,6 +2705,7 @@ export function useRenumberChapters() {
   return useChapterEdit(
     (body: { chapterIds: number[]; shift: number | null; setVolume: boolean; volume: number | null }) =>
       api<{ edited: number }>('/chapter/renumber', { method: 'PUT', body: JSON.stringify(body) }),
+    { silent: true },
   )
 }
 
