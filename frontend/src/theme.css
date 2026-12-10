@@ -8233,6 +8233,10 @@ a.empty-shelf-slot:hover .empty-shelf-cover {
   margin-top: var(--mantine-spacing-sm);
   border-bottom: 1px solid var(--hairline);
 }
+.series-reading-figures > .figure-strip-item {
+  padding-inline: 0 1.1rem;
+  box-shadow: none;
+}
 .series-reading-timeline {
   margin-top: var(--mantine-spacing-md);
 }
@@ -11679,6 +11683,10 @@ tr:hover .mono-value-copy {
 .figure-strip-delta[data-tone='up'] {
   color: var(--ok);
   background: var(--ok-soft);
+}
+.figure-strip-delta[data-tone='down'] {
+  color: var(--danger-fg);
+  background: var(--danger-soft);
 }
 /* A graphic in its own column, beside both the value and the label. */
 .figure-strip-item[data-mark] {

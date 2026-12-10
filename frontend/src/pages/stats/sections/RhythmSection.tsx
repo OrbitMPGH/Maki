@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { Skeleton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useActivityStats, useProgressSummary, useReadingHeatmap } from '../../../api/hooks'
 import { useStatsInsights, useStatsStanding } from '../../../api/stats'
@@ -93,25 +94,9 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
           <PanelTitle>{t`Hour of day and weekday`}</PanelTitle>
           <ChartSkeleton h={243} />
         </Panel>
-        <Panel p="md" className="stats-habits-panel">
+        <Panel p="md">
           <PanelTitle>{t`Habits in numbers`}</PanelTitle>
-          <FigureStrip
-            flush
-            loading
-            className="stats-habits-figures"
-            figures={[
-              t`Prime time`,
-              t`Busiest day`,
-              t`Typical sitting`,
-              t`Pace`,
-              t`Weekend share`,
-              t`Sittings per week`,
-            ].map((label) => ({ label, value: '', hint: ' ' }))}
-          />
-          <div className="stats-habits-footer">
-            <span className="stats-habits-footer-label">{t`Bookmarks added`}</span>
-            <span className="figure tnum">{'\u00a0'}</span>
-          </div>
+          <Skeleton h={160} />
         </Panel>
       </div>
     )

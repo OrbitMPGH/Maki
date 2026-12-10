@@ -648,7 +648,6 @@ export function ImageCacheSection() {
       title={<Trans>Image cache</Trans>}
     >
       <FigureStrip
-        flush
         loading={!usage}
         figures={[
           {

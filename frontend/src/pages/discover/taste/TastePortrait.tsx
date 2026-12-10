@@ -163,18 +163,18 @@ export function TastePortrait({
         {summary && (
           <div className="taste-portrait-figures">
             <span>
-              <b className="tnum" data-zero={summary.readSources === 0 || undefined}>{formatNumber(summary.readSources)}</b> <Trans>read</Trans>
+              <b className="tnum">{formatNumber(summary.readSources)}</b> <Trans>read</Trans>
             </span>
             <span>
-              <b className="tnum" data-zero={summary.ratedSources === 0 || undefined}>{formatNumber(summary.ratedSources)}</b> <Trans>rated</Trans>
+              <b className="tnum">{formatNumber(summary.ratedSources)}</b> <Trans>rated</Trans>
             </span>
             <Tooltip label={t`${pushingDown} pushing similar titles down`} withArrow>
               <span tabIndex={0}>
-                <b className="tnum taste-portrait-thumb" data-tone="up" data-zero={liked === 0 || undefined}>
+                <b className="tnum taste-portrait-thumb" data-tone="up">
                   <IconThumbUp size="0.8em" aria-hidden />
                   {formatNumber(liked)}
                 </b>{' '}
-                <b className="tnum taste-portrait-thumb" data-tone="down" data-zero={disliked === 0 || undefined}>
+                <b className="tnum taste-portrait-thumb" data-tone="down">
                   <IconThumbDown size="0.8em" aria-hidden />
                   {formatNumber(disliked)}
                 </b>{' '}
@@ -182,7 +182,7 @@ export function TastePortrait({
               </span>
             </Tooltip>
             <span>
-              <b className="tnum" data-zero={suppressed === 0 || undefined}>{formatNumber(suppressed)}</b> <Trans>hidden or dismissed</Trans>
+              <b className="tnum">{formatNumber(suppressed)}</b> <Trans>hidden or dismissed</Trans>
             </span>
           </div>
         )}
