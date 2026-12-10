@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Group, SegmentedControl, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core'
 import { AreaChart, BarChart } from '@mantine/charts'
+import '@mantine/charts/styles.css'
 import { statsChartProps, statsGridProps, statsSeriesColor, statsXAxisProps } from '../chartTheme'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'

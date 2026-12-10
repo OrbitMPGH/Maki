@@ -30,9 +30,10 @@ import { onPageScroll, pageScroller } from '../lib/pageScroll'
 import { scrollBehavior } from '../lib/scrollBehavior'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { retryableLazy } from '../lib/retryableLazy'
+import AccountTabSection from './settings/tabs/AccountTabSection'
 
 const TAB_SECTIONS: Record<SettingsTabKey, ComponentType<{ id: string }>> = {
-  account: retryableLazy(() => import('./settings/tabs/AccountTabSection')),
+  account: AccountTabSection,
   preferences: retryableLazy(() => import('./settings/tabs/PreferencesTabSection')),
   reading: retryableLazy(() => import('./settings/tabs/ReadingTabSection')),
   library: retryableLazy(() => import('./settings/tabs/LibraryTabSection')),
@@ -44,6 +45,9 @@ const TAB_SECTIONS: Record<SettingsTabKey, ComponentType<{ id: string }>> = {
 
 function SettingsEntrySection({ entry }: { entry: SettingsEntry }) {
   const TabSection = TAB_SECTIONS[entry.tab]
+  if (entry.tab === 'account') {
+    return <TabSection id={entry.id} />
+  }
   return (
     <Suspense fallback={<Skeleton h={140} radius="md" />}>
       <TabSection id={entry.id} />

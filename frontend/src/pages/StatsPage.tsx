@@ -2,9 +2,6 @@ import '../styles/stats.css'
 import { Suspense, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { Button, Select, Skeleton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-// Imported here rather than in main.tsx so the chart stylesheet travels with this route's chunk,
-// and here in the shell rather than in a section so it loads once.
-import '@mantine/charts/styles.css'
 import { IconPlayerPlay, IconUser } from '../lib/icons'
 import { useActivityStats, useActivityYears } from '../api/hooks'
 import { errorText } from '../api/errorText'
@@ -76,11 +73,11 @@ function DeferredStatsSection({
             observer?.disconnect()
           }
         },
-        { rootMargin: '500px 0px' },
+        { rootMargin: '300px 0px' },
       )
       observer.observe(el)
     }
-    const timer = window.setTimeout(() => setReady(true), index * 140)
+    const timer = window.setTimeout(() => setReady(true), 1200 + index * 250)
     return () => {
       observer?.disconnect()
       window.clearTimeout(timer)

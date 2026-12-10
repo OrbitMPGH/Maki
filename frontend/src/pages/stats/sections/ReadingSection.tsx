@@ -1,8 +1,6 @@
-import { Suspense, useState } from 'react'
+import { useState } from 'react'
 import { Skeleton, SegmentedControl, SimpleGrid, Stack, Group } from '@mantine/core'
-import { retryableLazy } from '../../../lib/retryableLazy'
-
-const ReadingTimelineChart = retryableLazy(() => import('../ReadingTimelineChart'))
+import ReadingTimelineChart from '../ReadingTimelineChart'
 import {
   IconBook2,
   IconBookmark,
@@ -375,15 +373,13 @@ export default function ReadingSection({ userId, range, previous, windowLabel }:
                 }
               />
             ) : (
-              <Suspense fallback={<ChartSkeleton h={240} />}>
-                <ReadingTimelineChart
-                  data={timelineData}
-                  bucketCount={timelineData.length}
-                  metric={metric}
-                  unit={metric === 'time' ? t`h` : undefined}
-                  label={metric === 'chapters' ? t`Chapters` : t`Hours`}
-                />
-              </Suspense>
+              <ReadingTimelineChart
+                data={timelineData}
+                bucketCount={timelineData.length}
+                metric={metric}
+                unit={metric === 'time' ? t`h` : undefined}
+                label={metric === 'chapters' ? t`Chapters` : t`Hours`}
+              />
             )}
           </Panel>
 
