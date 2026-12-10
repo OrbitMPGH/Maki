@@ -281,6 +281,8 @@ export const UpgradesTab: Story = {
     await expect(await canvas.findByText('Volume releases waiting for you')).toBeVisible()
     await expect(await canvas.findByText('Cutoff unmet')).toBeVisible()
     await expect(await canvas.findByRole('button', { name: 'Scan now' })).toBeVisible()
+    // An upgrade whose trashed copy is gone says so in the row, not in a tooltip on a disabled button.
+    await expect(await canvas.findByText('Old copy gone')).toBeVisible()
   },
 }
 

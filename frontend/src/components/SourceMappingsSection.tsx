@@ -651,9 +651,9 @@ export function SourceMappingsSection({
                         )}
                         {m.lastError && (
                           <HoverTooltip label={m.lastError} withArrow multiline w={280}>
-                            <Text size="xs" c="var(--danger)" fw={600} style={{ flexShrink: 0 }}>
+                            <LightBadge color="var(--danger)" tabIndex={0} style={{ flexShrink: 0 }}>
                               <Trans>Error</Trans>
-                            </Text>
+                            </LightBadge>
                           </HoverTooltip>
                         )}
                     </Group>

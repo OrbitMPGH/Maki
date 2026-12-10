@@ -1,5 +1,5 @@
 import { errorText } from '../../api/errorText'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { randomUUID } from '../../lib/uuid'
 import {
@@ -320,37 +320,44 @@ function AnimeSignalStrengthControl({
   })()
 
   const topSeed = topSeedWeight !== undefined ? formatFixedDecimal(topSeedWeight, 2) : ''
+  const hintId = useId()
 
-  const tooltipLabel = (
-    <>
-      {hint}
-      {topSeedWeight !== undefined && (
-        <>
-          {' '}
-          <Trans>A 10/10 anime seeds at {topSeed}, against 1.00 for an unrated book on your shelf.</Trans>
-        </>
-      )}
-    </>
+  const control = (
+    <SegmentedControl
+      aria-label={t`How much they count`}
+      aria-describedby={hintId}
+      size="xs"
+      value={value}
+      disabled={pending}
+      onChange={(next) => onChange(next as AnimeSignalStrength)}
+      data={[
+        { value: 'subtle', label: t`Subtle` },
+        { value: 'balanced', label: t`Balanced` },
+        { value: 'full', label: t`Full` },
+      ]}
+    />
   )
 
   return (
-    <Group gap="sm" wrap="wrap" align="center">
-      <Text size="xs" fw={500}><Trans>How much they count</Trans></Text>
-      <Tooltip label={tooltipLabel} multiline w={300}>
-        <SegmentedControl
-          aria-label={t`How much they count`}
-          size="xs"
-          value={value}
-          disabled={pending}
-          onChange={(next) => onChange(next as AnimeSignalStrength)}
-          data={[
-            { value: 'subtle', label: t`Subtle` },
-            { value: 'balanced', label: t`Balanced` },
-            { value: 'full', label: t`Full` },
-          ]}
-        />
-      </Tooltip>
-    </Group>
+    <Stack gap={4}>
+      <Group gap="sm" wrap="wrap" align="center">
+        <Text size="xs" fw={500}><Trans>How much they count</Trans></Text>
+        {topSeedWeight !== undefined ? (
+          <Tooltip
+            label={<Trans>A 10/10 anime seeds at {topSeed}, against 1.00 for an unrated book on your shelf.</Trans>}
+            multiline
+            w={300}
+          >
+            {control}
+          </Tooltip>
+        ) : (
+          control
+        )}
+      </Group>
+      <Text id={hintId} size="xs" c="var(--ink-3)">
+        {hint}
+      </Text>
+    </Stack>
   )
 }
 

@@ -14,10 +14,14 @@ import {
   Switch,
   Text,
   Tooltip,
+  UnstyledButton,
+  VisuallyHidden,
 } from '@mantine/core'
 import {
+  IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
+  IconChevronUp,
   IconGripVertical,
   IconPhotoCheck,
   IconRefresh,
@@ -374,6 +378,14 @@ export function SourceCompareModal({
   const zoomRank = zoomRow.findIndex(({ index }) => index === zoom?.panel)
   const zoomRowNumber = (zoom?.page ?? 0) + 1
   const zoomTotalPages = zoomPanel?.pages.length ?? 0
+  const zoomName = zoomPanel ? (blind ? (blindLabels.get(zoomPanel.mappingId) ?? '?') : zoomPanel.displayName) : ''
+  const zoomHasPage = (delta: -1 | 1) => {
+    const pages = zoomPanel?.pages ?? []
+    for (let page = (zoom?.page ?? 0) + delta; page >= 0 && page < pages.length; page += delta) {
+      if (pages[page] != null) return true
+    }
+    return false
+  }
 
   // The point of ranking sources is the files you end up with, and those were downloaded before
   // the ranking existed. Anything on disk from a source other than the new favourite is a candidate
@@ -743,15 +755,15 @@ export function SourceCompareModal({
                           {panel.pages.map((page, pageIndex) =>
                             page ? (
                               <Box key={page.url}>
-                                <Image
-                                  src={page.url}
-                                  alt=""
-                                  fit="contain"
+                                <UnstyledButton
+                                  className="compare-page"
+                                  aria-label={t`Open row ${pageIndex + 1} from ${name} at full size`}
                                   draggable={false}
-                                  style={{ cursor: 'zoom-in' }}
                                   onMouseDown={(e) => e.stopPropagation()}
                                   onClick={() => setZoom({ panel: i, page: pageIndex })}
-                                />
+                                >
+                                  <Image src={page.url} alt="" fit="contain" draggable={false} />
+                                </UnstyledButton>
                                 <Text fz="var(--type-micro)" c="var(--ink-3)" ta="center" mt={2}>
                                   <MetaList
                                     inline
@@ -869,6 +881,7 @@ export function SourceCompareModal({
         size="auto"
         withCloseButton={false}
         padding={0}
+        attributes={{ content: { 'aria-label': t`Page at full size` } }}
         styles={{ content: { overflow: 'hidden' } }}
       >
         {zoomPage && zoomPanel && (
@@ -878,23 +891,47 @@ export function SourceCompareModal({
                 <ActionIcon
                   variant="subtle"
                   size="sm"
-                  disabled={zoomRank <= 0}
+                  data-disabled={zoomRank <= 0 || undefined}
+                  aria-disabled={zoomRank <= 0 || undefined}
                   onClick={() => zoomStep('source', -1)}
                   aria-label={t`Previous source`}
                 >
                   <IconChevronLeft size={16} />
                 </ActionIcon>
                 <Text size="sm" fw={500} miw={110} ta="center">
-                  {blind ? (blindLabels.get(zoomPanel.mappingId) ?? '?') : zoomPanel.displayName}
+                  {zoomName}
                 </Text>
                 <ActionIcon
                   variant="subtle"
                   size="sm"
-                  disabled={zoomRank < 0 || zoomRank >= zoomRow.length - 1}
+                  data-disabled={zoomRank < 0 || zoomRank >= zoomRow.length - 1 || undefined}
+                  aria-disabled={zoomRank < 0 || zoomRank >= zoomRow.length - 1 || undefined}
                   onClick={() => zoomStep('source', 1)}
                   aria-label={t`Next source`}
                 >
                   <IconChevronRight size={16} />
+                </ActionIcon>
+              </Group>
+              <Group gap={4} wrap="nowrap">
+                <ActionIcon
+                  variant="subtle"
+                  size="sm"
+                  data-disabled={!zoomHasPage(-1) || undefined}
+                  aria-disabled={!zoomHasPage(-1) || undefined}
+                  onClick={() => zoomStep('page', -1)}
+                  aria-label={t`Previous page`}
+                >
+                  <IconChevronUp size={16} />
+                </ActionIcon>
+                <ActionIcon
+                  variant="subtle"
+                  size="sm"
+                  data-disabled={!zoomHasPage(1) || undefined}
+                  aria-disabled={!zoomHasPage(1) || undefined}
+                  onClick={() => zoomStep('page', 1)}
+                  aria-label={t`Next page`}
+                >
+                  <IconChevronDown size={16} />
                 </ActionIcon>
               </Group>
               <Text size="xs" c="var(--ink-3)">
@@ -919,6 +956,11 @@ export function SourceCompareModal({
               </ActionIcon>
             </Group>
 
+            <VisuallyHidden aria-live="polite" aria-atomic>
+              <Trans>
+                {zoomName}, row {zoomRowNumber} of {zoomTotalPages}
+              </Trans>
+            </VisuallyHidden>
             <Box style={{ maxHeight: '80vh', overflow: 'auto' }}>
               <img
                 src={zoomPage.url}

@@ -1007,12 +1007,6 @@ msgstr "링크 {0}개, 첫 번째는 {1}"
 msgid "{0} pages on the sample chapter."
 msgstr "샘플 챕터에 페이지 {0}개가 있습니다."
 
-#. placeholder {0}: item.title
-#: src/components/discover/DiscoverCohortColumns.tsx
-#, fuzzy
-msgid "{0}, in your library"
-msgstr "{0}, 라이브러리에 있음"
-
 #: src/components/discover/discoverBrowse.ts
 #, fuzzy
 msgid "{a} and {b} readers"
@@ -3395,6 +3389,14 @@ msgstr "{review, plural, other {활동, 가져오기 결정을 기다리는 다�
 msgid "{ruleCount, plural, one {# rule} other {# rules}}"
 msgstr "{ruleCount, plural, other {규칙 #개}}"
 
+#: src/pages/discover/taste/TasteDrift.tsx
+msgid "{same} the same as the quarter before"
+msgstr ""
+
+#: src/pages/discover/taste/TasteDrift.tsx
+msgid "{same} the same as the quarter before, toward {toward}"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "{sampleChapters, plural, one {based on # chapter from this series} other {based on # chapters from this series}}"
@@ -4387,6 +4389,10 @@ msgstr "{year} – 현재"
 #, fuzzy
 msgid "{zone} (this browser)"
 msgstr "{zone} (이 브라우저)"
+
+#: src/components/SourceCompareModal.tsx
+msgid "{zoomName}, row {zoomRowNumber} of {zoomTotalPages}"
+msgstr ""
 
 #: src/components/series/RatingPanel.tsx
 #, fuzzy
@@ -5761,6 +5767,10 @@ msgstr "활동 로그"
 #, fuzzy
 msgid "Adaptation"
 msgstr "적용"
+
+#: src/components/AnimeCoverageBar.tsx
+msgid "Adaptations by chapter"
+msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -8354,6 +8364,10 @@ msgstr "변경"
 msgid "Change chapter languages for {sourceName}"
 msgstr "{sourceName}의 챕터 언어 변경"
 
+#: src/components/TagManagerModal.tsx
+msgid "Change colour"
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Change group"
@@ -8394,6 +8408,10 @@ msgstr "{label}의 챕터 언어 변경"
 #, fuzzy
 msgid "Change the chapter range"
 msgstr "챕터 범위 변경"
+
+#: src/components/TagManagerModal.tsx
+msgid "Change the colour of {label}"
+msgstr ""
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -11925,6 +11943,10 @@ msgstr "{title}의 다운로드가 {time}까지 일시 정지됨"
 msgid "Downloads for this series are paused. Queued chapters wait until you resume; other series keep downloading."
 msgstr "이 시리즈의 다운로드가 일시 정지되었습니다. 대기 중인 챕터는 다시 시작할 때까지 기다리고, 다른 시리즈는 계속 다운로드합니다."
 
+#: src/components/series/SeriesQueuePause.tsx
+msgid "Downloads for this series are paused. Someone who manages the download queue can resume them."
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Downloads from {sourceName} keep failing, so it is tried after every other source whatever its quality."
@@ -15381,6 +15403,10 @@ msgstr "리더 안에서"
 #, fuzzy
 msgid "in under a minute"
 msgstr "1분 안에"
+
+#: src/components/discover/DiscoverCohortColumns.tsx
+msgid "in your library"
+msgstr ""
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
@@ -19224,6 +19250,7 @@ msgstr "다음 확인 {next}."
 msgid "Next check at {nextAttemptTime}"
 msgstr "다음 검사: {nextAttemptTime}"
 
+#: src/components/SourceCompareModal.tsx
 #: src/lib/shortcuts.ts
 #: src/theme-context.tsx
 #, fuzzy
@@ -19234,6 +19261,10 @@ msgstr "다음 페이지"
 #, fuzzy
 msgid "Next run"
 msgstr "다음 실행"
+
+#: src/pages/rewind/RewindIntro.tsx
+msgid "Next slide"
+msgstr ""
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -21297,6 +21328,10 @@ msgstr "OIDC, OpenID Connect, SSO, Authelia, Authentik, Keycloak, issuer, client
 msgid "OK"
 msgstr "정상"
 
+#: src/pages/ActivityPage.tsx
+msgid "Old copy gone"
+msgstr ""
+
 #: src/pages/settings/LogsSection.tsx
 #, fuzzy
 msgid "Older files are deleted."
@@ -21748,6 +21783,11 @@ msgstr "MangaBaka에서 열기"
 msgid "Open recycle bin"
 msgstr "휴지통 열기"
 
+#. placeholder {0}: pageIndex + 1
+#: src/components/SourceCompareModal.tsx
+msgid "Open row {0} from {name} at full size"
+msgstr ""
+
 #: src/lib/shortcuts.ts
 #, fuzzy
 msgid "Open search"
@@ -22086,6 +22126,10 @@ msgstr "{pageNumber}페이지"
 #, fuzzy
 msgid "Page {pageNumber} of {pageCount}"
 msgstr "{pageCount}개 중 {pageNumber}페이지"
+
+#: src/components/SourceCompareModal.tsx
+msgid "Page at full size"
+msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -22933,11 +22977,16 @@ msgstr "이전 챕터"
 msgid "Previous default"
 msgstr "이전 기본값"
 
+#: src/components/SourceCompareModal.tsx
 #: src/lib/shortcuts.ts
 #: src/theme-context.tsx
 #, fuzzy
 msgid "Previous page"
 msgstr "이전 페이지"
+
+#: src/pages/rewind/RewindIntro.tsx
+msgid "Previous slide"
+msgstr ""
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -23988,6 +24037,10 @@ msgstr "읽기 상태, 읽을 예정, 보류, 일시 정지, 제외, 포기, 읽
 msgid "Reading status: {currentLabel}"
 msgstr "읽기 상태: {currentLabel}"
 
+#: src/components/series/ReadingStatus.tsx
+msgid "Reading status: {currentLabel}, set automatically"
+msgstr ""
+
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
 msgid "Reading the folder and every volume archive…"
@@ -23997,6 +24050,10 @@ msgstr "폴더와 각 권 압축 파일을 읽는 중…"
 #, fuzzy
 msgid "Reading the folders…"
 msgstr "폴더를 읽는 중…"
+
+#: src/pages/stats/charts/HourMatrix.tsx
+msgid "Reading time by weekday and hour"
+msgstr ""
 
 #: src/components/RatingImportModal.tsx
 #, fuzzy
@@ -27712,6 +27769,10 @@ msgstr "세션"
 msgid "Set"
 msgstr "설정됨"
 
+#: src/components/series/ReadingStatus.tsx
+msgid "Set automatically after a while without reading"
+msgstr ""
+
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
 msgid "Set by {user}"
@@ -28617,6 +28678,10 @@ msgstr "챕터 앞뒤의 스캔 그룹 크레딧 및 모집 페이지를 건너�
 #, fuzzy
 msgid "Slice of Life"
 msgstr "일상"
+
+#: src/pages/rewind/RewindIntro.tsx
+msgid "Slide {slideNumber} of {slideCount}"
+msgstr ""
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -34143,6 +34208,12 @@ msgstr "어제"
 #, fuzzy
 msgid "You"
 msgstr "나"
+
+#. placeholder {0}: formatFixedDecimal(s.yours, 1)
+#. placeholder {1}: formatFixedDecimal(s.community, 1)
+#: src/pages/stats/charts/RatingDumbbell.tsx
+msgid "You {0}, the crowd {1}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteShelf.tsx
 #, fuzzy

@@ -53,6 +53,29 @@ export const MoveColumnsWithoutDragging: Story = {
   },
 }
 
+/** Each page is a named button that opens the full-size view from the keyboard, where buttons also step the rows. */
+export const ZoomFromKeyboard: Story = {
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await dialogOf(canvasElement)
+    const [page] = await within(dialog).findAllByRole('button', { name: /^Open row 1 from Source [A-Z] at full size$/ })
+    page.focus()
+    await userEvent.keyboard('{Enter}')
+    const body = within(canvasElement.ownerDocument.body)
+    const zoom = await body.findByRole('dialog', { name: 'Page at full size' })
+    const previous = within(zoom).getByRole('button', { name: 'Previous page' })
+    await expect(previous).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(within(zoom).getByRole('button', { name: 'Next page' }))
+    await waitFor(() => expect(within(zoom).getByText(/, row 2 of 3$/)).toBeInTheDocument())
+    await expect(previous).not.toHaveAttribute('aria-disabled')
+    // Back at the first row the button turns inert but keeps focus.
+    previous.focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(within(zoom).getByText(/, row 1 of 3$/)).toBeInTheDocument())
+    await expect(previous).toHaveAttribute('aria-disabled', 'true')
+    await expect(previous).toHaveFocus()
+  },
+}
+
 export const RevealSourceNames: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const dialog = await dialogOf(canvasElement)

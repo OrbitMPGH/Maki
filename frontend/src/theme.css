@@ -3060,6 +3060,10 @@ img[data-fade] {
 .reading-weeks-goal-t {
   color: var(--ink-4);
   font-size: var(--type-micro);
+  text-decoration: none;
+}
+.reading-weeks-goal-t:hover {
+  text-decoration: underline;
 }
 .reading-weeks-goal-t b {
   color: var(--ink-hi);
@@ -3167,7 +3171,8 @@ img[data-fade] {
 }
 /* Phone: no card, one row at the foot of the hero under a hairline: the flame and streak, this week
    as seven day squares (the grid keeps its last seven days) and this week's count. A week goal takes its own line under it. The five-week
-   grid cost a screen of scrolling before Next up. The heading stays for screen readers only. */
+   grid cost a screen of scrolling before Next up. The heading stays for screen readers only, and the
+   count or goal line links to Stats. */
 @media (max-width: 36em) {
   .reading-weeks-card {
     display: flex;
@@ -3196,16 +3201,6 @@ img[data-fade] {
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-  /* The heading holds the link to Stats, so keyboard focus must not land on a control nobody can see. */
-  .reading-weeks-heading:focus-within {
-    position: static;
-    order: 0;
-    flex: 1 1 100%;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
   }
   .reading-weeks-streak {
     order: 1;
@@ -3256,10 +3251,16 @@ img[data-fade] {
   }
   .reading-weeks-week {
     order: 3;
-    display: block;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
     color: var(--ink-3);
     font-size: var(--type-micro);
+    text-decoration: none;
     white-space: nowrap;
+  }
+  .reading-weeks-week:hover {
+    text-decoration: underline;
   }
   .reading-weeks-goal {
     order: 4;
@@ -3738,16 +3739,17 @@ img[data-fade] {
     padding-inline-end: 28px;
   }
 }
-/* The anime rail's unadded cards carry both the add hint and the menu in the top right. */
-.reading-card > .discover-card .discover-corner[data-add='true'] {
-  right: 40px;
-}
 @media (hover: hover) and (pointer: fine) {
+  /* The anime rail's unadded cards carry both the add hint and the menu in the top right. On touch
+     the menu sits in the meta row, so the hint keeps the corner. */
+  .reading-card > .discover-card .discover-corner[data-add='true'] {
+    right: 40px;
+  }
   .reading-card-menu {
     opacity: 0;
   }
   .reading-card:hover > .reading-card-menu,
-  .reading-card-menu:focus-visible,
+  .reading-card:has(:focus-visible) > .reading-card-menu,
   .reading-card-menu[data-expanded] {
     opacity: 1;
   }
@@ -12672,8 +12674,19 @@ button.import-plan-folder-head:hover {
   background: color-mix(in srgb, var(--brand) 18%, transparent);
 }
 .view-mode-option:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
+}
+/* A touch screen gets a 44px tall hit area; the drawn option keeps its size. */
+@media (pointer: coarse) {
+  .view-mode-option {
+    position: relative;
+  }
+  .view-mode-option::after {
+    content: '';
+    position: absolute;
+    inset: -9px 0;
+  }
 }
 /* Library / Archived scope switch: matches Mantine SegmentedControl without FloatingIndicator layout reads. */
 .library-scope-switch {
@@ -14444,6 +14457,47 @@ button.import-plan-folder-head:hover {
 }
 .compare-panel[data-leading] .compare-rank {
   color: var(--brand-fg);
+}
+/* SelectCards tiles. An included tile (below the chosen one on a ceiling picker) takes a soft brand
+   edge, so only the chosen tile and keyboard focus carry the full ring. */
+.select-card {
+  padding: 12px 14px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-surface);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+.select-card:not(:disabled):hover {
+  background: var(--surface-hover);
+}
+.select-card[data-included] {
+  border-color: color-mix(in srgb, var(--brand) 45%, transparent);
+  background: var(--surface-hover);
+}
+.select-card[data-active] {
+  border-color: var(--brand);
+  background: var(--surface-hover);
+  box-shadow: 0 0 0 1px var(--brand);
+}
+.select-card:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.select-card:disabled {
+  cursor: default;
+}
+.select-card:disabled:not([data-active]) {
+  opacity: 0.6;
+}
+
+/* Each page opens the full-size view. */
+.compare-page {
+  display: block;
+  width: 100%;
+  cursor: zoom-in;
 }
 /* Move left and right: the touch and keyboard path to the order the drag sets. They show on hover or
    focus, and always on a touch screen. */

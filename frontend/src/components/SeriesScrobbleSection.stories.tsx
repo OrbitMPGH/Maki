@@ -62,6 +62,10 @@ export const SyncError: Story = {
       services: scrobble.services.map((s, i) => (i === 0 ? { ...s, error: 'The tracker rejected the token' } : s)),
     }),
   },
+  play: async ({ canvas }) => {
+    // The cause shows under the dot, not only in a hover tooltip.
+    await expect(await canvas.findByText('The tracker rejected the token')).toBeVisible()
+  },
 }
 
 export const NoTrackersConnected: Story = {

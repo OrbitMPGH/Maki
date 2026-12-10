@@ -52,6 +52,24 @@ export const ArrowKeysMoveBetweenSlides: Story = {
   },
 }
 
+/** Previous and next are visible buttons; the one at an end stays focusable, and each slide is announced. */
+export const SlideButtons: Story = {
+  play: async ({ canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await body.findByText('Your 2026')
+    const previous = body.getByRole('button', { name: 'Previous slide' })
+    await expect(previous).toHaveAttribute('aria-disabled', 'true')
+    await waitFor(() => expect(body.getByText(/^Slide 1 of \d+\. .*Your 2026/)).toBeInTheDocument())
+    await userEvent.click(body.getByRole('button', { name: 'Next slide' }))
+    await waitFor(() => expect(body.getByText('chapters read')).toBeVisible(), { timeout: 4000 })
+    await waitFor(() => expect(body.getByText(/^Slide 2 of \d+\./)).toBeInTheDocument())
+    previous.focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(body.getByText('Your 2026')).toBeVisible(), { timeout: 4000 })
+    await expect(previous).toHaveFocus()
+  },
+}
+
 export const EscapeCloses: Story = {
   play: async ({ canvasElement, userEvent, args }) => {
     const body = within(canvasElement.ownerDocument.body)

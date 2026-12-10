@@ -42,7 +42,21 @@ export const Expected: Story = {
 export const ConfidenceExplained: Story = {
   play: async ({ canvas }) => {
     await userEvent.hover(await canvas.findByText('High confidence'))
-    await expect(await within(document.body).findByText('9 of the last 10 chapters came out inside the window drawn for them.')).toBeVisible()
+    await expect(await within(document.body).findByRole('tooltip')).toHaveTextContent(
+      '9 of the last 10 chapters came out inside the window drawn for them.',
+    )
+  },
+}
+
+/** The confidence pill takes keyboard focus, so the reason reaches keyboard and screen reader users too. */
+export const ConfidenceFromKeyboard: Story = {
+  play: async ({ canvas }) => {
+    const pill = await canvas.findByText('High confidence')
+    const badge = pill.closest<HTMLElement>('.mantine-Badge-root')!
+    await expect(badge).toHaveAccessibleDescription('9 of the last 10 chapters came out inside the window drawn for them.')
+    await userEvent.tab()
+    await expect(badge).toHaveFocus()
+    await expect(await within(document.body).findByRole('tooltip')).toHaveTextContent('9 of the last 10 chapters')
   },
 }
 

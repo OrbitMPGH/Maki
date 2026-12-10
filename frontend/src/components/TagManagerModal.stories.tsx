@@ -122,6 +122,17 @@ export const ChangeColour: Story = {
 
 const onDelete = fn()
 
+/** The colour pill says what it does and opens the swatches from the keyboard. */
+export const ChangeColourFromKeyboard: Story = {
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await dialogIn(canvasElement)
+    const trigger = await within(dialog).findByRole('button', { name: 'Change the colour of Favourites' })
+    trigger.focus()
+    await userEvent.keyboard('{Enter}')
+    await expect(await within(canvasElement.ownerDocument.body).findByRole('button', { name: 'Colour blue' })).toBeVisible()
+  },
+}
+
 export const DeleteTag: Story = {
   parameters: {
     msw: [

@@ -118,6 +118,8 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
                             style={{ cursor: 'pointer' }}
                             role="button"
                             tabIndex={0}
+                            aria-label={t`Change the colour of ${label}`}
+                            data-tip={t`Change colour`}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault()

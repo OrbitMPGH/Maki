@@ -1,4 +1,4 @@
-import { Button, Group, Stack, Text, Tooltip } from '@mantine/core'
+import { Button, Group, Stack, Text } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { IconDownload, IconX } from '../../lib/icons'
 import { Link } from 'react-router-dom'
@@ -19,6 +19,7 @@ import { useLabel } from '../../i18n-context'
 import { formatBytes } from '../../format'
 import { Callout } from '../ui/Callout'
 import { Panel } from '../ui/Panel'
+import { StatusDot } from '../ui/StatusDot'
 import { Thumb } from '../ui/Thumb'
 import { LightBadge } from '../series/lightMantine'
 
@@ -100,20 +101,22 @@ export function TorrentProposalCard({
       </Stack>
       {canDecide && (
         <Group gap="xs" wrap="nowrap">
-          <Tooltip label={t`Already downloading`} withArrow disabled={!running}>
-            <span>
-              <Button
-                size="xs"
-                variant="light"
-                leftSection={<IconDownload size={16} />}
-                loading={grab.isPending}
-                disabled={running || dismiss.isPending}
-                onClick={onGrab}
-              >
-                <Trans>Grab</Trans>
-              </Button>
-            </span>
-          </Tooltip>
+          {running ? (
+            <StatusDot tone="info" live>
+              <Trans>Already downloading</Trans>
+            </StatusDot>
+          ) : (
+            <Button
+              size="xs"
+              variant="light"
+              leftSection={<IconDownload size={16} />}
+              loading={grab.isPending}
+              disabled={dismiss.isPending}
+              onClick={onGrab}
+            >
+              <Trans>Grab</Trans>
+            </Button>
+          )}
           <Button
             size="xs"
             variant="subtle"

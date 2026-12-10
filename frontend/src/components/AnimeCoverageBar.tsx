@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Collapse, Group, Text, Tooltip, UnstyledButton } from '@mantine/core'
+import { Collapse, Group, Text, Tooltip, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { IconChevronDown } from '../lib/icons'
 import {
   animeSpanKind,
@@ -220,6 +220,8 @@ export function AnimeCoverageBar({
         <div
             ref={trackRef}
             className="anime-coverage-track"
+            role="list"
+            aria-label={t`Adaptations by chapter`}
             style={{ height: lanes * 24 + (lanes - 1) * 4 }}
         >
           {spans.map((span) => {
@@ -235,6 +237,8 @@ export function AnimeCoverageBar({
                 >
                   <div
                       className="anime-coverage-span"
+                      role="listitem"
+                      tabIndex={0}
                       data-kind={kind}
                       data-open-ended={span.openEnded || undefined}
                       style={{
@@ -247,9 +251,11 @@ export function AnimeCoverageBar({
                         ref={(el) => setLabelRef(span.key, el)}
                         className="anime-coverage-span-label"
                         data-fits={labelFits[span.key] === false ? 'false' : undefined}
+                        aria-hidden
                     >
                       {span.label}
                     </span>
+                    <VisuallyHidden>{`${span.label}: ${rangeText(span)}`}</VisuallyHidden>
                   </div>
                 </Tooltip>
             )
@@ -264,14 +270,16 @@ export function AnimeCoverageBar({
                     withArrow
                     zIndex={tooltipZIndex}
                 >
-                  <div className="anime-coverage-tick" style={{ left: `${pct(num)}%` }} />
+                  <div className="anime-coverage-tick" role="listitem" style={{ left: `${pct(num)}%` }}>
+                    <VisuallyHidden>{now`${label} ends at ch. ${num}`}</VisuallyHidden>
+                  </div>
                 </Tooltip>
             )
           })}
 
           {readPct !== null && (
               <Tooltip label={t`You have read to ch. ${readChapter}`} withArrow zIndex={tooltipZIndex}>
-                <div className="anime-coverage-progress" style={{ left: `${readPct}%` }} />
+                <div className="anime-coverage-progress" aria-hidden style={{ left: `${readPct}%` }} />
               </Tooltip>
           )}
         </div>

@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState, type KeyboardEvent } from 'react'
+import { useRef, useState, type KeyboardEvent } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { formatHour, weekdayName } from '../../../format'
 
@@ -34,16 +34,20 @@ export function HourMatrix({ secondsByWeekdayHour }: { secondsByWeekdayHour: num
 
   return (
     <div className="stats-matrix-scroll">
-      <div ref={gridRef} className="stats-matrix">
-        <span className="stats-matrix-label" aria-hidden />
-        {HOURS.map((hour) => (
-          <span key={hour} className="stats-matrix-hour">
-            {hour % 6 === 0 ? formatHour(hour) : ''}
-          </span>
-        ))}
+      <div ref={gridRef} className="stats-matrix" role="grid" aria-label={t`Reading time by weekday and hour`}>
+        <div role="row" className="stats-matrix-row">
+          <span className="stats-matrix-label" aria-hidden />
+          {HOURS.map((hour) => (
+            <span key={hour} role="columnheader" aria-label={formatHour(hour)} className="stats-matrix-hour">
+              {hour % 6 === 0 ? formatHour(hour) : ''}
+            </span>
+          ))}
+        </div>
         {WEEKDAYS.map((day) => (
-          <Fragment key={day}>
-            <span className="stats-matrix-label">{weekdayName(day, 'short')}</span>
+          <div key={day} role="row" className="stats-matrix-row">
+            <span role="rowheader" className="stats-matrix-label">
+              {weekdayName(day, 'short')}
+            </span>
             {HOURS.map((hour) => {
               const cellIndex = day * 24 + hour
               const seconds = secondsByWeekdayHour[cellIndex] ?? 0
@@ -55,6 +59,7 @@ export function HourMatrix({ secondsByWeekdayHour }: { secondsByWeekdayHour: num
               return (
                 <span
                   key={hour}
+                  role="gridcell"
                   className="stats-matrix-cell"
                   data-cell-index={cellIndex}
                   tabIndex={cellIndex === focusedIndex ? 0 : -1}
@@ -70,7 +75,7 @@ export function HourMatrix({ secondsByWeekdayHour }: { secondsByWeekdayHour: num
                 />
               )
             })}
-          </Fragment>
+          </div>
         ))}
       </div>
       <div className="stats-matrix-scale">

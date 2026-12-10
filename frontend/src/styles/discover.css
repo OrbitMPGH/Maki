@@ -280,7 +280,7 @@
   background: color-mix(in srgb, var(--surface) 60%, transparent);
 }
 .discover-start-pick:focus-visible {
-  outline: 2px solid var(--mantine-primary-color-filled);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 .discover-start-pick > .discover-start-pick-cover,
@@ -569,7 +569,7 @@
   color: var(--brand-fg, var(--brand));
 }
 .discover-cohort-row:focus-visible {
-  outline: 2px solid var(--mantine-primary-color-filled);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: var(--radius-2xs);
 }
@@ -805,7 +805,7 @@
 .discover-chart-row:focus-visible,
 .discover-chart-poster:focus-visible,
 .discover-chart-first-title:focus-visible {
-  outline: 2px solid var(--mantine-primary-color-filled);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: var(--radius-2xs);
 }
@@ -911,7 +911,7 @@
   background: color-mix(in srgb, var(--brand) 14%, transparent);
 }
 .discover-way:focus-visible {
-  outline: 2px solid var(--mantine-primary-color-filled);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 /* Three covers fanned like a hand of cards. The tilt is fixed: nothing on a cover image animates. */
@@ -1085,7 +1085,7 @@
   color: var(--ink-hi);
 }
 .discover-seed:focus-visible {
-  outline: 2px solid var(--mantine-primary-color-filled);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .discover-seed img,

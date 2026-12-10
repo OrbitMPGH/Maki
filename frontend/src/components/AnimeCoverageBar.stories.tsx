@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, within } from 'storybook/test'
 import { AnimeCoverageBar } from './AnimeCoverageBar'
 
 const meta = {
@@ -23,6 +24,18 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
+
+/** Every span is reachable and named, even one too narrow to print its label. */
+export const SpansAreNamed: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const track = await canvas.findByRole('list', { name: 'Adaptations by chapter' })
+    const items = within(track).getAllByRole('listitem')
+    await expect(items.length).toBeGreaterThanOrEqual(3)
+    for (const item of items) await expect(item.textContent).toMatch(/ch\. \d+/)
+    await userEvent.tab()
+    await expect(items[0]).toHaveFocus()
+  },
+}
 
 export const NoProgress: Story = {
   args: { readChapter: undefined },

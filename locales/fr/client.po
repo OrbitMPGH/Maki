@@ -1007,12 +1007,6 @@ msgstr "{0} liens, à commencer par {1}"
 msgid "{0} pages on the sample chapter."
 msgstr "{0} pages dans le chapitre d'exemple."
 
-#. placeholder {0}: item.title
-#: src/components/discover/DiscoverCohortColumns.tsx
-#, fuzzy
-msgid "{0}, in your library"
-msgstr "{0}, dans votre bibliothèque"
-
 #: src/components/discover/discoverBrowse.ts
 #, fuzzy
 msgid "{a} and {b} readers"
@@ -3395,6 +3389,14 @@ msgstr "{review, plural, one {Activité, # téléchargement en attente d'une dé
 msgid "{ruleCount, plural, one {# rule} other {# rules}}"
 msgstr "{ruleCount, plural, one {# règle} many {# règles} other {# règles}}"
 
+#: src/pages/discover/taste/TasteDrift.tsx
+msgid "{same} the same as the quarter before"
+msgstr ""
+
+#: src/pages/discover/taste/TasteDrift.tsx
+msgid "{same} the same as the quarter before, toward {toward}"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "{sampleChapters, plural, one {based on # chapter from this series} other {based on # chapters from this series}}"
@@ -4387,6 +4389,10 @@ msgstr "{year} – aujourd'hui"
 #, fuzzy
 msgid "{zone} (this browser)"
 msgstr "{zone} (ce navigateur)"
+
+#: src/components/SourceCompareModal.tsx
+msgid "{zoomName}, row {zoomRowNumber} of {zoomTotalPages}"
+msgstr ""
 
 #: src/components/series/RatingPanel.tsx
 #, fuzzy
@@ -5871,6 +5877,10 @@ msgstr "Journal d'activité"
 #, fuzzy
 msgid "Adaptation"
 msgstr "Adaptation"
+
+#: src/components/AnimeCoverageBar.tsx
+msgid "Adaptations by chapter"
+msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -8476,6 +8486,10 @@ msgstr "Modifier"
 msgid "Change chapter languages for {sourceName}"
 msgstr "Modifier les langues des chapitres pour {sourceName}"
 
+#: src/components/TagManagerModal.tsx
+msgid "Change colour"
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Change group"
@@ -8516,6 +8530,10 @@ msgstr "Changer la langue des chapitres de {label}"
 #, fuzzy
 msgid "Change the chapter range"
 msgstr "Modifier la plage de chapitres"
+
+#: src/components/TagManagerModal.tsx
+msgid "Change the colour of {label}"
+msgstr ""
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -12058,6 +12076,10 @@ msgstr "Téléchargements pour {title} en pause jusqu'à {time}"
 msgid "Downloads for this series are paused. Queued chapters wait until you resume; other series keep downloading."
 msgstr "Les téléchargements de cette série sont en pause. Les chapitres en file attendent la reprise ; les autres séries continuent de se télécharger."
 
+#: src/components/series/SeriesQueuePause.tsx
+msgid "Downloads for this series are paused. Someone who manages the download queue can resume them."
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Downloads from {sourceName} keep failing, so it is tried after every other source whatever its quality."
@@ -15524,6 +15546,10 @@ msgstr "dans le lecteur"
 #, fuzzy
 msgid "in under a minute"
 msgstr "en moins d'une minute"
+
+#: src/components/discover/DiscoverCohortColumns.tsx
+msgid "in your library"
+msgstr ""
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
@@ -19381,6 +19407,7 @@ msgstr "Prochaine vérification : {next}."
 msgid "Next check at {nextAttemptTime}"
 msgstr "Prochaine tentative à {nextAttemptTime}"
 
+#: src/components/SourceCompareModal.tsx
 #: src/lib/shortcuts.ts
 #: src/theme-context.tsx
 #, fuzzy
@@ -19391,6 +19418,10 @@ msgstr "Page suivante"
 #, fuzzy
 msgid "Next run"
 msgstr "Prochaine exécution"
+
+#: src/pages/rewind/RewindIntro.tsx
+msgid "Next slide"
+msgstr ""
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -21454,6 +21485,10 @@ msgstr "oidc, connexion openid, sso, authelia, authentik, keycloak, émetteur, I
 msgid "OK"
 msgstr "OK"
 
+#: src/pages/ActivityPage.tsx
+msgid "Old copy gone"
+msgstr ""
+
 #: src/pages/settings/LogsSection.tsx
 #, fuzzy
 msgid "Older files are deleted."
@@ -21905,6 +21940,11 @@ msgstr "Ouvrir sur MangaBaka"
 msgid "Open recycle bin"
 msgstr "Ouvrir la corbeille"
 
+#. placeholder {0}: pageIndex + 1
+#: src/components/SourceCompareModal.tsx
+msgid "Open row {0} from {name} at full size"
+msgstr ""
+
 #: src/lib/shortcuts.ts
 #, fuzzy
 msgid "Open search"
@@ -22244,6 +22284,10 @@ msgstr "Page {pageNumber}"
 #, fuzzy
 msgid "Page {pageNumber} of {pageCount}"
 msgstr "Page {pageNumber} sur {pageCount}"
+
+#: src/components/SourceCompareModal.tsx
+msgid "Page at full size"
+msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -23091,11 +23135,16 @@ msgstr "Chapitre précédent"
 msgid "Previous default"
 msgstr "Ancienne valeur par défaut"
 
+#: src/components/SourceCompareModal.tsx
 #: src/lib/shortcuts.ts
 #: src/theme-context.tsx
 #, fuzzy
 msgid "Previous page"
 msgstr "Page précédente"
+
+#: src/pages/rewind/RewindIntro.tsx
+msgid "Previous slide"
+msgstr ""
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -24146,6 +24195,10 @@ msgstr "statut de lecture, prévu pour lire, en pause, en attente, abandonné, a
 msgid "Reading status: {currentLabel}"
 msgstr "Statut de lecture : {currentLabel}"
 
+#: src/components/series/ReadingStatus.tsx
+msgid "Reading status: {currentLabel}, set automatically"
+msgstr ""
+
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
 msgid "Reading the folder and every volume archive…"
@@ -24155,6 +24208,10 @@ msgstr "Lecture du dossier et de chaque archive de volume…"
 #, fuzzy
 msgid "Reading the folders…"
 msgstr "Lecture des dossiers…"
+
+#: src/pages/stats/charts/HourMatrix.tsx
+msgid "Reading time by weekday and hour"
+msgstr ""
 
 #: src/components/RatingImportModal.tsx
 #, fuzzy
@@ -27880,6 +27937,10 @@ msgstr "Sessions"
 msgid "Set"
 msgstr "Défini"
 
+#: src/components/series/ReadingStatus.tsx
+msgid "Set automatically after a while without reading"
+msgstr ""
+
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
 msgid "Set by {user}"
@@ -28792,6 +28853,10 @@ msgstr "Passe les pages de crédits et de recrutement des scantrads au début et
 #, fuzzy
 msgid "Slice of Life"
 msgstr "Tranche de vie"
+
+#: src/pages/rewind/RewindIntro.tsx
+msgid "Slide {slideNumber} of {slideCount}"
+msgstr ""
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -34364,6 +34429,12 @@ msgstr "Hier"
 #, fuzzy
 msgid "You"
 msgstr "Vous"
+
+#. placeholder {0}: formatFixedDecimal(s.yours, 1)
+#. placeholder {1}: formatFixedDecimal(s.community, 1)
+#: src/pages/stats/charts/RatingDumbbell.tsx
+msgid "You {0}, the crowd {1}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteShelf.tsx
 #, fuzzy

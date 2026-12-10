@@ -33,6 +33,27 @@ export const Default: Story = {
 
 export const FillLeft: Story = {
   args: { fillLeft: true, value: 'large' },
+  play: async ({ canvas }) => {
+    // Included tiles take a solid edge, so none reads as a stray focus ring.
+    const off = await canvas.findByRole('button', { name: /Off/ })
+    await expect(off).toHaveAttribute('data-included')
+    await expect(getComputedStyle(off).borderTopStyle).toBe('solid')
+  },
+}
+
+/** Tab reaches each tile with the shared focus ring, and Space picks it. */
+export const Keyboard: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.tab()
+    const off = canvas.getByRole('button', { name: /Off/ })
+    await expect(off).toHaveFocus()
+    await expect(getComputedStyle(off).outlineStyle).toBe('solid')
+    await expect(getComputedStyle(off).outlineOffset).toBe('2px')
+    await userEvent.tab()
+    await userEvent.tab()
+    await userEvent.keyboard(' ')
+    await waitFor(() => expect(canvas.getByRole('button', { name: /Large/ })).toHaveAttribute('aria-pressed', 'true'))
+  },
 }
 
 export const Disabled: Story = {

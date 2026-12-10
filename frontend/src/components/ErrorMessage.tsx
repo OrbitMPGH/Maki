@@ -13,7 +13,12 @@ import { IconChevronDown } from '../lib/icons'
 export function ErrorMessage({ error }: { error: unknown }) {
   const [open, setOpen] = useState(false)
   const id = useId()
-  if (error instanceof ApiError && error.message) return <span className="error-message">{error.message}</span>
+  if (error instanceof ApiError && error.message)
+    return (
+      <span className="error-message" role="alert">
+        {error.message}
+      </span>
+    )
 
   return (
     <span className="error-message" role="alert">

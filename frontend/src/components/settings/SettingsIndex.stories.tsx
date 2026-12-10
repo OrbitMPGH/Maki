@@ -37,6 +37,8 @@ export const Rail: Story = {
     const nav = within(await canvas.findByRole('navigation', { name: 'Sections on this tab' }))
     await expect(await nav.findByRole('button', { name: 'Root folders' })).toBeVisible()
     await expect(await nav.findByRole('button', { name: 'Recycle bin' })).toBeVisible()
+    // The card being read is announced as the current one, as the phone jump menu does.
+    await waitFor(() => expect(nav.getAllByRole('button').filter((b) => b.getAttribute('aria-current') === 'location')).toHaveLength(1))
   },
 }
 

@@ -847,11 +847,6 @@ msgstr "{0} links, starting with {1}"
 msgid "{0} pages on the sample chapter."
 msgstr "{0} pages on the sample chapter."
 
-#. placeholder {0}: item.title
-#: src/components/discover/DiscoverCohortColumns.tsx
-msgid "{0}, in your library"
-msgstr "{0}, in your library"
-
 #: src/components/discover/discoverBrowse.ts
 msgid "{a} and {b} readers"
 msgstr "{a} and {b} readers"
@@ -2766,6 +2761,14 @@ msgstr "{review, plural, one {Activity, # download waiting for an import decisio
 msgid "{ruleCount, plural, one {# rule} other {# rules}}"
 msgstr "{ruleCount, plural, one {# rule} other {# rules}}"
 
+#: src/pages/discover/taste/TasteDrift.tsx
+msgid "{same} the same as the quarter before"
+msgstr "{same} the same as the quarter before"
+
+#: src/pages/discover/taste/TasteDrift.tsx
+msgid "{same} the same as the quarter before, toward {toward}"
+msgstr "{same} the same as the quarter before, toward {toward}"
+
 #: src/pages/SeriesDetailPage.tsx
 msgid "{sampleChapters, plural, one {based on # chapter from this series} other {based on # chapters from this series}}"
 msgstr "{sampleChapters, plural, one {based on # chapter from this series} other {based on # chapters from this series}}"
@@ -3562,6 +3565,10 @@ msgstr "{year} – present"
 #: src/components/settings/ProgressSection.tsx
 msgid "{zone} (this browser)"
 msgstr "{zone} (this browser)"
+
+#: src/components/SourceCompareModal.tsx
+msgid "{zoomName}, row {zoomRowNumber} of {zoomTotalPages}"
+msgstr "{zoomName}, row {zoomRowNumber} of {zoomTotalPages}"
 
 #: src/components/series/RatingPanel.tsx
 msgid "/10 so far"
@@ -4776,6 +4783,10 @@ msgstr "Activity log"
 #: src/components/AnimeCoverageBar.tsx
 msgid "Adaptation"
 msgstr "Adaptation"
+
+#: src/components/AnimeCoverageBar.tsx
+msgid "Adaptations by chapter"
+msgstr "Adaptations by chapter"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -6908,6 +6919,10 @@ msgstr "Change"
 msgid "Change chapter languages for {sourceName}"
 msgstr "Change chapter languages for {sourceName}"
 
+#: src/components/TagManagerModal.tsx
+msgid "Change colour"
+msgstr "Change colour"
+
 #: src/components/settings/CreditGroupsModal.tsx
 msgid "Change group"
 msgstr "Change group"
@@ -6940,6 +6955,10 @@ msgstr "Change the chapter language of {label}"
 #: src/pages/RequestsPage.tsx
 msgid "Change the chapter range"
 msgstr "Change the chapter range"
+
+#: src/components/TagManagerModal.tsx
+msgid "Change the colour of {label}"
+msgstr "Change the colour of {label}"
 
 #: src/components/settings/SecuritySection.tsx
 msgid "Change the issuer URL?"
@@ -9869,6 +9888,10 @@ msgstr "Downloads for {title} paused until {time}"
 msgid "Downloads for this series are paused. Queued chapters wait until you resume; other series keep downloading."
 msgstr "Downloads for this series are paused. Queued chapters wait until you resume; other series keep downloading."
 
+#: src/components/series/SeriesQueuePause.tsx
+msgid "Downloads for this series are paused. Someone who manages the download queue can resume them."
+msgstr "Downloads for this series are paused. Someone who manages the download queue can resume them."
+
 #: src/components/SourceMappingsSection.tsx
 msgid "Downloads from {sourceName} keep failing, so it is tried after every other source whatever its quality."
 msgstr "Downloads from {sourceName} keep failing, so it is tried after every other source whatever its quality."
@@ -12681,6 +12704,10 @@ msgstr "in the reader"
 #: src/pages/HealthPage.tsx
 msgid "in under a minute"
 msgstr "in under a minute"
+
+#: src/components/discover/DiscoverCohortColumns.tsx
+msgid "in your library"
+msgstr "in your library"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 msgid "In your library"
@@ -15822,6 +15849,7 @@ msgstr "Next check {next}."
 msgid "Next check at {nextAttemptTime}"
 msgstr "Next check at {nextAttemptTime}"
 
+#: src/components/SourceCompareModal.tsx
 #: src/lib/shortcuts.ts
 #: src/theme-context.tsx
 msgid "Next page"
@@ -15830,6 +15858,10 @@ msgstr "Next page"
 #: src/pages/HealthPage.tsx
 msgid "Next run"
 msgstr "Next run"
+
+#: src/pages/rewind/RewindIntro.tsx
+msgid "Next slide"
+msgstr "Next slide"
 
 #: src/components/SourceCompareModal.tsx
 msgid "Next source"
@@ -17516,6 +17548,10 @@ msgstr "oidc, openid connect, sso, authelia, authentik, keycloak, issuer, client
 msgid "OK"
 msgstr "OK"
 
+#: src/pages/ActivityPage.tsx
+msgid "Old copy gone"
+msgstr "Old copy gone"
+
 #: src/pages/settings/LogsSection.tsx
 msgid "Older files are deleted."
 msgstr "Older files are deleted."
@@ -17883,6 +17919,11 @@ msgstr "Open on MangaBaka"
 msgid "Open recycle bin"
 msgstr "Open recycle bin"
 
+#. placeholder {0}: pageIndex + 1
+#: src/components/SourceCompareModal.tsx
+msgid "Open row {0} from {name} at full size"
+msgstr "Open row {0} from {name} at full size"
+
 #: src/lib/shortcuts.ts
 msgid "Open search"
 msgstr "Open search"
@@ -18160,6 +18201,10 @@ msgstr "Page {pageNumber}"
 #: src/pages/reader/ReaderPage.tsx
 msgid "Page {pageNumber} of {pageCount}"
 msgstr "Page {pageNumber} of {pageCount}"
+
+#: src/components/SourceCompareModal.tsx
+msgid "Page at full size"
+msgstr "Page at full size"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -18847,10 +18892,15 @@ msgstr "Previous chapter"
 msgid "Previous default"
 msgstr "Previous default"
 
+#: src/components/SourceCompareModal.tsx
 #: src/lib/shortcuts.ts
 #: src/theme-context.tsx
 msgid "Previous page"
 msgstr "Previous page"
+
+#: src/pages/rewind/RewindIntro.tsx
+msgid "Previous slide"
+msgstr "Previous slide"
 
 #: src/components/SourceCompareModal.tsx
 msgid "Previous source"
@@ -19711,6 +19761,10 @@ msgstr "reading status, plan to read, on hold, paused, dropped, drop, abandon, s
 msgid "Reading status: {currentLabel}"
 msgstr "Reading status: {currentLabel}"
 
+#: src/components/series/ReadingStatus.tsx
+msgid "Reading status: {currentLabel}, set automatically"
+msgstr "Reading status: {currentLabel}, set automatically"
+
 #: src/components/RelinkFilesModal.tsx
 msgid "Reading the folder and every volume archive…"
 msgstr "Reading the folder and every volume archive…"
@@ -19718,6 +19772,10 @@ msgstr "Reading the folder and every volume archive…"
 #: src/components/import/ImportPlanModal.tsx
 msgid "Reading the folders…"
 msgstr "Reading the folders…"
+
+#: src/pages/stats/charts/HourMatrix.tsx
+msgid "Reading time by weekday and hour"
+msgstr "Reading time by weekday and hour"
 
 #: src/components/RatingImportModal.tsx
 msgid "Reading your ratings from {label}…"
@@ -22756,6 +22814,10 @@ msgstr "Sessions"
 msgid "Set"
 msgstr "Set"
 
+#: src/components/series/ReadingStatus.tsx
+msgid "Set automatically after a while without reading"
+msgstr "Set automatically after a while without reading"
+
 #: src/components/series/MetadataHistoryModal.tsx
 msgid "Set by {user}"
 msgstr "Set by {user}"
@@ -23497,6 +23559,10 @@ msgstr "Skips scanlator credit and recruitment pages at the start and end."
 #: src/components/CatalogueFilters.tsx
 msgid "Slice of Life"
 msgstr "Slice of Life"
+
+#: src/pages/rewind/RewindIntro.tsx
+msgid "Slide {slideNumber} of {slideCount}"
+msgstr "Slide {slideNumber} of {slideCount}"
 
 #: src/components/settings/SecuritySection.tsx
 msgid "Sliding: activity extends it."
@@ -28028,6 +28094,12 @@ msgstr "Yesterday"
 #: src/pages/stats/sections/TasteSection.tsx
 msgid "You"
 msgstr "You"
+
+#. placeholder {0}: formatFixedDecimal(s.yours, 1)
+#. placeholder {1}: formatFixedDecimal(s.community, 1)
+#: src/pages/stats/charts/RatingDumbbell.tsx
+msgid "You {0}, the crowd {1}"
+msgstr "You {0}, the crowd {1}"
 
 #: src/pages/discover/taste/TasteShelf.tsx
 msgid "You added it from a recommendation."

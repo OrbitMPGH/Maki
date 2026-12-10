@@ -134,8 +134,8 @@ function StopCurve({
       </div>
 
       {max > 0 && median !== null && (
-        <div ref={chart} className="taste-stops" role="img" aria-label={t`Where you stop in series you did not finish`}>
-          <div className="taste-stops-bars">
+        <div ref={chart} className="taste-stops" role="group" aria-label={t`Where you stop in series you did not finish`}>
+          <div className="taste-stops-bars" role="list">
             {buckets.map((count, i) => {
               const from = formatPercent(i / buckets.length)
               const to = formatPercent((i + 1) / buckets.length)
@@ -147,9 +147,11 @@ function StopCurve({
                 <Tooltip key={i} label={label} withArrow>
                   <span
                     className="taste-stops-bar"
+                    role="listitem"
                     data-median={i === median || undefined}
                     style={{ height: `${Math.max(3, (count / max) * 100)}%` }}
                   >
+                    <VisuallyHidden>{label}</VisuallyHidden>
                     {i === median && (
                       <span className="taste-stops-median">
                         <Trans>Your median</Trans>
