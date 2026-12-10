@@ -929,6 +929,10 @@ msgstr "{affected, plural, one {Removed # failed download} other {Removed # fail
 msgid "{affected, plural, one {Retrying # failed download} other {Retrying # failed downloads}}"
 msgstr "{affected, plural, one {Retrying # failed download} other {Retrying # failed downloads}}"
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{after, plural, one {# more} other {# more}}"
+msgstr "{after, plural, one {# more} other {# more}}"
+
 #: src/pages/discover/taste/TastePortrait.tsx
 msgid "{allCount, plural, one {Your biggest themes, across all # series you own.} other {Your biggest themes, across all # series you own.}}"
 msgstr "{allCount, plural, one {Your biggest themes, across all # series you own.} other {Your biggest themes, across all # series you own.}}"
@@ -999,6 +1003,10 @@ msgstr "{backgroundName}, cropped"
 msgid "{backupCount, plural, one {# backup, {totalSize}} other {# backups, {totalSize}}}"
 msgstr "{backupCount, plural, one {# backup, {totalSize}} other {# backups, {totalSize}}}"
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{before, plural, one {# earlier} other {# earlier}}"
+msgstr "{before, plural, one {# earlier} other {# earlier}}"
+
 #: src/pages/ActivityPage.tsx
 msgid "{beforeLabel} to {afterLabel}"
 msgstr "{beforeLabel} to {afterLabel}"
@@ -1054,9 +1062,35 @@ msgstr "{busiestShareLabel} of your time"
 msgid "{cellDate}: nothing read"
 msgstr "{cellDate}: nothing read"
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{chapter} · {share} in"
+msgstr "{chapter} · {share} in"
+
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/LastPagesStrip.tsx
+msgid "{chapter} · p. {pageNumber}"
+msgstr "{chapter} · p. {pageNumber}"
+
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/LastPagesStrip.tsx
+msgid "{chapter} finished"
+msgstr "{chapter} finished"
+
+#: src/components/series/LastPagesStrip.tsx
+msgid "{chapter} finished · {next} is next"
+msgstr "{chapter} finished · {next} is next"
+
+#: src/components/series/LastPagesStrip.tsx
+msgid "{chapter}, {share} in"
+msgstr "{chapter}, {share} in"
+
 #: src/components/pageconversion/TargetSheet.tsx
 msgid "{chapter}, page {page}"
 msgstr "{chapter}, page {page}"
+
+#: src/components/series/LastPagesStrip.tsx
+msgid "{chapter}, page {page} of {pageCount}"
+msgstr "{chapter}, page {page} of {pageCount}"
 
 #: src/components/LinkChaptersModal.tsx
 msgid "{chapterCount, plural, one {# chapter} other {# chapters}}"
@@ -1437,6 +1471,10 @@ msgstr "{count, plural, one {Show all # operation} other {Show all # operations}
 msgid "{count, plural, one {The next unread chapter} other {The next # unread chapters}}"
 msgstr "{count, plural, one {The next unread chapter} other {The next # unread chapters}}"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{count, plural, one {The one chapter is read} other {All # read}}"
+msgstr "{count, plural, one {The one chapter is read} other {All # read}}"
+
 #: src/components/import/RecentImports.tsx
 msgid "{count, plural, one {Undo the import of # folder?} other {Undo the import of # folders?}}"
 msgstr "{count, plural, one {Undo the import of # folder?} other {Undo the import of # folders?}}"
@@ -1776,6 +1814,10 @@ msgstr "{from} to {to}"
 msgid "{from} to {upTo}"
 msgstr "{from} to {upTo}"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{gapCount, plural, one {# not at any source} other {# not at any source}}"
+msgstr "{gapCount, plural, one {# not at any source} other {# not at any source}}"
+
 #: src/pages/SeriesDetailPage.tsx
 msgid "{gone, plural, one {Deleted # file} other {Deleted # files}}"
 msgstr "{gone, plural, one {Deleted # file} other {Deleted # files}}"
@@ -1851,6 +1893,10 @@ msgstr "{haveCount} / {totalCount, plural, one {# wanted} other {# wanted}}"
 #: src/App.tsx
 msgid "{healthIssues, plural, one {Menu, # health problem} other {Menu, # health problems}}"
 msgstr "{healthIssues, plural, one {Menu, # health problem} other {Menu, # health problems}}"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{hereTitle} in progress"
+msgstr "{hereTitle} in progress"
 
 #: src/pages/reader/ReaderSettings.tsx
 msgid "{hiddenCount, plural, one {# page and the end of the last page hidden in this chapter} other {# pages and the end of the last page hidden in this chapter}}"
@@ -2030,6 +2076,23 @@ msgstr "{label}, {source}"
 msgid "{label}, {source}, {time}"
 msgstr "{label}, {source}, {time}"
 
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{label}, not on disk"
+msgstr "{label}, not on disk"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{label}, page {page}"
+msgstr "{label}, page {page}"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{label}, page {page} of {pageCount}"
+msgstr "{label}, page {page} of {pageCount}"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{label}, page {page} of {pages}"
+msgstr "{label}, page {page} of {pages}"
+
 #: src/components/pageconversion/labels.ts
 msgid "{label}, PNG lossless"
 msgstr "{label}, PNG lossless"
@@ -2070,10 +2133,15 @@ msgstr "{latestVersion} available, skipped"
 msgid "{left, plural, one {# chapter file could not be searched yet and is tried again later.} other {# chapter files could not be searched yet and are tried again later.}}"
 msgstr "{left, plural, one {# chapter file could not be searched yet and is tried again later.} other {# chapter files could not be searched yet and are tried again later.}}"
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{left, plural, one {# chapter left} other {# chapters left}}"
+msgstr "{left, plural, one {# chapter left} other {# chapters left}}"
+
 #: src/components/settings/RecycleBinModal.tsx
 msgid "{left, plural, one {# day left} other {# days left}}"
 msgstr "{left, plural, one {# day left} other {# days left}}"
 
+#: src/components/home/ContinueHeroViews.tsx
 #: src/pages/stats/MidwayList.tsx
 msgid "{left, plural, one {# left} other {# left}}"
 msgstr "{left, plural, one {# left} other {# left}}"
@@ -2264,6 +2332,7 @@ msgstr "{missingSnapshotNames} must record a chapter snapshot before Maki can sa
 msgid "{missingWanted, plural, one {# wanted chapter is missing} other {# wanted chapters are missing}}"
 msgstr "{missingWanted, plural, one {# wanted chapter is missing} other {# wanted chapters are missing}}"
 
+#: src/components/series/SeriesChapterMap.tsx
 #: src/components/series/SeriesHero.tsx
 msgid "{missingWanted, plural, one {# wanted} other {# wanted}}"
 msgstr "{missingWanted, plural, one {# wanted} other {# wanted}}"
@@ -2275,6 +2344,10 @@ msgstr "{missingWanted, plural, one {Download # chapter} other {Download # chapt
 #: src/pages/SeriesDetailPage.tsx
 msgid "{missingWanted, plural, one {Download # wanted chapter?} other {Download # wanted chapters?}}"
 msgstr "{missingWanted, plural, one {Download # wanted chapter?} other {Download # wanted chapters?}}"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "{missingWanted} wanted"
+msgstr "{missingWanted} wanted"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 msgid "{monitorShort}, {profileName}"
@@ -2461,6 +2534,10 @@ msgstr "{noticeTotal, plural, one {# notice} other {# notices}}"
 #: src/components/series/SeriesHero.tsx
 msgid "{notWanted, plural, one {# more listed, not wanted} other {# more listed, not wanted}}"
 msgstr "{notWanted, plural, one {# more listed, not wanted} other {# more listed, not wanted}}"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{notWanted, plural, one {# not wanted} other {# not wanted}}"
+msgstr "{notWanted, plural, one {# not wanted} other {# not wanted}}"
 
 #: src/components/series/ChapterTableRows.tsx
 msgid "{notWantedCount} not wanted"
@@ -2649,6 +2726,10 @@ msgstr "{rating}/10, your rating"
 msgid "{rating}/10, your rating at ch. {chapter}"
 msgstr "{rating}/10, your rating at ch. {chapter}"
 
+#: src/components/series/LastPagesStrip.tsx
+msgid "{ratingName}, pages hidden"
+msgstr "{ratingName}, pages hidden"
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "{ratio} times as fast as ONNX Runtime on this server."
 msgstr "{ratio} times as fast as ONNX Runtime on this server."
@@ -2665,6 +2746,10 @@ msgstr "{readChapterCount} of {have} downloaded read"
 #: src/components/import/MihonReview.tsx
 msgid "{readCount, plural, one {# chapter read} other {# chapters read}}"
 msgstr "{readCount, plural, one {# chapter read} other {# chapters read}}"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{readCount, plural, one {# read} other {# read}}"
+msgstr "{readCount, plural, one {# read} other {# read}}"
 
 #: src/components/series/ChapterCountsInfo.tsx
 msgid "{readCount, plural, one {You have finished # chapter.} other {You have finished # chapters.}}"
@@ -3180,6 +3265,10 @@ msgstr "{sparesTotal, plural, one {# spare copy is identical to a file that stay
 msgid "{speed}/s"
 msgstr "{speed}/s"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{spoken}, {spokenState}"
+msgstr "{spoken}, {spokenState}"
+
 #: src/components/SourceCompareModal.tsx
 msgid "{staleChapters, plural, one {# downloaded chapter came from another source.} other {# downloaded chapters came from another source.}}"
 msgstr "{staleChapters, plural, one {# downloaded chapter came from another source.} other {# downloaded chapters came from another source.}}"
@@ -3268,6 +3357,22 @@ msgstr "{timedChapters, plural, one {Pace is from {formattedTimed} timed chapter
 msgid "{timeout, plural, one {# minute} other {# minutes}}"
 msgstr "{timeout, plural, one {# minute} other {# minutes}}"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{tip} · page {page}"
+msgstr "{tip} · page {page}"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{tip} · page {page} of {pageCount}"
+msgstr "{tip} · page {page} of {pageCount}"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{tip} · page {page} of {pages}"
+msgstr "{tip} · page {page} of {pages}"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{title} · {spokenState} · not on disk"
+msgstr "{title} · {spokenState} · not on disk"
+
 #: src/pages/discover/ShortlistTab.tsx
 msgid "{title} is hidden from your recommendations and left your shortlist."
 msgstr "{title} is hidden from your recommendations and left your shortlist."
@@ -3275,6 +3380,10 @@ msgstr "{title} is hidden from your recommendations and left your shortlist."
 #: src/components/ConnectionSettingsCard.tsx
 msgid "{title} is reachable"
 msgstr "{title} is reachable"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{title}, {spokenState}"
+msgstr "{title}, {spokenState}"
 
 #: src/pages/discover/taste/TasteHabits.tsx
 msgid "{title}, stopped {stopped} in"
@@ -3503,11 +3612,14 @@ msgstr "{unread, plural, one {# left} other {# left}}"
 msgid "{unread, plural, one {# unread} other {# unread}}"
 msgstr "{unread, plural, one {# unread} other {# unread}}"
 
-#: src/components/home/ContinueHero.tsx
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 msgid "{unreadChapters, plural, one {# unread} other {# unread}}"
 msgstr "{unreadChapters, plural, one {# unread} other {# unread}}"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{unreadCount, plural, one {# unread} other {# unread}}"
+msgstr "{unreadCount, plural, one {# unread} other {# unread}}"
 
 #: src/pages/ImportPage.tsx
 msgid "{unrecognizedCount, plural, one {# unrecognized} other {# unrecognized}}"
@@ -3859,6 +3971,14 @@ msgstr "0 turns retry off."
 #: src/components/NotificationsSection.tsx
 msgid "1 (lowest) to 5 (highest)."
 msgstr "1 (lowest) to 5 (highest)."
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "1 in progress"
+msgstr "1 in progress"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "1 up next"
+msgstr "1 up next"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 msgid "1:1"
@@ -5247,6 +5367,7 @@ msgstr "Aggregator"
 #: src/components/CatalogueRules.tsx
 #: src/components/ChapterMapParts.tsx
 #: src/components/import/MihonReview.tsx
+#: src/components/series/SeriesChapterMap.tsx
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
@@ -5375,6 +5496,10 @@ msgstr "all time"
 #: src/pages/StatsPage.tsx
 msgid "All time"
 msgstr "All time"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "All wanted"
+msgstr "All wanted"
 
 #: src/components/ImportListsSection.tsx
 msgid "All: every chapter. Smart: only the next few ahead of your reading. Main only: skips specials."
@@ -6426,6 +6551,10 @@ msgstr "Barely nudges. A show you loved stays below a book you never rated."
 msgid "Barely touched"
 msgstr "Barely touched"
 
+#: src/components/series/SeriesHero.tsx
+msgid "Bars"
+msgstr "Bars"
+
 #. placeholder {0}: formatNumber(group.shared)
 #: src/components/discover/DiscoverCohortColumns.tsx
 msgid "Based on {0} of your finished series"
@@ -7206,6 +7335,10 @@ msgstr "Chapter {chapterLabel}"
 msgid "Chapter {chapterLabel} of {title} is ready to read."
 msgstr "Chapter {chapterLabel} of {title} is ready to read."
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Chapter {chapterNumber}, {spokenState}"
+msgstr "Chapter {chapterNumber}, {spokenState}"
+
 #: src/pages/reader/ChapterEnd.tsx
 msgid "Chapter {gapFrom} isn't downloaded, so this skips it."
 msgstr "Chapter {gapFrom} isn't downloaded, so this skips it."
@@ -7218,9 +7351,14 @@ msgstr "Chapter {n}"
 msgid "chapter {number}"
 msgstr "chapter {number}"
 
+#: src/components/series/SeriesChapterMap.tsx
 #: src/pages/HealthPage.tsx
 msgid "Chapter {number}"
 msgstr "Chapter {number}"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Chapter {number}, {state}"
+msgstr "Chapter {number}, {state}"
 
 #: src/api/upgrades.ts
 msgid "chapter {ranges}"
@@ -7271,6 +7409,10 @@ msgstr "Chapter languages"
 msgid "Chapter list"
 msgstr "Chapter list"
 
+#: src/components/series/SeriesHero.tsx
+msgid "Chapter map"
+msgstr "Chapter map"
+
 #: src/pages/settings/LibraryCards.tsx
 msgid "Chapter markers"
 msgstr "Chapter markers"
@@ -7303,6 +7445,10 @@ msgstr "Chapter pages"
 #: src/pages/reader/ProgressRail.tsx
 msgid "Chapter progress"
 msgstr "Chapter progress"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Chapter range"
+msgstr "Chapter range"
 
 #: src/pages/HealthPage.tsx
 msgid "Chapter records, Wanted flags and reading history stay, so anything still wanted can be downloaded again. This can't be undone."
@@ -7338,6 +7484,7 @@ msgstr "chapters"
 #: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/RequestForm.tsx
+#: src/components/series/SeriesChapterMap.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/RequestsPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -7352,6 +7499,10 @@ msgstr "Chapters"
 #: src/pages/SeriesDetailPage.tsx
 msgid "Chapters {currentPageLabel} of {visibleAllCount} matching"
 msgstr "Chapters {currentPageLabel} of {visibleAllCount} matching"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Chapters {firstShown} to {lastShown}, of {count}"
+msgstr "Chapters {firstShown} to {lastShown}, of {count}"
 
 #: src/pages/reader/ChapterEnd.tsx
 msgid "Chapters {gapFrom} to {gapTo} aren't downloaded, so this skips them."
@@ -7476,6 +7627,10 @@ msgstr "Chapters with no file on disk, leaving out files that were deleted on pu
 #: src/pages/SeriesDetailPage.tsx
 msgid "Chapters with Wanted switched on, downloaded or not."
 msgstr "Chapters with Wanted switched on, downloaded or not."
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Chapters you can read"
+msgstr "Chapters you can read"
 
 #: src/pages/LibraryPage.tsx
 msgid "Chapters you want that aren't on disk yet."
@@ -7847,6 +8002,7 @@ msgstr "Client secret"
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/FollowingRail.tsx
 #: src/components/home/AnimeResumeRail.tsx
+#: src/components/home/ContinueHeroViews.tsx
 #: src/components/import/IgnoredFoldersModal.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/components/ImportReviewModal.tsx
@@ -7857,6 +8013,7 @@ msgstr "Client secret"
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/RenameSeriesModal.tsx
 #: src/components/ScanlationGroupsModal.tsx
+#: src/components/series/ChapterMap.tsx
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/components/series/SeriesReviews.tsx
 #: src/components/series/UpgradeNowResultModal.tsx
@@ -8675,6 +8832,10 @@ msgstr "Couldn't load tags"
 msgid "Couldn't load the accounts"
 msgstr "Couldn't load the accounts"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Couldn't load the chapter map"
+msgstr "Couldn't load the chapter map"
+
 #: src/components/series/CoverPicker.tsx
 #: src/pages/SeriesDetailPage.tsx
 msgid "Couldn't load the chapters"
@@ -8719,6 +8880,10 @@ msgstr "Couldn't load the preview"
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Couldn't load the priority order"
 msgstr "Couldn't load the priority order"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Couldn't load the reading map"
+msgstr "Couldn't load the reading map"
 
 #: src/components/settings/RecycleBinModal.tsx
 msgid "Couldn't load the recycle bin"
@@ -9116,6 +9281,10 @@ msgstr "Crowd"
 #: src/lib/shortcutLabels.ts
 msgid "Ctrl"
 msgstr "Ctrl"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "current"
+msgstr "current"
 
 #: src/components/settings/AccountSection.tsx
 msgid "Current"
@@ -12301,6 +12470,10 @@ msgstr "Helps Kavita and other readers group and name chapters."
 msgid "Helps Kavita group these files with later downloads."
 msgstr "Helps Kavita group these files with later downloads."
 
+#: src/components/series/LastPagesWindow.tsx
+msgid "Here"
+msgstr "Here"
+
 #: src/components/layout/LayoutEditSurface.tsx
 msgid "Hero"
 msgstr "Hero"
@@ -12360,6 +12533,7 @@ msgid "Hidden while progression is switched off."
 msgstr "Hidden while progression is switched off."
 
 #: src/components/layout/LayoutEditSurface.tsx
+#: src/components/series/SeriesLastPages.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 msgid "Hide"
 msgstr "Hide"
@@ -12391,6 +12565,15 @@ msgstr "Hide details"
 #: src/components/CatalogueRules.tsx
 msgid "Hide everywhere on Discover"
 msgstr "Hide everywhere on Discover"
+
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/SeriesLastPages.tsx
+msgid "Hide last pages"
+msgstr "Hide last pages"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Hide reading map"
+msgstr "Hide reading map"
 
 #: src/pages/ActivityPage.tsx
 msgid "Hide replaced files"
@@ -12957,9 +13140,26 @@ msgstr "In Mihon, open More > Settings > Data and storage > Create backup, then 
 msgid "In minutes. 0 means no limit."
 msgstr "In minutes. 0 means no limit."
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "in progress"
+msgstr "in progress"
+
+#: src/components/series/SeriesChapterMap.tsx
 #: src/pages/ActivityPage.tsx
 msgid "In progress"
 msgstr "In progress"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "In progress, page {page}"
+msgstr "In progress, page {page}"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "In progress, page {page} of {pageCount}"
+msgstr "In progress, page {page} of {pageCount}"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "In progress, page {page} of {pages}"
+msgstr "In progress, page {page} of {pages}"
 
 #: src/pages/LibraryPage.tsx
 msgid "In queue"
@@ -13749,6 +13949,11 @@ msgstr "Last measured {measured}."
 #: src/theme-context.tsx
 msgid "Last page"
 msgstr "Last page"
+
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/SeriesLastPages.tsx
+msgid "Last pages"
+msgstr "Last pages"
 
 #: src/pages/HealthPage.tsx
 msgid "Last partial scan: {partialScanError}"
@@ -14860,6 +15065,10 @@ msgstr "Manual match needed"
 msgid "Manual priority"
 msgstr "Manual priority"
 
+#: src/components/series/SeriesHero.tsx
+msgid "Map"
+msgstr "Map"
+
 #: src/components/SeriesFilesSection.tsx
 msgid "Mapped to"
 msgstr "Mapped to"
@@ -15032,6 +15241,7 @@ msgstr "Matching the remaining sources…"
 msgid "Matching your library to MangaBaka"
 msgstr "Matching your library to MangaBaka"
 
+#: src/components/series/LastPagesStrip.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Mature"
@@ -16139,11 +16349,20 @@ msgstr "Next check {next}."
 msgid "Next check at {nextAttemptTime}"
 msgstr "Next check at {nextAttemptTime}"
 
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Next is {hereTitle}"
+msgstr "Next is {hereTitle}"
+
 #: src/components/SourceCompareModal.tsx
 #: src/lib/shortcuts.ts
 #: src/theme-context.tsx
 msgid "Next page"
 msgstr "Next page"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Next range"
+msgstr "Next range"
 
 #: src/pages/HealthPage.tsx
 msgid "Next run"
@@ -16962,6 +17181,14 @@ msgstr "Not an upgrade: {reason}"
 msgid "Not analyzed"
 msgstr "Not analyzed"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "not at any source"
+msgstr "not at any source"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Not at any source"
+msgstr "Not at any source"
+
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Not available"
@@ -17173,6 +17400,10 @@ msgstr "Not monitored"
 msgid "Not muted"
 msgstr "Not muted"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "not on disk"
+msgstr "not on disk"
+
 #: src/components/series/RatingPanel.tsx
 msgid "Not rated"
 msgstr "Not rated"
@@ -17280,6 +17511,14 @@ msgstr "Not used when converting again."
 #: src/pages/HealthPage.tsx
 msgid "Not verified yet. Replacing or deleting this file needs a verify first."
 msgstr "Not verified yet. Replacing or deleting this file needs a verify first."
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "not wanted"
+msgstr "not wanted"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Not wanted"
+msgstr "Not wanted"
 
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Not working"
@@ -17895,6 +18134,11 @@ msgstr "On another file"
 msgid "On demand"
 msgstr "On demand"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "on disk"
+msgstr "on disk"
+
+#: src/components/series/SeriesChapterMap.tsx
 #: src/components/series/SeriesHero.tsx
 #: src/pages/LibraryPage.tsx
 msgid "On disk"
@@ -18139,10 +18383,19 @@ msgid "OPDS catalogue"
 msgstr "OPDS catalogue"
 
 #: src/components/series/ArchivedSeriesCard.tsx
+#: src/components/series/ChapterMap.tsx
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #: src/pages/HealthPage.tsx
 msgid "Open"
 msgstr "Open"
+
+#: src/components/series/LastPagesStrip.tsx
+msgid "Open {chapter} at page {pageNumber}"
+msgstr "Open {chapter} at page {pageNumber}"
+
+#: src/components/series/LastPagesWindow.tsx
+msgid "Open {chapter} where you stopped"
+msgstr "Open {chapter} where you stopped"
 
 #: src/components/TagBrowserModal.tsx
 msgid "Open {label}"
@@ -18241,6 +18494,7 @@ msgstr "Open search"
 #: src/components/home/ContinueHero.tsx
 #: src/components/home/ReadingCardMenu.tsx
 #: src/components/series/AnimeResumeCallout.tsx
+#: src/components/series/ChapterMap.tsx
 #: src/components/ui/CoverCardMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/HealthPage.tsx
@@ -18474,6 +18728,14 @@ msgstr "Own more than you read"
 #: src/components/library/LibraryFilterPanel.tsx
 msgid "Own settings"
 msgstr "Own settings"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "p. {herePage}"
+msgstr "p. {herePage}"
+
+#: src/components/series/LastPagesStrip.tsx
+msgid "p. {pageNumber}"
+msgstr "p. {pageNumber}"
 
 #: src/pages/stats/sections/RhythmSection.tsx
 msgid "Pace"
@@ -19212,6 +19474,10 @@ msgstr "Previous default"
 msgid "Previous page"
 msgstr "Previous page"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Previous range"
+msgstr "Previous range"
+
 #: src/pages/rewind/RewindIntro.tsx
 msgid "Previous slide"
 msgstr "Previous slide"
@@ -19701,6 +19967,7 @@ msgstr "Re-triggers a Kavita scan of both locations either way."
 msgid "Reachable"
 msgstr "Reachable"
 
+#: src/components/series/SeriesChapterMap.tsx
 #: src/pages/discover/taste/TastePortrait.tsx
 msgid "read"
 msgstr "read"
@@ -19710,6 +19977,7 @@ msgstr "read"
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/library/LibraryTable.tsx
 #: src/components/series/ChapterTableRows.tsx
+#: src/components/series/SeriesChapterMap.tsx
 #: src/components/series/SeriesHero.tsx
 #: src/components/ui/SeriesRow.tsx
 #: src/pages/discover/FeedbackLab.tsx
@@ -19882,6 +20150,11 @@ msgstr "Read today to keep it going"
 msgid "Read within (days)"
 msgstr "Read within (days)"
 
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Read, not on disk"
+msgstr "Read, not on disk"
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 msgid "read, unread, finished, skip read chapters, upgrade only unread"
@@ -20022,6 +20295,10 @@ msgstr "Reading goals"
 #: src/pages/discover/TasteTab.tsx
 msgid "Reading history stays visible when a source is excluded from recommendations."
 msgstr "Reading history stays visible when a source is excluded from recommendations."
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Reading map"
+msgstr "Reading map"
 
 #: src/components/discover/SeriesPreviewReader.tsx
 msgid "Reading mode"
@@ -23444,6 +23721,7 @@ msgid "Shounen"
 msgstr "Shounen"
 
 #: src/components/layout/LayoutEditSurface.tsx
+#: src/components/series/LastPagesStrip.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/reader/NotesMargin.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -23476,6 +23754,10 @@ msgstr "Show all"
 msgid "Show all unlinked files"
 msgstr "Show all unlinked files"
 
+#: src/components/series/SeriesHero.tsx
+msgid "Show chapter map"
+msgstr "Show chapter map"
+
 #: src/components/settings/SecuritySection.tsx
 msgid "Show covers from the library"
 msgstr "Show covers from the library"
@@ -23495,6 +23777,14 @@ msgstr "Show fewer"
 #: src/components/import/ImportPlanModal.tsx
 msgid "Show folders"
 msgstr "Show folders"
+
+#: src/components/series/ChapterMap.tsx
+msgid "Show in Chapters"
+msgstr "Show in Chapters"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Show last pages"
+msgstr "Show last pages"
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/DiscoverReviews.tsx
@@ -23561,6 +23851,10 @@ msgstr "Show password"
 #: src/components/discover/DiscoverSeedStrip.tsx
 msgid "Show picks from every series"
 msgstr "Show picks from every series"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Show reading map, {leftText}"
+msgstr "Show reading map, {leftText}"
 
 #: src/components/settings/ProgressSection.tsx
 msgid "Show reading streaks"
@@ -24317,6 +24611,10 @@ msgstr "Start"
 #: src/components/home/ContinueHero.tsx
 msgid "Start {seriesTitle}, {chapterLabel}"
 msgstr "Start {seriesTitle}, {chapterLabel}"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Start at {hereTitle}"
+msgstr "Start at {hereTitle}"
 
 #: src/pages/HealthPage.tsx
 msgid "Start building"
@@ -27048,8 +27346,13 @@ msgstr "Unrated"
 msgid "Unreachable"
 msgstr "Unreachable"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "unread"
+msgstr "unread"
+
 #: src/components/library/libraryColumns.ts
 #: src/components/NotificationBell.tsx
+#: src/components/series/SeriesChapterMap.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 msgid "Unread"
 msgstr "Unread"
@@ -27147,6 +27450,14 @@ msgstr "Untitled"
 #: src/components/layout/SectionSettings.tsx
 msgid "Up"
 msgstr "Up"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "up next"
+msgstr "up next"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Up next"
+msgstr "Up next"
 
 #: src/components/settings/FolderBrowserModal.tsx
 msgid "Up one folder"
@@ -27961,6 +28272,11 @@ msgstr "Want to rate it before it goes?"
 msgid "Want to rate it before it goes? You had it at {soFar} so far."
 msgstr "Want to rate it before it goes? You had it at {soFar} so far."
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "wanted"
+msgstr "wanted"
+
+#: src/components/series/SeriesChapterMap.tsx
 #: src/pages/SeriesDetailPage.tsx
 msgid "Wanted"
 msgstr "Wanted"
@@ -28231,6 +28547,10 @@ msgstr "Where the time went"
 msgid "Where to go next"
 msgstr "Where to go next"
 
+#: src/components/series/SeriesLastPages.tsx
+msgid "Where you left off"
+msgstr "Where you left off"
+
 #: src/pages/stats/sections/HabitsSection.tsx
 msgid "Where you stop"
 msgstr "Where you stop"
@@ -28488,6 +28808,10 @@ msgstr "You {yours}, the crowd {crowd}"
 msgid "You added it from a recommendation."
 msgstr "You added it from a recommendation."
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "You are at {hereTitle}"
+msgstr "You are at {hereTitle}"
+
 #: src/components/settings/SecuritySection.tsx
 msgid "You are on this page from another device. After the restart, Maki only answers on the computer it runs on."
 msgstr "You are on this page from another device. After the restart, Maki only answers on the computer it runs on."
@@ -28739,6 +29063,14 @@ msgstr "Your pick"
 #: src/pages/settings/DownloadCards.tsx
 msgid "Your priority order"
 msgstr "Your priority order"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "your range"
+msgstr "your range"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Your range"
+msgstr "Your range"
 
 #: src/components/series/RatingPanel.tsx
 #: src/components/series/RatingPanelOpener.tsx

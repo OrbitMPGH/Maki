@@ -146,6 +146,7 @@ export function isFull(region: Region): boolean {
 }
 
 // Height over width at which a page counts as a webtoon slice. Print pages sit near 1.4 to 1.6.
+// Last pages uses the same line on the server (ReadingTrailService.TallRatio).
 const TALL_RATIO = 2
 const PROBE_PAGES = 4
 // Past the deadline the guess is made from whatever reported in.

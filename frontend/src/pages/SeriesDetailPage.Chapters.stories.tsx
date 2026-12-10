@@ -39,6 +39,26 @@ export const ChaptersLoadFailed: Story = {
   },
 }
 
+/** "Show in Chapters" on a chapter the saved filter hides clears the filter for this visit only. */
+export const ShowInChaptersKeepsTheSavedFilter: Story = {
+  beforeEach: () => {
+    localStorage.setItem('series-chapter-filter', 'downloaded')
+    localStorage.setItem('hero-progress-view', 'map')
+    return () => {
+      localStorage.removeItem('series-chapter-filter')
+      localStorage.removeItem('hero-progress-view')
+    }
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const map = await canvas.findByRole('group', { name: /^Chapters 1 to 142/ })
+    await userEvent.click(await within(map).findByRole('button', { name: /^Chapter 140, wanted/ }))
+    const popover = await body(canvasElement).findByRole('dialog', { name: /^Chapter 140, wanted/ })
+    await userEvent.click(within(popover).getByRole('button', { name: 'Show in Chapters' }))
+    await expect((await canvas.findAllByText(/Ch\. 140\b/, undefined, { timeout: 5000 }))[0]).toBeVisible()
+    await expect(localStorage.getItem('series-chapter-filter')).toBe('downloaded')
+  },
+}
+
 export const ChapterFilterMissing: Story = {
   parameters: at(1, '?tab=chapters'),
   play: async ({ canvas, userEvent }) => {

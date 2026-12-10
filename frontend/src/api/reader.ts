@@ -425,6 +425,82 @@ export function useSeriesReadProgress(seriesId: number, enabled = true) {
 
 export const readerContinueKey = (seriesId: number) => ['reader-continue', seriesId]
 
+/** One page on the Last pages strip. `page` is from 0, as the thumbnail endpoint takes it. */
+export interface LastPageDto {
+  chapterId: number
+  /** Rendered server-side; `serverChapterLabel` turns it into the house form. */
+  chapterLabel: string
+  page: number
+  /**
+   * The page you stopped on, or the last page of a finished chapter. When that is a credit page the
+   * strip leaves out, the nearest page shown before it, which can be in the chapter before.
+   */
+  here: boolean
+  /** The first page of its chapter shown, after any credit pages left out. Absent: page 0 is. */
+  first?: boolean
+  /** The share of the page from its top, then from its bottom, that is a credit banner fused into it. */
+  clipTop?: number
+  clipBottom?: number
+}
+
+/**
+ * Where you left off and the pages just before it, newest first. Credit, ad and notice pages a stored
+ * credit answer names are left out; `page` and `offset` still say where you stopped.
+ */
+export interface LastPagesDto {
+  chapterId: number
+  chapterLabel: string
+  page: number
+  pageCount: number
+  /** That chapter is finished, so the next one has not been started. */
+  finished: boolean
+  contentRating: string | null
+  pages: LastPageDto[]
+  /** How far down `page` you stopped, 0 to 1: the strip offset the reader saved, or 1 once finished. */
+  offset: number
+  /** The series reads as one long strip (the reader would open it in Continuous), so its pages are slices. */
+  strip: boolean
+}
+
+/**
+ * Under the series' `reader-progress` key, so every write that refreshes read state refreshes the
+ * strip too. Null when nothing in the series has been read (the endpoint's 204).
+ */
+export function useLastPages(seriesId: number, enabled = true) {
+  return useQuery({
+    queryKey: ['reader-progress', seriesId, 'last-pages'],
+    queryFn: async () => (await api<LastPagesDto | undefined>(`/reader/series/${seriesId}/last-pages`)) ?? null,
+    enabled: enabled && Number.isFinite(seriesId) && seriesId > 0,
+    staleTime: 60_000,
+    meta: { silent: true },
+  })
+}
+
+/** A chapter on Home's reading map: read, or on disk and still to read. */
+export interface ReadingMapCellDto {
+  id: number
+  label: string
+  /** Null for a one-shot or a volume entry. */
+  number: number | null
+  volume: number | null
+  read: boolean
+  /** The file is present, so the reader can open it; a read chapter can have lost it. */
+  onDisk: boolean
+}
+
+export function useReadingMap(seriesId: number, enabled = true) {
+  return useQuery({
+    queryKey: ['reader-progress', seriesId, 'reading-map'],
+    queryFn: () => api<{ chapters: ReadingMapCellDto[] }>(`/reader/series/${seriesId}/reading-map`),
+    enabled: enabled && Number.isFinite(seriesId) && seriesId > 0,
+    staleTime: 60_000,
+    meta: { silent: true },
+  })
+}
+
+/** A Last pages tile's link: the chapter in the reader at that page (from 1, as the reader's `?page=` takes it). */
+export const readerPageHref = (chapterId: number, page: number) => `/read/${chapterId}?page=${page + 1}`
+
 export function useContinueReading(seriesId: number, enabled = true) {
   return useQuery({
     queryKey: readerContinueKey(seriesId),

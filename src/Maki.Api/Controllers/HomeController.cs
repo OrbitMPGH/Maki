@@ -26,6 +26,7 @@ namespace Maki.Api.Controllers;
 /// <param name="UnreadChapters">Downloaded chapters in this series still unread.</param>
 /// <param name="CoverAccent">The colour the cover lends to the card's bar and button, as
 /// <c>#rrggbb</c>; null when the art has none to lend, and the card keeps the theme accent.</param>
+/// <param name="ContentRating">The series' content rating, so the card can hide mature pages.</param>
 public record HomeReadingItem(
     int SeriesId,
     string SeriesTitle,
@@ -36,7 +37,8 @@ public record HomeReadingItem(
     int PageCount,
     DateTime LastReadAt,
     int UnreadChapters,
-    string? CoverAccent);
+    string? CoverAccent,
+    string? ContentRating = null);
 
 public record HomeReadingResponse(IReadOnlyList<HomeReadingItem> ContinueReading);
 
@@ -203,7 +205,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             .AsNoTracking()
             .Active()
             .Where(s => seriesIds.Contains(s.Id))
-            .Select(s => new { s.Id, s.Title, s.CoverPath, s.LastMetadataRefresh })
+            .Select(s => new { s.Id, s.Title, s.CoverPath, s.LastMetadataRefresh, s.ContentRating })
             .ToDictionaryAsync(s => s.Id, ct);
 
         var resumeLabels = await ChapterLabelsAsync(
@@ -251,7 +253,8 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
                     started?.PageCount ?? 0,
                     latest.UpdatedAt,
                     upNext?.UnreadChapters ?? 0,
-                    accents.AccentFor(series.Id)));
+                    accents.AccentFor(series.Id),
+                    series.ContentRating));
 
                 if (items.Count == limit)
                 {

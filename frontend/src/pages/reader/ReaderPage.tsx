@@ -273,6 +273,12 @@ export default function ReaderPage() {
   const phoneSheet = usePhoneSheet()
   const [searchParams, setSearchParams] = useSearchParams()
   const notesParam = searchParams.get('notes')
+  const pageParam = searchParams.get('page')
+  // A link to one page (Last pages on the series page and Home) opens the chapter there instead of
+  // at its saved place, once. From 1, as the strip labels pages.
+  const askedPageRef = useRef<{ chapterId: number; page: number } | null>(null)
+  // The chapter that opened at an asked page: that page is a look back, not a place to save.
+  const [peekFor, setPeekFor] = useState<number | null>(null)
 
   const pageCount = manifest?.pageCount ?? 0
   const urls = usePageUrls(chapterId, pageCount, manifest?.pageVersion)
@@ -636,7 +642,7 @@ export default function ReaderPage() {
   // On a phone the notes sheet covers the page, so nothing is being read while it is up.
   const clock = useReadingClock(tracking, notesOpen && phoneSheet, autoScrolling)
   const stripOffset = useStripOffset(stripTracker, mode === 'vertical' && tracking && !finished, chapterId, recordedTo, resumedAt)
-  const { settle: settleProgress, rebase: rebaseProgress } = useReaderProgress(
+  const { settle: settleProgress, rebase: rebaseProgress, holding: holdingProgress } = useReaderProgress(
     manifest?.chapterId,
     manifest?.seriesId,
     finished ? pageCount - 1 : recordedTo,
@@ -647,6 +653,7 @@ export default function ReaderPage() {
     onFlushed,
     stripOffset,
     () => liveStripOffset(stripTracker, finished ? pageCount - 1 : recordedTo, stripOffset),
+    peekFor !== null && peekFor === manifest?.chapterId,
   )
 
   /**
@@ -707,10 +714,14 @@ export default function ReaderPage() {
     setCreditsWaited(null)
     const shown = creditWindow(manifest.pageCount, found, true, true)
     const lastPage = Math.max(0, manifest.pageCount - 1)
-    const stored = queued.resumePage <= lastPage ? Math.max(0, queued.resumePage) : 0
+    const asked = askedPageRef.current?.chapterId === manifest.chapterId ? askedPageRef.current.page : null
+    if (asked !== null) askedPageRef.current = null
+    setPeekFor(asked !== null ? manifest.chapterId : null)
+    const stored =
+      asked !== null ? Math.min(asked, lastPage) : queued.resumePage <= lastPage ? Math.max(0, queued.resumePage) : 0
     // A position inside a run of pages left out opens at the nearest page shown.
     const saved = clampToWindow(stored, shown)
-    const resumed = !toEnd && saved === queued.resumePage ? queued.resumeOffset : 0
+    const resumed = asked === null && !toEnd && saved === queued.resumePage ? queued.resumeOffset : 0
     const fromStart = !toEnd && saved === shown.first && stored <= shown.first && resumed === 0
     // Opened at its first page shown, the strip starts below a banner fused into the top of it. A
     // position inside a banner cut from the bottom of the last page shown opens at the cut.
@@ -812,6 +823,20 @@ export default function ReaderPage() {
     )
   }, [notesParam, chapterId, setSearchParams])
 
+  useEffect(() => {
+    if (pageParam === null) return
+    const page = Number(pageParam)
+    if (Number.isInteger(page) && page >= 1) askedPageRef.current = { chapterId, page: page - 1 }
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+        next.delete('page')
+        return next
+      },
+      { replace: true },
+    )
+  }, [pageParam, chapterId, setSearchParams])
+
   // Captured so it runs before the reader's own Escape, which leaves for the series page. The
   // shortcut sheet sits above the notes and takes Escape first. In a text field Escape only leaves
   // the field, and a composer holding unsaved text keeps the panel open.
@@ -876,7 +901,7 @@ export default function ReaderPage() {
       leavingRef.current = true
       enterAtEndRef.current = toEnd
       // Same gate as the position writer: before the resume lands, `page` is 0 and not a position.
-      if (manifest && tracking) {
+      if (manifest && tracking && (complete || finished || !holdingProgress())) {
         const done = complete || finished
         // Banked time belongs to the chapter being left, and the next chapter's clock starts
         // from nothing, so it has to go out with this write or it is lost.
@@ -917,6 +942,7 @@ export default function ReaderPage() {
       clock,
       finished,
       settleProgress,
+      holdingProgress,
       stripTracker,
       stripOffset,
     ],
