@@ -14383,10 +14383,15 @@ button.import-plan-folder-head:hover {
   color: var(--ink);
 }
 .rename-change {
-  white-space: nowrap;
   border-radius: var(--radius-2xs);
   background-color: color-mix(in srgb, var(--brand) 18%, transparent);
   color: var(--ink-hi);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+/* A short change (a chapter or volume token) stays whole; a long one wraps with the name. */
+.rename-change[data-short] {
+  white-space: nowrap;
 }
 
 /* Manage tags: the row's own actions show on hover or focus where there is a real pointer. */

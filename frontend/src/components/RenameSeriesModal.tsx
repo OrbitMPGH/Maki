@@ -23,6 +23,9 @@ function changedPart(from: string, to: string): [string, string, string] {
   return [b.slice(0, start).join(''), b.slice(start, b.length - end).join(''), b.slice(b.length - end).join('')]
 }
 
+/** Up to this many characters, the marked change never breaks across lines. */
+const SHORT_CHANGE = 16
+
 function RenameRow({ from, to }: { from: string; to: string }) {
   const [head, change, tail] = changedPart(from, to)
   return (
@@ -30,7 +33,11 @@ function RenameRow({ from, to }: { from: string; to: string }) {
       <span className="rename-from">{from}</span>
       <span className="rename-to">
         {head}
-        {change && <mark className="rename-change">{change}</mark>}
+        {change && (
+          <mark className="rename-change" data-short={change.length <= SHORT_CHANGE || undefined}>
+            {change}
+          </mark>
+        )}
         {tail}
       </span>
     </div>
