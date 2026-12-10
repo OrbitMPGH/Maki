@@ -12,6 +12,12 @@ public enum PoolOrigin
     Rail,
 }
 
+internal sealed record CachedHydratedPage0(
+    IReadOnlyList<MangaBakaRecommendation> Items,
+    int NextCursor,
+    bool HasMore,
+    int TotalCount);
+
 internal sealed record CachedRecommendationPool(
     IReadOnlyList<MangaBakaRecommendation> Related,
     IReadOnlyList<RankedRecommendationPick>? CompactSimilar,
@@ -19,7 +25,10 @@ internal sealed record CachedRecommendationPool(
     IReadOnlyList<MangaBakaRecommendation>? HydratedSimilar,
     DateTime GeneratedAt,
     long BuildId,
-    string DumpStamp);
+    string DumpStamp)
+{
+    public CachedHydratedPage0? Page0;
+}
 
 /// <summary>
 /// <see cref="RecommendationService"/>'s pool cache: one dictionary with a separate slot budget per

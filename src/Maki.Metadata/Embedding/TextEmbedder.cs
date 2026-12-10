@@ -113,7 +113,7 @@ public sealed class TextEmbedder(
             }
 
             await modelStore.EnsureAsync(ct);
-            _tokenizer = await CreateTokenizerAsync();
+            _tokenizer ??= await CreateTokenizerAsync();
             using var sessionOptions = CreateSessionOptions(out var provider);
             var mapped = provider == EmbeddingProvider.Cpu && options.MapWeights && options.Model.ModelDataUrl is null
                 ? new MappedEmbeddingModel(options.ModelPath)
@@ -406,7 +406,6 @@ public sealed class TextEmbedder(
 
                 _session.Dispose();
                 _session = null;
-                _tokenizer = null;
                 ActiveProvider = null;
                 DropMappedPages();
                 logger.LogInformation(

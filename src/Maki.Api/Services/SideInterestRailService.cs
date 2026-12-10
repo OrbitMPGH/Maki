@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using Maki.Core.Entities;
 using Maki.Core.Security;
@@ -21,10 +22,18 @@ public class SideInterestRailService(
     internal sealed record Interest(string Name, bool IsTag, IReadOnlyList<Seed> Seeds);
 
     private sealed record CachedStoryTags(long VocabVersion, long IndexGeneration, IReadOnlyDictionary<int, string> Names);
+    private sealed record CachedInterests(
+        string Key,
+        DateTime BuiltAt,
+        IReadOnlyList<Interest> Interests,
+        IReadOnlyList<(Interest Interest, RecommendationFilters Filters, FilterPlan Plan)> Planned);
+
+    private static readonly TimeSpan InterestsCacheFor = TimeSpan.FromSeconds(60);
 
     // Weakly keyed by VectorIndex so it frees on idle unload, and versioned by EmbeddingStore.VocabVersion
     // and VectorIndexCache.Generation so mid-pass vocab commits and DB swaps refresh immediately.
     private readonly ConditionalWeakTable<VectorIndex, CachedStoryTags> _storyTagNames = new();
+    private readonly ConcurrentDictionary<long, CachedInterests> _interestsCache = new();
 
     internal async Task<IReadOnlyList<Seed>> ReadSeedsAsync(ICurrentUser scope, CancellationToken ct)
     {
@@ -156,31 +165,57 @@ public class SideInterestRailService(
     public async Task<IReadOnlyList<DiscoverRail>> GetAsync(
         ICurrentUser scope, bool refresh, CancellationToken ct = default)
     {
-        var library = await ReadSeedsAsync(scope, ct);
-        if (library.Count < 6 || await vectorIndex.GetAsync(ct) is not { } index) return [];
-        var storyTagNames = StoryTagNamesFor(index);
-        var interests = SelectInterests(library.Select(s =>
+        if (await vectorIndex.GetAsync(ct) is not { } index) return [];
+
+        var cacheKey = $"{scope.MaxContentRating}|{vectorIndex.Generation}|{embeddings.VocabVersion}";
+        IReadOnlyList<(Interest Interest, RecommendationFilters Filters, FilterPlan Plan)> planned;
+        if (!refresh
+            && scope.UserId > 0
+            && _interestsCache.TryGetValue(scope.UserId, out var cached)
+            && string.Equals(cached.Key, cacheKey, StringComparison.Ordinal)
+            && DateTime.UtcNow - cached.BuiltAt < InterestsCacheFor)
         {
-            var coreTags = index.TryGetRow(s.Id, out var row)
-                ? CoreStoryTags(index.TagsAt(row), storyTagNames) : [];
-            // Include indexed core names even when the library's flat metadata is older.
-            return s with { CoreTags = coreTags, Tags = s.Tags.Concat(coreTags).ToList() };
-        }).ToList());
-        var planned = interests
-            .Select(interest =>
+            planned = cached.Planned;
+        }
+        else
+        {
+            var library = await ReadSeedsAsync(scope, ct);
+            if (library.Count < 6) return [];
+            var storyTagNames = StoryTagNamesFor(index);
+            var interests = SelectInterests(library.Select(s =>
             {
-                var filters = new RecommendationFilters(
-                    Genres: interest.IsTag ? null : [interest.Name],
-                    Tags: interest.IsTag ? [interest.Name] : null,
-                    ContentRatings: ContentRating.Allowed(scope.MaxContentRating));
-                var plan = index.Plan(filters);
-                return (interest, filters, plan);
-            })
-            .Where(x => !x.plan.Impossible)
-            .ToList();
+                var coreTags = index.TryGetRow(s.Id, out var row)
+                    ? CoreStoryTags(index.TagsAt(row), storyTagNames) : [];
+                // Include indexed core names even when the library's flat metadata is older.
+                return s with { CoreTags = coreTags, Tags = s.Tags.Concat(coreTags).ToList() };
+            }).ToList());
+            planned = interests
+                .Select(interest =>
+                {
+                    var filters = new RecommendationFilters(
+                        Genres: interest.IsTag ? null : [interest.Name],
+                        Tags: interest.IsTag ? [interest.Name] : null,
+                        ContentRatings: ContentRating.Allowed(scope.MaxContentRating));
+                    var plan = index.Plan(filters);
+                    return (interest, filters, plan);
+                })
+                .Where(x => !x.plan.Impossible)
+                .ToList();
+            if (scope.UserId > 0)
+            {
+                if (_interestsCache.Count >= 64)
+                {
+                    _interestsCache.Clear();
+                }
+
+                _interestsCache[scope.UserId] = new CachedInterests(cacheKey, DateTime.UtcNow, interests, planned);
+            }
+        }
+
+        if (planned.Count == 0) return [];
         var results = await Task.WhenAll(planned.Select(x => recommendations.GetAsync(
-            new RecommendationRequest(SeedIds: x.interest.Seeds.Select(s => s.Id).ToList(), Filters: x.filters, Refresh: refresh),
-            scope, ct)));
+            new RecommendationRequest(SeedIds: x.Interest.Seeds.Select(s => s.Id).ToList(), Filters: x.Filters, Refresh: refresh),
+            scope, ct, PoolOrigin.Interactive, skipRelated: true, poolSizeOverride: 80)));
 
         var rails = new List<DiscoverRail>();
         var seen = new HashSet<string>(StringComparer.Ordinal);

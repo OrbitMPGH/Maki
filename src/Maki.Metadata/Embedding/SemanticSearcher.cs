@@ -991,19 +991,8 @@ public class SemanticSearcher(
             // Depth stays at the store's default rather than the fusion pool: every weight in
             // SearchTuning was measured against a 20-deep lexical channel, and widening it here
             // would quietly re-tune all of them.
-            var outcome = await localStore.SearchWithCorrectionAsync(query, maxAllowed, restrictToIds, ct: ct);
-            var ranks = outcome.Items
-                .Select((hit, rank) => (
-                    Ok: long.TryParse(hit.ProviderId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id),
-                    Id: id,
-                    Rank: rank))
-                .Where(x => x.Ok)
-                .Select(x => (x.Id, x.Rank))
-                .ToList();
-            // Compare the user's text, never a fuzzy correction, to all title variants.
-            var exactTitles = await localStore.GetExactTitleIdsAsync(query, ct);
-            var nearTitles = await localStore.GetNearTitleIdsAsync(query, ct);
-            return (ranks, outcome.CorrectedQuery, exactTitles, nearTitles);
+            var context = await localStore.GetLexicalContextAsync(query, maxAllowed, restrictToIds, ct: ct);
+            return (context.Ranks, context.CorrectedQuery, context.ExactTitles, context.NearTitles);
         }
         catch (SqliteException ex)
         {

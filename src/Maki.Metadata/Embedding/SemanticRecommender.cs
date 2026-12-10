@@ -85,6 +85,55 @@ public class SemanticRecommender(
     private CachedStat? _maxPopularity; // cached global popularity rank ceiling, stamped by dump file
     private CachedStat? _activeCount; // cached count of active dump series, the N in idf = log(N/df)
 
+    private sealed record CachedTagTables(
+        long VocabVersion,
+        long ActiveCount,
+        double StoryBoost,
+        double FormatBoost,
+        double AncestorDecay,
+        bool AncestorIncludesSelf,
+        Dictionary<int, TagInfo> Vocab,
+        TagMath.TagScoreLookup Lookup,
+        TagMath.TagTree Tree);
+
+    private CachedTagTables? _cachedTagTables;
+
+    private (Dictionary<int, TagInfo> Vocab, TagMath.TagScoreLookup Lookup, TagMath.TagTree Tree) GetOrBuildTagTables(
+        SqliteConnection conn, long activeCount)
+    {
+        var vocabVersion = store.VocabVersion;
+        if (Volatile.Read(ref _cachedTagTables) is { } cached
+            && cached.VocabVersion == vocabVersion
+            && cached.ActiveCount == activeCount
+            && cached.StoryBoost == _tuning.TagStoryCategoryBoost
+            && cached.FormatBoost == _tuning.TagFormatCategoryBoost
+            && cached.AncestorDecay == _tuning.TagAncestorDecay
+            && cached.AncestorIncludesSelf == _tuning.TagAncestorIncludesSelf)
+        {
+            return (cached.Vocab, cached.Lookup, cached.Tree);
+        }
+
+        var vocab = store.GetVocab();
+        vocabVersion = store.VocabVersion;
+        if (vocab.Count == 0)
+        {
+            vocab = ReadVocabFromConn(conn);
+        }
+
+        var lookup = TagMath.TagScoreLookup.Build(
+            vocab, activeCount, _tuning.TagStoryCategoryBoost, _tuning.TagFormatCategoryBoost);
+        var tree = TagMath.TagTree.Build(
+            vocab, _tuning.TagAncestorDecay, _tuning.TagAncestorIncludesSelf, activeCount);
+        if (vocab.Count > 0)
+        {
+            Volatile.Write(ref _cachedTagTables, new CachedTagTables(
+                vocabVersion, activeCount, _tuning.TagStoryCategoryBoost, _tuning.TagFormatCategoryBoost,
+                _tuning.TagAncestorDecay, _tuning.TagAncestorIncludesSelf, vocab, lookup, tree));
+        }
+
+        return (vocab, lookup, tree);
+    }
+
     /// <summary>Test hook fired right after background setup attaches the dump database.</summary>
     internal Action? AfterSetupAttachForTest { get; set; }
 
@@ -765,49 +814,29 @@ public class SemanticRecommender(
         var conn = shared.Conn!;
         var browseTable = shared.BrowseTable!;
 
-        // The genre/author profile and seed titles come from dump.{browseTable} (maki_browse)
-        // in one batched read, shared across whole-shelf and side-taste lanes.
-        await EnsureSeedDumpRowsAsync(conn, browseTable, shared, seedIds, ct);
-        var (genreWeight, authors) = BuildProfileFromCache(shared.SeedDumpRows!, seedIds, seedWeights);
-        var genreWeightById = new Dictionary<int, double>(genreWeight.Count);
-        foreach (var (name, weight) in genreWeight)
-        {
-            if (index.TryGetGenreId(name, out var id))
-            {
-                genreWeightById[id] = genreWeightById.GetValueOrDefault(id) + weight;
-            }
-        }
+        // The genre/author profile and seed titles come from VectorIndex (for indexed seeds) and
+        // dump.{browseTable} (titles, plus genres/authors only for unindexed seeds).
+        await EnsureSeedDumpRowsAsync(conn, browseTable, shared, seedIds, index, ct);
+        var (genreWeightById, authorIds) = BuildProfileFromIndexAndCache(
+            index, shared.SeedDumpRows!, seedIds, seedWeights);
 
         // The profile's own magnitude, so the genre channel can be a cosine rather than a sum. See
         // GenreScore: this is the divisor that makes one seed and four hundred comparable.
         var genreNorm = Math.Sqrt(genreWeightById.Values.Sum(w => w * w));
 
-        var authorIds = new HashSet<int>();
-        foreach (var name in authors)
-        {
-            if (index.TryGetAuthorId(name, out var id))
-            {
-                authorIds.Add(id);
-            }
-        }
-
         // Weighted tag channel: sparse IDF-weighted cosine between the seeds' tag profile and
-        // each candidate's packed tags (see TagMath). Precompute flat arrays once per request.
-        if (shared.Vocab is null)
+        // each candidate's packed tags (see TagMath). Cached across requests by vocab version + dump.
+        if (shared.TagLookup is null)
         {
-            shared.Vocab = ReadVocabFromConn(conn);
             shared.ActiveCount = await GetActiveCountAsync(conn, browseTable, shared.DumpStamp, ct);
-            shared.TagLookup = TagMath.TagScoreLookup.Build(
-                shared.Vocab, shared.ActiveCount, _tuning.TagStoryCategoryBoost, _tuning.TagFormatCategoryBoost);
-            shared.TagTree = TagMath.TagTree.Build(
-                shared.Vocab, _tuning.TagAncestorDecay, _tuning.TagAncestorIncludesSelf, shared.ActiveCount);
+            (shared.Vocab, shared.TagLookup, shared.TagTree) = GetOrBuildTagTables(conn, shared.ActiveCount);
         }
 
-        var vocab = shared.Vocab;
+        var vocab = shared.Vocab!;
         var tagLookup = shared.TagLookup!;
         var tagTree = shared.TagTree!;
 
-        var seedTagBlobs = GetSeedTagBlobsCached(conn, shared, seedIds);
+        var seedTagBlobs = GetSeedTagBlobsCached(conn, shared, seedIds, index);
         var tagProfile = TagMath.BuildProfile(
             [.. seedTagBlobs.Select(kv => (kv.Value, seedWeights?.GetValueOrDefault(kv.Key, 1.0) ?? 1.0))],
             tagLookup.Idf,
@@ -885,7 +914,7 @@ public class SemanticRecommender(
         var avoidTagProfile = TagMath.Profile.Empty;
         if (avoidWeights is { Count: > 0 })
         {
-            shared.AvoidTagBlobs ??= ReadTagBlobsFromConn(conn, avoidWeights.Keys.ToList());
+            shared.AvoidTagBlobs ??= ReadTagBlobsWithIndex(conn, avoidWeights.Keys.ToList(), index);
             avoidTagProfile = TagMath.BuildContrastiveProfile(
                 tagProfile,
                 [.. shared.AvoidTagBlobs
@@ -1261,20 +1290,16 @@ public class SemanticRecommender(
         AfterSetupAttachForTest?.Invoke();
         var conn = shared.Conn!;
         var browseTable = shared.BrowseTable!;
-        await EnsureSeedDumpRowsAsync(conn, browseTable, shared, seedIds, ct);
+        await EnsureSeedDumpRowsAsync(conn, browseTable, shared, seedIds, index: null, ct);
         var seedTitles = GetTitlesFromCache(shared.SeedDumpRows!, seedIds);
         if (seedTitles.Count > 0)
         {
             _ = await GetDuplicateIdsCachedAsync(conn, browseTable, shared, seedTitles, EmptyLongSet, ct);
         }
 
-        shared.Vocab = ReadVocabFromConn(conn);
         shared.ActiveCount = await GetActiveCountAsync(conn, browseTable, shared.DumpStamp, ct);
-        shared.TagLookup = TagMath.TagScoreLookup.Build(
-            shared.Vocab, shared.ActiveCount, _tuning.TagStoryCategoryBoost, _tuning.TagFormatCategoryBoost);
-        shared.TagTree = TagMath.TagTree.Build(
-            shared.Vocab, _tuning.TagAncestorDecay, _tuning.TagAncestorIncludesSelf, shared.ActiveCount);
-        _ = GetSeedTagBlobsCached(conn, shared, seedIds);
+        (shared.Vocab, shared.TagLookup, shared.TagTree) = GetOrBuildTagTables(conn, shared.ActiveCount);
+        _ = GetSeedTagBlobsCached(conn, shared, seedIds, index: null);
     }
 
     private static readonly HashSet<long> EmptyLongSet = [];
@@ -2104,6 +2129,18 @@ public class SemanticRecommender(
         var avoidScanCount = needAvoidScales ? avoidQueries.Count : 0;
 
         var keptBits = new ulong[(rowCount + 63) >> 6];
+        ulong[]? excludeBits = null;
+        if (exclude.Count > 0 && rowCount > 0)
+        {
+            foreach (var exId in exclude)
+            {
+                if (index.TryGetRow(exId, out var exRow))
+                {
+                    excludeBits ??= new ulong[(rowCount + 63) >> 6];
+                    excludeBits[exRow >> 6] |= 1UL << (exRow & 63);
+                }
+            }
+        }
         var tastePages = PagedFloats.Empty;
         var chunkCosines = new float[queryCount][];
         var chunkAvoid = new float[avoidScanCount][];
@@ -2240,7 +2277,8 @@ public class SemanticRecommender(
                     {
                         var localRow = localStart + bit;
                         var row = chunkStart + localRow;
-                        var keep = index.Matches(row, plan) && !exclude.Contains(index.IdAt(row));
+                        var keep = index.Matches(row, plan)
+                            && (excludeBits is null || (excludeBits[row >> 6] & (1UL << (row & 63))) == 0);
                         if (!keep)
                         {
                             if (tastePage is not null)
@@ -4749,8 +4787,52 @@ public class SemanticRecommender(
         return map;
     }
 
+    private static Dictionary<long, byte[]> ReadTagBlobsWithIndex(
+        SqliteConnection conn, IReadOnlyCollection<long> ids, VectorIndex? index)
+    {
+        var map = new Dictionary<long, byte[]>(ids.Count);
+        if (ids.Count == 0)
+        {
+            return map;
+        }
+
+        List<long>? missing = null;
+        if (index is not null)
+        {
+            foreach (var id in ids)
+            {
+                if (index.TryGetRow(id, out var row))
+                {
+                    var span = index.TagsAt(row);
+                    if (!span.IsEmpty)
+                    {
+                        map[id] = span.ToArray();
+                    }
+                }
+                else
+                {
+                    (missing ??= []).Add(id);
+                }
+            }
+        }
+        else
+        {
+            missing = ids is List<long> list ? list : [.. ids];
+        }
+
+        if (missing is { Count: > 0 })
+        {
+            foreach (var (id, blob) in ReadTagBlobsFromConn(conn, missing))
+            {
+                map[id] = blob;
+            }
+        }
+
+        return map;
+    }
+
     private static Dictionary<long, byte[]> GetSeedTagBlobsCached(
-        SqliteConnection conn, RankSharedContext shared, IReadOnlyCollection<long> seedIds)
+        SqliteConnection conn, RankSharedContext shared, IReadOnlyCollection<long> seedIds, VectorIndex? index)
     {
         shared.SeedTagBlobs ??= new Dictionary<long, byte[]>(seedIds.Count);
         shared.LoadedSeedTagIds ??= new HashSet<long>(seedIds.Count);
@@ -4758,7 +4840,21 @@ public class SemanticRecommender(
         List<long>? missing = null;
         foreach (var id in seedIds)
         {
-            if (!shared.LoadedSeedTagIds.Contains(id))
+            if (shared.LoadedSeedTagIds.Contains(id))
+            {
+                continue;
+            }
+
+            if (index is not null && index.TryGetRow(id, out var row))
+            {
+                shared.LoadedSeedTagIds.Add(id);
+                var span = index.TagsAt(row);
+                if (!span.IsEmpty)
+                {
+                    shared.SeedTagBlobs[id] = span.ToArray();
+                }
+            }
+            else
             {
                 (missing ??= []).Add(id);
             }
@@ -4795,101 +4891,158 @@ public class SemanticRecommender(
         string browseTable,
         RankSharedContext shared,
         IReadOnlyCollection<long> seedIds,
+        VectorIndex? index,
         CancellationToken ct)
     {
         shared.SeedDumpRows ??= new Dictionary<long, SeedDumpRow>(seedIds.Count);
         shared.LoadedSeedDumpIds ??= new HashSet<long>(seedIds.Count);
 
-        List<long>? missing = null;
+        List<long>? missingIndexed = null;
+        List<long>? missingUnindexed = null;
         foreach (var id in seedIds)
         {
-            if (shared.LoadedSeedDumpIds.Add(id))
-            {
-                (missing ??= []).Add(id);
-            }
-        }
-
-        if (missing is null || missing.Count == 0)
-        {
-            return;
-        }
-
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText =
-            $"SELECT id, genres, authors, artists, title FROM dump.{browseTable} WHERE id IN ({string.Join(",", missing)})";
-        using var reader = await cmd.ExecuteReaderAsync(ct);
-        while (await reader.ReadAsync(ct))
-        {
-            var genres = ParseStringArray(GetString(reader, 1));
-            var people = new List<string>();
-            foreach (var a in ParseStringArray(GetString(reader, 2)))
-            {
-                if (CreditNames.IsPerson(a))
-                {
-                    people.Add(a);
-                }
-            }
-
-            foreach (var a in ParseStringArray(GetString(reader, 3)))
-            {
-                if (CreditNames.IsPerson(a))
-                {
-                    people.Add(a);
-                }
-            }
-
-            shared.SeedDumpRows[reader.GetInt64(0)] = new SeedDumpRow(genres, people, GetString(reader, 4));
-        }
-    }
-
-    private static (Dictionary<string, double> Genre, HashSet<string> Authors) BuildProfileFromCache(
-        Dictionary<long, SeedDumpRow> seedRows,
-        IReadOnlyCollection<long> libraryIds,
-        IReadOnlyDictionary<long, double>? seedWeights)
-    {
-        var genreWeight = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-        var authors = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (libraryIds.Count == 0)
-        {
-            return (genreWeight, authors);
-        }
-
-        var perSeed = new List<(IReadOnlyList<string> Genres, double Weight)>(libraryIds.Count);
-        var seen = new HashSet<long>(libraryIds.Count);
-        var total = 0.0;
-
-        foreach (var id in libraryIds)
-        {
-            if (!seen.Add(id) || !seedRows.TryGetValue(id, out var row))
+            if (!shared.LoadedSeedDumpIds.Add(id))
             {
                 continue;
             }
 
-            var weight = Math.Max(0, seedWeights?.GetValueOrDefault(id, 1.0) ?? 1.0);
-            perSeed.Add((row.Genres, weight));
-            total += weight;
-
-            foreach (var a in row.Authors)
+            if (index is not null && index.TryGetRow(id, out _))
             {
-                authors.Add(a);
+                (missingIndexed ??= []).Add(id);
+            }
+            else
+            {
+                (missingUnindexed ??= []).Add(id);
+            }
+        }
+
+        if (missingIndexed is { Count: > 0 })
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText =
+                $"SELECT id, title FROM dump.{browseTable} WHERE id IN ({string.Join(",", missingIndexed)})";
+            using var reader = await cmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                shared.SeedDumpRows[reader.GetInt64(0)] = new SeedDumpRow([], [], GetString(reader, 1));
+            }
+        }
+
+        if (missingUnindexed is { Count: > 0 })
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText =
+                $"SELECT id, genres, authors, artists, title FROM dump.{browseTable} WHERE id IN ({string.Join(",", missingUnindexed)})";
+            using var reader = await cmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                var genres = ParseStringArray(GetString(reader, 1));
+                var people = new List<string>();
+                foreach (var a in ParseStringArray(GetString(reader, 2)))
+                {
+                    if (CreditNames.IsPerson(a))
+                    {
+                        people.Add(a);
+                    }
+                }
+
+                foreach (var a in ParseStringArray(GetString(reader, 3)))
+                {
+                    if (CreditNames.IsPerson(a))
+                    {
+                        people.Add(a);
+                    }
+                }
+
+                shared.SeedDumpRows[reader.GetInt64(0)] = new SeedDumpRow(genres, people, GetString(reader, 4));
+            }
+        }
+    }
+
+    private static (Dictionary<int, double> GenreWeightById, HashSet<int> AuthorIds) BuildProfileFromIndexAndCache(
+        VectorIndex index,
+        Dictionary<long, SeedDumpRow> seedRows,
+        IReadOnlyCollection<long> libraryIds,
+        IReadOnlyDictionary<long, double>? seedWeights)
+    {
+        var genreWeightById = new Dictionary<int, double>();
+        var authorIds = new HashSet<int>();
+        if (libraryIds.Count == 0)
+        {
+            return (genreWeightById, authorIds);
+        }
+
+        var seen = new HashSet<long>(libraryIds.Count);
+        var perSeedIndexed = new List<(int Row, double Weight)>();
+        var perSeedFallback = new List<(IReadOnlyList<string> Genres, double Weight)>();
+        var total = 0.0;
+
+        foreach (var id in libraryIds)
+        {
+            if (!seen.Add(id))
+            {
+                continue;
+            }
+
+            if (index.TryGetRow(id, out var row))
+            {
+                var weight = Math.Max(0, seedWeights?.GetValueOrDefault(id, 1.0) ?? 1.0);
+                perSeedIndexed.Add((row, weight));
+                total += weight;
+
+                foreach (var authorId in index.AuthorsAt(row))
+                {
+                    authorIds.Add(authorId);
+                }
+
+                foreach (var artistId in index.ArtistsAt(row))
+                {
+                    authorIds.Add(artistId);
+                }
+            }
+            else if (seedRows.TryGetValue(id, out var dumpRow))
+            {
+                var weight = Math.Max(0, seedWeights?.GetValueOrDefault(id, 1.0) ?? 1.0);
+                perSeedFallback.Add((dumpRow.Genres, weight));
+                total += weight;
+
+                foreach (var name in dumpRow.Authors)
+                {
+                    if (index.TryGetAuthorId(name, out var authorId))
+                    {
+                        authorIds.Add(authorId);
+                    }
+                }
             }
         }
 
         if (total <= 0)
         {
-            return (genreWeight, authors);
+            return (genreWeightById, authorIds);
         }
 
-        foreach (var (genres, weight) in perSeed)
+        foreach (var (row, weight) in perSeedIndexed)
+        {
+            var share = weight / total;
+            foreach (var genreId in index.GenresAt(row))
+            {
+                genreWeightById[genreId] = genreWeightById.GetValueOrDefault(genreId) + share;
+            }
+        }
+
+        foreach (var (genres, weight) in perSeedFallback)
         {
             var share = weight / total;
             foreach (var g in genres)
             {
-                genreWeight[g] = genreWeight.GetValueOrDefault(g) + share;
+                if (index.TryGetGenreId(g, out var genreId))
+                {
+                    genreWeightById[genreId] = genreWeightById.GetValueOrDefault(genreId) + share;
+                }
             }
         }
 
-        return (genreWeight, authors);
+        return (genreWeightById, authorIds);
     }
 
     private static Dictionary<long, string> GetTitlesFromCache(
