@@ -95,6 +95,8 @@ export default function RequestsPage() {
 
   /** The request an admin is approving; the root folder is only asked for when one is needed. */
   const [approving, setApproving] = useState<SeriesRequest | null>(null)
+  const approvingTitle = approving?.title ?? ''
+  const approvingRange = chapterRangeLabel(approving?.chapterStart ?? null, approving?.chapterEnd ?? null)
   const [rootFolderId, setRootFolderId] = useState<string | null>(null)
   /** Set once the admin picks a folder, so the rule's answer arriving late can't undo it. */
   const [rootFolderPinned, setRootFolderPinned] = useState(false)
@@ -279,7 +281,30 @@ export default function RequestsPage() {
             {requests?.map((r) => {
               // Named locals, because a placeholder Lingui numbers `{0}` tells a translator nothing.
               const askedFor = chapterRangeInline(r.originalChapterStart, r.originalChapterEnd)
-              const { title, editedBy, resolvedBy } = r
+              const { title, editedBy, resolvedBy, requestedBy, resolutionNote } = r
+              const outcome =
+                r.status === 'Processing' ? (
+                  resolutionNote
+                ) : resolvedBy ? (
+                  r.status === 'Approved' ? (
+                    <Trans>Approved by {resolvedBy}</Trans>
+                  ) : (
+                    <Trans>Rejected by {resolvedBy}</Trans>
+                  )
+                ) : (
+                  renderLabel(STATUS_LABEL[r.status])
+                )
+              const queued =
+                r.queuedCount != null && r.status === 'Approved' ? (
+                  <Plural value={r.queuedCount} one="queued # chapter" other="queued # chapters" />
+                ) : null
+              const outcomeLine = queued ? (
+                <Trans context="request outcome">
+                  {outcome}, {queued}
+                </Trans>
+              ) : (
+                outcome
+              )
               return (
                 <Panel key={r.id} p="sm">
                   <div className="requests-row">
@@ -309,7 +334,9 @@ export default function RequestsPage() {
                         </Text>
                         <Divider orientation="vertical" />
                         <Text size="sm" c="var(--ink-3)">
-                          {r.requestedBy}, <TimeAgo value={r.created} />
+                          <Trans context="request byline">
+                            {requestedBy}, <TimeAgo value={r.created} />
+                          </Trans>
                         </Text>
                       </Group>
 
@@ -336,24 +363,13 @@ export default function RequestsPage() {
 
                       {r.status !== 'Pending' && (r.status !== 'Processing' || r.resolutionNote) && (
                         <Text size="xs" c="var(--ink-3)" mt={4}>
-                          {r.status === 'Processing' ? (
-                            r.resolutionNote
-                          ) : resolvedBy ? (
-                            r.status === 'Approved' ? (
-                              <Trans>Approved by {resolvedBy}</Trans>
-                            ) : (
-                              <Trans>Rejected by {resolvedBy}</Trans>
-                            )
+                          {resolutionNote && r.status !== 'Processing' ? (
+                            <Trans context="request outcome">
+                              {outcomeLine}. {resolutionNote}
+                            </Trans>
                           ) : (
-                            renderLabel(STATUS_LABEL[r.status])
+                            outcomeLine
                           )}
-                          {r.queuedCount != null && r.status === 'Approved' && (
-                            <>
-                              {', '}
-                              <Plural value={r.queuedCount} one="queued # chapter" other="queued # chapters" />
-                            </>
-                          )}
-                          {r.resolutionNote && r.status !== 'Processing' ? `. ${r.resolutionNote}` : ''}
                         </Text>
                       )}
                     </div>
@@ -440,7 +456,9 @@ export default function RequestsPage() {
             title={t`Approve request`}
             description={
               <>
-                {approving?.title}: {chapterRangeLabel(approving?.chapterStart ?? null, approving?.chapterEnd ?? null)}
+                <Trans context="request and chapter range">
+                  {approvingTitle}: {approvingRange}
+                </Trans>
               </>
             }
           />

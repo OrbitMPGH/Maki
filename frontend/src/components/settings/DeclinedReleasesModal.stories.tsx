@@ -3,6 +3,7 @@ import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
+import { pastTheClaimWindow, toastsSaying } from '../../../.storybook/mocks/toasts'
 import { DeclinedReleasesModal } from './DeclinedReleasesModal'
 
 const meta = {
@@ -73,5 +74,8 @@ export const UnblockRefused: Story = {
     const modal = await modalOf(canvasElement)
     await userEvent.click(await modal.findByRole('button', { name: /^Allow Lanterns Over Kasumi/ }))
     await expect(await modal.findByText('That proposal was already resolved.')).toBeVisible()
+    // Said once, in the dialog.
+    await pastTheClaimWindow()
+    await expect(toastsSaying('That proposal was already resolved.')).toHaveLength(0)
   },
 }

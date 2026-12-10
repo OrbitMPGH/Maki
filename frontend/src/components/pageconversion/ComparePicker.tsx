@@ -248,7 +248,8 @@ function PageStage({
             max={pageCount}
             allowDecimal={false}
             clampBehavior="strict"
-            value={typed === '' ? suggested : typed}
+            placeholder={String(suggested)}
+            value={typed}
             onChange={setTyped}
           />
           <ModalFooter>

@@ -92,6 +92,7 @@ function SeedTargetFields({ form, clientName, clientKind }: { form: TorrentLifec
         <Button
           variant="default"
           loading={importLimits.isPending}
+          disabled={!form.loaded}
           onClick={() =>
             importLimits.mutate(undefined, {
               onSuccess: (imported) => {

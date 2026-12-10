@@ -37,6 +37,7 @@ export function DiscoverSection() {
       <ContentRatingCards
         value={settings?.maxContentRating ?? 'erotica'}
         onChange={(rating) => save.mutate(rating)}
+        disabled={!settings}
       />
     </SettingsSection>
   )
@@ -222,7 +223,7 @@ export function SeriesCardsSection() {
         </Input.Wrapper>
         <Text size="sm" c="var(--ink-3)" mt="xs">
           {ui?.cardProgressAuto === 'reading' ? (
-            <Trans>Automatic is using Bar, since you have read in Maki's reader on 3 days in the last 30.</Trans>
+            <Trans>Automatic is using Bar, since you have read in Maki's reader on at least 3 days in the last 30.</Trans>
           ) : (
             <Trans>Automatic switches to Bar once you have read in Maki's reader on 3 days in the last 30.</Trans>
           )}

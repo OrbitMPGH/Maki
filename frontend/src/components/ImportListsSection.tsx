@@ -19,7 +19,7 @@ import { msg } from '@lingui/core/macro'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { Link, useNavigate } from 'react-router-dom'
-import { SettingsRow, SettingsRows, SettingsRowsBlock } from './settings/SettingsRow'
+import { SettingsRow, SettingsRows, SettingsRowsBlock, SettingsRowsState } from './settings/SettingsRow'
 import { TagChip, TagChips } from './ui/TagChip'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import { Note } from './ui/Note'
@@ -336,7 +336,8 @@ function trackerLabelFor(data: ImportListsStatusDto, service: string): string {
  */
 export function ImportListsSection() {
   const { t } = useLingui()
-  const { data } = useImportLists()
+  const query = useImportLists()
+  const { data } = query
   const [open, setOpen] = useState<string | null>(null)
   const [reviewing, setReviewing] = useState(false)
   const review = data?.skipped.filter((s) => s.reason === 'Unmatched' || s.reason === 'Ignored') ?? []
@@ -346,7 +347,7 @@ export function ImportListsSection() {
   // Once the last entry is resolved the modal closes, and stays closed when a later sync adds one.
   if (reviewing && data && review.length === 0) setReviewing(false)
 
-  if (!data) return null
+  if (!data) return <SettingsRowsState query={query} errorTitle={t`Couldn't load import lists`}>{null}</SettingsRowsState>
 
   const reviewButton = (
     <Button size="xs" variant="default" onClick={() => setReviewing(true)}>

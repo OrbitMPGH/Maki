@@ -6,6 +6,7 @@ import { IconBook, IconCircleCheckFilled, IconRefresh } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { releaseSeriesPreview, useSeriesPreview, useStartSeriesPreview } from '../../api/preview'
+import { useShownInline } from '../../lib/inlineErrors'
 
 /**
  * Starts fetching chapter 1 on click and leaves the user on the card while it runs, so they can read
@@ -29,7 +30,9 @@ export function PreviewChapterButton({
 }) {
   const { t } = useLingui()
   const { mutate: start, error: startError, isPending: starting, isSuccess: started } = useStartSeriesPreview()
-  const { data: preview, isError: lost } = useSeriesPreview(providerId, started)
+  const { data: preview, isError: lost, error: lostError } = useSeriesPreview(providerId, started)
+  // The caption says the preview expired, so the app's toast stays quiet.
+  useShownInline(lostError, lost)
 
   // Released on a timer so StrictMode's mount, unmount, mount in dev keeps the job alive.
   const releaseTimer = useRef<number | undefined>(undefined)

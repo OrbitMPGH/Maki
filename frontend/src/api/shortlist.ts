@@ -180,6 +180,16 @@ function subscribeShortlist(client: QueryClient, onStoreChange: () => void): () 
   }
 }
 
+/** Every id on the list, for filtering a set of titles against it. */
+export function useShortlistIds() {
+  return useQuery({
+    queryKey: SHORTLIST_IDS_KEY,
+    queryFn: fetchIds,
+    staleTime: 10 * 60 * 1000,
+    select: idsSetOf,
+  })
+}
+
 /** One boolean per card, so a save re-renders the card that changed and not every card on the page. */
 export function useIsShortlisted(providerId: string): boolean {
   const client = useQueryClient()

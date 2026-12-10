@@ -2427,7 +2427,7 @@ function SeriesDetailBody() {
               navigate(`/read/${chapterId}`)
             } else {
               changeTab('chapters')
-              notifications.show({ message: <Trans>Chapter {resumeAt} is not downloaded yet</Trans> })
+              notify.info(staticT`Chapter ${resumeAt} is not downloaded yet`)
             }
           },
         },

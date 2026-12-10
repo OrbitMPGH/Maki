@@ -145,6 +145,7 @@ export function CustomRailForm({
     source === 'library' && libraryFilterId != null && savedFilters != null && !savedFilters.some((f) => f.id === libraryFilterId)
   const liveFilterId = savedFilterGone ? null : libraryFilterId
   const [error, setError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const catalogue = useCatalogueFilters(filtersFromSpec(start.spec.filters ?? {}))
   const filterSlots = useCatalogueFilterSlots(catalogue.controls, { creators: true })
   const coverFor = useLibraryCoverLookup()
@@ -199,12 +200,13 @@ export function CustomRailForm({
       return
     }
     const body = { name: trimmed, placement, spec }
+    setSaveError(null)
     const options = {
       onSuccess: (saved: CustomRail) => {
         notifications.show({ color: 'var(--ok)', message: rail ? now`Rail saved` : now`Rail added` })
         onSaved?.(saved)
       },
-      onError: (err: unknown) => setError(errorText(err)),
+      onError: (err: unknown) => setSaveError(errorText(err)),
     }
     if (rail) update.mutate({ id: rail.id, ...body }, options)
     else create.mutate(body, options)
@@ -360,6 +362,12 @@ export function CustomRailForm({
               />
             )}
           </Stack>
+        )}
+
+        {saveError && (
+          <Note tone="danger" role="alert">
+            {saveError}
+          </Note>
         )}
 
         {inModal ? (

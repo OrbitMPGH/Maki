@@ -182,10 +182,24 @@ function EntryAction({ repository, entry, onUpdate }: {
     <Stack gap={4} align="flex-end">
       {action}
       {install.error && !identity && (
-        <Text size="xs" c="var(--danger)" ta="right">
-          {errorText(install.error)}
-          {steps?.filter((s) => s.status === 'failed').map((s) => ` ${s.name}: ${s.error ?? ''}`).join(';')}
-        </Text>
+        <Stack gap={2} align="flex-end">
+          <Text size="xs" c="var(--danger)" ta="right">
+            {errorText(install.error)}
+          </Text>
+          {steps
+            ?.filter((s) => s.status === 'failed')
+            .map((s) => {
+              const name = s.name
+              const reason = s.error ?? ''
+              return (
+                <Text key={s.name} size="xs" c="var(--danger)" ta="right">
+                  <Trans context="failed install step">
+                    {name}: {reason}
+                  </Trans>
+                </Text>
+              )
+            })}
+        </Stack>
       )}
       <IdentityConfirm error={install.error} onConfirm={() => run(true)} loading={install.isPending} />
     </Stack>

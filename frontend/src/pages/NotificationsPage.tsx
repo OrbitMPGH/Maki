@@ -111,6 +111,8 @@ export default function NotificationsPage() {
 
   const [unreadOnly, setUnreadOnly] = useState(false)
   const [category, setCategory] = useState<string | null>(null)
+  // The bulk buttons act on every notification, not the filtered view, and say so while a filter is on.
+  const filtered = category !== null || unreadOnly
   const [clearing, setClearing] = useState(false)
 
   const inbox = useInbox({ unreadOnly })
@@ -253,7 +255,7 @@ export default function NotificationsPage() {
               disabled={unread === 0}
               onClick={() => markAll.mutate()}
             >
-              <Trans>Mark all read</Trans>
+              {category !== null ? <Trans>Mark everything read</Trans> : <Trans>Mark all read</Trans>}
             </Button>
             <Button
               variant="default"
@@ -261,7 +263,7 @@ export default function NotificationsPage() {
               disabled={all.length === 0 && !unreadOnly}
               onClick={() => setClearing(true)}
             >
-              <Trans>Clear all</Trans>
+              {filtered ? <Trans>Clear everything</Trans> : <Trans>Clear all</Trans>}
             </Button>
             {phone && unreadSwitch}
           </>

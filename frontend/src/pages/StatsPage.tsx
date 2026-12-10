@@ -7,6 +7,8 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import '@mantine/charts/styles.css'
 import { IconPlayerPlay, IconUser } from '../lib/icons'
 import { useActivityStats, useActivityYears } from '../api/hooks'
+import { errorText } from '../api/errorText'
+import { notifications } from '../lib/toast'
 import { useStatsInsights } from '../api/stats'
 import { useUsers } from '../api/auth'
 import { useAuth } from '../auth/AuthProvider'
@@ -173,9 +175,17 @@ export default function StatsPage() {
             {viewUserId === undefined && (
               <Button
                 leftSection={<IconPlayerPlay size={16} />}
-                onClick={() => {
-                  if (rewindError) void refetchRewind()
+                onClick={async () => {
                   setIntroOpen(true)
+                  if (rewindStats && !rewindError) return
+                  const result = await refetchRewind()
+                  if (!result.isError) return
+                  setIntroOpen(false)
+                  // With no data of its own (a placeholder from another year counts as none) the app's
+                  // query toast already reports the failure.
+                  if (result.data !== undefined && !result.isPlaceholderData) {
+                    notifications.show({ color: 'var(--danger)', message: errorText(result.error) })
+                  }
                 }}
                 disabled={!canPlayRewind}
                 loading={introOpen && rewindLoading && !rewindStats}

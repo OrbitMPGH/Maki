@@ -25,7 +25,9 @@ import TapZoneSettings from '../../pages/reader/TapZoneSettings'
 import { useReaderSettings, useSaveReaderSettings } from '../../api/reader'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { TagChip } from '../ui/TagChip'
-import { SettingsRow, SettingsRows, SettingsRowsBlock } from './SettingsRow'
+import { useShownInline } from '../../lib/inlineErrors'
+import { SettingsRow, SettingsRows, SettingsRowsBlock, SettingsRowsState } from './SettingsRow'
+import type { ListQuery } from '../ui/ListState'
 import { SettingsSection } from '../../pages/settings/SettingsSection'
 import { useNewControlMark } from '../../pages/settings/newSettings'
 import { NewSettingPill } from './NewSettingPill'
@@ -98,7 +100,23 @@ function summarize(
  */
 export function ReadingProfilesSection() {
   const { t } = useLingui()
-  const { data: profiles } = useReadingProfiles()
+  const profilesQuery = useReadingProfiles()
+  const settingsQuery = useReaderSettings()
+  const profiles = profilesQuery.data
+  // The rows need both: the profiles, and the reader settings that hold Default.
+  const rowsQuery: ListQuery = {
+    data: settingsQuery.data !== undefined ? profiles : undefined,
+    isError: profilesQuery.isError || settingsQuery.isError,
+    error: profilesQuery.error ?? settingsQuery.error,
+    isFetching: profilesQuery.isFetching || settingsQuery.isFetching,
+    refetch: () =>
+      Promise.all([
+        profilesQuery.isError && profilesQuery.refetch(),
+        settingsQuery.isError && settingsQuery.refetch(),
+      ]),
+  }
+  // The rows show one error; when both requests fail, the second one is on screen too, so it must not toast.
+  useShownInline(settingsQuery.error, profilesQuery.isError && settingsQuery.isError && rowsQuery.data === undefined)
   const create = useCreateReadingProfile()
   const [creating, setCreating] = useState(false)
   const mark = useNewControlMark(
@@ -153,12 +171,14 @@ export function ReadingProfilesSection() {
       )}
 
       <div id="setting-adaptive-scrolling" {...mark}>
-        <SettingsRows>
-          <DefaultRow />
-          {(profiles ?? []).map((profile) => (
-            <ProfileRow key={profile.id} profile={profile} all={profiles ?? []} />
-          ))}
-        </SettingsRows>
+        <SettingsRowsState query={rowsQuery} errorTitle={t`Couldn't load your reader profiles`}>
+          <SettingsRows>
+            <DefaultRow />
+            {(profiles ?? []).map((profile) => (
+              <ProfileRow key={profile.id} profile={profile} all={profiles ?? []} />
+            ))}
+          </SettingsRows>
+        </SettingsRowsState>
       </div>
     </SettingsSection>
   )

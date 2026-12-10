@@ -14,6 +14,8 @@ import ContinuousView from '../../pages/reader/ContinuousView'
 import PagedView from '../../pages/reader/PagedView'
 import { DEFAULT_PREFS } from '../../pages/reader/prefs'
 import { pagesFrom, usePreload } from '../../pages/reader/usePageUrls'
+import { useReaderGround } from '../../pages/reader/useEdgeBackground'
+import { useShownInline } from '../../lib/inlineErrors'
 
 const NATIVE_SCROLL_KEYS = new Set(['Space', 'Shift+Space', 'PageDown', 'PageUp'])
 
@@ -40,6 +42,7 @@ export function SeriesPreviewReader({
 }) {
   const { t } = useLingui()
   const { data: preview, error: lostError } = useSeriesPreview(providerId, true)
+  useShownInline(lostError)
 
   // What the user reads this type of series with elsewhere: their defaults, then the profile that
   // claims the type, the same order the real reader resolves in for a series without an override.
@@ -99,6 +102,8 @@ export function SeriesPreviewReader({
     [page, mode, prefs.preload],
   )
   usePreload(urls, preloadPages)
+  // The same ground as the reader, so Auto resolves to a colour and a light ground darkens the ink.
+  const ground = useReaderGround(prefs.background, urls, page, page, mode === 'vertical')
 
   const next = useCallback(() => {
     if (atEnd) return
@@ -187,7 +192,7 @@ export function SeriesPreviewReader({
     body = (
       <Center h="100%">
         <Stack align="center" gap="sm" maw={420} px="md">
-          <Text c="var(--reader-ink-2)" ta="center">
+          <Text c="var(--reader-ink-2)" ta="center" className="reader-ground-text">
             {failure}
           </Text>
           <Button variant="light" onClick={onClose} leftSection={<IconArrowLeft size={16} />}>
@@ -235,7 +240,7 @@ export function SeriesPreviewReader({
       <Center h="100%">
         <Stack align="center" gap="md">
           <div className="reader-page-skeleton" aria-hidden />
-          <Text fz="sm" c="var(--reader-ink-3)" className="tnum">
+          <Text fz="sm" c="var(--reader-ink-3)" className="tnum reader-ground-text">
             {!source ? (
               <Trans>Looking for a source…</Trans>
             ) : pageCount > 0 ? (
@@ -291,7 +296,7 @@ export function SeriesPreviewReader({
             zoom={1}
             scale={prefs.scale}
             label={label}
-            onMeasure={() => {}}
+            onMeasure={ground.note}
           />
         )}
       </div>
@@ -300,7 +305,12 @@ export function SeriesPreviewReader({
 
   return (
     <Portal>
-      <div className="reader-root" data-preview style={{ background: prefs.background }}>
+      <div
+        className="reader-root"
+        data-preview
+        data-ground={ground.light ? 'light' : undefined}
+        style={{ background: ground.background }}
+      >
         <div className="reader-bar reader-bar-top" data-visible onClick={(e) => e.stopPropagation()}>
           <Group gap="sm" wrap="nowrap" px="md" h="100%">
             <ActionIcon variant="subtle" color="var(--neutral)" aria-label={t`Close preview`} onClick={onClose}>

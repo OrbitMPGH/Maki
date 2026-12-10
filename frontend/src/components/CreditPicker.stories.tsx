@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
+import { http } from 'msw'
+import { api, failWith } from '../../.storybook/mocks/api'
 import { discoverPage } from '../../.storybook/mocks/discover'
+import { pastTheClaimWindow, toastsSaying } from '../../.storybook/mocks/toasts'
 import type { CatalogueCredit } from '../api/hooks'
 import { CreditPicker } from './CreditPicker'
 
@@ -52,5 +55,20 @@ export const WithPickedCredits: Story = {
     await expect(await canvas.findByText('Studio Lark (Studio)')).toBeVisible()
     await expect(await canvas.findByText('Mio Tachibana')).toBeVisible()
     await expect(await canvas.findByText('Aoi Mizuhara (Story)')).toBeVisible()
+  },
+}
+
+/** A failed search says why in the dropdown, not "No matches", and does not also toast. */
+export const SearchFails: Story = {
+  parameters: {
+    msw: discoverPage(http.get(api('/recommendations/credits'), () => failWith(500, 'Credit index unavailable'))),
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.type(await canvas.findByLabelText('Creators and studios'), 'Aoi')
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByText('Credit index unavailable', {}, { timeout: 4000 })).toBeVisible()
+    await expect(body.queryByText('No matches')).toBeNull()
+    await pastTheClaimWindow()
+    await expect(toastsSaying('Credit index unavailable')).toHaveLength(0)
   },
 }

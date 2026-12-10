@@ -52,13 +52,16 @@ export const Opening: Story = {
   play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByText('Opening')).toBeVisible()
     await expect(canvasElement.querySelector('[data-state="ready"]')).not.toBeNull()
+    // A spinner while it opens; the check is for "release now".
+    await expect(canvasElement.querySelector('.reader-ring-glyph[data-spin]')).not.toBeNull()
   },
 }
 
 export const LastChapter: Story = {
   args: { atEnd: true, nextLabel: null, progress: 0 },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByText('No more chapters')).toBeVisible()
+    await expect(canvasElement.querySelector('.reader-ring-glyph[data-spin]')).toBeNull()
   },
 }
 

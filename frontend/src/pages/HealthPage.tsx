@@ -191,6 +191,7 @@ const STATUS_LABEL: Record<string, MessageDescriptor> = {
   completed: msg`Completed`,
   cancelled: msg`Cancelled`,
   unavailable: msg`Unavailable`,
+  disabled: msg`Disabled`,
 }
 
 const bytes = (size: number, missing: string) => (size < 0 ? missing : formatBytes(size))
@@ -931,7 +932,7 @@ export default function HealthPage() {
                           <Trans>Size</Trans>
                         </Table.Th>
                         <Table.Th w={120}>
-                          <Trans>Analysis</Trans>
+                          <Trans>Status</Trans>
                         </Table.Th>
                         <Table.Th w={200}>
                           <Trans>Findings</Trans>
@@ -1540,7 +1541,8 @@ function ChecksPanel({
     .filter((c) => !attentionIds.has(c.id))
     .filter((c) => showPassing || ISSUE.includes(c.status))
   const categories = Array.from(new Set(rest.map((c) => c.category)))
-  const totalChecks = checks.length
+  // What the panel lists: the open issues and the rest it shows, not the passing checks it hides.
+  const shownChecks = attentionIds.size + rest.length
 
   return (
     <Stack gap="xl">
@@ -1548,7 +1550,7 @@ function ChecksPanel({
         <SectionHeader
           icon={IconStethoscope}
           title={t`System checks`}
-          count={totalChecks > 0 ? totalChecks : undefined}
+          count={shownChecks > 0 ? shownChecks : undefined}
           action={
             <Group gap="md" wrap="nowrap">
               {attention.length > 1 && (
@@ -1560,7 +1562,7 @@ function ChecksPanel({
                     run('/checks/acknowledge/bulk', { ids: attention.map((c) => c.id), acknowledged: true })
                   }
                 >
-                  <Trans>Acknowledge all</Trans>
+                  <Trans>Acknowledge all issues</Trans>
                 </Button>
               )}
               <Switch

@@ -26,9 +26,11 @@ const SUBTITLES: Record<ContentRating, MessageDescriptor> = {
 export function ContentRatingCards({
   value,
   onChange,
+  disabled,
 }: {
   value: ContentRating
   onChange: (rating: ContentRating) => void
+  disabled?: boolean
 }) {
   const label = useLabel()
   const options: SelectCardOption<ContentRating>[] = CONTENT_RATINGS.map((rating) => ({
@@ -36,5 +38,5 @@ export function ContentRatingCards({
     title: label(CONTENT_RATING_LABELS[rating]),
     subtitle: label(SUBTITLES[rating]),
   }))
-  return <SelectCards options={options} value={value} onChange={onChange} fillLeft={true} />
+  return <SelectCards options={options} value={value} onChange={onChange} fillLeft={true} disabled={disabled} />
 }

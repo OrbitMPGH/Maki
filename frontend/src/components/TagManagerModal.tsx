@@ -93,9 +93,18 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
                     <>
                       <TextInput
                         aria-label={t`Rename ${label}`}
+                        // Mantine closes the dialog on a window capture listener; this attribute makes it skip the field.
+                        data-mantine-stop-propagation="true"
                         value={editLabel}
                         onChange={(e) => setEditLabel(e.currentTarget.value)}
-                        onKeyDown={(e) => e.key === 'Enter' && saveLabel(id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') saveLabel(id)
+                          else if (e.key === 'Escape') {
+                            // Cancels the rename, not the whole dialog.
+                            e.stopPropagation()
+                            setEditingId(null)
+                          }
+                        }}
                         size="xs"
                         style={{ flex: 1 }}
                         autoFocus

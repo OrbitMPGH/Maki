@@ -113,7 +113,7 @@ export function TorrentProposalCard({
               variant="light"
               leftSection={<IconDownload size={16} />}
               loading={grab.isPending}
-              disabled={settled || dismiss.isPending}
+              disabled={settled || dismiss.isPending || grab.isSuccess}
               onClick={onGrab}
             >
               <Trans>Grab</Trans>

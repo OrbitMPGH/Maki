@@ -83,7 +83,8 @@ export function LuckyButton({
       if (f.coverUrl) new Image().src = f.coverUrl
     }
     void tumble(700)
-    setRevealed(false)
+    // A pool of one has no faces to flip through, so its only face is the winner from the start.
+    setRevealed(faces.length === 1)
     setFace(faces[0])
     let at = 0
     const steps = FLIP_STEPS.slice(FLIP_STEPS.length - (faces.length - 1))

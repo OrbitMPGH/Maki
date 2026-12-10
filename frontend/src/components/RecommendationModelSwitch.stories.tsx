@@ -69,6 +69,12 @@ export const SwitchingModel: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Switching model/)).toBeVisible()
     await waitFor(() => expect(canvas.getByRole('switch')).toBeDisabled())
+    // Nothing is counted yet: the bar is full and striped rather than empty, but it reports no
+    // value, so a screen reader hears it as busy, not done. A prebuilt download can't start under it.
+    const bar = canvas.getByRole('progressbar', { name: 'Model download progress' })
+    await expect(bar).not.toHaveAttribute('aria-valuenow')
+    await expect(bar.querySelector('[data-striped]')).not.toBeNull()
+    await expect(canvas.getByRole('button', { name: 'Check for prebuilt now' })).toBeDisabled()
   },
 }
 

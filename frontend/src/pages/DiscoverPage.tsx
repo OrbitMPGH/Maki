@@ -153,6 +153,8 @@ import {
 import { useModalHistory } from '../lib/useModalHistory'
 import { useTabFade } from '../lib/useTabSwitch'
 import { Callout } from '../components/ui/Callout'
+import { ListError } from '../components/ui/ListState'
+import { useShownInline } from '../lib/inlineErrors'
 import { realLoad } from '../lib/routePreload'
 
 const DENSITY_VALUES: readonly Density[] = ['compact', 'default', 'comfortable']
@@ -499,7 +501,9 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
     hasNextPage,
     isFetchingNextPage,
     isFetchNextPageError,
+    refetch,
   } = useRecommendations(applied, hydrated, true)
+  useShownInline(error)
   // The headings describe the picks on screen, which trail the bar while a live change loads.
   const appliedSeeded = (applied.seedIds?.length ?? 0) > 0
   const appliedCustomized =
@@ -944,12 +948,16 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
         </div>
       )}
 
-      {error && (
+      {/* A failed first load is a failure with Retry; a failed refresh over shown picks only warns. */}
+      {error && !data && (
+        <ListError title={t`Couldn't load recommendations`} error={error} onRetry={refetch} retrying={isFetching} />
+      )}
+      {error && data && (
         <Callout tone="warn" role="alert">
           {errorText(error)}
         </Callout>
       )}
-      {isFetching && !data && (
+      {isFetching && !data && !error && (
         <PosterSkeletons density={density} viewMode={viewMode} />
       )}
 
@@ -1224,6 +1232,8 @@ function FeedExpandModal({
       ? cohortQuery.isFetching
       : feedQuery.isFetching
   const error = personalised ? recQuery.error : cohort ? cohortQuery.error : feedQuery.error
+  const retry = personalised ? recQuery.refetch : cohort ? cohortQuery.refetch : feedQuery.refetch
+  useShownInline(error, rail != null)
 
   return (
     <Modal
@@ -1276,13 +1286,14 @@ function FeedExpandModal({
         }
       />
 
-      {error && (
+      {error && !items && <ListError title={t`Couldn't load these picks`} error={error} onRetry={retry} retrying={isFetching} />}
+      {error && items && (
         <Callout tone="warn" role="alert">
           {errorText(error)}
         </Callout>
       )}
 
-      {isFetching && !items && <PosterSkeletons density={prefs.density} viewMode={prefs.viewMode} />}
+      {isFetching && !items && !error && <PosterSkeletons density={prefs.density} viewMode={prefs.viewMode} />}
 
       {items && items.length === 0 && (
         <EmptyState
@@ -1647,8 +1658,9 @@ function DiscoverBrowseTab({
   // The catalogue query's failure and loading states. They live with the catalogue section rather
   // than at the top of the page, since the hero and the personalised rows come from other endpoints
   // and survive this one being down; with that section off they move to Trending instead.
+  useShownInline(error, on('catalogue') || on('trending'))
   const catalogueStatus = error ? (
-    <Callout tone="warn" role="alert" icon={IconAlertTriangle} title={t`Catalogue unavailable`}>
+    <Callout tone="danger" role="alert" icon={IconAlertTriangle} title={t`Catalogue unavailable`}>
       <Stack gap="sm" align="flex-start">
         <Text size="sm">{errorText(error)}</Text>
         <Button

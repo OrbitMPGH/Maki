@@ -3,6 +3,7 @@ import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
+import { pastTheClaimWindow, toastsSaying } from '../../../.storybook/mocks/toasts'
 import { ReadingProfilesSection } from './ReadingProfilesSection'
 import { DEFAULT_PREFS } from '../../pages/reader/prefs'
 
@@ -114,10 +115,28 @@ export const NoProfiles: Story = {
 
 export const Loading: Story = {
   parameters: { msw: settingsMsw(http.get(api('/readingprofiles'), () => neverResolve())) },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelector('[aria-busy]')).not.toBeNull())
+    await expect(within(canvasElement).queryByText('Everything else')).toBeNull()
+  },
 }
 
 export const LoadFailed: Story = {
-  parameters: { msw: settingsMsw(http.get(api('/readingprofiles'), () => failWith(500))) },
+  parameters: { msw: settingsMsw(http.get(api('/readingprofiles'), () => failWith(500, 'Profiles table is locked'))) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load your reader profiles")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
+    await pastTheClaimWindow()
+    await expect(toastsSaying('Profiles table is locked')).toHaveLength(0)
+  },
+}
+
+/** Default lives in the reader settings, so their failure is the list's failure too. */
+export const ReaderSettingsFailed: Story = {
+  parameters: { msw: settingsMsw(http.get(api('/settings/reader'), () => failWith(500))) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load your reader profiles")).toBeVisible()
+  },
 }
 
 export const TapZoneFields: Story = {

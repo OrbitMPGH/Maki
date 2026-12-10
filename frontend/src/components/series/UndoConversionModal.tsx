@@ -116,6 +116,7 @@ export function UndoConversionModal({
           label={t`Also set this series to Never`}
           checked={setNever && !again}
           disabled={again}
+          description={again ? t`Not used when converting again.` : undefined}
           onChange={(e) => setSetNever(e.currentTarget.checked)}
         />
       </Stack>

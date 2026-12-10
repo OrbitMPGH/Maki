@@ -3,6 +3,7 @@ import { expect, waitFor } from 'storybook/test'
 import { delay, http, HttpResponse } from 'msw'
 import { api, failWith } from '../../.storybook/mocks/api'
 import { seriesMsw } from '../../.storybook/mocks/series'
+import { pastTheClaimWindow, toastsSaying } from '../../.storybook/mocks/toasts'
 import { SeriesTagsEditor } from './SeriesTagsEditor'
 
 const meta = {
@@ -62,5 +63,9 @@ export const SaveFails: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Edit' }))
     await userEvent.type(await canvas.findByLabelText('Your tags'), 'Weekend binge{Enter}')
+    // The reason stays under the tags, and is said once rather than also as a toast.
+    await expect(await canvas.findByText('Failed to update tags: Could not save')).toBeVisible()
+    await pastTheClaimWindow()
+    await expect(toastsSaying('Could not save')).toHaveLength(0)
   },
 }

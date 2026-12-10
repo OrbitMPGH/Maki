@@ -78,8 +78,9 @@ export const RestoreAnArchivedSeries: Story = {
     await expect(await canvas.findByText('Restore Lantern Keepers')).toBeVisible()
     await expect(canvas.queryByRole('switch', { name: /already in the library/ })).not.toBeInTheDocument()
     await userEvent.click(await canvas.findByRole('checkbox', { name: 'Restore Lantern Keepers' }))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Import 1 selected' }))
-    const dialog = await body.findByRole('dialog', { name: 'Import 1 folder?' })
+    // Every picked folder is a restore, so the button and the dialog say Restore throughout.
+    await userEvent.click(await canvas.findByRole('button', { name: 'Restore 1 selected' }))
+    const dialog = await body.findByRole('dialog', { name: 'Restore 1 folder?' })
     await expect(await within(dialog).findByRole('button', { name: 'Restore' })).toBeVisible()
   },
 }

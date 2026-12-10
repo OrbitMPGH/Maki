@@ -226,7 +226,10 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
             path: `/series/${s.id}`,
             alt: matchingAltTitle(
               s.displayTitle,
-              [s.title, s.originalTitle, ...(s.altTitles ?? []).map((a) => a.title)],
+              [
+                s.title, s.originalTitle,
+                ...(s.altTitleNames ?? s.altTitles?.map((a) => a.title) ?? []),
+              ],
               highlightTerms,
             ),
           }))

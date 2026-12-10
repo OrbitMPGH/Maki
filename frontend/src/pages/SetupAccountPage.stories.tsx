@@ -25,9 +25,12 @@ export const Default: Story = {
   },
 }
 
+/** The length rule waits until the field is left, not the first keystroke. */
 export const PasswordTooShort: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(await canvas.findByLabelText(/^password/i, { selector: 'input' }), 'short')
+    await expect(canvas.queryByText('Use at least 10 characters')).toBeNull()
+    await userEvent.tab()
     await expect(await canvas.findByText('Use at least 10 characters')).toBeVisible()
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Create account' })).toBeDisabled())
   },
@@ -36,7 +39,12 @@ export const PasswordTooShort: Story = {
 export const PasswordsDoNotMatch: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(await canvas.findByLabelText(/^password/i, { selector: 'input' }), PASSWORD)
-    await userEvent.type(await canvas.findByLabelText(/^confirm password/i), 'correct horse batter')
+    const confirm = await canvas.findByLabelText(/^confirm password/i)
+    // A correct start is not flagged while it is still being typed.
+    await userEvent.type(confirm, 'correct horse')
+    await expect(canvas.queryByText('Passwords do not match')).toBeNull()
+    await userEvent.type(confirm, ' batter')
+    await userEvent.tab()
     await expect(await canvas.findByText('Passwords do not match')).toBeVisible()
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Create account' })).toBeDisabled())
   },

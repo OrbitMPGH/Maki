@@ -52,3 +52,15 @@ export const Pill: Story = {
     await waitFor(() => expect(args.onDismiss).toHaveBeenCalled())
   },
 }
+
+/**
+ * A pool of one has nothing to flip through, so its title shows from the start of the roll. The
+ * test runner reduces motion, which skips the roll, so the play only checks the pick.
+ */
+export const OneCandidate: Story = {
+  args: { candidates: candidates.slice(0, 1) },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Feeling lucky' }))
+    await waitFor(() => expect(args.onPick).toHaveBeenCalledWith('30000'), { timeout: 6000 })
+  },
+}

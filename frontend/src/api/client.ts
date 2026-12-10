@@ -4,7 +4,7 @@ import { OFFLINE_CODE, OFFLINE_HEADER, QUEUED_HEADER } from '../pwa/contract'
 import { isUnreachable } from '../sw/net'
 import { getConnectivity, onConnectivityChange, setConnectivity } from '../lib/connectivity'
 
-interface InitializeInfo {
+export interface InitializeInfo {
   apiRoot: string
   /** True while the account the multi-user migration created has never been claimed. */
   setupNeeded: boolean

@@ -82,6 +82,9 @@ export default function LibrarySection({ range }: StatsSectionProps) {
   // Both charts on one band axis with the same ticks, so a step in Total sits over the bar that
   // made it and the gridlines line up. syncWithTicks drops the extra lines at the plot edges.
   const growthXAxis = statsXAxisProps(growthData.length)
+  // A series count has no fractions, so the axis must not tick at 0.5.
+  const growthYAxis =
+    growthMetric === 'series' ? { ...statsChartProps.yAxisProps, allowDecimals: false } : statsChartProps.yAxisProps
 
   const topSource = useMemo(() => {
     if (!stats?.sourceReliability.length) return null
@@ -228,6 +231,7 @@ export default function LibrarySection({ range }: StatsSectionProps) {
                   {...statsChartProps}
                   gridProps={statsGridProps}
                   xAxisProps={growthXAxis}
+                  yAxisProps={growthYAxis}
                   valueFormatter={growthMetric === 'size' ? formatBytes : undefined}
                   series={[{ name: 'Total', label: t`Total`, color: statsSeriesColor.you }]}
                 />
@@ -241,6 +245,7 @@ export default function LibrarySection({ range }: StatsSectionProps) {
                   {...statsChartProps}
                   gridProps={statsGridProps}
                   xAxisProps={growthXAxis}
+                  yAxisProps={growthYAxis}
                   valueFormatter={growthMetric === 'size' ? formatBytes : undefined}
                   series={[{ name: 'Added', label: t`Added`, color: statsSeriesColor.you }]}
                 />
