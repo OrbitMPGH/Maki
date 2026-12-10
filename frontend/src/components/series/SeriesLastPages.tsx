@@ -6,6 +6,7 @@ import { useLastPages } from '../../api/reader'
 import { scrollBehavior } from '../../lib/scrollBehavior'
 import { isMatureRating, lastPagesHintDue, useLastPagesOpen } from './heroViews'
 import { LastPageTiles, LastPagesWhere } from './LastPagesStrip'
+import { LastPagesWindow } from './LastPagesWindow'
 
 /**
  * The series page's Last pages: a segment joined to the Read button that opens a strip of the last
@@ -89,7 +90,7 @@ export function LastPagesSegment({ state }: { state: SeriesLastPagesState }) {
   )
 }
 
-/** The strip itself: a heading with where you stopped, a quiet Hide, and the tiles. */
+/** The strip itself: a heading with where you stopped, a quiet Hide, and the tiles, or the window for a webtoon. */
 export function LastPagesPanel({
   state,
   seriesId,
@@ -117,7 +118,11 @@ export function LastPagesPanel({
           <Trans>Hide</Trans>
         </button>
       </div>
-      <LastPageTiles data={state.data} rating={state.rating} scroll seriesId={seriesId} />
+      {state.data.strip ? (
+        <LastPagesWindow data={state.data} rating={state.rating} seriesId={seriesId} />
+      ) : (
+        <LastPageTiles data={state.data} rating={state.rating} scroll seriesId={seriesId} />
+      )}
     </div>
   )
 }

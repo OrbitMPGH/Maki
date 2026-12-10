@@ -4,7 +4,7 @@ import { useMediaQuery } from '@mantine/hooks'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { IconLayoutGrid, IconPhotoScan, IconX } from '../../lib/icons'
-import { useLastPages, useReadingMap } from '../../api/reader'
+import { type LastPagesDto, useLastPages, useReadingMap } from '../../api/reader'
 import type { HomeReadingItem } from '../../api/hooks'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { ListError, listState } from '../ui/ListState'
@@ -21,7 +21,8 @@ import {
 } from '../series/ChapterMap'
 import { CELL_STATES, CELL_WORDS } from '../series/SeriesChapterMap'
 import { LastPageTiles } from '../series/LastPagesStrip'
-import { type HomeHeroPanel, isMatureRating, useHomeHeroPanel } from '../series/heroViews'
+import { LastPagesWindow } from '../series/LastPagesWindow'
+import { chapterShare, type HomeHeroPanel, isMatureRating, useHomeHeroPanel } from '../series/heroViews'
 
 /** How long a panel takes to fade out before the card lets go of it. */
 const CLOSE_MS = 180
@@ -158,17 +159,25 @@ export function HomeHeroStage({ views }: { views: HomeHeroViews }) {
                 <IconPhotoScan size={16} aria-hidden />
                 <Trans>Last pages</Trans>
                 <span className="hhead-sub tnum">
-                  <PagesWhere chapterLabel={views.pages.chapterLabel} page={views.pages.page} finished={views.pages.finished} />
+                  <PagesWhere data={views.pages} />
                 </span>
               </span>
               <CloseChip onClose={() => views.close()} />
             </div>
-            <LastPageTiles
-              data={views.pages}
-              rating={views.mature ? (item.contentRating ?? null) : null}
-              scroll
-              seriesId={item.seriesId}
-            />
+            {views.pages.strip ? (
+              <LastPagesWindow
+                data={views.pages}
+                rating={views.mature ? (item.contentRating ?? null) : null}
+                seriesId={item.seriesId}
+              />
+            ) : (
+              <LastPageTiles
+                data={views.pages}
+                rating={views.mature ? (item.contentRating ?? null) : null}
+                scroll
+                seriesId={item.seriesId}
+              />
+            )}
           </div>
         )}
         {panel === 'map' && <HomeReadingMap views={views} />}
@@ -186,10 +195,15 @@ function CloseChip({ onClose }: { onClose: () => void }) {
   )
 }
 
-function PagesWhere({ chapterLabel, page, finished }: { chapterLabel: string; page: number; finished: boolean }) {
-  const chapter = serverChapterLabel(chapterLabel, false)
-  const pageNumber = page + 1
-  return finished ? <Trans>{chapter} finished</Trans> : <Trans>{chapter} · p. {pageNumber}</Trans>
+function PagesWhere({ data }: { data: LastPagesDto }) {
+  const chapter = serverChapterLabel(data.chapterLabel, false)
+  const pageNumber = data.page + 1
+  if (data.finished) return <Trans>{chapter} finished</Trans>
+  if (data.strip) {
+    const share = chapterShare(data)
+    return <Trans>{chapter} · {share} in</Trans>
+  }
+  return <Trans>{chapter} · p. {pageNumber}</Trans>
 }
 
 /**

@@ -1251,7 +1251,8 @@ public class ReaderController(
     /// <summary>
     /// The last pages read in a series, newest first, for the series page's and Home's Last pages
     /// strip. 204 when nothing in it has been read or none of it is on disk any more. Reads no pages:
-    /// the strip fetches each one from <c>chapter/{id}/thumb/{page}</c>.
+    /// the strip fetches each one from <c>chapter/{id}/thumb/{page}</c>, or, for a series read as a
+    /// strip, the full slices from <c>chapter/{id}/page/{page}</c>.
     /// </summary>
     [HttpGet("series/{seriesId:int}/last-pages")]
     public async Task<IActionResult> LastPages(
@@ -1261,6 +1262,7 @@ public class ReaderController(
             seriesId,
             count,
             async (chapterId, token) => (await reader.PageSliceAsync(chapterId, token))?.PageCount,
+            (await profiles.ResolveAsync(seriesId, ct)).Prefs,
             ct);
         return result is null ? NoContent() : Ok(result);
     }

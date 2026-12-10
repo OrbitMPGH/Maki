@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import type { LastPagesDto } from '../../api/reader'
+import { formatPercent } from '../../format'
 import { readStored, writeStored } from '../ui/viewPrefs'
 
 /**
@@ -79,4 +81,10 @@ export function useHomeHeroPanel(seriesId: number, mature: boolean): [HomeHeroPa
 export function isMatureRating(rating: string | null | undefined): boolean {
   const r = rating?.toLowerCase()
   return r === 'erotica' || r === 'pornographic'
+}
+
+/** How far into the chapter you stopped, counting each page as one step as the reader's rail does. */
+export function chapterShare(data: LastPagesDto): string {
+  const share = data.pageCount > 0 ? (data.page + data.offset) / data.pageCount : 0
+  return formatPercent(Math.min(0.99, Math.max(0.01, share)))
 }

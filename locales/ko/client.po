@@ -1264,6 +1264,10 @@ msgid "{cellDate}: nothing read"
 msgstr "{cellDate}: 읽은 내용 없음"
 
 #: src/components/home/ContinueHeroViews.tsx
+msgid "{chapter} · {share} in"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
 #: src/components/series/LastPagesStrip.tsx
 msgid "{chapter} · p. {pageNumber}"
 msgstr ""
@@ -1275,6 +1279,10 @@ msgstr ""
 
 #: src/components/series/LastPagesStrip.tsx
 msgid "{chapter} finished · {next} is next"
+msgstr ""
+
+#: src/components/series/LastPagesStrip.tsx
+msgid "{chapter}, {share} in"
 msgstr ""
 
 #: src/components/pageconversion/TargetSheet.tsx
@@ -2820,6 +2828,10 @@ msgstr "{missingWanted, plural, other {챕터 #개 다운로드}}"
 #, fuzzy
 msgid "{missingWanted, plural, one {Download # wanted chapter?} other {Download # wanted chapters?}}"
 msgstr "{missingWanted, plural, other {원하는 챕터 #개를 다운로드할까요?}}"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "{missingWanted} wanted"
+msgstr ""
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
@@ -6506,6 +6518,10 @@ msgstr "전체 기간"
 #, fuzzy
 msgid "All time"
 msgstr "전체 기간"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "All wanted"
+msgstr ""
 
 #: src/components/ImportListsSection.tsx
 #, fuzzy
@@ -14895,6 +14911,10 @@ msgstr "Kavita 등 리더가 챕터를 묶고 이름을 붙이는 데 도움을 
 msgid "Helps Kavita group these files with later downloads."
 msgstr "Kavita가 이 파일을 나중 다운로드와 묶는 데 도움을 줍니다."
 
+#: src/components/series/LastPagesWindow.tsx
+msgid "Here"
+msgstr ""
+
 #: src/components/layout/LayoutEditSurface.tsx
 #, fuzzy
 msgid "Hero"
@@ -22081,6 +22101,10 @@ msgstr "열기"
 
 #: src/components/series/LastPagesStrip.tsx
 msgid "Open {chapter} at page {pageNumber}"
+msgstr ""
+
+#: src/components/series/LastPagesWindow.tsx
+msgid "Open {chapter} where you stopped"
 msgstr ""
 
 #: src/components/TagBrowserModal.tsx

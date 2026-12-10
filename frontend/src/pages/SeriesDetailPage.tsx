@@ -256,6 +256,7 @@ import { useSeriesNotificationOptions } from '../components/ui/seriesNotificatio
 import { scrollBehavior } from '../lib/scrollBehavior'
 import { pageScrollTop, pageViewportHeight, scrollPageTo } from '../lib/pageScroll'
 import { LastPagesPanel, LastPagesSegment, useSeriesLastPages } from '../components/series/SeriesLastPages'
+import { useRowFold } from '../components/series/useRowFold'
 import { offersPermanentDelete, useRecycleBinDays } from '../api/recycleBin'
 import { PermanentDeleteFallback } from '../components/PermanentDeleteFallback'
 import { pwaSupported } from '../lib/pwa/serviceWorker'
@@ -667,9 +668,8 @@ function SeriesDetailBody() {
   const { data: readingStats } = useSeriesReadingStats(seriesId, readTracking && bundleReady)
   const { data: progressRows } = useSeriesReadProgress(seriesId, chaptersTabOpen)
   const { data: continueAt } = useContinueReading(seriesId, bundleReady)
-  // Between the band's two-column layout and 1440px the action row only fits on one line with
-  // Search releases as an icon (theme.css, `.hero-search-btn`).
-  const compactSearch = useMediaQuery('(min-width: 68.8125em) and (max-width: 89.99em)') ?? false
+  // The band's two-column layout, where the action row folds its labels to stay on one line.
+  const heroBeside = useMediaQuery('(min-width: 68.8125em)') ?? false
   const lastPages = useSeriesLastPages(seriesId, series?.contentRating, bundleReady && Boolean(continueAt))
   // Read opens this chapter, so its credit page search starts while the page is looked at.
   useEffect(() => {
@@ -2122,6 +2122,17 @@ function SeriesDetailBody() {
       // renders without its chapter number until something else changes the chapter list's identity.
       [chapters, chapterSummary?.nextChapter, continueAt?.chapterId, i18n.locale]
   )
+  // Folds in this order until the row fits: Search releases to its icon, "Download 9 wanted" to
+  // "9 wanted", the Read button to its chapter, then the download count alone. Each folded label
+  // keeps its full name as a tooltip and accessible name.
+  const actionRow = useRef<HTMLDivElement>(null)
+  const downloadName = missingWanted > 0 ? t`Download ${missingWanted} wanted` : t`Download all wanted`
+  const fold = useRowFold(
+    actionRow,
+    4,
+    `${nextChapter}|${continueAt?.page ?? -1}|${missingWanted}|${allWantedOnDisk}|${lastPages.available}|${i18n.locale}`,
+    heroBeside,
+  )
 
   // Arrived by a dice roll: offer another. Local state so a tab switch, which drops router state,
   // does not take the pill with it.
@@ -2872,6 +2883,7 @@ function SeriesDetailBody() {
       >
         <SeriesHero
             series={series}
+            actionsRef={actionRow}
             bundlePending={pageBundlePending}
             map={{ continueAt: continueAt ?? null, onShowChapter: showChapterInTable }}
             strip={
@@ -2896,6 +2908,15 @@ function SeriesDetailBody() {
             actions={
               <>
                 {continueAt && (() => {
+                  const readName =
+                    continueAt.page > 0
+                      ? nextChapter
+                        ? t`Continue reading ${nextChapter}`
+                        : t`Continue reading`
+                      : nextChapter
+                        ? t`Read ${nextChapter}`
+                        : t`Read`
+                  const readFolded = fold >= 3 && nextChapter !== null
                   const read = (
                     <Button
                         component={Link}
@@ -2903,14 +2924,11 @@ function SeriesDetailBody() {
                         size="md"
                         radius="md"
                         leftSection={<IconBook size={18} />}
+                        aria-label={readFolded ? readName : undefined}
+                        data-tip={readFolded ? readName : undefined}
+                        data-tip-delay={300}
                     >
-                      {continueAt.page > 0 ? (
-                          nextChapter ? <Trans>Continue reading {nextChapter}</Trans> : <Trans>Continue reading</Trans>
-                      ) : nextChapter ? (
-                          <Trans>Read {nextChapter}</Trans>
-                      ) : (
-                          <Trans>Read</Trans>
-                      )}
+                      {readFolded ? nextChapter : readName}
                     </Button>
                   )
                   // Joined to the button it belongs to only once something has been read.
@@ -2943,16 +2961,22 @@ function SeriesDetailBody() {
                             loading={searchMissing.isPending || downloadNext.isPending}
                             data-disabled={archived || undefined}
                             aria-disabled={archived || undefined}
+                            aria-label={fold >= 2 ? downloadName : undefined}
+                            data-tip={fold >= 2 && !archived ? downloadName : undefined}
+                            data-tip-delay={300}
                             onClick={() => {
                               if (!archived) requestQueueAllWanted()
                             }}
                         >
                           {/* The count is the point of the label: it says what the click will actually
-                        queue, so nobody has to open the Chapters tab to find out. */}
-                          {missingWanted > 0 ? (
-                              <Trans>Download {missingWanted} wanted</Trans>
+                        queue, so nobody has to open the Chapters tab to find out. Folded, the count
+                        is what stays. */}
+                          {fold >= 4 ? (
+                              missingWanted > 0 ? missingWanted : <Trans>All</Trans>
+                          ) : fold >= 2 ? (
+                              missingWanted > 0 ? <Trans>{missingWanted} wanted</Trans> : <Trans>All wanted</Trans>
                           ) : (
-                              <Trans>Download all wanted</Trans>
+                              downloadName
                           )}
                         </Button>
                         </HoverTooltip>
@@ -3005,8 +3029,9 @@ function SeriesDetailBody() {
                           radius="md"
                           leftSection={<IconSearch size={17} />}
                           className="hero-search-btn"
-                          aria-label={compactSearch ? t`Search releases` : undefined}
-                          data-tip={compactSearch && !archived ? t`Search releases` : undefined}
+                          aria-label={fold >= 1 ? t`Search releases` : undefined}
+                          data-tip={fold >= 1 && !archived ? t`Search releases` : undefined}
+                          data-folded={fold >= 1 || undefined}
                           data-tip-delay={300}
                           data-disabled={archived || undefined}
                           aria-disabled={archived || undefined}

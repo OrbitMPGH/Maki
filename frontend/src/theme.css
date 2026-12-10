@@ -13997,7 +13997,7 @@ button.import-plan-folder-head:hover {
 }
 .lp-tiles {
   --pg-veil: var(--hero-scrim, var(--app-bg));
-  --pg-w: 92px;
+  --pg-w: 124px;
   display: flex;
   gap: 10px;
   margin: -3px;
@@ -14135,6 +14135,126 @@ button.import-plan-folder-head:hover {
   background: var(--surface-hover);
   color: var(--ink-hi);
   font-weight: var(--fw-semibold);
+}
+/* --- A strip's window: the slices joined at full width, Here near the bottom ------------------------ */
+/* Portrait, so it reads top to bottom and holds more than one slice. */
+.lp-win-row {
+  --win-w: 280px;
+  --win-h: 360px;
+  width: min(100%, var(--win-w));
+}
+.lp-win {
+  --fade-t: 0px;
+  position: relative;
+  width: 100%;
+  height: var(--win-h);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--radius-surface);
+  /* Paper white under the slices: most strips are drawn on white, so a slow slice is not a hole. */
+  background: #fff;
+  box-shadow: 0 12px 26px -14px rgba(0, 0, 0, 0.9);
+  cursor: pointer;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-t), #000 100%);
+}
+.lp-win::-webkit-scrollbar {
+  display: none;
+}
+.lp-win[data-more-t] {
+  --fade-t: 28px;
+}
+/* The mask would hide an outline, so the ring is drawn on the row around it. */
+.lp-win:focus-visible {
+  outline: none;
+}
+.lp-win-row:has(> .lp-win:focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--brand-fg);
+  border-radius: calc(var(--radius-surface) + 4px);
+  pointer-events: none;
+}
+.lp-clip {
+  overflow: hidden;
+}
+.lp-slice {
+  position: relative;
+}
+.lp-slice:not([data-loaded]) {
+  min-height: 120px;
+  background: var(--surface-sunken);
+}
+.lp-slice img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* A credit banner fused into the slice is clipped off. Margin percentages follow the width, and --r
+   (set once the image loads) is its height over its width, so these are shares of its height. */
+.lp-slice[data-clip] {
+  overflow: hidden;
+}
+.lp-slice[data-clip] img {
+  margin-top: calc(var(--r, 0) * var(--ct) * -100%);
+  margin-bottom: calc(var(--r, 0) * var(--cb) * -100%);
+}
+.lp-cut {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  border-top: 2px dashed #fff;
+  /* A halo that follows the dashes, so the line reads on white art and on black. */
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
+  pointer-events: none;
+}
+.lp-cut i,
+.lp-here b {
+  position: absolute;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 0.6875rem;
+  font-style: normal;
+  font-weight: var(--fw-strong);
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.lp-cut i {
+  top: 4px;
+  left: 6px;
+  background: rgba(13, 13, 13, 0.88);
+  /* Fixed light ink: the label is dark on every theme, as the tile labels are. */
+  color: #e9ecef;
+}
+.lp-here {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 2px solid var(--brand);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+.lp-here b {
+  top: -11px;
+  right: 6px;
+  background: var(--brand);
+  color: var(--brand-on);
+}
+.lp-row[data-mature] .lp-slice img {
+  filter: blur(12px) brightness(0.7) saturate(0.8);
+}
+.lp-row[data-mature] :is(.lp-cut, .lp-here) {
+  visibility: hidden;
+}
+.lp-row[data-mature] .lp-win {
+  pointer-events: none;
+}
+.dstrip-wrap[data-open] .lp-win,
+.hstage[data-anim][data-open] .lp-win {
+  animation: pg-in 220ms var(--ease) both;
 }
 .dstrip-wrap[data-open] .pg {
   animation: pg-in 220ms var(--ease) both;
@@ -14610,8 +14730,8 @@ button.run-c {
     grid-row: 3;
   }
 }
-/* A narrow desktop keeps the action row on one line: a smaller poster, and Search releases as an
-   icon with its name in a tooltip (SeriesDetailPage sets both). */
+/* A narrow desktop gives the action row more room with a smaller poster; `useRowFold` folds its
+   labels for whatever is still too long. */
 @media (min-width: 68.8125em) and (max-width: 89.99em) {
   .series-page .series-hero:not([data-compact]) .series-hero-content {
     --open-w: 23rem;
@@ -14626,16 +14746,17 @@ button.run-c {
   .series-page .series-hero:not([data-compact]) .hero-actions {
     gap: 6px;
   }
-  .series-page .mantine-Button-root.hero-search-btn {
-    width: 42px;
-    padding-inline: 0;
-  }
-  .series-page .hero-search-btn .mantine-Button-label {
-    display: none;
-  }
-  .series-page .hero-search-btn .mantine-Button-section {
-    margin: 0;
-  }
+}
+/* Folded by `useRowFold` when the action row would wrap: Search releases as its icon, its name in a tooltip. */
+.series-page .mantine-Button-root.hero-search-btn[data-folded] {
+  width: 42px;
+  padding-inline: 0;
+}
+.series-page .hero-search-btn[data-folded] .mantine-Button-label {
+  display: none;
+}
+.series-page .hero-search-btn[data-folded] .mantine-Button-section {
+  margin: 0;
 }
 @media (min-width: 90em) {
   .series-page .series-hero:not([data-compact]) .series-hero-content {
@@ -14768,6 +14889,9 @@ button.run-c {
   --pg-veil: var(--hero-card, var(--surface));
   --pg-w: 146px;
 }
+.hpanel .lp-win-row {
+  --win-h: 300px;
+}
 .hpanel-map {
   width: min(100%, 760px);
 }
@@ -14831,6 +14955,39 @@ button.run-c {
     margin-top: 0;
   }
 }
+/* Beside the text, a strip's window takes the height the poster and copy already give the card (up
+   to the series page's 360px), so opening it never makes the card taller. Its own height counts for
+   nothing while the row is sized (`height: 0`), and `min-height` then fills what the row became. */
+@container continue-card (min-width: 95rem) {
+  .continue-lead .continue-hero[data-glance] .hstage:has(.lp-win) {
+    align-self: stretch;
+  }
+  .continue-lead .continue-hero[data-glance] .hstage:has(.lp-win) .hstage-in {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .continue-lead .continue-hero[data-glance] .hstage:has(.lp-win) .hpanel {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .continue-lead .continue-hero[data-glance] .hstage:has(.lp-win) .lp-win {
+    height: 0;
+    min-height: min(100%, 360px);
+  }
+}
+@container continue-card (min-width: 71rem) {
+  .continue-lead .continue-hero:not([data-glance]) .hstage:has(.lp-win) {
+    align-self: stretch;
+  }
+  .continue-lead .continue-hero:not([data-glance]) .hstage:has(.lp-win) .hstage-in {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .continue-lead .continue-hero:not([data-glance]) .hstage:has(.lp-win) .hpanel {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .continue-lead .continue-hero:not([data-glance]) .hstage:has(.lp-win) .lp-win {
+    height: 0;
+    min-height: min(100%, 360px);
+  }
+}
 /* Phone: the pills stay under the chapter line, and the panel opens under the buttons. */
 @container continue-lead (max-width: 35.99rem) {
   .home-pills {
@@ -14850,6 +15007,13 @@ button.run-c {
   .hpanel .m-chip.quiet {
     height: 44px;
     padding: 0 12px;
+  }
+  .hpanel:has(.lp-win) {
+    width: 100%;
+  }
+  .hpanel .lp-win-row {
+    --win-w: 100%;
+    --win-h: 300px;
   }
   .hpanel .lp-tiles {
     --pg-w: 104px;
@@ -14918,6 +15082,10 @@ button.run-c {
   .dstrip .lp-tiles::-webkit-scrollbar {
     display: none;
   }
+  .dstrip .lp-win-row {
+    --win-w: 100%;
+    --win-h: 300px;
+  }
 }
 
 /* Reduced motion: nothing lifts or scales, and the height and entrance animations go too. */
@@ -14927,7 +15095,7 @@ button.run-c {
 :root[data-reduce-motion] .cmap .run-c:hover {
   scale: none;
 }
-:root[data-reduce-motion] :is(.pg, .cmap-row, .run-c) {
+:root[data-reduce-motion] :is(.pg, .lp-win, .cmap-row, .run-c) {
   animation: none;
 }
 

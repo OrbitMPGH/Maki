@@ -4,6 +4,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { IconEyeOff } from '../../lib/icons'
 import { pageUrlNow, readerPageHref, type LastPagesDto } from '../../api/reader'
 import { serverChapterLabel } from '../../format'
+import { chapterShare } from './heroViews'
 import { useLabel } from '../../i18n-context'
 import { contentRatingVisual } from '../ui/status'
 
@@ -29,10 +30,7 @@ export function LastPageTiles({
   seriesId: number
 }) {
   const { t } = useLingui()
-  const label = useLabel()
   const mature = rating !== null
-  const ratingVisual = contentRatingVisual(rating)
-  const ratingName = ratingVisual ? label(ratingVisual.label) : t`Mature`
   const [revealed, setRevealed] = useState<number | null>(null)
   const hidden = mature && revealed !== seriesId
   const rowRef = useRef<HTMLDivElement>(null)
@@ -81,32 +79,53 @@ export function LastPageTiles({
         })}
       </div>
       {hidden && (
-        <button
-          type="button"
-          className="pg-gate"
-          onClick={() => {
+        <PagesGate
+          rating={rating}
+          onShow={() => {
             setRevealed(seriesId)
             requestAnimationFrame(() => firstTile.current?.focus())
           }}
-        >
-          <IconEyeOff size={16} aria-hidden />
-          <Trans>{ratingName}, pages hidden</Trans>
-          <b>
-            <Trans>Show</Trans>
-          </b>
-        </button>
+        />
       )}
     </div>
   )
 }
 
-/** "Ch. 142, page 17 of 44", or "Ch. 120 finished · Ch. 121 is next" once that chapter is done. */
+/** "Erotica, pages hidden · Show" over a mature series' blurred pages. */
+export function PagesGate({ rating, onShow }: { rating: string | null; onShow: () => void }) {
+  const { t } = useLingui()
+  const label = useLabel()
+  const ratingVisual = contentRatingVisual(rating)
+  const ratingName = ratingVisual ? label(ratingVisual.label) : t`Mature`
+  return (
+    <button type="button" className="pg-gate" onClick={onShow}>
+      <IconEyeOff size={16} aria-hidden />
+      <Trans>{ratingName}, pages hidden</Trans>
+      <b>
+        <Trans>Show</Trans>
+      </b>
+    </button>
+  )
+}
+
+/**
+ * "Ch. 142, page 17 of 44", or "Ch. 120 finished · Ch. 121 is next" once that chapter is done. A
+ * strip's slices are not pages anyone counts, so it says how far in you are: "Ch. 11, 2% in".
+ */
 export function LastPagesWhere({ data, next }: { data: LastPagesDto; next: string | null }) {
   const chapter = serverChapterLabel(data.chapterLabel, false)
   const page = data.page + 1
   const pageCount = data.pageCount
   if (data.finished) {
     return next ? <Trans>{chapter} finished · {next} is next</Trans> : <Trans>{chapter} finished</Trans>
+  }
+  if (data.strip) {
+    const share = chapterShare(data)
+    return (
+      <Trans>
+        {chapter}, {share} in
+      </Trans>
+    )
   }
   return (
     <Trans>

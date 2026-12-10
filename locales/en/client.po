@@ -1058,6 +1058,10 @@ msgid "{cellDate}: nothing read"
 msgstr "{cellDate}: nothing read"
 
 #: src/components/home/ContinueHeroViews.tsx
+msgid "{chapter} · {share} in"
+msgstr "{chapter} · {share} in"
+
+#: src/components/home/ContinueHeroViews.tsx
 #: src/components/series/LastPagesStrip.tsx
 msgid "{chapter} · p. {pageNumber}"
 msgstr "{chapter} · p. {pageNumber}"
@@ -1070,6 +1074,10 @@ msgstr "{chapter} finished"
 #: src/components/series/LastPagesStrip.tsx
 msgid "{chapter} finished · {next} is next"
 msgstr "{chapter} finished · {next} is next"
+
+#: src/components/series/LastPagesStrip.tsx
+msgid "{chapter}, {share} in"
+msgstr "{chapter}, {share} in"
 
 #: src/components/pageconversion/TargetSheet.tsx
 msgid "{chapter}, page {page}"
@@ -2327,6 +2335,10 @@ msgstr "{missingWanted, plural, one {Download # chapter} other {Download # chapt
 #: src/pages/SeriesDetailPage.tsx
 msgid "{missingWanted, plural, one {Download # wanted chapter?} other {Download # wanted chapters?}}"
 msgstr "{missingWanted, plural, one {Download # wanted chapter?} other {Download # wanted chapters?}}"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "{missingWanted} wanted"
+msgstr "{missingWanted} wanted"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 msgid "{monitorShort}, {profileName}"
@@ -5443,6 +5455,10 @@ msgstr "all time"
 #: src/pages/StatsPage.tsx
 msgid "All time"
 msgstr "All time"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "All wanted"
+msgstr "All wanted"
 
 #: src/components/ImportListsSection.tsx
 msgid "All: every chapter. Smart: only the next few ahead of your reading. Main only: skips specials."
@@ -12374,6 +12390,10 @@ msgstr "Helps Kavita and other readers group and name chapters."
 msgid "Helps Kavita group these files with later downloads."
 msgstr "Helps Kavita group these files with later downloads."
 
+#: src/components/series/LastPagesWindow.tsx
+msgid "Here"
+msgstr "Here"
+
 #: src/components/layout/LayoutEditSurface.tsx
 msgid "Hero"
 msgstr "Hero"
@@ -18274,6 +18294,10 @@ msgstr "Open"
 #: src/components/series/LastPagesStrip.tsx
 msgid "Open {chapter} at page {pageNumber}"
 msgstr "Open {chapter} at page {pageNumber}"
+
+#: src/components/series/LastPagesWindow.tsx
+msgid "Open {chapter} where you stopped"
+msgstr "Open {chapter} where you stopped"
 
 #: src/components/TagBrowserModal.tsx
 msgid "Open {label}"

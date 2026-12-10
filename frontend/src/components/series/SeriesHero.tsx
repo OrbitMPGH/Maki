@@ -1,4 +1,4 @@
-import {type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState} from 'react'
+import {type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, useEffect, useMemo, useRef, useState} from 'react'
 import {
     ActionIcon,
     Box,
@@ -68,6 +68,7 @@ export function SeriesHero({
                                onSetReadingStatus,
                                onFinalize,
                                actions,
+                               actionsRef,
                                tabs,
                                readUpTo = null,
                                nextChapter = null,
@@ -84,6 +85,8 @@ export function SeriesHero({
     /** Makes a "so far" score the rating. */
     onFinalize: () => void
     actions: ReactNode
+    /** The row the actions sit in, for measuring whether they fit on one line. */
+    actionsRef?: Ref<HTMLDivElement>
     tabs: ReactNode
     /** Highest chapter number read, for the counts popover. */
     readUpTo?: number | null
@@ -392,7 +395,7 @@ export function SeriesHero({
                                 )}
                             </div>
 
-                            <div className="series-hero-actions hero-actions">{actions}</div>
+                            <div ref={actionsRef} className="series-hero-actions hero-actions">{actions}</div>
                         </div>
                     </Group>
                     {strip && (

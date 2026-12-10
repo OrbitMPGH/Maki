@@ -13,6 +13,8 @@ const strip: LastPagesDto = {
   finished: false,
   contentRating: 'erotica',
   pages: [4, 3, 2].map((page, i) => ({ chapterId: 1132, chapterLabel: 'Ch.132', page, here: i === 0 })),
+  offset: 0,
+  strip: false,
 }
 
 const meta = {

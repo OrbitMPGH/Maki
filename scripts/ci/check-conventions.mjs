@@ -98,6 +98,10 @@ const twins = [
     constant('frontend/src/pages/reader/ContinuousView.tsx', /const ENHANCE_MAX_PAGES = (\d+)/),
     constant('src/Maki.Api/Services/Upscaling/UpscaleQueue.cs', /const int MaxPendingPerUser = (\d+)/),
   ]],
+  ['webtoon tall ratio', [
+    constant('frontend/src/pages/reader/pageShape.ts', /const TALL_RATIO = ([\d.]+)/),
+    constant('src/Maki.Api/Services/ReadingTrailService.cs', /const double TallRatio = ([\d.]+)/),
+  ]],
 ]
 for (const [name, values] of twins) {
   if (values.some((v) => v === undefined) || new Set(values).size !== 1) fail('twins', `${name} differs or was not found: ${values.join(' / ')}`)

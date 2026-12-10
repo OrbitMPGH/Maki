@@ -431,11 +431,22 @@ export interface LastPageDto {
   /** Rendered server-side; `serverChapterLabel` turns it into the house form. */
   chapterLabel: string
   page: number
-  /** The page you stopped on, or the last page of a finished chapter. */
+  /**
+   * The page you stopped on, or the last page of a finished chapter. When that is a credit page the
+   * strip leaves out, the nearest page shown before it, which can be in the chapter before.
+   */
   here: boolean
+  /** The first page of its chapter shown, after any credit pages left out. Absent: page 0 is. */
+  first?: boolean
+  /** The share of the page from its top, then from its bottom, that is a credit banner fused into it. */
+  clipTop?: number
+  clipBottom?: number
 }
 
-/** Where you left off and the pages just before it, newest first. */
+/**
+ * Where you left off and the pages just before it, newest first. Credit, ad and notice pages a stored
+ * credit answer names are left out; `page` and `offset` still say where you stopped.
+ */
 export interface LastPagesDto {
   chapterId: number
   chapterLabel: string
@@ -445,6 +456,10 @@ export interface LastPagesDto {
   finished: boolean
   contentRating: string | null
   pages: LastPageDto[]
+  /** How far down `page` you stopped, 0 to 1: the strip offset the reader saved, or 1 once finished. */
+  offset: number
+  /** The series reads as one long strip (the reader would open it in Continuous), so its pages are slices. */
+  strip: boolean
 }
 
 /**

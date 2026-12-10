@@ -113,6 +113,8 @@ const lastPagesMsw = [
       pages: [
         ...Array.from({ length: 12 }, (_, i) => ({ chapterId: lead.chapterId, chapterLabel: 'Ch.132', page: 11 - i, here: i === 0 })),
       ].slice(0, 9),
+      offset: 0,
+      strip: false,
     }),
   ),
   http.get(api('/reader/series/:id/reading-map'), () =>

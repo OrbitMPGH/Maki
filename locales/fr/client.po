@@ -1264,6 +1264,10 @@ msgid "{cellDate}: nothing read"
 msgstr "{cellDate} : rien de lu"
 
 #: src/components/home/ContinueHeroViews.tsx
+msgid "{chapter} · {share} in"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
 #: src/components/series/LastPagesStrip.tsx
 msgid "{chapter} · p. {pageNumber}"
 msgstr ""
@@ -1275,6 +1279,10 @@ msgstr ""
 
 #: src/components/series/LastPagesStrip.tsx
 msgid "{chapter} finished · {next} is next"
+msgstr ""
+
+#: src/components/series/LastPagesStrip.tsx
+msgid "{chapter}, {share} in"
 msgstr ""
 
 #: src/components/pageconversion/TargetSheet.tsx
@@ -2820,6 +2828,10 @@ msgstr "{missingWanted, plural, one {Télécharger # chapitre} many {Télécharg
 #, fuzzy
 msgid "{missingWanted, plural, one {Download # wanted chapter?} other {Download # wanted chapters?}}"
 msgstr "{missingWanted, plural, one {Télécharger # chapitre demandé ?} many {Télécharger # chapitres demandés ?} other {Télécharger # chapitres demandés ?}}"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "{missingWanted} wanted"
+msgstr ""
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
@@ -6615,6 +6627,10 @@ msgstr "depuis toujours"
 #, fuzzy
 msgid "All time"
 msgstr "Depuis toujours"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "All wanted"
+msgstr ""
 
 #: src/components/ImportListsSection.tsx
 #, fuzzy
@@ -15038,6 +15054,10 @@ msgstr "Aide Kavita et les autres lecteurs à regrouper et nommer les chapitres.
 msgid "Helps Kavita group these files with later downloads."
 msgstr "Aide Kavita à regrouper ces fichiers avec les téléchargements suivants."
 
+#: src/components/series/LastPagesWindow.tsx
+msgid "Here"
+msgstr ""
+
 #: src/components/layout/LayoutEditSurface.tsx
 #, fuzzy
 msgid "Hero"
@@ -22238,6 +22258,10 @@ msgstr "Ouvrir"
 
 #: src/components/series/LastPagesStrip.tsx
 msgid "Open {chapter} at page {pageNumber}"
+msgstr ""
+
+#: src/components/series/LastPagesWindow.tsx
+msgid "Open {chapter} where you stopped"
 msgstr ""
 
 #: src/components/TagBrowserModal.tsx
