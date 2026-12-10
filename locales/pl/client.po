@@ -640,12 +640,6 @@ msgstr "{0, plural, one {Nie udało się usunąć # pliku, sprawdź dziennik} fe
 msgid "{0, plural, one {Couldn't finish # file, check the log} other {Couldn't finish # files, check the log}}"
 msgstr "{0, plural, one {Nie udało się dokończyć # pliku, sprawdź dziennik} few {Nie udało się dokończyć # pliki, sprawdź dziennik} many {Nie udało się dokończyć # plików, sprawdź dziennik} other {Nie udało się dokończyć # pliku, sprawdź dziennik}}"
 
-#. placeholder {0}: deleting.entries.length
-#: src/components/settings/RecycleBinModal.tsx
-#, fuzzy
-msgid "{0, plural, one {Delete # file permanently?} other {Delete # files permanently?}}"
-msgstr "{0, plural, one {Usunąć # plik na zawsze?} few {Usunąć # pliki na zawsze?} many {Usunąć # plików na zawsze?} other {Usunąć # pliku na zawsze?}}"
-
 #. placeholder {0}: result.done
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -693,11 +687,6 @@ msgstr "{0, plural, one {Importuj # plik} few {Importuj # pliki} many {Importuj 
 #, fuzzy
 msgid "{0, plural, one {Import # series} other {Import # series}}"
 msgstr "{0, plural, one {Importuj # serię} few {Importuj # serie} many {Importuj # serii} other {Importuj # serii}}"
-
-#. placeholder {0}: records.length
-#: src/components/settings/OfflineReadingSection.tsx
-msgid "{0, plural, one {Its saved chapter, {size}, leaves this device and has to be saved again to read offline. Nothing changes on the server.} other {Its # saved chapters, {size}, leave this device and have to be saved again to read offline. Nothing changes on the server.}}"
-msgstr ""
 
 #. placeholder {0}: r.cleared
 #: src/pages/SeriesDetailPage.tsx
@@ -813,11 +802,6 @@ msgstr "{0, plural, one {Przeczytano # rozdział} few {Przeczytano # rozdziały}
 #, fuzzy
 msgid "{0, plural, one {Refreshed, # new chapter} other {Refreshed, # new chapters}}"
 msgstr "{0, plural, one {Odświeżono, # nowy rozdział} few {Odświeżono, # nowe rozdziały} many {Odświeżono, # nowych rozdziałów} other {Odświeżono, # nowego rozdziału}}"
-
-#. placeholder {0}: records.length
-#: src/components/settings/OfflineReadingSection.tsx
-msgid "{0, plural, one {Remove # chapter} other {Remove # chapters}}"
-msgstr ""
 
 #. placeholder {0}: r.deleted
 #: src/pages/SeriesDetailPage.tsx
@@ -1271,6 +1255,14 @@ msgstr "{chapter}, strona {page}"
 #, fuzzy
 msgid "{chapterCount, plural, one {# chapter} other {# chapters}}"
 msgstr "{chapterCount, plural, one {# rozdział} few {# rozdziały} many {# rozdziałów} other {# rozdziału}}"
+
+#: src/components/OfflineRemoval.tsx
+msgid "{chapterCount, plural, one {Its saved chapter, {size}, leaves this device and has to be saved again to read offline. Nothing changes on the server.} other {Its # saved chapters, {size}, leave this device and have to be saved again to read offline. Nothing changes on the server.}}"
+msgstr ""
+
+#: src/components/OfflineRemoval.tsx
+msgid "{chapterCount, plural, one {Remove # chapter} other {Remove # chapters}}"
+msgstr ""
 
 #: src/components/pageconversion/SplitPreview.tsx
 #, fuzzy
@@ -1841,6 +1833,10 @@ msgstr "{deleted, plural, one {Usunięto # zbędną kopię} few {Usunięto # zb�
 #, fuzzy
 msgid "{deletedCount} deleted, {failedCount} refused:"
 msgstr "{deletedCount} usunięto, {failedCount} odrzucono:"
+
+#: src/components/settings/RecycleBinModal.tsx
+msgid "{deletingCount, plural, one {Delete # file permanently?} other {Delete # files permanently?}}"
+msgstr ""
 
 #: src/components/TagManagerModal.tsx
 msgid "{deletingSeriesCount, plural, one {It comes off # series. This can't be undone.} other {It comes off # series. This can't be undone.}}"
@@ -8626,6 +8622,10 @@ msgstr "Rozdział"
 msgid "Chapter {0}"
 msgstr "Rozdział {0}"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Chapter {chapterId}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Chapter {chapterId}: {pageCount, plural, one {# page} other {# pages}}"
@@ -10581,6 +10581,10 @@ msgstr "Nie udało się wstrzymać pobierania"
 msgid "Couldn't preview the renames"
 msgstr ""
 
+#: src/pages/ActivityPage.tsx
+msgid "Couldn't put {itemName} back in the queue."
+msgstr ""
+
 #: src/components/RatingImportModal.tsx
 #, fuzzy
 msgid "Couldn't reach {label}."
@@ -11168,9 +11172,8 @@ msgstr "Definicja"
 msgid "Delete"
 msgstr "Usuń"
 
-#. placeholder {0}: deleting.label
 #: src/components/TagManagerModal.tsx
-msgid "Delete {0}?"
+msgid "Delete {deletingLabel}?"
 msgstr ""
 
 #: src/components/NotificationsSection.tsx
@@ -12820,9 +12823,8 @@ msgstr "Każdy plik"
 msgid "Every file already meets the cutoff"
 msgstr "Każdy plik już spełnia próg"
 
-#. placeholder {0}: deleting?.title
 #: src/components/settings/RecycleBinModal.tsx
-msgid "Every file from {0} in the bin goes from disk. This can't be undone."
+msgid "Every file from {deletingTitle} in the bin goes from disk. This can't be undone."
 msgstr ""
 
 #: src/pages/settings/PageConversionSection.tsx
@@ -24877,7 +24879,7 @@ msgstr "Usuń {seedTitle}"
 msgid "Remove {seriesTitle} from this device"
 msgstr "Usuń {seriesTitle} z tego urządzenia"
 
-#: src/components/settings/OfflineReadingSection.tsx
+#: src/components/OfflineRemoval.tsx
 msgid "Remove {seriesTitle} from this device?"
 msgstr ""
 
@@ -25150,7 +25152,11 @@ msgstr "Usuń kciuk w górę"
 msgid "Removed"
 msgstr "Usunięte"
 
-#: src/components/settings/OfflineReadingSection.tsx
+#: src/pages/ActivityPage.tsx
+msgid "Removed {itemName} from the queue."
+msgstr ""
+
+#: src/components/OfflineRemoval.tsx
 msgid "Removed {label} of {seriesTitle} from this device."
 msgstr ""
 
@@ -32510,7 +32516,7 @@ msgstr "Podkreślenie (_)"
 #: src/components/import/RecentImports.tsx
 #: src/components/series/UndoConversionModal.tsx
 #: src/components/settings/KeyboardShortcutsSection.tsx
-#: src/components/settings/OfflineReadingSection.tsx
+#: src/lib/toast.tsx
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx

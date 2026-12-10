@@ -641,12 +641,6 @@ msgstr "{0, plural, other {파일 #개를 삭제하지 못했습니다. 로그�
 msgid "{0, plural, one {Couldn't finish # file, check the log} other {Couldn't finish # files, check the log}}"
 msgstr "{0, plural, other {파일 #개를 끝내지 못했습니다. 로그를 확인하세요.}}"
 
-#. placeholder {0}: deleting.entries.length
-#: src/components/settings/RecycleBinModal.tsx
-#, fuzzy
-msgid "{0, plural, one {Delete # file permanently?} other {Delete # files permanently?}}"
-msgstr "{0, plural, other {파일 #개를 영구 삭제할까요?}}"
-
 #. placeholder {0}: result.done
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -694,11 +688,6 @@ msgstr "{0, plural, other {파일 #개 가져오기}}"
 #, fuzzy
 msgid "{0, plural, one {Import # series} other {Import # series}}"
 msgstr "{0, plural, other {시리즈 #개 가져오기}}"
-
-#. placeholder {0}: records.length
-#: src/components/settings/OfflineReadingSection.tsx
-msgid "{0, plural, one {Its saved chapter, {size}, leaves this device and has to be saved again to read offline. Nothing changes on the server.} other {Its # saved chapters, {size}, leave this device and have to be saved again to read offline. Nothing changes on the server.}}"
-msgstr ""
 
 #. placeholder {0}: r.cleared
 #: src/pages/SeriesDetailPage.tsx
@@ -814,11 +803,6 @@ msgstr "{0, plural, other {챕터 #개 읽음}}"
 #, fuzzy
 msgid "{0, plural, one {Refreshed, # new chapter} other {Refreshed, # new chapters}}"
 msgstr "{0, plural, other {새로 추가된 챕터 #개, 새로 고침 완료}}"
-
-#. placeholder {0}: records.length
-#: src/components/settings/OfflineReadingSection.tsx
-msgid "{0, plural, one {Remove # chapter} other {Remove # chapters}}"
-msgstr ""
 
 #. placeholder {0}: r.deleted
 #: src/pages/SeriesDetailPage.tsx
@@ -1272,6 +1256,14 @@ msgstr "{chapter}, {page} 페이지"
 #, fuzzy
 msgid "{chapterCount, plural, one {# chapter} other {# chapters}}"
 msgstr "{chapterCount, plural, other {챕터 #개}}"
+
+#: src/components/OfflineRemoval.tsx
+msgid "{chapterCount, plural, one {Its saved chapter, {size}, leaves this device and has to be saved again to read offline. Nothing changes on the server.} other {Its # saved chapters, {size}, leave this device and have to be saved again to read offline. Nothing changes on the server.}}"
+msgstr ""
+
+#: src/components/OfflineRemoval.tsx
+msgid "{chapterCount, plural, one {Remove # chapter} other {Remove # chapters}}"
+msgstr ""
 
 #: src/components/pageconversion/SplitPreview.tsx
 #, fuzzy
@@ -1842,6 +1834,10 @@ msgstr "{deleted, plural, other {여분 사본 #개 삭제함}}"
 #, fuzzy
 msgid "{deletedCount} deleted, {failedCount} refused:"
 msgstr "{deletedCount}개 삭제됨, {failedCount}개 거부됨:"
+
+#: src/components/settings/RecycleBinModal.tsx
+msgid "{deletingCount, plural, one {Delete # file permanently?} other {Delete # files permanently?}}"
+msgstr ""
 
 #: src/components/TagManagerModal.tsx
 msgid "{deletingSeriesCount, plural, one {It comes off # series. This can't be undone.} other {It comes off # series. This can't be undone.}}"
@@ -8505,6 +8501,10 @@ msgstr "챕터"
 msgid "Chapter {0}"
 msgstr "챕터 {0}"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Chapter {chapterId}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Chapter {chapterId}: {pageCount, plural, one {# page} other {# pages}}"
@@ -10449,6 +10449,10 @@ msgstr "다운로드를 일시 정지하지 못했습니다"
 msgid "Couldn't preview the renames"
 msgstr ""
 
+#: src/pages/ActivityPage.tsx
+msgid "Couldn't put {itemName} back in the queue."
+msgstr ""
+
 #: src/components/RatingImportModal.tsx
 #, fuzzy
 msgid "Couldn't reach {label}."
@@ -11036,9 +11040,8 @@ msgstr "정의"
 msgid "Delete"
 msgstr "삭제"
 
-#. placeholder {0}: deleting.label
 #: src/components/TagManagerModal.tsx
-msgid "Delete {0}?"
+msgid "Delete {deletingLabel}?"
 msgstr ""
 
 #: src/components/NotificationsSection.tsx
@@ -12686,9 +12689,8 @@ msgstr "모든 파일"
 msgid "Every file already meets the cutoff"
 msgstr "모든 파일이 이미 컷오프를 충족합니다"
 
-#. placeholder {0}: deleting?.title
 #: src/components/settings/RecycleBinModal.tsx
-msgid "Every file from {0} in the bin goes from disk. This can't be undone."
+msgid "Every file from {deletingTitle} in the bin goes from disk. This can't be undone."
 msgstr ""
 
 #: src/pages/settings/PageConversionSection.tsx
@@ -24720,7 +24722,7 @@ msgstr "{seedTitle} 제거"
 msgid "Remove {seriesTitle} from this device"
 msgstr "이 기기에서 {seriesTitle} 제거"
 
-#: src/components/settings/OfflineReadingSection.tsx
+#: src/components/OfflineRemoval.tsx
 msgid "Remove {seriesTitle} from this device?"
 msgstr ""
 
@@ -24993,7 +24995,11 @@ msgstr "좋아요 취소"
 msgid "Removed"
 msgstr "제거됨"
 
-#: src/components/settings/OfflineReadingSection.tsx
+#: src/pages/ActivityPage.tsx
+msgid "Removed {itemName} from the queue."
+msgstr ""
+
+#: src/components/OfflineRemoval.tsx
 msgid "Removed {label} of {seriesTitle} from this device."
 msgstr ""
 
@@ -32298,7 +32304,7 @@ msgstr "밑줄 (_)"
 #: src/components/import/RecentImports.tsx
 #: src/components/series/UndoConversionModal.tsx
 #: src/components/settings/KeyboardShortcutsSection.tsx
-#: src/components/settings/OfflineReadingSection.tsx
+#: src/lib/toast.tsx
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
