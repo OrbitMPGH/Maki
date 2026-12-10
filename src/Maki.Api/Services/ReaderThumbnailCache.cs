@@ -24,12 +24,12 @@ public sealed class ReaderThumbnailCache(AppPaths paths, ReaderService reader, I
     internal static byte[] Render(Stream page) => ImageCodec.JpegThumbnail(page, ThumbnailWidth, 80, enlarge: true);
 
     /// <summary>
-    /// The strip's WebP thumbnail. Effort 2 encodes a 200 px page 2.3 to 2.9 times faster than the default 4,
+    /// The strip's WebP thumbnail. Effort 1 encodes a 200 px page ~3x faster than the default 4,
     /// and at this size the few percent it adds is a few hundred bytes.
     /// </summary>
-    internal static byte[] RenderWebp(byte[] page) => ImageCodec.WebpThumbnail(page, ThumbnailWidth, 78, enlarge: true, effort: 2);
+    internal static byte[] RenderWebp(byte[] page) => ImageCodec.WebpThumbnail(page, ThumbnailWidth, 78, enlarge: true, effort: 1);
 
-    internal static byte[] RenderWebp(Stream page) => ImageCodec.WebpThumbnail(page, ThumbnailWidth, 78, enlarge: true, effort: 2);
+    internal static byte[] RenderWebp(Stream page) => ImageCodec.WebpThumbnail(page, ThumbnailWidth, 78, enlarge: true, effort: 1);
 
     /// <summary>
     /// The cached thumbnail of a page, rendered on the first request. <paramref name="page"/> is
@@ -88,7 +88,7 @@ public sealed class ReaderThumbnailCache(AppPaths paths, ReaderService reader, I
             // of concurrent requests, each decoding a full page to produce a 200px JPEG, and
             // nothing else in this path bounds them. The source page is opened inside the gate
             // too, so a request queued behind it holds no page buffer until its turn comes.
-            await ImageWorkGate.RunAsync(async () =>
+            await ImageWorkGate.RunThumbnailAsync(async () =>
             {
                 var source = fullCached is not null
                     ? File.OpenRead(fullCached)
