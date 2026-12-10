@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactElement, type ReactNode } from 'react'
 import { Popover } from '@mantine/core'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -63,8 +63,8 @@ const CLOSE_DELAY = 150
 /**
  * Wraps something that carries glossary words in the hover card. A mouse opens it on hover and it
  * stays open while the pointer is over the word or the card, so a long card can be read at any
- * zoom. A tap toggles it, keyboard focus opens it, Escape and a click elsewhere close it. Screen
- * readers get the meanings as the element's description.
+ * zoom. A tap, Enter or Space toggles it, keyboard focus opens it, Escape and a click elsewhere close
+ * it. Screen readers get the meanings as the element's description.
  */
 export function GlossaryTip({
   entries,
@@ -77,6 +77,7 @@ export function GlossaryTip({
   children: ReactElement
 }) {
   const description = useDescription(entries, note)
+  const descriptionId = useId()
   const [opened, setOpened] = useState(false)
   const timer = useRef<number | undefined>(undefined)
   const pointer = useRef('mouse')
@@ -113,8 +114,9 @@ export function GlossaryTip({
       <Popover.Target>
         <span
           className="gloss-anchor"
+          role="button"
           tabIndex={0}
-          aria-description={description}
+          aria-describedby={descriptionId}
           // Escape closes the card, not a modal around it.
           data-mantine-stop-propagation={opened ? 'true' : undefined}
           {...hover}
@@ -130,10 +132,16 @@ export function GlossaryTip({
             if (e.key === 'Escape' && opened) {
               e.preventDefault()
               now(false)
+            } else if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              now(!opened)
             }
           }}
         >
           {children}
+          <span id={descriptionId} hidden>
+            {description}
+          </span>
         </span>
       </Popover.Target>
       <Popover.Dropdown {...hover} maw={340}>

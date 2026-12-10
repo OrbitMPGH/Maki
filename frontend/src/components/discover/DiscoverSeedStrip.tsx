@@ -89,7 +89,7 @@ export function DiscoverSeedStrip({
           )
           if (!onSelect) {
             return (
-              <Link key={s.id} to={`/series/${s.id}`} className="discover-seed" title={s.displayTitle}>
+              <Link key={s.id} to={`/series/${s.id}`} className="discover-seed" data-tip={s.displayTitle}>
                 {body}
               </Link>
             )
@@ -102,7 +102,7 @@ export function DiscoverSeedStrip({
               className="discover-seed"
               data-selectable
               aria-pressed={on}
-              title={on ? t`Show picks from every series` : t`Only picks from ${s.displayTitle}`}
+              data-tip={on ? t`Show picks from every series` : t`Only picks from ${s.displayTitle}`}
               onClick={() => onSelect(on ? null : (s.mangaBakaId as number))}
             >
               {body}

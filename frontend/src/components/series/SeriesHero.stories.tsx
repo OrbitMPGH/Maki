@@ -48,10 +48,12 @@ export const Ongoing: Story = {
 export const ReadingStatus: Story = {
   args: { series: seriesDto(1, { readingStatus: 'OnHold', readingStatusAuto: true }), onSetReadingStatus: fn() },
   play: async ({ canvas, canvasElement, args, userEvent }) => {
-    const chip = await canvas.findByRole('button', { name: 'Reading status: On hold' })
+    const chip = await canvas.findByRole('button', { name: 'Reading status: On hold, set automatically' })
     await expect(chip).toBeVisible()
     await userEvent.click(chip)
     const body = within(canvasElement.ownerDocument.body)
+    // A rule set it, which a touch user cannot learn from the hover tooltip.
+    await expect(await body.findByText('Set automatically')).toBeVisible()
     await userEvent.click(await body.findByRole('menuitem', { name: 'Dropped' }))
     await waitFor(() => expect(args.onSetReadingStatus).toHaveBeenCalledWith('Dropped'))
   },

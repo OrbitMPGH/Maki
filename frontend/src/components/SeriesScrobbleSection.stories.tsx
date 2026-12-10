@@ -63,8 +63,28 @@ export const SyncError: Story = {
     }),
   },
   play: async ({ canvas }) => {
-    // The reason is on the row, not only behind a hover.
+    // The cause shows under the dot, not only in a hover tooltip.
     await expect(await canvas.findByText('The tracker rejected the token')).toBeVisible()
+  },
+}
+
+const longError =
+  'Request to https://graphql.anilist.co/api/v2/SaveMediaListEntry?mediaId=1234567890&progress=131 failed: upstream_connect_error_or_disconnect_reset_before_headers'
+
+/** A long message wraps under the dot instead of widening the tracker table. */
+export const LongSyncError: Story = {
+  parameters: {
+    msw: serving({
+      ...scrobble,
+      services: scrobble.services.map((s, i) => (i === 0 ? { ...s, error: longError } : s)),
+    }),
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const message = await canvas.findByText(longError)
+    await expect(message).toBeVisible()
+    await expect(message.getBoundingClientRect().width).toBeLessThanOrEqual(400)
+    const table = canvasElement.querySelector('table')!
+    await expect(table.scrollWidth).toBeLessThanOrEqual(table.parentElement!.clientWidth)
   },
 }
 

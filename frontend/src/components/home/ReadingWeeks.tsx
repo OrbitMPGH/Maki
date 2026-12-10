@@ -1,6 +1,6 @@
 import { Fragment, useId, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { IconFlame } from '../../lib/icons'
+import { IconChevronRight, IconFlame } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import type { HeatmapDay, ProgressSummary, ReadingGoal } from '../../api/hooks'
@@ -70,6 +70,8 @@ export function rollingWeeks(days: HeatmapDay[], today = new Date()) {
   }
 }
 
+const STATS_RHYTHM = '/stats?section=rhythm'
+
 /** A goal that fits a five-week window: this week's, else today's. Month and year goals live on Stats. */
 function shortGoal(goals: ReadingGoal[]): ReadingGoal | undefined {
   return goals.find((g) => g.period === 'Week') ?? goals.find((g) => g.period === 'Day')
@@ -129,15 +131,14 @@ export function ReadingWeeks({
         <div className="reading-weeks-head">
           <div className="reading-weeks-heading">
             <h2 id={headingId} className="reading-weeks-title">
-              <Link to="/stats?section=rhythm">
-                {/* One of the two is hidden by width; a hidden one drops out of the section's name too. */}
-                <span className="reading-weeks-title-weeks">
-                  <Trans>Last 5 weeks</Trans>
-                </span>
-                <span className="reading-weeks-title-week">
-                  <Trans>This week</Trans>
-                </span>
+              {/* One of the two is hidden by width; a hidden one drops out of the section's name too.
+                  The phone heading is read but not seen, so it holds no link: the count line links instead. */}
+              <Link to={STATS_RHYTHM} className="reading-weeks-title-weeks">
+                <Trans>Last 5 weeks</Trans>
               </Link>
+              <span className="reading-weeks-title-week">
+                <Trans>This week</Trans>
+              </span>
             </h2>
             {showStreaks && <span className="reading-weeks-sub">{streakLine}</span>}
           </div>
@@ -239,16 +240,18 @@ export function ReadingWeeks({
         </div>
 
         {!goal && (
-          <span className="reading-weeks-week">
+          <Link to={STATS_RHYTHM} className="reading-weeks-week">
             {plural(weekChapters, { one: '# chapter this week', other: '# chapters this week' })}
-          </span>
+            <IconChevronRight size={12} />
+          </Link>
         )}
 
         {goal && (
           <div className="reading-weeks-goal">
-            <span className="reading-weeks-goal-t">
+            <Link to={STATS_RHYTHM} className="reading-weeks-goal-t">
               {renderLabel(GOAL_LABELS[goal.period])}: <b>{formatNumber(goal.progress)}</b> / {metricProgress(goal.metric, goal.target)}
-            </span>
+              <IconChevronRight size={12} className="reading-weeks-go" />
+            </Link>
             <div
               className="reading-weeks-bar"
               role="progressbar"

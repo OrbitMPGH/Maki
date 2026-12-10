@@ -27,6 +27,9 @@ const serve = (data: object) => discoverPage(http.get(api('/recommendations/anim
 export const Enabled: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Clockwork Tea House: The Animation')).toBeVisible()
+    // What the level does stays in the tip; a screen reader hears it as the control's description.
+    const control = await canvas.findByRole('radiogroup', { name: 'How much they count' })
+    await expect(control).toHaveAccessibleDescription(/^Half of what rating the manga would carry\./)
   },
 }
 

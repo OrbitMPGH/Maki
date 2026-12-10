@@ -38,7 +38,7 @@ export function ChapterViewMenu({ sortKey, onSortKey, hidden, onToggleColumn, gr
   return (
       <Popover position="bottom-end" shadow="md" withinPortal trapFocus returnFocus>
         <Popover.Target>
-          <ActionIcon size="input-xs" variant="default" aria-label={t`Sort and columns`}>
+          <ActionIcon size="input-xs" variant="default" aria-label={t`Sort and columns`} data-tip={t`Sort and columns`}>
             <IconColumns size={16} />
           </ActionIcon>
         </Popover.Target>

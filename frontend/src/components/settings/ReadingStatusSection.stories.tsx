@@ -50,6 +50,20 @@ export const BothOn: Story = {
   },
 }
 
+/** Enter saves a typed day count without leaving the field. */
+export const EnterSavesDays: Story = {
+  parameters: { msw: withRules(45, null) },
+  play: async ({ canvas, userEvent }) => {
+    const days = await canvas.findByRole('textbox', { name: 'Days without reading before a series is put on hold' })
+    await waitFor(() => expect(days).toHaveValue('45 days'))
+    saved.mockClear()
+    await userEvent.clear(days)
+    await userEvent.type(days, '60{Enter}')
+    await waitFor(() => expect(saved).toHaveBeenCalledWith({ autoHoldDays: 60, autoDropDays: null }))
+    await expect(days).toHaveFocus()
+  },
+}
+
 export const SwitchOnHold: Story = {
   play: async ({ canvas, userEvent }) => {
     const hold = await canvas.findByRole('switch', { name: 'Put a series on hold when I stop reading it' })

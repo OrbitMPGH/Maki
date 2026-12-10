@@ -46,9 +46,18 @@ export function RatingPanelOpener({
       </Drawer>
     </>
   ) : (
-    <Popover opened={opened} onChange={setOpened} position="bottom-start" width={PANEL_WIDTH} withArrow trapFocus zIndex={zIndex}>
+    <Popover
+      opened={opened}
+      onChange={setOpened}
+      position="bottom-start"
+      width={PANEL_WIDTH}
+      withArrow
+      trapFocus
+      returnFocus
+      zIndex={zIndex}
+    >
       <Popover.Target>{target(toggle, opened)}</Popover.Target>
-      <Popover.Dropdown>{body}</Popover.Dropdown>
+      <Popover.Dropdown maw="calc(100vw - 1.5rem)">{body}</Popover.Dropdown>
     </Popover>
   )
 }

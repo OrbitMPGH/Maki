@@ -49,6 +49,20 @@ export const ReadToday: Story = {
   },
 }
 
+/** On a phone the heading is read but not shown, so the count line is the way to Stats. */
+export const PhoneLinksToStats: Story = {
+  args: { hosted: true },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  render: (args) => <ContinueHero items={continueReading} glance={<ReadingWeeks {...args} />} />,
+  play: async ({ canvas }) => {
+    const glance = await canvas.findByRole('region', { name: 'This week' })
+    const links = within(glance).getAllByRole('link')
+    await expect(links).toHaveLength(1)
+    await expect(links[0]).toHaveAttribute('href', '/stats?section=rhythm')
+    await expect(links[0]).toBeVisible()
+  },
+}
+
 /** At its own slot, when the layout puts it away from the hero. */
 export const OnItsOwn: Story = {
   play: async ({ canvas }) => {

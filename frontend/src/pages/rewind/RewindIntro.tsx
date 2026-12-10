@@ -1,8 +1,8 @@
 import '../../styles/stats.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ActionIcon } from '@mantine/core'
-import { IconPlayerPauseFilled, IconPlayerPlayFilled, IconX } from '../../lib/icons'
+import { ActionIcon, VisuallyHidden } from '@mantine/core'
+import { IconChevronLeft, IconChevronRight, IconPlayerPauseFilled, IconPlayerPlayFilled, IconX } from '../../lib/icons'
 import { useReduceMotion } from '../../lib/a11yPrefs'
 import { CINEMATIC, DWELL, EASE_CSS, EASE_LOOP_CSS, pacedMs } from '../../lib/motion'
 import { useLingui } from '@lingui/react/macro'
@@ -37,9 +37,14 @@ export function RewindIntro({
   // Time already spent on the current slide, so a resume finishes the slide instead of restarting it.
   const elapsed = useRef(0)
   const overlayRef = useRef<HTMLDivElement>(null)
+  const prevRef = useRef<HTMLButtonElement>(null)
+  const nextRef = useRef<HTMLButtonElement>(null)
   const pauseRef = useRef<HTMLButtonElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
+  const isFirst = index === 0
   const isLast = index === slides.length - 1
+  // What a screen reader hears when the slide changes: its place in the deck, then its text.
+  const [spoken, setSpoken] = useState('')
 
   const next = useCallback(() => {
     setIndex((i) => Math.min(i + 1, slides.length - 1))
@@ -74,9 +79,11 @@ export function RewindIntro({
       if (e.key === 'Escape') {
         onClose()
       } else if (e.key === 'Tab') {
-        // Nothing behind the overlay is reachable: Tab cycles the overlay and its two buttons.
+        // Nothing behind the overlay is reachable: Tab cycles the overlay and its buttons.
         e.preventDefault()
-        const stops = [overlayRef.current, pauseRef.current, closeRef.current].filter((s) => s !== null)
+        const stops = [overlayRef.current, prevRef.current, nextRef.current, pauseRef.current, closeRef.current].filter(
+          (s) => s !== null,
+        )
         const at = stops.indexOf(document.activeElement as HTMLDivElement | HTMLButtonElement)
         stops[(at + (e.shiftKey ? stops.length - 1 : 1)) % stops.length]?.focus()
       } else if (e.key === ' ' && e.target instanceof HTMLButtonElement) {
@@ -117,6 +124,23 @@ export function RewindIntro({
   }
 
   const slide = slides[index]
+  const slideNumber = index + 1
+  const slideCount = slides.length
+  const slideText = slide.spoken
+  useEffect(() => {
+    setSpoken(`${t`Slide ${slideNumber} of ${slideCount}`}. ${slideText}`)
+  }, [t, slideNumber, slideCount, slideText])
+
+  // The last slide has no Pause button. If it had focus, focus would drop to the page behind the
+  // dialog, so it moves to Close. Only on arriving there: on open, focus belongs to the opener.
+  const wasLast = useRef(isLast)
+  useLayoutEffect(() => {
+    const arrived = isLast && !wasLast.current
+    wasLast.current = isLast
+    if (!arrived) return
+    const active = document.activeElement
+    if (!active || active === document.body || !overlayRef.current?.contains(active)) closeRef.current?.focus()
+  }, [isLast])
   // Keyed by what is drawn rather than by slide, so two slides on the same cover hold it instead of
   // flashing it out and back in.
   const backdropKey = slide.mosaic ? 'mosaic' : (slide.backdrop ?? 'none')
@@ -153,6 +177,46 @@ export function RewindIntro({
           </div>
         ))}
       </div>
+
+      <VisuallyHidden aria-live="polite" aria-atomic>
+        {spoken}
+      </VisuallyHidden>
+
+      {/* At either end the button stays focusable and does nothing, so focus is not dropped. */}
+      <ActionIcon
+        ref={prevRef}
+        className="rewind-nav"
+        data-side="prev"
+        variant="subtle"
+        color="gray.0"
+        size="xl"
+        aria-label={t`Previous slide`}
+        aria-disabled={isFirst || undefined}
+        data-disabled={isFirst || undefined}
+        onClick={(e) => {
+          e.stopPropagation()
+          prev()
+        }}
+      >
+        <IconChevronLeft size={26} />
+      </ActionIcon>
+      <ActionIcon
+        ref={nextRef}
+        className="rewind-nav"
+        data-side="next"
+        variant="subtle"
+        color="gray.0"
+        size="xl"
+        aria-label={t`Next slide`}
+        aria-disabled={isLast || undefined}
+        data-disabled={isLast || undefined}
+        onClick={(e) => {
+          e.stopPropagation()
+          next()
+        }}
+      >
+        <IconChevronRight size={26} />
+      </ActionIcon>
 
       <div className="rewind-controls">
         {!isLast && !reduced && (

@@ -17,6 +17,19 @@ function describe(el: Element, on: boolean) {
   else el.removeAttribute('aria-describedby')
 }
 
+const squash = (text: string) => text.replace(/\s+/g, ' ').trim()
+
+/**
+ * Whether the tip only repeats what the target already says: its `aria-label`, or its own text,
+ * as when a tip shows the whole of a truncated title. Describing it again would read it twice.
+ */
+function repeatsName(el: Element, text: string): boolean {
+  const tip = squash(text)
+  const label = el.getAttribute('aria-label')
+  if (label != null) return squash(label) === tip
+  return squash(el.textContent ?? '').includes(tip)
+}
+
 interface TipState {
   text: string
   /** Viewport x of the target's centre, where the arrow wants to point. */
@@ -70,8 +83,7 @@ export function TipLayer() {
       cancelLeave()
       if (target.current && target.current !== el) describe(target.current, false)
       target.current = el
-      // Avoid duplicating an identical aria-label as an aria-describedby description.
-      if (el.getAttribute('aria-label') !== text) describe(el, true)
+      if (!repeatsName(el, text)) describe(el, true)
       const r = el.getBoundingClientRect()
       const below = r.top < FLIP_THRESHOLD
       setPos(null)
