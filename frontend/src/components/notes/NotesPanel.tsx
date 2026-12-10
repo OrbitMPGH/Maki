@@ -9,6 +9,7 @@ import { reduceMotion } from '../../lib/a11yPrefs'
 import NoteComposer, { type ComposerValues } from './NoteComposer'
 import NoteThread from './NoteThread'
 import { usePhoneSheet } from './phone'
+import { NoteDialogLayerContext } from './noteDialogLayer'
 import { useNotesWorkspace } from './useNotesWorkspace'
 import { EmptyState } from '../ui/EmptyState'
 import { ListError } from '../ui/ListState'
@@ -55,6 +56,7 @@ export default function NotesPanel({
   const { t } = useLingui()
   const phone = usePhoneSheet()
   const modeless = inReader && !phone
+  const layer = useMemo(() => ({ zIndex: zIndex === undefined ? undefined : zIndex + 1 }), [zIndex])
   // When lazy-mounted already open, defer opening by one frame so Mantine's Drawer plays its enter transition.
   const [readyToOpen, setReadyToOpen] = useState(() => !opened || reduceMotion())
   useEffect(() => {
@@ -79,17 +81,19 @@ export default function NotesPanel({
       returnFocus
       classNames={{ content: 'notes-drawer notes-surface', body: 'notes-drawer-body', title: 'notes-drawer-title', close: 'notes-close' }}
     >
-      <NotesPanelBody
-        chapterId={chapterId}
-        seriesId={seriesId}
-        page={page}
-        pinPage={pinPage}
-        pageCount={pageCount}
-        spoilerGuard={spoilerGuard}
-        initialThreadId={initialThreadId}
-        onGoToPage={onGoToPage}
-        takeFocus={modeless}
-      />
+      <NoteDialogLayerContext.Provider value={layer}>
+        <NotesPanelBody
+          chapterId={chapterId}
+          seriesId={seriesId}
+          page={page}
+          pinPage={pinPage}
+          pageCount={pageCount}
+          spoilerGuard={spoilerGuard}
+          initialThreadId={initialThreadId}
+          onGoToPage={onGoToPage}
+          takeFocus={modeless}
+        />
+      </NoteDialogLayerContext.Provider>
     </Drawer>
   )
 }

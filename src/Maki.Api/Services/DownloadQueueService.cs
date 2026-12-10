@@ -139,6 +139,9 @@ public class DownloadQueueService(
     public CancellationToken WorkCancellationToken(int queueItemId) =>
         _workCancellations.GetOrAdd(queueItemId, _ => new CancellationTokenSource()).Token;
 
+    /// <summary>Whether a worker or a source resolve still holds this queue item, cancelled or not.</summary>
+    public bool IsOwned(int queueItemId) => _inFlight.ContainsKey(queueItemId) || _resolving.ContainsKey(queueItemId);
+
     /// <summary>Stops any worker or source resolution currently handling this queue item.</summary>
     public void CancelWork(int queueItemId)
     {

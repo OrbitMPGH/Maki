@@ -3,6 +3,7 @@ import { Button, NumberInput, Stack, Text } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { AnimeResume, SeriesAnimeResume } from '../../api/animeResume'
+import { IconDeviceTv } from '../../lib/icons'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { Callout } from '../ui/Callout'
 
@@ -58,11 +59,13 @@ export function AnimeResumeCallout({
     setConfirmOpen(true)
   }
 
+  const markTo = typeof rangeEnd === 'number' ? rangeEnd : Number(rangeEnd)
+  const validRange = Number.isFinite(markTo) && markTo >= 1
+
   const confirmMark = () => {
-    const n = typeof rangeEnd === 'number' ? rangeEnd : Number(rangeEnd)
-    if (!Number.isFinite(n) || n < 1) return
+    if (!validRange) return
     setConfirmOpen(false)
-    onMarkWatched?.(n)
+    onMarkWatched?.(markTo)
   }
 
   const actions =
@@ -100,8 +103,11 @@ export function AnimeResumeCallout({
         <ConfirmDialog
           opened={confirmOpen}
           onClose={() => setConfirmOpen(false)}
-          title={t`Mark chapters watched`}
+          title={validRange ? t`Mark ch. 1 to ${markTo} watched?` : t`Mark chapters watched?`}
           confirmLabel={t`Mark watched`}
+          confirmDisabled={!validRange}
+          tone="default"
+          icon={IconDeviceTv}
           loading={pending === 'mark'}
           onConfirm={confirmMark}
         >
