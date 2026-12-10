@@ -15,6 +15,7 @@ import PagedView from '../../pages/reader/PagedView'
 import { DEFAULT_PREFS } from '../../pages/reader/prefs'
 import { pagesFrom, usePreload } from '../../pages/reader/usePageUrls'
 import { useReaderGround } from '../../pages/reader/useEdgeBackground'
+import { useShownInline } from '../../lib/inlineErrors'
 
 const NATIVE_SCROLL_KEYS = new Set(['Space', 'Shift+Space', 'PageDown', 'PageUp'])
 
@@ -41,6 +42,7 @@ export function SeriesPreviewReader({
 }) {
   const { t } = useLingui()
   const { data: preview, error: lostError } = useSeriesPreview(providerId, true)
+  useShownInline(lostError)
 
   // What the user reads this type of series with elsewhere: their defaults, then the profile that
   // claims the type, the same order the real reader resolves in for a series without an override.

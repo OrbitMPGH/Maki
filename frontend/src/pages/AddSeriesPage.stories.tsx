@@ -281,7 +281,10 @@ export const DetailWithoutRootFolders: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'View and add Iron Petal Academy' }))
     const body = modalOf(canvasElement)
-    await waitFor(() => expect(body.getByRole('button', { name: 'Add to library' })).toBeDisabled())
+    // An admin with no root folder is pointed at Settings rather than shown a dead Add button.
+    await expect(await body.findByText(/There is no root folder to add series to yet/)).toBeVisible()
+    await expect(body.getByRole('button', { name: 'Open library settings' })).toBeVisible()
+    await expect(body.queryByRole('button', { name: 'Add to library' })).toBeNull()
   },
 }
 

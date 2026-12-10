@@ -98,7 +98,7 @@ export const SavedButUnreadable: Story = {
 export const OfflineUnsupported: Story = {
   args: { supported: false, records: new Map() },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/home comes back as soon as it does/i)).toBeVisible()
+    await expect(await canvas.findByText(/needs Maki opened over HTTPS/i)).toBeVisible()
     await expect(canvas.queryByRole('link', { name: 'Offline reading' })).toBeNull()
   },
 }

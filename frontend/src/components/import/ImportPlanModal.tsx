@@ -31,6 +31,7 @@ import { FigureStrip } from '../ui/FigureStrip'
 import { MetaList } from '../ui/MetaList'
 import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
+import { useShownInline } from '../../lib/inlineErrors'
 
 /** What the import builds a CBZ from (`ComicSourceKind`). */
 const KIND_LABELS: Record<string, MessageDescriptor> = {
@@ -511,6 +512,7 @@ export function ImportPlanModal({
 }) {
   const { t } = useLingui()
   const plan = useImportPlan(rootFolderId, items)
+  useShownInline(plan.error, plan.isError)
   const deferred = plan.data?.some((p) => !p.error && p.linkDeferred) ?? false
   const plans = plan.data ?? []
 

@@ -83,8 +83,6 @@ export function useImportPlan(rootFolderId: number, items: ImportRequestItem[]) 
     },
     staleTime: 0,
     gcTime: 0,
-    // The import plan dialog shows the failure in place.
-    meta: { silent: true },
   })
 }
 
