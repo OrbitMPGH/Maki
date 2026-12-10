@@ -8,8 +8,8 @@ import {
   Modal,
   SimpleGrid,
   Skeleton,
-  Text,
 } from '@mantine/core'
+import { useMediaQuery } from '@mantine/hooks'
 import {
   IconCopy,
   IconFilter,
@@ -20,7 +20,9 @@ import {
   IconTrash,
 } from '../../lib/icons'
 import { OverflowButton } from '../ui/OverflowButton'
-import { ModalHeading } from '../ui/ModalShell'
+import { ModalFooter, ModalHeading } from '../ui/ModalShell'
+import { Note } from '../ui/Note'
+import { MODAL_SIZE } from '../ui/modalSizes'
 import {
   useSeries,
   useSeriesIdLookup,
@@ -183,13 +185,20 @@ export function CustomRailSection({
       />
 
       {data?.unavailable === 'filterDeleted' ? (
-        <Text c="var(--ink-3)" size="sm">
+        <Note
+          tone="warn"
+          action={
+            <Button size="xs" variant="default" onClick={() => setEditing({ rail })}>
+              <Trans>Edit rail</Trans>
+            </Button>
+          }
+        >
           <Trans>The saved Library filter this rail showed was deleted. Edit the rail to pick another.</Trans>
-        </Text>
+        </Note>
       ) : data?.unavailable ? (
-        <Text c="var(--ink-3)" size="sm">
+        <Note tone="warn">
           <Trans>This rail needs the local MangaBaka database, which is switched off or still downloading.</Trans>
-        </Text>
+        </Note>
       ) : phase === 'pending' ? (
         <RailSkeleton flush engine={source === 'recommendations'} />
       ) : phase === 'offline' ? (
@@ -269,6 +278,7 @@ function LibraryRailModal({ rail, onClose }: { rail: CustomRail; onClose: () => 
   const { byId, seriesQuery } = useSeriesById()
   const readTracking = useReadTracking()
   const { density, setDensity } = useDensityPref('custom-rail-expand')
+  const phone = useMediaQuery('(max-width: 48em)') ?? false
   const cols = POSTER_COLS_BY_DENSITY[density]
   const series = byId ? (data?.seriesIds ?? []).map((id) => byId.get(id)).filter((s): s is SeriesDto => s != null) : []
   const count = series.length
@@ -276,7 +286,7 @@ function LibraryRailModal({ rail, onClose }: { rail: CustomRail; onClose: () => 
   const failedQuery = query.isError && !data ? query : !byId && seriesQuery.isError ? seriesQuery : null
   const phase = failedQuery ? listState(failedQuery) : byId ? listState(query, count) : 'pending'
   return (
-    <Modal opened onClose={onClose} fullScreen title={<ModalHeading title={rail.name} />}>
+    <Modal opened onClose={onClose} size={MODAL_SIZE.xwide} fullScreen={phone} title={<ModalHeading title={rail.name} />}>
       {phase === 'offline' ? (
         <EmptyState compact title={t`Not available offline`} />
       ) : phase === 'error' ? (
@@ -291,10 +301,7 @@ function LibraryRailModal({ rail, onClose }: { rail: CustomRail; onClose: () => 
         <EmptyState compact mood="asleep" title={t`Nothing matches this rail right now`} />
       ) : (
         <>
-          <Group justify="space-between" mb="sm">
-            <Text c="var(--ink-3)" size="sm">
-              <Plural value={count} one="# series" other="# series" />
-            </Text>
+          <Group justify="flex-end" mb="sm">
             <DensityMenu value={density} onChange={setDensity} />
           </Group>
           <SimpleGrid cols={cols} spacing="md">
@@ -304,6 +311,11 @@ function LibraryRailModal({ rail, onClose }: { rail: CustomRail; onClose: () => 
           </SimpleGrid>
         </>
       )}
+      <ModalFooter status={phase === 'ready' && <Plural value={count} one="# series" other="# series" />}>
+        <Button variant="default" onClick={onClose}>
+          <Trans>Close</Trans>
+        </Button>
+      </ModalFooter>
     </Modal>
   )
 }

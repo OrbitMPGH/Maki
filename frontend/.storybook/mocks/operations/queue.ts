@@ -601,6 +601,7 @@ export const queueHandlers = [
   http.post(api('/queue/:id/import'), () => HttpResponse.json({ imported: 3, linked: 20, skipped: 0, deleted: 3 })),
   http.post(api('/queue/:id/retry'), () => new HttpResponse(null, { status: 204 })),
   http.delete(api('/queue/:id'), () => new HttpResponse(null, { status: 204 })),
+  http.post(api('/queue/:id/restore'), () => new HttpResponse(null, { status: 204 })),
   http.get(api('/search/sources'), () => HttpResponse.json(sources)),
   http.get(api('/upgrades/summary'), () => HttpResponse.json(upgradesSummary)),
   http.get(api('/settings/upgrades'), () => HttpResponse.json(upgradeSettings)),

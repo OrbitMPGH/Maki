@@ -5383,13 +5383,6 @@ button.site-chip:hover {
     padding: 12px 20px;
   }
 }
-.auth-error {
-  padding: 9px 12px;
-  border-radius: var(--radius-control);
-  background: var(--danger-soft);
-  color: var(--danger);
-  font-size: var(--type-body);
-}
 @keyframes auth-panel-in {
   from {
     opacity: 0;
@@ -5459,15 +5452,20 @@ button.site-chip:hover {
 }
 
 /* 1. The art. The poster filled to a band four times its aspect ratio, so it is always a crop;
-      the blur is what stops that crop reading as a mistake. */
+      the blur is what stops that crop reading as a mistake, and hides the 3-4x upscale on a wide
+      window. The image starts 26% across the box (70% wide at 87%), so the mask fades it in there
+      rather than leaving its edge as a seam behind the scrim. */
 .series-hero-art {
   position: absolute;
   inset: -7%;
-  filter: saturate(0.95) contrast(1.05) brightness(0.82) blur(2px);
+  filter: saturate(0.95) contrast(1.05) brightness(0.82) blur(4px);
   background-position: 87% 20%;
   background-repeat: no-repeat;
   background-size: 70%;
-  mask-image: linear-gradient(to top, transparent 0%, black 25%);
+  mask-image:
+    linear-gradient(to right, transparent 26%, black 42%),
+    linear-gradient(to top, transparent 0%, black 25%);
+  mask-composite: intersect;
 }
 .series-hero-art-entering {
   animation: hero-backdrop-in var(--dur-slow) var(--ease) both;
@@ -6627,31 +6625,41 @@ button.site-chip:hover {
 .gloss-term {
   font-weight: var(--fw-semibold);
 }
-/* The card is a popover so it can stay open under the pointer, drawn like the app's tooltips:
-   the inverse of the surrounding scheme, keyed off the attribute Mantine keys off (see `.tip`). */
+/* A popover so it can stay open under the pointer. It opens over running text, so it is a dark card
+   in both themes: the tooltip slab in light, and one step above the raised layer in dark, with a
+   stronger edge, so its words never read as part of the paragraph under it. */
 [data-mantine-color-scheme] .mantine-Popover-dropdown.gloss-pop {
+  --gloss-ink-hi: #ffffff;
+  --gloss-ink: rgba(255, 255, 255, 0.9);
+  --gloss-ink-2: rgba(255, 255, 255, 0.72);
+  --gloss-rule: rgba(255, 255, 255, 0.16);
   padding: 8px 12px;
-  border: 0;
+  border: 1px solid transparent;
   background: var(--mantine-color-gray-9);
-  color: var(--mantine-color-white);
+  box-shadow: var(--shadow-raised);
+  color: var(--gloss-ink);
   font-size: var(--type-body);
   line-height: 1.55;
 }
 [data-mantine-color-scheme='dark'] .mantine-Popover-dropdown.gloss-pop {
-  background: var(--mantine-color-gray-2);
-  color: var(--mantine-color-black);
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--surface-raised) 88%, #ffffff);
+  box-shadow: var(--shadow-object);
 }
 .gloss-pop .mantine-Popover-arrow {
-  border: 0;
+  border-color: inherit;
   background: inherit;
 }
+.gloss-pop .gloss-term {
+  color: var(--gloss-ink-hi);
+}
 .gloss-script {
-  opacity: 0.85;
+  color: var(--gloss-ink-2);
 }
 .gloss-lang {
   margin-inline-start: auto;
   font-size: var(--type-meta);
-  opacity: 0.75;
+  color: var(--gloss-ink-2);
 }
 .gloss-def,
 .gloss-note {
@@ -6660,11 +6668,11 @@ button.site-chip:hover {
 }
 .gloss-note {
   padding-bottom: 8px;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-bottom: 1px solid var(--gloss-rule);
 }
 .gloss-entry[data-related] {
   padding-top: 8px;
-  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-top: 1px solid var(--gloss-rule);
 }
 .filter-bar-excluded {
   margin-inline-start: 6px;
@@ -10040,6 +10048,13 @@ button.upscale-device:focus-visible {
 .drill-switch-text {
   flex: 1;
 }
+/* A tracker's sync switches in its settings row: one per line, flush with the fields above. */
+.tracker-sync-switches .drill-switch {
+  padding-inline: 0;
+}
+.tracker-sync-switches .drill-switch + .drill-switch {
+  border-top: 1px solid var(--hairline);
+}
 /* Pinned under the panes of a drill panel that fills a drawer. */
 .drill-footer {
   display: flex;
@@ -10514,12 +10529,16 @@ button.upscale-device:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--reader-border);
 }
+/* Ruled off like a dialog footer, so the link never reads as the last shortcut. */
 .reader-shortcuts-foot {
   display: flex;
   justify-content: flex-end;
-  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--reader-border);
 }
 .reader-shortcuts-foot .mantine-Anchor-root {
   color: var(--brand-fg-on-art);
@@ -13406,6 +13425,20 @@ button.import-plan-folder-head:hover {
      a visible step. */
   background: var(--app-bg);
 }
+/* The band's art is 70% of the band wide, which in a card this wide blew the poster up past 6x and
+   left its left edge as a seam mid-card. Here it fills the card's right 60% and fades in from its
+   left edge, with more blur to hide the upscale. */
+.continue-hero .series-hero-art {
+  inset: -4%;
+  left: 40%;
+  background-size: cover;
+  background-position: 50% 22%;
+  filter: saturate(0.95) contrast(1.05) brightness(0.82) blur(6px);
+  mask-image:
+    linear-gradient(to right, transparent 0%, black 40%),
+    linear-gradient(to top, transparent 0%, black 25%);
+  mask-composite: intersect;
+}
 .continue-hero-body {
   position: relative;
   z-index: 1;
@@ -13784,6 +13817,10 @@ button.import-plan-folder-head:hover {
   background-color: color-mix(in srgb, var(--danger) 14%, transparent);
   color: var(--danger);
 }
+.confirm-tile[data-tone='default'] {
+  background-color: var(--brand-soft);
+  color: var(--brand-fg);
+}
 .confirm-title-text {
   min-width: 0;
 }
@@ -13969,6 +14006,10 @@ button.import-plan-folder-head:hover {
 /* Hairline lists in the link, relink and import dialogs: mono file names, tabular figures. */
 .modal-list {
   border-block: 1px solid var(--hairline);
+}
+/* A footer right under the list rules it off with its own hairline. */
+.modal-list:has(+ .modal-footer) {
+  border-bottom: 0;
 }
 .modal-list-row {
   display: flex;
@@ -14374,11 +14415,11 @@ button.import-plan-folder-head:hover {
   display: flex;
   flex-direction: column;
 }
+/* The old name over the new one: side by side, a 560px dialog broke names mid-token. */
 .rename-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--mantine-spacing-xs);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
   padding-block: 8px;
   border-bottom: 1px solid var(--hairline);
 }
@@ -14397,22 +14438,16 @@ button.import-plan-folder-head:hover {
 .rename-to {
   color: var(--ink);
 }
-.rename-arrow {
-  color: var(--ink-4);
-}
 .rename-change {
   border-radius: var(--radius-2xs);
   background-color: color-mix(in srgb, var(--brand) 18%, transparent);
   color: var(--ink-hi);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
-@media (max-width: 47.9375em) {
-  .rename-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
-  .rename-arrow {
-    display: none;
-  }
+/* A short change (a chapter or volume token) stays whole; a long one wraps with the name. */
+.rename-change[data-short] {
+  white-space: nowrap;
 }
 
 /* Manage tags: the row's own actions show on hover or focus where there is a real pointer. */
@@ -14483,8 +14518,7 @@ button.import-plan-folder-head:hover {
   background: var(--surface-hover);
 }
 .select-card[data-included] {
-  border-color: color-mix(in srgb, var(--brand) 45%, transparent);
-  background: var(--surface-hover);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
 }
 .select-card[data-active] {
   border-color: var(--brand);
@@ -15116,7 +15150,7 @@ button.import-plan-folder-head:hover {
 }
 .scrobble-log-line {
   display: grid;
-  grid-template-columns: 10.5rem 22px minmax(0, 1fr);
+  grid-template-columns: 6.5rem 22px minmax(0, 1fr);
   align-items: center;
   gap: 2px 12px;
   padding: 5px var(--mantine-spacing-md);
@@ -15617,8 +15651,18 @@ button.series-title:hover {
 .archived-row + .archived-row {
   border-top: 1px solid var(--hairline);
 }
+/* The library table's selection, fill only: no coloured row edge. */
 .archived-row[data-selected] {
-  background: var(--brand-soft);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+}
+/* The table's round row check, as a real control in the row's flow. */
+.archived-row-check {
+  position: relative;
+  top: auto;
+  left: auto;
+  padding: 0;
+  cursor: pointer;
+  pointer-events: auto;
 }
 .archived-row-main {
   flex: 1;
@@ -16269,7 +16313,7 @@ html[data-layout-no-anim] .layout-drop-slot {
   border-radius: var(--radius-pill);
   background: var(--surface-raised);
   border: 1px solid var(--border-strong);
-  box-shadow: var(--mantine-shadow-md);
+  box-shadow: var(--shadow-chip);
 }
 .lucky-pill-roll {
   display: inline-flex;
@@ -16439,10 +16483,7 @@ html[data-layout-no-anim] .layout-drop-slot {
   color: var(--ink-3);
 }
 .source-manager-empty {
-  padding: 24px 10px;
-  text-align: center;
-  font-size: var(--type-meta);
-  color: var(--ink-4);
+  padding: 12px 10px;
 }
 /* The modal body has no padding here, so the shared footer drops the margins that reach over it. */
 .source-manager > .modal-footer {

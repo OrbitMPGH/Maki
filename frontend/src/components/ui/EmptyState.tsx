@@ -31,6 +31,7 @@ export function EmptyState({
   actionLabel,
   actionTo,
   onAction,
+  actionLoading,
   compact,
   framed,
   art,
@@ -47,6 +48,8 @@ export function EmptyState({
   actionLabel?: string
   actionTo?: string
   onAction?: () => void
+  /** Spins the `onAction` button while what it started is still running, and blocks a second click. */
+  actionLoading?: boolean
   compact?: boolean
   framed?: boolean
   art?: Art
@@ -82,7 +85,7 @@ export function EmptyState({
                   {actionLabel}
                 </Button>
               ) : (
-                <Button onClick={onAction} size="md" leftSection={actionIcon}>
+                <Button onClick={onAction} loading={actionLoading} size="md" leftSection={actionIcon}>
                   {actionLabel}
                 </Button>
               ))}
@@ -117,7 +120,7 @@ export function EmptyState({
             {actionLabel}
           </Button>
         ) : (
-          <Button onClick={onAction} mt="sm" variant="default" size="sm">
+          <Button onClick={onAction} loading={actionLoading} mt="sm" variant="default" size="sm">
             {actionLabel}
           </Button>
         ))}

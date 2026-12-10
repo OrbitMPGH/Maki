@@ -81,7 +81,7 @@ export const RestoreFromUploadedFile: Story = {
     const input = canvasElement.querySelector<HTMLInputElement>('input[type="file"]')!
     await userEvent.upload(input, new File(['zip'], 'maki-from-laptop.zip', { type: 'application/zip' }))
     const dialog = await dialogOf(canvasElement)
-    await expect(await dialog.findByText('maki-from-laptop.zip')).toBeVisible()
+    await expect(dialog.getByRole('heading', { name: 'Restore maki-from-laptop.zip?' })).toBeVisible()
   },
 }
 
@@ -105,9 +105,9 @@ export const EscapeClosesOnlyTheConfirm: Story = {
     const list = within(await within(document.body).findByRole('dialog', { name: 'Backups' }))
     const [first] = await list.findAllByRole('button', { name: 'Delete backup' })
     await userEvent.click(first)
-    await within(document.body).findByRole('dialog', { name: 'Delete backup' })
+    await within(document.body).findByRole('dialog', { name: /^Delete maki-.*\?$/ })
     await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(within(document.body).queryByRole('dialog', { name: 'Delete backup' })).toBeNull())
+    await waitFor(() => expect(within(document.body).queryByRole('dialog', { name: /^Delete maki-.*\?$/ })).toBeNull())
     await expect(within(document.body).getByRole('dialog', { name: 'Backups' })).toBeVisible()
   },
 }
@@ -118,7 +118,7 @@ export const DeleteBackupConfirm: Story = {
     const list = within(await within(document.body).findByRole('dialog', { name: 'Backups' }))
     const [first] = await list.findAllByRole('button', { name: 'Delete backup' })
     await userEvent.click(first)
-    const confirm = within(await within(document.body).findByRole('dialog', { name: 'Delete backup' }))
+    const confirm = within(await within(document.body).findByRole('dialog', { name: /^Delete maki-.*\?$/ }))
     await expect(await confirm.findByRole('button', { name: 'Delete backup' })).toBeVisible()
   },
 }
@@ -149,12 +149,12 @@ export const UpdateAvailableWithNotes: Story = {
   parameters: { msw: settingsMsw(http.get(api('/system/update'), () => HttpResponse.json(updateStatusAvailable))) },
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText('Update available: 0.33.0')).toBeVisible()
-    const notes = await canvas.findByRole('button', { name: /What's new/ })
-    await waitFor(() => expect(notes).toHaveAttribute('aria-expanded', 'false'))
-    await userEvent.click(notes)
-    await waitFor(() => expect(notes).toHaveAttribute('aria-expanded', 'true'))
-    const bullet = await canvas.findByText('Offline reading keeps your place')
+    await userEvent.click(await canvas.findByRole('button', { name: /What's new in 0.33.0/ }))
+    const dialog = await within(document.body).findByRole('dialog', { name: /What's new in Maki 0.33.0/ })
+    const bullet = await within(dialog).findByText('Offline reading keeps your place')
     await waitFor(() => expect(bullet).toBeVisible())
+    await expect(within(dialog).getByText('Faster')).toBeVisible()
+    await expect(within(dialog).getByRole('link', { name: '#42' })).toHaveAttribute('href', expect.stringContaining('/issues/42'))
   },
 }
 

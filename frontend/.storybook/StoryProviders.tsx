@@ -6,6 +6,7 @@ import { AppToaster, notifications } from '../src/lib/toast'
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, type MemoryRouterProps, Route, Routes } from 'react-router-dom'
 import { ApiError } from '../src/api/client'
+import { reportUnlessShownInline } from '../src/lib/inlineErrors'
 import { AppThemeProvider, DEFAULT_ACCENT, DEFAULT_BACKGROUND } from '../src/theme-context'
 import { accents, createAppTheme, cssVariablesResolver, groundRamp } from '../src/theme'
 import { AppI18nProvider } from '../src/i18n-context'
@@ -70,7 +71,7 @@ export function StoryProviders({
         // The same failure toasts main.tsx raises, minus its dedupe, so error stories look like the app.
         queryCache: new QueryCache({
           onError: (error, query) => {
-            if (query.state.data === undefined) reportError(error, query.meta)
+            if (query.state.data === undefined) reportUnlessShownInline(error, () => reportError(error, query.meta))
           },
         }),
         mutationCache: new MutationCache({ onError: (error, _v, _c, mutation) => reportError(error, mutation.meta) }),

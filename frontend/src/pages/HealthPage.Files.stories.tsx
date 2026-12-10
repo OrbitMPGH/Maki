@@ -46,7 +46,7 @@ export const FilesSearch: Story = {
 export const FilesEmpty: Story = {
   parameters: { ...tab('files'), msw: [http.get(api('/health/files'), () => HttpResponse.json(emptyList))] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('No files match. Run a scan to inventory the library.')).toBeVisible()
+    await expect(await canvas.findByText('No files match')).toBeVisible()
   },
 }
 
@@ -69,7 +69,7 @@ export const BulkSelectAndDelete: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Delete' }))
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog', { name: 'Delete 5 archives?' })
-    const confirm = await within(dialog).findByRole('button', { name: 'Delete permanently' })
+    const confirm = await within(dialog).findByRole('button', { name: 'Delete 5 archives' })
     await waitFor(() => expect(confirm).toBeDisabled())
     await userEvent.click(await within(dialog).findByRole('checkbox', { name: 'I confirm permanent deletion of 5 archives.' }))
     await userEvent.click(confirm)
@@ -219,16 +219,17 @@ export const ReviewKeptDuplicate: Story = {
     await expect(within(dialog).queryByRole('button', { name: 'Download candidate for review' })).not.toBeInTheDocument()
 
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Delete the spare copy' }))
-    await expect(await within(dialog).findByText(/Delete the spare copy from disk\? This file stays/)).toBeVisible()
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Delete' }))
-    await waitFor(() => expect(within(dialog).queryByText(/Delete the spare copy from disk/)).not.toBeInTheDocument())
+    const confirm = await body.findByRole('dialog', { name: 'Delete the spare copy?' })
+    await expect(within(confirm).getByText("This file stays and no chapter changes. This can't be undone.")).toBeVisible()
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Delete spare copy' }))
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Delete the spare copy?' })).toBeNull())
 
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Other actions' }))
     await expect(await within(dialog).findByRole('button', { name: 'Download candidate for review' })).toBeVisible()
   },
 }
 
-/** Deleting the kept copy is offered only because an identical copy in the same folder takes its chapters. */
+/** Deleting the kept copy is offered only because an identical copy in the same folder takes its chapters. Cancel keeps it; the confirm deletes it and closes the review. */
 export const ReviewKeptDuplicateDeleteInstead: Story = {
   parameters: { ...tab('files'), msw: [fileDetail(keptDuplicateDetail)] },
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -236,7 +237,17 @@ export const ReviewKeptDuplicateDeleteInstead: Story = {
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog', { name: 'Review archive' })
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Keep the other copy and delete this one instead' }))
-    await expect(await within(dialog).findByText(/Ch\. 77–85 then read from Ashen Crown Regression\/Ashen Crown Regression - Volume 10/)).toBeVisible()
+    const confirm = await body.findByRole('dialog', { name: 'Delete this copy?' })
+    await expect(await within(confirm).findByText(/Ch\. 77–85 then read from Ashen Crown Regression\/Ashen Crown Regression - Volume 10/)).toBeVisible()
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Delete this copy?' })).toBeNull())
+    await expect(within(dialog).getByText('Identical copies')).toBeVisible()
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Keep the other copy and delete this one instead' }))
+    const again = await body.findByRole('dialog', { name: 'Delete this copy?' })
+    await userEvent.click(within(again).getByRole('button', { name: 'Delete this copy' }))
+    await expect(await body.findByText(/^Deleted this copy\. Its chapters now read from /)).toBeVisible()
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Review archive' })).toBeNull())
   },
 }
 

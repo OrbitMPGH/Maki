@@ -13,17 +13,20 @@ import { MetadataSiteIcon } from './MetadataSiteIcon'
  */
 export function MetadataLinks({
   links,
+  scoredExtra,
   extra,
 }: {
   links: MetadataLink[]
   /** Accepted for old call sites; chips are the only rendering. */
   chips?: boolean
-  /** Trailing items in the same row, such as a rated site that has no link. */
+  /** Scored chips that are not links (a rated site with no page), placed with the scored links. */
+  scoredExtra?: ReactNode
+  /** Trailing items in the same row, after every chip. */
   extra?: ReactNode
 }) {
   const { t } = useLingui()
 
-  if (links.length === 0 && !extra) return null
+  if (links.length === 0 && !scoredExtra && !extra) return null
 
   const open = (e: MouseEvent, url: string) => {
     e.preventDefault()
@@ -31,29 +34,34 @@ export function MetadataLinks({
     window.open(url, '_blank', 'noopener,noreferrer')
   }
 
+  // Every scored chip before any bare mark: a mark between two scores reads as a rating that failed to load.
+  const chip = (link: MetadataLink) => {
+    const info = siteInfo(link.site)
+    const { label } = info
+    const score = link.score != null ? String(link.score) : null
+    const tip = link.votes != null ? t`${label}, ${link.votes.toLocaleString()} votes` : label
+    return (
+      <Tooltip key={link.site} label={tip} withArrow openDelay={300} zIndex={1001}>
+        <button
+          type="button"
+          className="site-chip"
+          data-bare={score ? undefined : true}
+          role="link"
+          aria-label={score ? t`Open on ${label}, rated ${score}` : t`Open on ${label}`}
+          onClick={(e) => open(e, link.url)}
+        >
+          <MetadataSiteIcon site={link.site} monogram={info.short} size={15} />
+          {score && <span className="tnum">{score}</span>}
+        </button>
+      </Tooltip>
+    )
+  }
+
   return (
     <Group gap={6} wrap="wrap" align="center">
-      {links.map((link) => {
-        const info = siteInfo(link.site)
-        const { label } = info
-        const score = link.score != null ? String(link.score) : null
-        const tip = link.votes != null ? t`${label}, ${link.votes.toLocaleString()} votes` : label
-        return (
-          <Tooltip key={link.site} label={tip} withArrow openDelay={300} zIndex={1001}>
-            <button
-              type="button"
-              className="site-chip"
-              data-bare={score ? undefined : true}
-              role="link"
-              aria-label={score ? t`Open on ${label}, rated ${score}` : t`Open on ${label}`}
-              onClick={(e) => open(e, link.url)}
-            >
-              <MetadataSiteIcon site={link.site} monogram={info.short} size={15} />
-              {score && <span className="tnum">{score}</span>}
-            </button>
-          </Tooltip>
-        )
-      })}
+      {links.filter((link) => link.score != null).map(chip)}
+      {scoredExtra}
+      {links.filter((link) => link.score == null).map(chip)}
       {extra}
     </Group>
   )

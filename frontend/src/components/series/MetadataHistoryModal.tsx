@@ -14,6 +14,7 @@ import { IconArrowRight } from '../../lib/icons'
 import { EmptyState } from '../ui/EmptyState'
 import { ListState } from '../ui/ListState'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
+import { MODAL_SIZE } from '../ui/modalSizes'
 
 const FIELD_LABELS: Record<MetadataField, MessageDescriptor> = {
   title: msg`Title`,
@@ -69,6 +70,7 @@ export function MetadataHistoryModal({
     <Modal
       opened={opened}
       onClose={onClose}
+      size={MODAL_SIZE.default}
       title={
         <ModalHeading
           title={t`Metadata history`}

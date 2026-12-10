@@ -339,7 +339,7 @@ export function CustomRepositoriesPanel({ opened, onClose }: { opened: boolean; 
           query={repositoriesQuery}
           skeleton={<SkeletonRows rows={2} height={120} gap={16} />}
           errorTitle={t`Couldn't load your repositories`}
-          empty={<EmptyState compact mood="asleep" title={t`No repositories yet`} />}
+          empty={<EmptyState compact framed mood="asleep" title={t`No repositories yet`} />}
         >
           <Stack gap="md">
             {repositories?.map((repository) => (

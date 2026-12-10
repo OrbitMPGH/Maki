@@ -67,7 +67,7 @@ export function SaveActions({
       setAsking(null)
       onDone()
     } catch {
-      setAsking(null)
+      // The MutationCache toasts the reason. The question stays open so the same choice can be tried again.
     }
   }
 

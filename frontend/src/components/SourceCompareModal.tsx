@@ -50,6 +50,7 @@ import { formatBytes } from '../format'
 import { useLabel } from '../i18n-context'
 import { MetaList } from './ui/MetaList'
 import { Note } from './ui/Note'
+import { Callout } from './ui/Callout'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 
 const COLUMN_WIDTH = 300
@@ -553,6 +554,58 @@ export function SourceCompareModal({
             </ModalNote>
           )}
 
+          {!pick && saved && ((staleChapters > 0 && winner) || isAdmin) && (
+            <Callout
+              tone="ok"
+              actions={
+                <>
+                  {staleChapters > 0 && winner && (
+                    <Tooltip
+                      label={`${plural(staleChapters, {
+                        one: '# downloaded chapter came from another source.',
+                        other: '# downloaded chapters came from another source.',
+                      })} ${t`Chapters ${winnerDisplayName} doesn't carry are left alone, as are files imported from disk.`}`}
+                      withArrow
+                      multiline
+                      w={280}
+                    >
+                      <Button
+                        size="xs"
+                        variant="light"
+                        leftSection={<IconRefresh size={16} />}
+                        loading={redownload.isPending}
+                        onClick={runRedownload}
+                      >
+                        <Trans>
+                          Re-download {staleChapters} from {winnerDisplayName}
+                        </Trans>
+                      </Button>
+                    </Tooltip>
+                  )}
+                  {isAdmin && (
+                    <Tooltip
+                      label={t`Puts these sources, in this order, at the front of the global priority list used when new series auto-match.`}
+                      withArrow
+                      multiline
+                      w={260}
+                    >
+                      <Button
+                        size="xs"
+                        variant="default"
+                        loading={saveGlobal.isPending}
+                        onClick={applyGlobally}
+                      >
+                        <Trans>Also make this my default order</Trans>
+                      </Button>
+                    </Tooltip>
+                  )}
+                </>
+              }
+            >
+              <Trans>Order saved.</Trans>
+            </Callout>
+          )}
+
           <ScrollArea type="auto" offsetScrollbars style={{ flex: 1, minHeight: 0 }}>
             <Group
               gap={0}
@@ -812,56 +865,7 @@ export function SourceCompareModal({
             </Group>
           </ScrollArea>
 
-          <ModalFooter
-            status={
-              !pick && saved ? (
-                <Group gap="xs">
-                  {staleChapters > 0 && winner && (
-                    <Tooltip
-                      label={`${plural(staleChapters, {
-                        one: '# downloaded chapter came from another source.',
-                        other: '# downloaded chapters came from another source.',
-                      })} ${t`Chapters ${winnerDisplayName} doesn't carry are left alone, as are files imported from disk.`}`}
-                      withArrow
-                      multiline
-                      w={280}
-                    >
-                      <Button
-                        size="xs"
-                        variant="light"
-                        leftSection={<IconRefresh size={16} />}
-                        loading={redownload.isPending}
-                        onClick={runRedownload}
-                      >
-                        <Trans>
-                          Re-download {staleChapters} from {winnerDisplayName}
-                        </Trans>
-                      </Button>
-                    </Tooltip>
-                  )}
-                  {isAdmin && (
-                    <Tooltip
-                      label={t`Puts these sources, in this order, at the front of the global priority list used when new series auto-match.`}
-                      withArrow
-                      multiline
-                      w={260}
-                    >
-                      <Button
-                        size="xs"
-                        variant="default"
-                        loading={saveGlobal.isPending}
-                        onClick={applyGlobally}
-                      >
-                        <Trans>Also make this my default order</Trans>
-                      </Button>
-                    </Tooltip>
-                  )}
-                </Group>
-              ) : !pick ? (
-                <Trans>Maki downloads from the first column first.</Trans>
-              ) : null
-            }
-          >
+          <ModalFooter status={!pick && <Trans>Maki downloads from the first column first.</Trans>}>
             <Button variant="default" onClick={onClose}>
               <Trans>Close</Trans>
             </Button>

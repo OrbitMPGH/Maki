@@ -2664,10 +2664,11 @@ export function useLinkChapters() {
   })
 }
 
-function useChapterEdit<TVars, TResult>(mutationFn: (vars: TVars) => Promise<TResult>) {
+function useChapterEdit<TVars, TResult>(mutationFn: (vars: TVars) => Promise<TResult>, meta?: { silent: true }) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn,
+    meta,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['chapters'] })
       void queryClient.invalidateQueries({ queryKey: ['series-files'] })
@@ -2694,6 +2695,8 @@ export function useEditChapter() {
   return useChapterEdit(
     ({ id, ...body }: { id: number; number: number | null; volume: number | null; title: string | null }) =>
       api<{ edited: number }>(`/chapter/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+    // EditChaptersModal says why in the dialog, where the fields to change are.
+    { silent: true },
   )
 }
 
@@ -2702,6 +2705,7 @@ export function useRenumberChapters() {
   return useChapterEdit(
     (body: { chapterIds: number[]; shift: number | null; setVolume: boolean; volume: number | null }) =>
       api<{ edited: number }>('/chapter/renumber', { method: 'PUT', body: JSON.stringify(body) }),
+    { silent: true },
   )
 }
 
@@ -3035,6 +3039,24 @@ export function useRemoveQueueItem() {
       pendingQueueRemovals.delete(id)
       activeQueueRemovals = Math.max(0, activeQueueRemovals - 1)
       if (activeQueueRemovals > 0) return
+      void queryClient.invalidateQueries({ queryKey: ['queue'] })
+      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
+      void queryClient.invalidateQueries({ queryKey: ['queue-failed'] })
+    },
+  })
+}
+
+/**
+ * Undo for removing one chapter row: the server puts it back with its source, origin, priority and
+ * place. Only for a few minutes after the remove, and only once.
+ */
+export function useRestoreQueueItem() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api<void>(`/queue/${id}/restore`, { method: 'POST' }),
+    // The Undo shows its own failure.
+    meta: { silent: true },
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['queue'] })
       void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
       void queryClient.invalidateQueries({ queryKey: ['queue-failed'] })

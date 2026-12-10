@@ -84,7 +84,12 @@
   overflow-wrap: anywhere;
 }
 .note-page-chip {
+  display: inline-flex;
+  border-radius: var(--mantine-radius-sm);
   cursor: pointer;
+}
+.note-page-chip:hover .mantine-Badge-root {
+  color: var(--ink-hi);
 }
 .note-actions {
   margin-inline-start: -6px;
@@ -468,6 +473,14 @@
   display: grid;
   justify-items: end;
   gap: 6px;
+}
+.notes-load-failed {
+  max-width: 280px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-right: 0;
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
+  background: var(--surface);
 }
 .notes-page-tab {
   display: inline-flex;

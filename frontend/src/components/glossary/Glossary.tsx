@@ -106,7 +106,6 @@ export function GlossaryTip({
       onChange={now}
       position="top"
       withArrow
-      shadow="md"
       zIndex={1001}
       returnFocus={false}
       trapFocus={false}

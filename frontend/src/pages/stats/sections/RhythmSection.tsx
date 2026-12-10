@@ -92,7 +92,7 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
       <div className="stats-grid-main" aria-hidden>
         <Panel p="md">
           <PanelTitle>{t`Hour of day and weekday`}</PanelTitle>
-          <ChartSkeleton h={200} />
+          <ChartSkeleton h={243} />
         </Panel>
         <Panel p="md">
           <PanelTitle>{t`Habits in numbers`}</PanelTitle>

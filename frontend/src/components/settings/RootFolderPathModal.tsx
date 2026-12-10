@@ -206,13 +206,20 @@ export function RootFolderPathModal({ folder, onClose }: { folder: RootFolder | 
                   </span>
                 ))}
                 <span>
-                  <Trans>Try again once it has finished.</Trans>
+                  <Trans>Check again once it has finished.</Trans>
                 </span>
               </Stack>
             </ModalNote>
           )}
 
           <ModalFooter
+            status={
+              !result ? (
+                <Trans>Check the new path before saving.</Trans>
+              ) : unchanged ? (
+                <Trans>This is already the root folder's path.</Trans>
+              ) : null
+            }
           >
             <Button variant="default" onClick={close}>
               <Trans>Cancel</Trans>

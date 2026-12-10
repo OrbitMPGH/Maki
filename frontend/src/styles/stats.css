@@ -1261,7 +1261,9 @@
 /* Rewind. The overlay is the whole viewport, so the controls move off the top
    corners and onto the bottom edge where a thumb reaches them. */
 .rewind-chip-row {
+  justify-content: center;
   max-width: 480px;
+  text-shadow: none;
 }
 .rewind-slide .rewind-figure-pair {
   gap: 48px;

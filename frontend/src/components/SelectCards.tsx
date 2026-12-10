@@ -32,6 +32,8 @@ export function SelectCards<T extends string>({
       {options.map((o, index) => {
         const active = value === o.value
         const selectedIndex = options.findIndex((opt) => opt.value === value)
+        // The options a ceiling also allows: a faint accent fill, so only the chosen card has the edge.
+        const inRange = fillLeft && index < selectedIndex
         return (
           <UnstyledButton
             key={o.value}
@@ -42,7 +44,7 @@ export function SelectCards<T extends string>({
             }}
             aria-pressed={active}
             data-active={active || undefined}
-            data-included={(fillLeft && index < selectedIndex) || undefined}
+            data-included={inRange || undefined}
           >
             <Text size="sm" fw={active ? 700 : 600}>
               {o.title}

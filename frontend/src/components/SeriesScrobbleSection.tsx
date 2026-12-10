@@ -228,15 +228,15 @@ export function SeriesScrobbleSection({ seriesId }: { seriesId: number }) {
                           </Table.Td>
                           <Table.Td>
                             {s.error ? (
-                              <>
+                              // The reason sits under the word, so touch and keyboard users read it too.
+                              <Stack gap={2} maw={320}>
                                 <StatusDot tone="danger">
                                   <Trans>Error</Trans>
                                 </StatusDot>
-                                {/* A tracker's message can be a long URL or a stack line: capped so it wraps in place. */}
-                                <Text size="xs" c="var(--ink-3)" mt={2} maw="32ch" style={{ overflowWrap: 'anywhere' }}>
+                                <Text size="xs" c="var(--ink-3)" lineClamp={2} data-tip={s.error} style={{ overflowWrap: 'anywhere' }}>
                                   {s.error}
                                 </Text>
-                              </>
+                              </Stack>
                             ) : s.syncedAt ? (
                               (() => {
                                 const visual = trackerStatusVisual(s.status ?? '')

@@ -48,6 +48,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { RestoreArchivedButton } from '../components/discover/ArchivedRestore'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
+import { MODAL_SIZE } from '../components/ui/modalSizes'
 import { EmptyState } from '../components/ui/EmptyState'
 import { ListError, StaleNote, listState } from '../components/ui/ListState'
 import { PageHeader } from '../components/ui/PageHeader'
@@ -333,9 +334,11 @@ export default function RequestsPage() {
                         </Text>
                       )}
 
-                      {r.status !== 'Pending' && (
+                      {r.status !== 'Pending' && (r.status !== 'Processing' || r.resolutionNote) && (
                         <Text size="xs" c="var(--ink-3)" mt={4}>
-                          {resolvedBy && r.status !== 'Processing' ? (
+                          {r.status === 'Processing' ? (
+                            r.resolutionNote
+                          ) : resolvedBy ? (
                             r.status === 'Approved' ? (
                               <Trans>Approved by {resolvedBy}</Trans>
                             ) : (
@@ -350,7 +353,7 @@ export default function RequestsPage() {
                               <Plural value={r.queuedCount} one="queued # chapter" other="queued # chapters" />
                             </>
                           )}
-                          {r.resolutionNote ? `. ${r.resolutionNote}` : ''}
+                          {r.resolutionNote && r.status !== 'Processing' ? `. ${r.resolutionNote}` : ''}
                         </Text>
                       )}
                     </div>
@@ -431,6 +434,7 @@ export default function RequestsPage() {
       <Modal
         opened={approving !== null}
         onClose={() => setApproving(null)}
+        size={MODAL_SIZE.default}
         title={
           <ModalHeading
             title={t`Approve request`}
@@ -484,7 +488,9 @@ export default function RequestsPage() {
             minRows={2}
           />
 
-          <ModalFooter>
+          <ModalFooter
+            status={needsRootFolder ? <Trans>Adds the series to your library, then queues the chapters.</Trans> : null}
+          >
             <Button variant="default" onClick={() => setApproving(null)}>
               <Trans>Cancel</Trans>
             </Button>
@@ -504,6 +510,7 @@ export default function RequestsPage() {
       <Modal
         opened={editing !== null}
         onClose={() => setEditing(null)}
+        size={MODAL_SIZE.default}
         title={
           <ModalHeading
             title={t`Edit request`}
@@ -545,11 +552,8 @@ export default function RequestsPage() {
               decimalScale={3}
             />
           </Group>
-          <Text size="xs" c="var(--ink-3)">
-            <Trans>Leave a field blank for no bound. Approving queues exactly this range.</Trans>
-          </Text>
 
-          <ModalFooter>
+          <ModalFooter status={<Trans>Leave a field blank for no bound. Approving queues exactly this range.</Trans>}>
             <Button variant="default" onClick={() => setEditing(null)}>
               <Trans>Cancel</Trans>
             </Button>
@@ -563,6 +567,7 @@ export default function RequestsPage() {
       <Modal
         opened={rejecting !== null}
         onClose={() => setRejecting(null)}
+        size={MODAL_SIZE.narrow}
         title={<ModalHeading title={t`Reject request`} description={rejecting?.title} />}
       >
         <Stack gap="sm">

@@ -166,10 +166,21 @@ export default function CreatorPage() {
     () => (decoded.length > 0 ? { name: decoded, role, sort: 'popular' as BrowseSort, limit: MAX_WORKS } : null),
     [decoded, role],
   )
-  const { data: overview } = useCreator(pageCoversAll || data == null ? null : overviewRequest)
+  const { data: overview, isError: overviewFailed } = useCreator(pageCoversAll || data == null ? null : overviewRequest)
   const works = pageCoversAll ? data.items : overview && overview.items.length < MAX_WORKS ? overview.items : null
+  // Until the page and, when filtered, the overview answer, the strip keeps its four labels.
+  const figuresLoading = !data || (!pageCoversAll && overviewRequest != null && overview === undefined && !overviewFailed)
   const figures = useMemo(() => {
-    if (!data) return []
+    // Before the first page, the usual four cells. Once it is here, only the cells the full list can
+    // fill: past the cap there is no list, and a page with years or scores means the list has them.
+    if (!data || figuresLoading) {
+      const labels = [t`Titles`]
+      if (!data || data.workCount < MAX_WORKS) labels.push(t`In library`)
+      if (!data || data.items.some((w) => w.year != null && w.year > 0)) labels.push(t`Active since`)
+      if (!data || data.items.some((w) => w.rating != null)) labels.push(t`Average score`)
+      if (data && data.workCount >= MAX_WORKS) labels.splice(1)
+      return labels.map((label): Figure => ({ label, value: '' }))
+    }
     const list: Figure[] = [{ label: t`Titles`, value: data.workCount }]
     if (!works) return list
     list.push({ label: t`In library`, value: works.filter((w) => seriesIdFor(w) != null).length })
@@ -181,7 +192,7 @@ export default function CreatorPage() {
       list.push({ label: t`Average score`, value: formatFixedDecimal(mean / 10, 1) })
     }
     return list
-  }, [data, works, seriesIdFor, t])
+  }, [data, works, figuresLoading, seriesIdFor, t])
 
   const items = data?.items ?? []
   const canLoadMore =
@@ -266,7 +277,7 @@ export default function CreatorPage() {
           ) : undefined
         }
         actions={
-          data && (
+          data ? (
             <Button
               variant={follow.following ? 'light' : 'default'}
               leftSection={follow.following ? <IconBellCheck size={16} /> : <IconBell size={16} />}
@@ -281,11 +292,15 @@ export default function CreatorPage() {
             >
               {follow.following ? t`Following` : t`Follow`}
             </Button>
+          ) : (
+            <Button variant="default" leftSection={<IconBell size={16} />} disabled>
+              {t`Follow`}
+            </Button>
           )
         }
       />
 
-      {figures.length > 0 && <FigureStrip className="creator-figures" figures={figures} />}
+      <FigureStrip className="creator-figures" figures={figures} loading={figuresLoading} />
 
       <CatalogueFilterBar
         slots={filterSlots}
@@ -338,7 +353,7 @@ export default function CreatorPage() {
       )}
 
       {appliedCount > 0 && data && items.length > 0 && items.length < data.workCount && !canLoadMore && (
-        <Callout tone="neutral" role="alert" mt="md">
+        <Callout tone="neutral" mt="md">
           <Text size="sm">
             {plural(workCount, {
               one: `Showing ${shownCount} of # title. Filters and the catalogue's own coverage both narrow this: only rated, non-novel entries are searchable.`,

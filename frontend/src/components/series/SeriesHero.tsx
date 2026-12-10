@@ -241,7 +241,7 @@ export function SeriesHero({
 
     return (
         <Box className="series-hero">
-            <HeroBackdrop coverUrl={series.coverUrl} />
+            <HeroBackdrop coverUrl={series.coverUrl} fullCover />
 
             <div className="series-hero-body">
                 <OfflineBanner />

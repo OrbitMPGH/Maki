@@ -80,6 +80,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from './ui/EmptyState'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
+import { Note } from './ui/Note'
 import { Panel } from './ui/Panel'
 import { SearchInput } from './ui/SearchInput'
 import { StatusDot } from './ui/StatusDot'
@@ -953,15 +954,6 @@ export function SourceMappingsSection({
             },
           )
         }
-        status={
-          <Button
-            variant="subtle"
-            color="var(--danger)"
-            onClick={() => setFallbackOpen(true)}
-          >
-            <Trans>Remove without cleanup</Trans>
-          </Button>
-        }
       >
         <Stack gap="md">
           <Text size="sm" c="var(--ink-3)">
@@ -1017,9 +1009,20 @@ export function SourceMappingsSection({
             />
           )}
 
-          <Text size="sm" c="var(--danger)">
-            <Trans>Reading progress and bookmarks for removed chapter rows will also be deleted.</Trans>
+          <Text size="sm">
+            <Trans>
+              Reading progress and bookmarks for the removed chapter rows go with them. This can't be undone.
+            </Trans>
           </Text>
+
+          <Group gap={6} wrap="wrap">
+            <Text size="sm" c="var(--ink-3)">
+              <Trans>Only want the mapping gone?</Trans>
+            </Text>
+            <Button variant="subtle" size="compact-sm" color="var(--danger)" onClick={() => setFallbackOpen(true)}>
+              <Trans>Remove without cleanup</Trans>
+            </Button>
+          </Group>
         </Stack>
       </ConfirmDialog>
       )}
@@ -1049,14 +1052,11 @@ export function SourceMappingsSection({
         }
       >
         <Stack gap="md">
-          <Text size="sm" c="var(--ink-3)">
+          <Text size="sm">
             <Trans>
-              This removes only the source mapping. Existing chapter rows and files will stay
-              exactly as they are and may need manual cleanup later.
+              Only the source mapping goes. Chapter rows and files stay exactly as they are and may need
+              cleaning up by hand later. This can't be undone.
             </Trans>
-          </Text>
-          <Text size="sm" c="var(--danger)">
-            <Trans>This action cannot be undone.</Trans>
           </Text>
         </Stack>
       </ConfirmDialog>
@@ -1137,11 +1137,7 @@ export function SourceMappingsSection({
                 </Group>
               </Panel>
             )}
-            {pastedUrl && resolveError && (
-              <Text c="var(--danger)" size="sm">
-                {errorText(resolveError)}
-              </Text>
-            )}
+            {pastedUrl && resolveError && <Note tone="danger" role="alert">{errorText(resolveError)}</Note>}
             {pastedUrl && unrecognised && can('Admin') && (
               <Group>
                 {ownerOfHost?.custom ? (
@@ -1260,11 +1256,7 @@ function SourceMappingDetails({ mapping }: { mapping: SourceMappingDto }) {
       >
         {checked ? <Trans>Chapters last checked {checked}</Trans> : <Trans>Chapters never checked</Trans>}
       </Text>
-      {mapping.lastError && (
-        <Text size="xs" c="var(--danger)">
-          {mapping.lastError}
-        </Text>
-      )}
+      {mapping.lastError && <Note tone="danger">{mapping.lastError}</Note>}
     </Stack>
   )
 }

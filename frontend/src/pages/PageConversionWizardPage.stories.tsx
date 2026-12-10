@@ -318,6 +318,31 @@ export const SaveWhilePassRunsAsksFirst: Story = {
   },
 }
 
+export const SaveFailsKeepsTheQuestion: Story = {
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/pageconversion'), () => HttpResponse.json(pageConversionRunning)),
+      http.put(api('/pageconversion/plan'), () => HttpResponse.json({ error: 'The plan could not be written' }, { status: 500 })),
+      recordStart,
+    ),
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    starts = 0
+    await userEvent.click(await canvas.findByRole('button', { name: chipName('Black-and-white pages, Everything else') }))
+    const sheet = within(await body(canvasElement).findByRole('dialog'))
+    await userEvent.click(sheet.getByRole('radio', { name: 'WebP' }))
+    await userEvent.click(sheet.getByRole('button', { name: 'Done' }))
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Save and start' }))
+    const dialog = within(await body(canvasElement).findByRole('dialog', { name: 'Pause the running pass?' }))
+    await userEvent.click(dialog.getByRole('button', { name: 'Restart' }))
+    await expect(await body(canvasElement).findByText('The plan could not be written')).toBeVisible()
+    // Nothing was saved, so nothing started, and the choice is still on screen to try again.
+    await expect(dialog.getByRole('button', { name: 'Restart' })).toBeEnabled()
+    expect(starts).toBe(0)
+  },
+}
+
 export const CountsFail: Story = {
   parameters: {
     msw: settingsMsw(http.post(api('/pageconversion/scope'), () => HttpResponse.json({ error: 'No' }, { status: 500 }))),
@@ -326,16 +351,91 @@ export const CountsFail: Story = {
     await expect(
       await canvas.findByText('The counts could not be loaded. The rules still save as you wrote them.'),
     ).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 
+let countsAsked = 0
+
+/** Retry stays where it is, busy, while the counts are asked again, so keyboard focus has somewhere to be. */
+export const CountsRetryStaysPut: Story = {
+  parameters: {
+    msw: settingsMsw(
+      http.post(api('/pageconversion/scope'), async () => {
+        countsAsked += 1
+        if (countsAsked === 1) return HttpResponse.json({ error: 'No' }, { status: 500 })
+        await delay(60_000)
+        return HttpResponse.json(pageConversionScope)
+      }),
+    ),
+  },
+  beforeEach: () => {
+    countsAsked = 0
+  },
+  play: async ({ canvas, userEvent }) => {
+    const retry = await canvas.findByRole('button', { name: 'Retry' })
+    await userEvent.click(retry)
+    await waitFor(() => expect(retry).toHaveAttribute('data-loading'))
+    await expect(retry).toBeInTheDocument()
+  },
+}
+
+let rulesAsked = 0
+
+/** Retrying the rules keeps the plan on screen with the notice busy, rather than dropping to the skeleton. */
+export const RulesRetryKeepsThePlan: Story = {
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/pageconversion/rules'), async () => {
+        rulesAsked += 1
+        if (rulesAsked === 1) return HttpResponse.json({ error: 'No' }, { status: 500 })
+        await delay(60_000)
+        return HttpResponse.json({ rules: [] })
+      }),
+    ),
+  },
+  beforeEach: () => {
+    rulesAsked = 0
+  },
+  play: async ({ canvas, userEvent }) => {
+    const retry = await canvas.findByRole('button', { name: 'Retry' })
+    await userEvent.click(retry)
+    await waitFor(() => expect(retry).toHaveAttribute('data-loading'))
+    await expect(retry).toBeInTheDocument()
+    await expect(canvas.getByText('Every file')).toBeVisible()
+  },
+}
+
+const pastTheClaimWindow = () => new Promise((resolve) => setTimeout(resolve, 600))
+const toastsSaying = (text: string) =>
+  [...document.querySelectorAll('.maki-toast')].filter((toast) => toast.textContent?.includes(text))
+
 export const RulesFailToLoad: Story = {
   parameters: {
-    msw: settingsMsw(http.get(api('/pageconversion/rules'), () => HttpResponse.json({ error: 'No' }, { status: 500 }))),
+    msw: settingsMsw(
+      http.get(api('/pageconversion/rules'), () => HttpResponse.json({ error: 'The rules table is locked' }, { status: 500 })),
+    ),
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Saved rules could not be loaded; saving will replace them.')).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
     await expect(canvas.getByText('Every file')).toBeVisible()
+    // Said once, in the Callout.
+    await pastTheClaimWindow()
+    await expect(toastsSaying('The rules table is locked')).toHaveLength(0)
+  },
+}
+
+/** With the page still loading, nothing shows the rules error in place, so it toasts. */
+export const RulesFailWhileThePageLoads: Story = {
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/pageconversion/rules'), () => HttpResponse.json({ error: 'Rules unreadable' }, { status: 500 })),
+      http.get(api('/pageconversion'), () => new Promise<never>(() => {})),
+    ),
+  },
+  play: async () => {
+    await waitFor(() => expect(toastsSaying('Rules unreadable')).toHaveLength(1))
   },
 }
 

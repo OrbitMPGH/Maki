@@ -432,6 +432,11 @@ msgstr "{0, plural, one {# conservé} many {# conservés} other {# conservés}}"
 msgid "{0, plural, one {# line} other {# lines}}"
 msgstr "{0, plural, one {# ligne} many {# lignes} other {# lignes}}"
 
+#. placeholder {0}: review.length
+#: src/components/ImportListsSection.tsx
+msgid "{0, plural, one {# list entry is ignored.} other {# list entries are ignored.}}"
+msgstr ""
+
 #. placeholder {0}: c.looseFiles.length
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -477,6 +482,11 @@ msgstr "{0, plural, one {# page} many {# pages} other {# pages}}"
 #, fuzzy
 msgid "{0, plural, one {# recovery code left. A new set replaces the old codes.} other {# recovery codes left. A new set replaces the old codes.}}"
 msgstr "{0, plural, one {# code de récupération restant. Un nouveau jeu remplace les anciens codes.} many {# codes de récupération restants. Un nouveau jeu remplace les anciens codes.} other {# codes de récupération restants. Un nouveau jeu remplace les anciens codes.}}"
+
+#. placeholder {0}: rows.length
+#: src/components/settings/DeclinedReleasesModal.tsx
+msgid "{0, plural, one {# release skipped} other {# releases skipped}}"
+msgstr ""
 
 #. placeholder {0}: repositories.length
 #: src/pages/settings/CustomRepositoriesPanel.tsx
@@ -641,12 +651,6 @@ msgstr "{0, plural, one {Impossible de supprimer # fichier, consultez le journal
 msgid "{0, plural, one {Couldn't finish # file, check the log} other {Couldn't finish # files, check the log}}"
 msgstr "{0, plural, one {Impossible de terminer # fichier, consultez le journal} many {Impossible de terminer # fichiers, consultez le journal} other {Impossible de terminer # fichiers, consultez le journal}}"
 
-#. placeholder {0}: deleting.entries.length
-#: src/components/settings/RecycleBinModal.tsx
-#, fuzzy
-msgid "{0, plural, one {Delete # file permanently?} other {Delete # files permanently?}}"
-msgstr "{0, plural, one {Supprimer # fichier définitivement ?} many {Supprimer # fichiers définitivement ?} other {Supprimer # fichiers définitivement ?}}"
-
 #. placeholder {0}: result.done
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -658,12 +662,6 @@ msgstr "{0, plural, one {# fichier supprimé définitivement} many {# fichiers s
 #, fuzzy
 msgid "{0, plural, one {Deleted # file} other {Deleted # files}}"
 msgstr "{0, plural, one {Supprimé : # fichier} many {Supprimés : # fichiers} other {Supprimés : # fichiers}}"
-
-#. placeholder {0}: entries.length
-#: src/components/settings/RecycleBinModal.tsx
-#, fuzzy
-msgid "{0, plural, one {Deletes # file for good.} other {Deletes # files for good.}}"
-msgstr "{0, plural, one {Supprime # fichier définitivement.} many {Supprime # fichiers définitivement.} other {Supprime # fichiers définitivement.}}"
 
 #. placeholder {0}: r.rowCount
 #: src/components/RecommendationModelSwitch.tsx
@@ -1267,6 +1265,14 @@ msgstr "{chapter}, page {page}"
 msgid "{chapterCount, plural, one {# chapter} other {# chapters}}"
 msgstr "{chapterCount, plural, one {# chapitre} many {# chapitres} other {# chapitres}}"
 
+#: src/components/OfflineRemoval.tsx
+msgid "{chapterCount, plural, one {Its saved chapter, {size}, leaves this device and has to be saved again to read offline. Nothing changes on the server.} other {Its # saved chapters, {size}, leave this device and have to be saved again to read offline. Nothing changes on the server.}}"
+msgstr ""
+
+#: src/components/OfflineRemoval.tsx
+msgid "{chapterCount, plural, one {Remove # chapter} other {Remove # chapters}}"
+msgstr ""
+
 #: src/components/pageconversion/SplitPreview.tsx
 #, fuzzy
 msgid "{chapterLabel}, page {pageNumber}, {pageHeight} px tall"
@@ -1640,6 +1646,10 @@ msgid "{count, plural, one {Delete # archive?} other {Delete # archives?}}"
 msgstr "{count, plural, one {Supprimer # archive ?} many {Supprimer # archives ?} other {Supprimer # archives ?}}"
 
 #: src/pages/HealthPage.tsx
+msgid "{count, plural, one {Delete # archive} other {Delete # archives}}"
+msgstr ""
+
+#: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{count, plural, one {Delete # spare copy?} other {Delete # spare copies?}}"
 msgstr "{count, plural, one {Supprimer # copie superflue ?} many {Supprimer # copies superflues ?} other {Supprimer # copies superflues ?}}"
@@ -1680,9 +1690,8 @@ msgid "{count, plural, one {Median of # measured chapter: {width}px wide, {bpp} 
 msgstr "{count, plural, one {Médiane de # chapitre mesuré : {width}px de large, {bpp} bits par pixel (équivalent JPG).} many {Médiane de # chapitres mesurés : {width}px de large, {bpp} bits par pixel (équivalent JPG).} other {Médiane de # chapitres mesurés : {width}px de large, {bpp} bits par pixel (équivalent JPG).}}"
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{count, plural, one {No chapter reads from it.} other {No chapter reads from them.}} Deleting frees the space and clears the duplicate findings. Nothing else changes."
-msgstr "{count, plural, one {Aucun chapitre ne l'utilise.} many {Aucun chapitre ne les utilise.} other {Aucun chapitre ne les utilise.}} La suppression libère l'espace et efface les doublons détectés. Rien d'autre ne change."
+msgid "{count, plural, one {No chapter reads from it} other {No chapter reads from them}}, so deleting frees the space and clears the duplicate findings. This can't be undone."
+msgstr ""
 
 #: src/components/NotificationBell.tsx
 #, fuzzy
@@ -1834,10 +1843,13 @@ msgstr "{deleted, plural, one {# copie superflue supprimée} many {# copies supe
 msgid "{deletedCount} deleted, {failedCount} refused:"
 msgstr "{deletedCount} supprimé(s), {failedCount} refusé(s) :"
 
+#: src/components/settings/RecycleBinModal.tsx
+msgid "{deletingCount, plural, one {Delete # file permanently?} other {Delete # files permanently?}}"
+msgstr ""
+
 #: src/components/TagManagerModal.tsx
-#, fuzzy
-msgid "{deletingSeriesCount, plural, one {It is removed from # series. This cannot be undone.} other {It is removed from # series. This cannot be undone.}}"
-msgstr "{deletingSeriesCount, plural, one {Il est retiré de # série. Cette action est irréversible.} many {Il est retiré de # séries. Cette action est irréversible.} other {Il est retiré de # séries. Cette action est irréversible.}}"
+msgid "{deletingSeriesCount, plural, one {It comes off # series. This can't be undone.} other {It comes off # series. This can't be undone.}}"
+msgstr ""
 
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -1920,6 +1932,10 @@ msgid "{emptied, plural, one {# single file ends up holding nothing} other {# si
 msgstr "{emptied, plural, one {# fichier unique se retrouve vide} many {# fichiers uniques se retrouvent vides} other {# fichiers uniques se retrouvent vides}}"
 
 #: src/components/RelinkFilesModal.tsx
+msgid "{emptied, plural, one {Delete # file from disk?} other {Delete # files from disk?}}"
+msgstr ""
+
+#: src/components/RelinkFilesModal.tsx
 #, fuzzy
 msgid "{emptied, plural, one {Delete # file} other {Delete # files}}"
 msgstr "{emptied, plural, one {Supprimer # fichier} many {Supprimer # fichiers} other {Supprimer # fichiers}}"
@@ -1929,10 +1945,22 @@ msgstr "{emptied, plural, one {Supprimer # fichier} many {Supprimer # fichiers} 
 msgid "{emptied, plural, one {Keep that file} other {Keep those # files}}"
 msgstr "{emptied, plural, one {Conserver ce fichier} many {Conserver ces # fichiers} other {Conserver ces # fichiers}}"
 
+#: src/components/RelinkFilesModal.tsx
+msgid "{emptied, plural, one {No chapter will read from it, and deleting it frees {emptiedSize}. This can't be undone.} other {No chapter will read from them, and deleting them frees {emptiedSize}. This can't be undone.}}"
+msgstr ""
+
+#: src/components/RelinkFilesModal.tsx
+msgid "{emptied, plural, one {Relink and delete # file} other {Relink and delete # files}}"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "{enabledCount, plural, one {# enabled} other {# enabled}}"
 msgstr "{enabledCount, plural, one {# activée} many {# activées} other {# activées}}"
+
+#: src/components/settings/RatingCategoriesModal.tsx
+msgid "{enabledCount} of {MAX_ENABLED_CATEGORIES} on"
+msgstr ""
 
 #: src/components/MetadataDumpProgress.tsx
 #, fuzzy
@@ -2607,6 +2635,14 @@ msgstr "{matched} sur {total} correspondants, {positive} positifs, {avoided} év
 #, fuzzy
 msgid "{matchingCount, plural, one {# failed download matches} other {# failed downloads match}}"
 msgstr "{matchingCount, plural, one {# téléchargement échoué correspond} many {# téléchargements échoués correspondent} other {# téléchargements échoués correspondent}}"
+
+#: src/components/QueueActions.tsx
+msgid "{matchingCount, plural, one {Remove # download} other {Remove # downloads}}"
+msgstr ""
+
+#: src/components/QueueActions.tsx
+msgid "{matchingCount, plural, one {Remove # failed download?} other {Remove # failed downloads?}}"
+msgstr ""
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
@@ -3495,20 +3531,27 @@ msgstr "{selectedCount, plural, one {Marquer # série comme lue ou non lue} many
 msgid "{selectedCount, plural, one {Move # series} other {Move # series}}"
 msgstr "{selectedCount, plural, one {Déplacer # série} many {Déplacer # séries} other {Déplacer # séries}}"
 
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "{selectedCount, plural, one {Permanently removes # chapter row and everyone's read history for it.} other {Permanently removes # chapter rows and everyone's read history for them.}}"
-msgstr "{selectedCount, plural, one {Supprime définitivement # ligne de chapitre et l'historique de lecture de tout le monde pour celle-ci.} many {Supprime définitivement # lignes de chapitre et l'historique de lecture de tout le monde pour elles.} other {Supprime définitivement # lignes de chapitre et l'historique de lecture de tout le monde pour elles.}}"
-
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgid "{selectedCount, plural, one {Preview # selected} other {Preview # selected}}"
 msgstr "{selectedCount, plural, one {Aperçu de # sélectionné} many {Aperçu de # sélectionnés} other {Aperçu de # sélectionnés}}"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "{selectedCount, plural, one {Remove # chapter?} other {Remove # chapters?}}"
+msgstr ""
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "{selectedCount, plural, one {Remove # chapter} other {Remove # chapters}}"
+msgstr ""
+
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "{selectedCount, plural, one {Remove # series?} other {Remove # series?}}"
 msgstr "{selectedCount, plural, one {Retirer # série ?} many {Retirer # séries ?} other {Retirer # séries ?}}"
+
+#: src/pages/LibraryPage.tsx
+msgid "{selectedCount, plural, one {Remove # series} other {Remove # series}}"
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -3568,9 +3611,8 @@ msgid "{selectedCount} selected"
 msgstr "{selectedCount} sélectionné(s)"
 
 #: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "{selectedNoteCount, plural, one {# note on the selected chapters will be deleted.} other {# notes on the selected chapters will be deleted.}}"
-msgstr "{selectedNoteCount, plural, one {# note sur les chapitres sélectionnés sera supprimée.} many {# notes sur les chapitres sélectionnés seront supprimées.} other {# notes sur les chapitres sélectionnés seront supprimées.}}"
+msgid "{selectedNoteCount, plural, one {# note on them is deleted too.} other {# notes on them are deleted too.}}"
+msgstr ""
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -3750,19 +3792,24 @@ msgid "{span} still read from this file, so they show as downloaded but cannot b
 msgstr "{span} lisent encore ce fichier, donc ils apparaissent comme téléchargés mais ne peuvent pas être ouverts."
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{span} will show as not downloaded. Nothing downloads them again on its own."
-msgstr "{span} apparaîtront comme non téléchargés. Rien ne les télécharge de nouveau tout seul."
+msgid "{span} then read from {relinkPath}, so nothing becomes unavailable. This can't be undone."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{span} will show as not downloaded. They are still wanted, so automation may download them again."
-msgstr "{span} apparaîtront comme non téléchargés. Ils sont toujours souhaités, donc l'automatisation pourra les télécharger à nouveau."
+msgid "{span} will show as not downloaded, and nothing downloads them again on its own. This can't be undone."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{spareCount, plural, one {Delete the spare copy from disk? This file stays and no chapter changes.} other {Delete # spare copies from disk? This file stays and no chapter changes.}}"
-msgstr "{spareCount, plural, one {Supprimer la copie superflue du disque ? Ce fichier reste et aucun chapitre ne change.} many {Supprimer # copies superflues du disque ? Ce fichier reste et aucun chapitre ne change.} other {Supprimer # copies superflues du disque ? Ce fichier reste et aucun chapitre ne change.}}"
+msgid "{span} will show as not downloaded. They are still wanted, so automation may download them again. This can't be undone."
+msgstr ""
+
+#: src/pages/HealthPage.tsx
+msgid "{spareCount, plural, one {Delete spare copy} other {Delete # spare copies}}"
+msgstr ""
+
+#: src/pages/HealthPage.tsx
+msgid "{spareCount, plural, one {Delete the spare copy?} other {Delete # spare copies?}}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -4004,6 +4051,10 @@ msgstr "{total, plural, one {# fichier, {totalSize}} many {# fichiers, {totalSiz
 msgid "{total, plural, one {All # chapter wanted} other {All # chapters wanted}}"
 msgstr "{total, plural, one {Tout # chapitre demandé} many {Tous les # chapitres demandés} other {Tous les # chapitres demandés}}"
 
+#: src/components/settings/RecycleBinModal.tsx
+msgid "{total, plural, one {Delete # file} other {Delete # files}}"
+msgstr ""
+
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgid "{total, plural, one {Imported {ok}/# folder} other {Imported {ok}/# folders}}"
@@ -4058,6 +4109,10 @@ msgstr "{total, plural, one {Afficher tout : # tâche} many {Afficher tout : # t
 #, fuzzy
 msgid "{total, plural, one {Show all #} other {Show all #}}"
 msgstr "{total, plural, one {Tout afficher #} many {Tout afficher #} other {Tout afficher #}}"
+
+#: src/components/settings/RecycleBinModal.tsx
+msgid "{total, plural, one {The one file in the bin, {totalSize}, goes from disk. This can't be undone.} other {Every file in the bin, # files and {totalSize}, goes from disk. This can't be undone.}}"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -4149,6 +4204,10 @@ msgstr "{unmatched, plural, one {# fichier n'a pas pu être associé à un chapi
 #, fuzzy
 msgid "{unmatched, plural, one {# file Maki could not match to a chapter} other {# files Maki could not match to a chapter}}"
 msgstr "{unmatched, plural, one {# fichier que Maki n'a pas pu associer à un chapitre} many {# fichiers que Maki n'a pas pu associer à un chapitre} other {# fichiers que Maki n'a pas pu associer à un chapitre}}"
+
+#: src/components/ImportListsSection.tsx
+msgid "{unmatched, plural, one {# list entry could not be matched and was not added to the library.} other {# list entries could not be matched and were not added to the library.}}"
+msgstr ""
 
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
@@ -4502,11 +4561,6 @@ msgstr "<0>{chapters, plural, one {# chapitre} many {# chapitres} other {# chapi
 #, fuzzy
 msgid "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {days, plural, one {# reading day} other {# reading days}}<1>, most of it after <2>{hour}</2></1>. {trend}"
 msgstr "<0>{chapters, plural, one {# chapitre} many {# chapitres} other {# chapitres}}</0> sur {days, plural, one {# jour de lecture} many {# jours de lecture} other {# jours de lecture}}<1>, surtout après <2>{hour}</2></1>. {trend}"
-
-#: src/pages/settings/SystemCards.tsx
-#, fuzzy
-msgid "<0>{deleting}</0> is removed from disk. This can't be undone."
-msgstr "<0>{deleting}</0> va être supprimé du disque. Cette action est irréversible."
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -5018,6 +5072,10 @@ msgstr "Un fichier n'est traité qu'une fois que sa taille est restée la même 
 msgid "A file move is blocked for any series with an active download."
 msgstr "Le déplacement d'un fichier est bloqué pour toute série dont un téléchargement est actif."
 
+#: src/pages/HealthPage.tsx
+msgid "A file with an identical copy in the same series folder hands its chapters to that copy, and an archive already gone from disk only loses the record that says its chapters are downloaded."
+msgstr ""
+
 #: src/pages/settings/DropFolderSection.tsx
 #, fuzzy
 msgid "A folder on the server. It must not hold a root folder."
@@ -5402,6 +5460,14 @@ msgstr "Style de ballade japonaise sentimentale, populaire auprès des auditeurs
 msgid "A series added without a chosen folder goes to the first rule it matches. With no match it goes to the first root folder, as before."
 msgstr "Une série ajoutée sans dossier choisi va vers la première règle qu'elle respecte. Sans correspondance, elle va dans le premier dossier racine, comme avant."
 
+#: src/components/import/RecentImports.tsx
+msgid "A series downloaded into or read since is left as it is, and ComicInfo.xml changes Maki wrote inside your own CBZs stay."
+msgstr ""
+
+#: src/components/CatalogueRules.tsx
+msgid "A series has to pass every rule."
+msgstr ""
+
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "a series page"
@@ -5411,11 +5477,6 @@ msgstr "une page de série"
 #, fuzzy
 msgid "A series shows up here once its chapters come out on a steady enough rhythm, or when its source announces the next one."
 msgstr "Une série apparaît ici une fois que ses chapitres sortent à un rythme assez régulier, ou quand sa source annonce le suivant."
-
-#: src/components/import/RecentImports.tsx
-#, fuzzy
-msgid "A series that has been downloaded into or read since cannot be undone. ComicInfo.xml changes Maki wrote inside your own CBZs are not reverted."
-msgstr "Une série dans laquelle des téléchargements ont été effectués, ou qui a été lue depuis, ne peut pas être annulée. Les modifications de ComicInfo.xml que Maki a écrites dans vos propres CBZ ne sont pas annulées."
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -5456,6 +5517,10 @@ msgstr "Mèche de cheveux isolée qui se dresse sur la tête, trait de design fr
 #, fuzzy
 msgid "A snow woman, a pale spirit who appears in winter storms."
 msgstr "Femme des neiges, esprit pâle qui apparaît dans les tempêtes hivernales."
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "A source that still lists them adds them back on its next refresh, without their history, so fix or remove its mapping first."
+msgstr ""
 
 #. Glossary: what the manga term "Hetare" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
@@ -5808,11 +5873,6 @@ msgstr "Compte"
 msgid "Account security"
 msgstr "Sécurité du compte"
 
-#: src/pages/settings/SystemCards.tsx
-#, fuzzy
-msgid "Accounts are restored too, exactly as they were in that backup. A password you changed or a single sign-on link you removed since then comes back, so redo those afterwards. API keys you revoked since the backup stay revoked."
-msgstr "Les comptes sont également restaurés, exactement tels qu'ils étaient dans cette sauvegarde. Un mot de passe modifié ou un lien d'authentification unique supprimé depuis lors revient, donc refaites-les ensuite. Les clés API révoquées depuis la sauvegarde restent révoquées."
-
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -5898,6 +5958,10 @@ msgstr "Actions pour {spanLabel}"
 #, fuzzy
 msgid "Actions for {title}"
 msgstr "Actions pour {title}"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Actions for rule {position}"
+msgstr ""
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -6184,6 +6248,10 @@ msgstr "Ajout des fichiers"
 #, fuzzy
 msgid "Adds chapters you don't have yet"
 msgstr "Ajoute des chapitres que vous n'avez pas encore"
+
+#: src/pages/RequestsPage.tsx
+msgid "Adds the series to your library, then queues the chapters."
+msgstr ""
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
@@ -8144,11 +8212,6 @@ msgstr "Par type"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
-msgid "Byte for byte the same as a file that stays in the library."
-msgstr "Identique octet par octet à un fichier qui reste dans la bibliothèque."
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
 msgid "Byte for byte the same as another file. The Duplicate filter deletes the spare copy."
 msgstr "Identique octet par octet à un autre fichier. Le filtre Doublon supprime la copie superflue."
 
@@ -8227,8 +8290,8 @@ msgstr "Impossible de se connecter avec les identifiants enregistrés."
 #: src/components/LinkChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
 #: src/components/notes/NoteComposer.tsx
-#: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/ComparePicker.tsx
 #: src/components/pageconversion/SaveActions.tsx
 #: src/components/QueueActions.tsx
 #: src/components/rails/CustomRailEditor.tsx
@@ -8662,6 +8725,10 @@ msgstr "Chapitre"
 msgid "Chapter {0}"
 msgstr "Chapitre {0}"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Chapter {chapterId}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Chapter {chapterId}: {pageCount, plural, one {# page} other {# pages}}"
@@ -8800,9 +8867,8 @@ msgid "Chapter progress"
 msgstr "Progression dans les chapitres"
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Chapter records, Wanted flags and reading history are kept, so anything still wanted can be downloaded again. A file with an identical copy in the same series folder hands its chapters to that copy instead. Archives already missing from disk have nothing to delete: for those this only clears the record that still says their chapters are downloaded."
-msgstr "Les enregistrements de chapitres, les marques Souhaité et l'historique de lecture sont conservés, pour qu'un contenu encore souhaité puisse être téléchargé à nouveau. Un fichier dont une copie identique se trouve dans le même dossier de série cède ses chapitres à cette copie. Les archives déjà absentes du disque n'ont rien à supprimer : pour celles-ci, seul l'enregistrement qui indique encore que leurs chapitres sont téléchargés est effacé."
+msgid "Chapter records, Wanted flags and reading history stay, so anything still wanted can be downloaded again. This can't be undone."
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -9051,6 +9117,10 @@ msgstr "Vérifier une série"
 msgid "Check again"
 msgstr "Vérifier à nouveau"
 
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "Check again once it has finished."
+msgstr ""
+
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Check against the site"
@@ -9093,6 +9163,10 @@ msgstr "Vérifier maintenant"
 #, fuzzy
 msgid "Check quiet series less often"
 msgstr "Vérifier moins souvent les séries calmes"
+
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "Check the new path before saving."
+msgstr ""
 
 #: src/components/releases/outlookText.ts
 #, fuzzy
@@ -9333,6 +9407,7 @@ msgstr "Effacer la valeur par défaut"
 
 #: src/pages/ActivityPage.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
+#: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Clear filters"
 msgstr "Effacer les filtres"
@@ -9377,6 +9452,7 @@ msgid "Clear records"
 msgstr "Effacer les enregistrements"
 
 #: src/components/LinkChaptersModal.tsx
+#: src/components/pageconversion/ComparePicker.tsx
 #: src/components/ui/SearchInput.tsx
 #, fuzzy
 msgid "Clear search"
@@ -9386,6 +9462,10 @@ msgstr "Effacer la recherche"
 #, fuzzy
 msgid "Clear the record"
 msgstr "Effacer l'enregistrement"
+
+#: src/pages/HealthPage.tsx
+msgid "Clear the record for {span}?"
+msgstr ""
 
 #: src/pages/discover/ManageSignalsModal.tsx
 #, fuzzy
@@ -9441,11 +9521,14 @@ msgstr "Secret client"
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/FollowingRail.tsx
+#: src/components/home/AnimeResumeRail.tsx
 #: src/components/import/IgnoredFoldersModal.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/components/ImportReviewModal.tsx
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/LuckyButton.tsx
+#: src/components/pageconversion/PlanEstimate.tsx
+#: src/components/rails/CustomRailSection.tsx
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/RenameSeriesModal.tsx
 #: src/components/ScanlationGroupsModal.tsx
@@ -10261,9 +10344,8 @@ msgid "Could not load more recommendations."
 msgstr "Impossible de charger d'autres recommandations."
 
 #: src/pages/reader/ReaderPage.tsx
-#, fuzzy
-msgid "Could not load this chapter."
-msgstr "Impossible de charger ce chapitre."
+msgid "Could not load this chapter"
+msgstr ""
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -10418,6 +10500,10 @@ msgstr "Impossible de charger le scrobbling"
 msgid "Couldn't load series read mid-way"
 msgstr ""
 
+#: src/components/CatalogueRules.tsx
+msgid "Couldn't load tags"
+msgstr ""
+
 #: src/components/settings/UsersSection.tsx
 msgid "Couldn't load the accounts"
 msgstr ""
@@ -10452,12 +10538,20 @@ msgstr ""
 msgid "Couldn't load the notes"
 msgstr ""
 
+#: src/pages/reader/NotesMargin.tsx
+msgid "Couldn't load the notes on this chapter."
+msgstr ""
+
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the page image."
 msgstr ""
 
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the preview"
+msgstr ""
+
+#: src/pages/settings/ManageSourcesModal.tsx
+msgid "Couldn't load the priority order"
 msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
@@ -10515,6 +10609,7 @@ msgid "Couldn't load this section"
 msgstr "Impossible de charger cette section"
 
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
 msgid "Couldn't load this series' chapters"
 msgstr "Impossible de charger les chapitres de cette série"
@@ -10581,6 +10676,10 @@ msgstr ""
 msgid "Couldn't load your rules"
 msgstr ""
 
+#: src/components/pageconversion/ComparePicker.tsx
+msgid "Couldn't load your series"
+msgstr ""
+
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
 msgid "Couldn't load your shortcuts."
@@ -10612,6 +10711,10 @@ msgstr "Impossible de mettre les téléchargements en pause"
 
 #: src/components/RenameSeriesModal.tsx
 msgid "Couldn't preview the renames"
+msgstr ""
+
+#: src/pages/ActivityPage.tsx
+msgid "Couldn't put {itemName} back in the queue."
 msgstr ""
 
 #: src/components/RatingImportModal.tsx
@@ -11190,9 +11293,7 @@ msgstr "Définition"
 
 #: src/components/notes/NoteThread.tsx
 #: src/components/rails/CustomRailSection.tsx
-#: src/components/rails/DeleteRailDialog.tsx
 #: src/components/series/ArchivedSeriesCard.tsx
-#: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
 #: src/lib/shortcutLabels.ts
 #: src/pages/HealthPage.tsx
@@ -11203,8 +11304,13 @@ msgstr "Définition"
 msgid "Delete"
 msgstr "Supprimer"
 
+#: src/components/TagManagerModal.tsx
+msgid "Delete {deletingLabel}?"
+msgstr ""
+
 #: src/components/NotificationsSection.tsx
 #: src/components/settings/UsersSection.tsx
+#: src/pages/settings/SystemCards.tsx
 #, fuzzy
 msgid "Delete {deletingName}?"
 msgstr "Supprimer {deletingName} ?"
@@ -11299,9 +11405,12 @@ msgstr "Supprimer le format"
 msgid "Delete from disk"
 msgstr "Supprimer du disque"
 
+#: src/components/notes/NoteThread.tsx
+msgid "Delete note"
+msgstr ""
+
 #: src/components/PermanentDeleteFallback.tsx
 #: src/components/settings/RecycleBinModal.tsx
-#: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Delete permanently"
 msgstr "Supprimer définitivement"
@@ -11329,6 +11438,10 @@ msgstr "Supprimer les chapitres lus pour toutes les séries"
 msgid "delete read, auto delete, cleanup, clean up, disk space, retention, remove read chapters"
 msgstr "supprimer les lus, suppression automatique, nettoyage, espace disque, conservation, retirer les chapitres lus"
 
+#: src/components/notes/NoteThread.tsx
+msgid "Delete reply"
+msgstr ""
+
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Delete request"
@@ -11344,11 +11457,6 @@ msgstr "Supprimer la demande pour {title}"
 #, fuzzy
 msgid "Delete rule"
 msgstr "Supprimer la règle"
-
-#: src/components/settings/RootFolderRulesModal.tsx
-#, fuzzy
-msgid "Delete rule {position}"
-msgstr "Supprimer la règle {position}"
 
 #: src/components/DiscoverPresets.tsx
 #, fuzzy
@@ -11377,9 +11485,12 @@ msgid "Delete the first {sparesShown}"
 msgstr "Supprimer les {sparesShown} premières copies"
 
 #: src/components/rails/DeleteRailDialog.tsx
-#, fuzzy
-msgid "Delete the rail \"{railName}\"? Its filters go with it."
-msgstr "Supprimer le rail « {railName} » ? Ses filtres seront aussi supprimés."
+msgid "Delete the rail {railName}?"
+msgstr ""
+
+#: src/components/settings/AutoTagRulesModal.tsx
+msgid "Delete the rule that adds {deletingTag}?"
+msgstr ""
 
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -11392,14 +11503,8 @@ msgid "Delete this copy"
 msgstr "Supprimer cette copie"
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Delete this file from disk? {span} then read from {relinkPath}, so nothing becomes unavailable."
-msgstr "Supprimer ce fichier du disque ? {span} seront alors lus depuis {relinkPath}, donc rien ne devient indisponible."
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Delete this file from disk? The kept copy stays and no chapter changes."
-msgstr "Supprimer ce fichier du disque ? La copie conservée reste et aucun chapitre ne change."
+msgid "Delete this copy?"
+msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -11411,10 +11516,22 @@ msgstr "Supprimer définitivement ce fichier ?"
 msgid "Delete this note?"
 msgstr "Supprimer cette note ?"
 
+#: src/components/notes/NoteThread.tsx
+msgid "Delete this reply?"
+msgstr ""
+
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Delete this request?"
 msgstr "Supprimer cette demande ?"
+
+#: src/components/settings/AutoTagRulesModal.tsx
+msgid "Delete this rule?"
+msgstr ""
+
+#: src/pages/HealthPage.tsx
+msgid "Delete this spare copy?"
+msgstr ""
 
 #: src/components/TagManagerModal.tsx
 #, fuzzy
@@ -11791,10 +11908,12 @@ msgstr "Je ne veux pas"
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/NamingTokenModal.tsx
 #: src/components/pageconversion/TargetSheet.tsx
+#: src/components/ReleaseNotesModal.tsx
 #: src/components/SeriesFilesSection.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #: src/components/settings/NotificationPrefsSection.tsx
+#: src/components/settings/RatingCategoriesModal.tsx
 #: src/components/TagBrowserModal.tsx
 #: src/components/ui/DrillControls.tsx
 #: src/pages/LibraryPage.tsx
@@ -12247,6 +12366,10 @@ msgstr "abandonnée au ch. {maxChapter}"
 msgid "Due"
 msgstr "Échéance"
 
+#: src/pages/ScrobblePage.tsx
+msgid "Due now"
+msgstr ""
+
 #: src/components/rails/CustomRailSection.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -12343,6 +12466,7 @@ msgstr "Bords"
 #: src/components/notes/NoteThread.tsx
 #: src/components/rails/CustomRailSection.tsx
 #: src/components/SeriesTagsEditor.tsx
+#: src/components/settings/RootFolderRulesModal.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Edit"
@@ -12432,6 +12556,7 @@ msgstr "Modifier la note"
 
 #: src/components/layout/SectionSettings.tsx
 #: src/components/rails/CustomRailEditor.tsx
+#: src/components/rails/CustomRailSection.tsx
 #, fuzzy
 msgid "Edit rail"
 msgstr "Modifier le rail"
@@ -12456,11 +12581,6 @@ msgstr "Modifier la règle"
 #, fuzzy
 msgid "Edit rule {number}"
 msgstr "Modifier la règle {number}"
-
-#: src/components/settings/RootFolderRulesModal.tsx
-#, fuzzy
-msgid "Edit rule {position}"
-msgstr "Modifier la règle {position}"
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
@@ -12837,11 +12957,9 @@ msgstr "Chaque fichier"
 msgid "Every file already meets the cutoff"
 msgstr "Tous les fichiers atteignent déjà le seuil"
 
-#. placeholder {0}: deleting?.title
 #: src/components/settings/RecycleBinModal.tsx
-#, fuzzy
-msgid "Every file from {0} in the bin."
-msgstr "Chaque fichier de {0} dans la corbeille."
+msgid "Every file from {deletingTitle} in the bin goes from disk. This can't be undone."
+msgstr ""
 
 #: src/pages/settings/PageConversionSection.tsx
 #, fuzzy
@@ -13843,11 +13961,6 @@ msgstr "ajuster à la largeur"
 #, fuzzy
 msgid "Fit width"
 msgstr "Ajuster à la largeur"
-
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Fix or remove the source mapping first, or a refresh will bring them right back."
-msgstr "Corrigez ou supprimez d'abord la correspondance de source, sinon une actualisation les fera réapparaître immédiatement."
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -15596,6 +15709,7 @@ msgid "in the reader"
 msgstr "dans le lecteur"
 
 #: src/pages/HealthPage.tsx
+#: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "in under a minute"
 msgstr "en moins d'une minute"
@@ -15997,10 +16111,19 @@ msgstr "Italien"
 msgid "Items {start}–{end}"
 msgstr "Éléments {start}–{end}"
 
+#: src/pages/LibraryPage.tsx
+#: src/pages/SeriesDetailPage.tsx
+msgid "Its chapters go with it, and Maki stops monitoring it."
+msgstr ""
+
 #: src/api/upgrades.ts
 #, fuzzy
 msgid "Its download failed too many times"
 msgstr "Son téléchargement a échoué trop de fois"
+
+#: src/components/rails/DeleteRailDialog.tsx
+msgid "Its filters go with it. This can't be undone."
+msgstr ""
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -16454,9 +16577,8 @@ msgid "Larger than the auto-grab size limit"
 msgstr "Dépasse la limite de taille de la récupération automatique"
 
 #: src/pages/ScrobblePage.tsx
-#, fuzzy
-msgid "Last {lastSync}"
-msgstr "Dernière {lastSync}"
+msgid "Last <0/>"
+msgstr ""
 
 #: src/components/CatalogueFilterBar.tsx
 #, fuzzy
@@ -17927,6 +18049,10 @@ msgstr "Marquer tout comme lu"
 msgid "Mark ch. 1 to {coveredTo} watched"
 msgstr "Marquer les chapitres 1 à {coveredTo} comme vus"
 
+#: src/components/series/AnimeResumeCallout.tsx
+msgid "Mark ch. 1 to {markTo} watched?"
+msgstr ""
+
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
 msgid "Mark chapters read here as soon as they're read in Kavita"
@@ -17943,9 +18069,8 @@ msgid "Mark chapters read in Mihon as read"
 msgstr "Marquer comme lus les chapitres lus dans Mihon"
 
 #: src/components/series/AnimeResumeCallout.tsx
-#, fuzzy
-msgid "Mark chapters watched"
-msgstr "Marquer les chapitres comme vus"
+msgid "Mark chapters watched?"
+msgstr ""
 
 #: src/components/series/CompleteHint.tsx
 #: src/pages/reader/ChapterEnd.tsx
@@ -19429,9 +19554,8 @@ msgid "Next"
 msgstr "Suivant"
 
 #: src/pages/ScrobblePage.tsx
-#, fuzzy
-msgid "Next {nextSync}"
-msgstr "Prochaine {nextSync}"
+msgid "Next {when}"
+msgstr ""
 
 #: src/lib/shortcuts.ts
 #, fuzzy
@@ -19736,14 +19860,10 @@ msgid "No files in the series folder."
 msgstr "Aucun fichier dans le dossier de la série."
 
 #: src/components/pageconversion/RuleEditor.tsx
+#: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "No files match"
 msgstr "Aucun fichier ne correspond"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "No files match. Run a scan to inventory the library."
-msgstr "Aucun fichier ne correspond. Lancez une analyse pour inventorier la bibliothèque."
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
@@ -19817,9 +19937,8 @@ msgid "No indexer set up"
 msgstr "Aucun indexeur configuré"
 
 #: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "No indexers configured in {backendName}."
-msgstr "Aucun indexeur configuré dans {backendName}."
+msgid "No indexers configured in {backendName}"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -20078,9 +20197,8 @@ msgid "No releases found"
 msgstr "Aucune release trouvée"
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "No repairs or deletions requested."
-msgstr "Aucune réparation ni suppression demandée."
+msgid "No repairs or deletions requested"
+msgstr ""
 
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
@@ -20115,6 +20233,7 @@ msgstr "Aucun dossier racine pour l'instant"
 msgid "No rule matches {title}, so it would go to <0>{fallback}</0>."
 msgstr "Aucune règle ne correspond à {title}, il irait donc dans <0>{fallback}</0>."
 
+#: src/components/CatalogueRules.tsx
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
@@ -20125,11 +20244,6 @@ msgstr "Aucune règle pour l'instant"
 #, fuzzy
 msgid "No rules yet."
 msgstr "Aucune règle pour l'instant."
-
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "No rules yet. A series has to pass every rule."
-msgstr "Aucune règle pour l'instant. Une série doit respecter chaque règle."
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -20167,9 +20281,8 @@ msgid "No series found"
 msgstr "Aucune série trouvée"
 
 #: src/components/pageconversion/ComparePicker.tsx
-#, fuzzy
-msgid "No series match that search."
-msgstr "Aucune série ne correspond à cette recherche."
+msgid "No series match that search"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -20180,6 +20293,10 @@ msgstr "Aucune série ne possède le dossier où ils se trouvent. Ajoutez ce dos
 #, fuzzy
 msgid "No series use this root folder yet."
 msgstr "Aucune série n'utilise encore ce dossier racine."
+
+#: src/components/pageconversion/ComparePicker.tsx
+msgid "No series yet"
+msgstr ""
 
 #: src/pages/discover/ManageSignalsModal.tsx
 msgid "No shows in this role"
@@ -20245,9 +20362,8 @@ msgid "No sources linked. Chapters cannot be synced or downloaded."
 msgstr "Aucune source liée. Les chapitres ne peuvent pas être synchronisés ni téléchargés."
 
 #: src/pages/settings/ManageSourcesModal.tsx
-#, fuzzy
-msgid "No sources match."
-msgstr "Aucune source ne correspond."
+msgid "No sources match"
+msgstr ""
 
 #: src/components/series/UpgradeNowResultModal.tsx
 #, fuzzy
@@ -20347,9 +20463,8 @@ msgid "Nobody by that name is credited in the local MangaBaka database."
 msgstr "Personne portant ce nom n'est crédité dans la base de données locale MangaBaka."
 
 #: src/components/series/SeriesReviews.tsx
-#, fuzzy
-msgid "Nobody has reviewed this yet."
-msgstr "Personne n'a encore donné son avis."
+msgid "Nobody has reviewed this yet"
+msgstr ""
 
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -20818,6 +20933,7 @@ msgid "Not supported on this device"
 msgstr "Non pris en charge sur cet appareil"
 
 #: src/pages/discover/AnimeSignalsSection.tsx
+#: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "Not synced yet"
 msgstr "Pas encore synchronisé"
@@ -20970,9 +21086,8 @@ msgid "Nothing downloaded yet."
 msgstr "Rien téléchargé pour le moment."
 
 #: src/pages/settings/ManageSourcesModal.tsx
-#, fuzzy
-msgid "Nothing enabled."
-msgstr "Rien d'activé."
+msgid "Nothing enabled"
+msgstr ""
 
 #: src/components/import/ImportMatchFinder.tsx
 #, fuzzy
@@ -20994,11 +21109,6 @@ msgstr "Rien ici"
 msgid "Nothing here is downloaded or counted in your taste until you add it."
 msgstr "Rien ici n'est téléchargé ni pris en compte dans vos goûts tant que vous ne l'ajoutez pas."
 
-#: src/components/import/ManualImport.tsx
-#, fuzzy
-msgid "Nothing here."
-msgstr "Rien ici."
-
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Nothing holds these chapters yet, so importing just links them. Nothing to compare."
@@ -21015,9 +21125,8 @@ msgid "Nothing in the file explains these chapters, so the link you have today i
 msgstr "Le fichier ne fournit aucune information sur ces chapitres ; l'association actuelle est donc considérée comme fiable."
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Nothing in the history yet."
-msgstr "Rien dans l'historique pour l'instant."
+msgid "Nothing in the history yet"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -21115,9 +21224,8 @@ msgid "Nothing on your shortlist"
 msgstr "Rien dans votre sélection"
 
 #: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "Nothing on your shortlist matches this filter."
-msgstr "Rien dans votre sélection ne correspond à ce filtre."
+msgid "Nothing on your shortlist matches this filter"
+msgstr ""
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -21145,9 +21253,8 @@ msgid "Nothing sits half read right now."
 msgstr "Aucune série n'est à moitié lue pour le moment."
 
 #: src/pages/discover/taste/TasteReach.tsx
-#, fuzzy
-msgid "Nothing stands out against your shelf or the catalogue yet."
-msgstr "Rien ne se démarque encore par rapport à votre étagère ou au catalogue."
+msgid "Nothing stands out against your shelf or the catalogue yet"
+msgstr ""
 
 #: src/pages/settings/IntegrationCards.tsx
 #, fuzzy
@@ -21838,6 +21945,10 @@ msgstr "Seul le nom de fichier correspond"
 msgid "Only the name matches, so open the file and check it is the same chapter first. Relinking points {span} at {targetPath}."
 msgstr "Seul le nom correspond : ouvrez le fichier et vérifiez d'abord que c'est le même chapitre. Réassocier fait pointer {span} vers {targetPath}."
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Only the source mapping goes. Chapter rows and files stay exactly as they are and may need cleaning up by hand later. This can't be undone."
+msgstr ""
+
 #: src/pages/settings/IntegrationCards.tsx
 #, fuzzy
 msgid "Only this account can import from Kavita or push reads back."
@@ -21852,6 +21963,10 @@ msgstr "Seule cette source est essayée. Rien ne revient à une autre source, la
 #, fuzzy
 msgid "Only turn this on once Maki is behind TLS."
 msgstr "N'activez cela qu'une fois Maki derrière TLS."
+
+#: src/components/SourceMappingsSection.tsx
+msgid "Only want the mapping gone?"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -21982,6 +22097,10 @@ msgstr "Ouvrir sur {label}"
 #, fuzzy
 msgid "Open on {label}, rated {score}"
 msgstr "Ouvrir sur {label}, noté {score}"
+
+#: src/components/ReleaseNotesModal.tsx
+msgid "Open on GitHub"
+msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -22147,6 +22266,10 @@ msgstr "Ordre"
 #, fuzzy
 msgid "Order changed"
 msgstr "Ordre modifié"
+
+#: src/components/SourceCompareModal.tsx
+msgid "Order saved."
+msgstr ""
 
 #: src/components/pageconversion/CompareView.tsx
 #: src/components/pageconversion/TargetSheet.tsx
@@ -24209,9 +24332,8 @@ msgid "Reading progress"
 msgstr "Progression de lecture"
 
 #: src/components/SourceMappingsSection.tsx
-#, fuzzy
-msgid "Reading progress and bookmarks for removed chapter rows will also be deleted."
-msgstr "La progression de lecture et les favoris des lignes de chapitres supprimées seront également supprimés."
+msgid "Reading progress and bookmarks for the removed chapter rows go with them. This can't be undone."
+msgstr ""
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -24812,6 +24934,14 @@ msgstr "En cours de publication"
 msgid "Relink"
 msgstr "Réassocier"
 
+#: src/pages/HealthPage.tsx
+msgid "Relink {span}"
+msgstr ""
+
+#: src/pages/HealthPage.tsx
+msgid "Relink {span} to this file?"
+msgstr ""
+
 #: src/components/RelinkFilesModal.tsx
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -24850,8 +24980,6 @@ msgstr "Recharger suffit souvent. Si cela continue, vérifiez la console du navi
 msgid "Removal pending"
 msgstr "Suppression en attente"
 
-#: src/components/QueueActions.tsx
-#: src/components/series/RemoveSeriesDialog.tsx
 #: src/components/settings/AccountSection.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/LibraryPage.tsx
@@ -24918,6 +25046,15 @@ msgstr "Retirer {seedTitle}"
 msgid "Remove {seriesTitle} from this device"
 msgstr "Retirer {seriesTitle} de cet appareil"
 
+#: src/components/OfflineRemoval.tsx
+msgid "Remove {seriesTitle} from this device?"
+msgstr ""
+
+#: src/pages/LibraryPage.tsx
+#: src/pages/SeriesDetailPage.tsx
+msgid "Remove {seriesTitle}?"
+msgstr ""
+
 #: src/components/settings/RatingCategoriesModal.tsx
 #, fuzzy
 msgid "Remove {text}"
@@ -24955,11 +25092,6 @@ msgstr "Retirer le favori"
 msgid "Remove chapters"
 msgstr "Retirer les chapitres"
 
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Remove chapters?"
-msgstr "Retirer les chapitres ?"
-
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
 msgid "Remove condition"
@@ -24989,11 +25121,6 @@ msgstr "Tout retirer de cet appareil ?"
 #, fuzzy
 msgid "Remove failed"
 msgstr "Retirer les échecs"
-
-#: src/components/QueueActions.tsx
-#, fuzzy
-msgid "Remove failed downloads"
-msgstr "Retirer les téléchargements en échec"
 
 #: src/components/series/ArchivedBanner.tsx
 #: src/components/series/ArchivedSeriesCard.tsx
@@ -25081,11 +25208,9 @@ msgstr "Supprimer la règle"
 msgid "Remove rule {number}"
 msgstr "Retirer la règle {number}"
 
-#: src/pages/LibraryPage.tsx
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Remove series?"
-msgstr "Retirer la série ?"
+#: src/components/series/RemoveSeriesDialog.tsx
+msgid "Remove series"
+msgstr ""
 
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
@@ -25194,6 +25319,14 @@ msgstr "Retirer votre pouce vers le haut"
 msgid "Removed"
 msgstr "Retiré"
 
+#: src/pages/ActivityPage.tsx
+msgid "Removed {itemName} from the queue."
+msgstr ""
+
+#: src/components/OfflineRemoval.tsx
+msgid "Removed {label} of {seriesTitle} from this device."
+msgstr ""
+
 #: src/components/home/ReadingCardMenu.tsx
 #, fuzzy
 msgid "Removed {seriesTitle}. It comes back when you read it again."
@@ -25245,9 +25378,12 @@ msgid "Removed series"
 msgstr "Série retirée"
 
 #: src/components/series/RemoveSeriesDialog.tsx
-#, fuzzy
-msgid "Removing the series from Maki cannot be undone."
-msgstr "Retirer la série de Maki est irréversible."
+msgid "Removing a series from Maki can't be undone."
+msgstr ""
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "Removing the rows and everyone's read history for them can't be undone."
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -25368,6 +25504,10 @@ msgid "Repairs"
 msgstr "Réparations"
 
 #: src/pages/HealthPage.tsx
+msgid "Repairs and deletions you start on the Files tab show here."
+msgstr ""
+
+#: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Repeats"
 msgstr "Répétitions"
@@ -25412,6 +25552,10 @@ msgstr "Fichiers remplacés"
 #, fuzzy
 msgid "Replacement"
 msgstr "Remplacement"
+
+#: src/components/notes/NoteThread.tsx
+msgid "Replies from other people stay under a \"Note deleted\" line. This can't be undone."
+msgstr ""
 
 #: src/api/inbox.ts
 #, fuzzy
@@ -25736,6 +25880,10 @@ msgctxt "series"
 msgid "Restore"
 msgstr "Restaurer"
 
+#: src/pages/settings/SystemCards.tsx
+msgid "Restore {backupName}?"
+msgstr ""
+
 #: src/components/library/ArchivedList.tsx
 #, fuzzy
 msgid "Restore {displayTitle}"
@@ -25784,11 +25932,6 @@ msgstr "Restaurer et télécharger"
 #, fuzzy
 msgid "Restore any of them from Manage signals."
 msgstr "Restaurez-les depuis Gérer les signaux."
-
-#: src/pages/settings/SystemCards.tsx
-#, fuzzy
-msgid "Restore backup"
-msgstr "Restaurer la sauvegarde"
 
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
@@ -25973,6 +26116,8 @@ msgstr "Nouvelles tentatives"
 #: src/pages/HealthPage.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/LibraryPage.tsx
+#: src/pages/PageConversionWizardPage.tsx
+#: src/pages/reader/NotesMargin.tsx
 #: src/pages/ScrobblePage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -26361,6 +26506,10 @@ msgstr "Règles"
 #, fuzzy
 msgid "Rules are checked from the top, and the first one a file matches decides what happens to it. A series set to Never or to a fixed quality in its menu ignores the rules."
 msgstr "Les règles sont vérifiées de haut en bas, et la première à correspondre à un fichier décide de son sort. Une série réglée sur Jamais ou sur une qualité fixe dans son menu ignore les règles."
+
+#: src/pages/HealthPage.tsx
+msgid "Run a scan to inventory the library."
+msgstr ""
 
 #: src/components/ImportListsSection.tsx
 #: src/pages/HealthPage.tsx
@@ -27801,9 +27950,8 @@ msgid "Series it already placed stay where they are."
 msgstr "Les séries déjà placées restent où elles sont."
 
 #: src/components/settings/AutoTagRulesModal.tsx
-#, fuzzy
-msgid "Series it already tagged keep the tag."
-msgstr "Les séries déjà taguées gardent le tag."
+msgid "Series it already tagged keep the tag. This can't be undone."
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -28357,6 +28505,7 @@ msgid "Show again"
 msgstr "Afficher à nouveau"
 
 #: src/components/discover/DiscoverCatalogueWays.tsx
+#: src/pages/discover/ShortlistTab.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Show all"
@@ -28802,7 +28951,7 @@ msgstr "Taille par fichier (Mo)"
 msgid "Sizes appear here once Maki has sampled your files."
 msgstr "Les tailles apparaissent ici une fois que Maki a échantillonné vos fichiers."
 
-#: src/components/pageconversion/PlanEstimate.tsx
+#: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
 msgid "Sizes come from encoding a sample of each row's files. Nothing is changed."
 msgstr "Les tailles viennent de l'encodage d'un échantillon des fichiers de chaque ligne. Rien n'est modifié."
@@ -29473,9 +29622,8 @@ msgid "Started {label}"
 msgstr "Démarré {label}"
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Started {time}"
-msgstr "Démarré {time}"
+msgid "Started <0/>"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -29591,6 +29739,10 @@ msgstr "Étapes"
 #, fuzzy
 msgid "Still a {soFar}"
 msgstr "Toujours {soFar}"
+
+#: src/auth/OfflineStartPage.tsx
+msgid "Still can't reach the server."
+msgstr ""
 
 #. {source} is a site name and is never translated.
 #: src/api/queue.ts
@@ -30255,6 +30407,10 @@ msgstr "L'archive a été supprimée."
 msgid "The automatic search skips these. Allow one again to let the next search take it."
 msgstr "La recherche automatique les ignore. Autorisez-en un de nouveau pour que la prochaine recherche le prenne."
 
+#: src/pages/settings/SystemCards.tsx
+msgid "The backup file goes from disk. This can't be undone."
+msgstr ""
+
 #: src/pages/discover/taste/TasteReach.tsx
 #, fuzzy
 msgid "The bar is your shelf. The tick is your reading."
@@ -30394,6 +30550,10 @@ msgstr "Les pages de crédits et publicités trouvées par Maki, regroupées par
 #, fuzzy
 msgid "The crispest line art; flattens screentone"
 msgstr "Les traits les plus nets ; aplatit les trames"
+
+#: src/pages/settings/SystemCards.tsx
+msgid "The current database stays in the config folder for 7 days as maki.db.pre-restore, but putting it back is done by hand, so back up first if you want an easy way back. Docker and systemd start Maki again on their own; otherwise start it yourself."
+msgstr ""
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -30622,6 +30782,10 @@ msgstr "La période Kamakura (1185 à 1333), lorsque les clans guerriers ont pri
 #, fuzzy
 msgid "The Kavita path mapping still names the old path. Update it in Settings after saving."
 msgstr "Le mappage de chemin Kavita indique encore l'ancien chemin. Mettez-le à jour dans Paramètres après l'enregistrement."
+
+#: src/pages/HealthPage.tsx
+msgid "The kept copy stays and no chapter changes. This can't be undone."
+msgstr ""
 
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -30923,6 +31087,10 @@ msgstr "La réparation n'accepte plus de candidats"
 msgid "The replacement was applied."
 msgstr "Le remplacement a été appliqué."
 
+#: src/components/notes/NoteThread.tsx
+msgid "The replies under it go with it. This can't be undone."
+msgstr ""
+
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "The request for {removingTitle} is removed. This can't be undone."
@@ -30974,15 +31142,14 @@ msgstr "Le filtre de bibliothèque enregistré affiché par cette rangée a ét�
 msgid "The saved Library filter this rail used was deleted. Pick another, or use the filters below."
 msgstr "Le filtre de bibliothèque enregistré utilisé par cette rangée a été supprimé. Choisissez-en un autre, ou utilisez les filtres ci-dessous."
 
-#: src/pages/LibraryPage.tsx
-#, fuzzy
-msgid "The selected series will be removed from Maki and stop being monitored."
-msgstr "Les séries sélectionnées seront retirées de Maki et ne seront plus suivies."
-
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "The send failed"
 msgstr "L'envoi a échoué"
+
+#: src/components/import/RecentImports.tsx
+msgid "The series and files it added go, with the CBZs Maki built from other formats, and each folder gets its old name back. Files you had before the import stay where they were."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -31240,6 +31407,10 @@ msgstr "La période des Royaumes combattants (environ 1467 à 1615), un siècle 
 msgid "The world of martial artists, sects and clans in Korean stories."
 msgstr "L'univers des pratiquants d'arts martiaux, des sectes et des clans dans les histoires coréennes."
 
+#: src/pages/LibraryPage.tsx
+msgid "Their chapters go with them, and Maki stops monitoring them."
+msgstr ""
+
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgid "Their folders have comics that are not linked yet. Importing links them into the existing series."
@@ -31311,6 +31482,10 @@ msgstr "Ces règles nécessitent l'affichage des règles. Supprimez-en quelques-
 msgid "They are still on this device. Reload the page, or remove and save them again once you're back online."
 msgstr "Ils sont toujours sur cet appareil. Rechargez la page, ou retirez-les et enregistrez-les de nouveau une fois la connexion rétablie."
 
+#: src/components/QueueActions.tsx
+msgid "They leave the queue with their failure details. This can't be undone."
+msgstr ""
+
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
 msgid "They will have to link single sign-on again, or use a password, to sign in."
@@ -31342,12 +31517,6 @@ msgstr "Ce compte a déjà une connexion par authentification unique. Supprimez-
 #, fuzzy
 msgid "This account has no password login for two-factor to protect."
 msgstr "Ce compte n'a pas de connexion par mot de passe à protéger avec l'authentification à deux facteurs."
-
-#: src/components/settings/RecycleBinModal.tsx
-#: src/components/SourceMappingsSection.tsx
-#, fuzzy
-msgid "This action cannot be undone."
-msgstr "Cette action est irréversible."
 
 #: src/components/ImportListsSection.tsx
 #, fuzzy
@@ -31389,10 +31558,14 @@ msgstr "Cette version de Maki n'inclut pas OpenVINO, dont l'upscaling GPU a beso
 msgid "This builds the search index on this server and can keep the processor busy for an hour or more."
 msgstr "Cela construit l'index de recherche sur ce serveur et peut occuper le processeur pendant une heure ou plus."
 
+#: src/components/notes/NoteThread.tsx
+#: src/components/settings/RecycleBinModal.tsx
+msgid "This can't be undone."
+msgstr ""
+
 #: src/pages/reader/ReaderPage.tsx
-#, fuzzy
-msgid "This chapter has no readable file."
-msgstr "Ce chapitre n'a pas de fichier lisible."
+msgid "This chapter has no readable file"
+msgstr ""
 
 #: src/pages/reader/ReaderPage.tsx
 #, fuzzy
@@ -31439,10 +31612,22 @@ msgstr "Ce fichier n'est déjà plus sur le disque, rien n'est donc supprimé. C
 msgid "This file is byte for byte the same as the copy marked Keep, and no chapter reads from it. Deleting it loses nothing."
 msgstr "Ce fichier est identique octet par octet à la copie marquée Conserver, et aucun chapitre ne le lit. Le supprimer ne fait rien perdre."
 
+#: src/pages/HealthPage.tsx
+msgid "This file stays and no chapter changes. This can't be undone."
+msgstr ""
+
 #: src/components/ImportListsSection.tsx
 #, fuzzy
 msgid "This files a request for every matching entry from your {label} list, up to the per-run limit."
 msgstr "Cette action crée une demande pour chaque entrée correspondante de votre liste {label}, dans la limite par exécution."
+
+#: src/components/import/ManualImport.tsx
+msgid "This folder is empty"
+msgstr ""
+
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "This is already the root folder's path."
+msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -31507,15 +31692,14 @@ msgstr "Cette page a rencontré une erreur"
 msgid "This page is kept as it is."
 msgstr "Cette page est conservée telle quelle."
 
+#: src/components/LazyOverlay.tsx
+msgid "This part of Maki didn't load. Check the connection and open it again."
+msgstr ""
+
 #: src/pages/settings/PageConversionSection.tsx
 #, fuzzy
 msgid "This pass:"
 msgstr "Cette passe :"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "This permanently deletes {count, plural, one {the file} other {these files}} from disk."
-msgstr "Cela supprime définitivement {count, plural, one {le fichier} many {ces fichiers} other {ces fichiers}} du disque."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -31542,26 +31726,10 @@ msgstr "Cet élément de file n'a aucun chapitre pour lequel chercher une source
 msgid "This rail needs the local MangaBaka database, which is switched off or still downloading."
 msgstr "Ce rail nécessite la base de données MangaBaka locale, qui est désactivée ou encore en cours de téléchargement."
 
-#: src/pages/LibraryPage.tsx
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "This removes \"{seriesTitle}\" and its chapters from Maki."
-msgstr "Cette action retire « {seriesTitle} » et ses chapitres de Maki."
-
-#: src/components/SourceMappingsSection.tsx
-#, fuzzy
-msgid "This removes only the source mapping. Existing chapter rows and files will stay exactly as they are and may need manual cleanup later."
-msgstr "Cette action retire uniquement la correspondance de source. Les lignes de chapitres et les fichiers existants restent exactement tels quels et peuvent nécessiter un nettoyage manuel ultérieur."
-
 #: src/api/queue.ts
 #, fuzzy
 msgid "This repair needs a source chosen by hand"
 msgstr "Cette réparation nécessite une source choisie manuellement"
-
-#: src/pages/settings/SystemCards.tsx
-#, fuzzy
-msgid "This replaces your current library and settings with <0>{backupName}</0>, then restarts Maki. The current database is kept for 7 days as maki.db.pre-restore in the config folder, but putting it back is done by hand, so take a backup first if you want an easy way back. Docker and systemd bring Maki back up on their own; otherwise start it again yourself."
-msgstr "Cela remplace votre bibliothèque et vos réglages actuels par <0>{backupName}</0>, puis redémarre Maki. La base actuelle est conservée pendant 7 jours sous le nom maki.db.pre-restore dans le dossier de configuration, mais la remettre en place se fait à la main ; faites donc une sauvegarde avant si vous voulez pouvoir revenir en arrière facilement. Docker et systemd relancent Maki seuls ; sinon, relancez-le vous-même."
 
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #, fuzzy
@@ -31569,9 +31737,8 @@ msgid "This repository lists no definitions."
 msgstr "Ce dépôt ne liste aucune définition."
 
 #: src/components/pageconversion/ComparePicker.tsx
-#, fuzzy
-msgid "This series has no chapter files to compare."
-msgstr "Cette série n'a aucun fichier de chapitre à comparer."
+msgid "This series has no chapter files to compare"
+msgstr ""
 
 #: src/api/queue.ts
 #, fuzzy
@@ -32306,11 +32473,6 @@ msgstr "Réessayer"
 msgid "Try again in a moment. If it keeps failing, the details help with a bug report."
 msgstr "Réessayez dans un instant. Si l'erreur persiste, les détails aident à signaler un bogue."
 
-#: src/components/settings/RootFolderPathModal.tsx
-#, fuzzy
-msgid "Try again once it has finished."
-msgstr "Réessayez une fois la fin atteinte."
-
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Try downloading {name} again"
@@ -32547,6 +32709,7 @@ msgstr "Tiret bas (_)"
 #: src/components/import/RecentImports.tsx
 #: src/components/series/UndoConversionModal.tsx
 #: src/components/settings/KeyboardShortcutsSection.tsx
+#: src/lib/toast.tsx
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -32578,11 +32741,6 @@ msgstr "Échec de l'annulation : {reason}"
 #, fuzzy
 msgid "Undo import"
 msgstr "Annuler l'import"
-
-#: src/components/import/RecentImports.tsx
-#, fuzzy
-msgid "Undo removes the series the import added and the files it registered, deletes the CBZs Maki built from other formats, and moves each folder back to its old name. Every file you had before the import stays where it was."
-msgstr "Annuler supprime la série ajoutée par l'import et les fichiers qu'elle avait enregistrés, supprime les CBZ que Maki a créés à partir d'autres formats, et remet chaque dossier à son ancien nom. Tous les fichiers que vous aviez avant l'import restent à leur place."
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
@@ -32921,6 +33079,7 @@ msgstr "Mise à jour {latestVersion} disponible"
 #: src/api/inbox.ts
 #: src/components/NotificationsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
+#: src/pages/settings/SystemCards.tsx
 #, fuzzy
 msgid "Update available"
 msgstr "Mise à jour disponible"
@@ -34084,9 +34243,12 @@ msgid "What you've read"
 msgstr "Ce que vous avez lu"
 
 #: src/pages/settings/SystemCards.tsx
-#, fuzzy
-msgid "What's new"
-msgstr "Nouveautés"
+msgid "What's new in {version}"
+msgstr ""
+
+#: src/components/ReleaseNotesModal.tsx
+msgid "What's new in Maki {version}"
+msgstr ""
 
 #: src/components/layout/SidebarFooter.tsx
 #, fuzzy
@@ -34607,9 +34769,8 @@ msgid "You have read to ch. {readChapter}"
 msgstr "Vous avez lu jusqu'au chap. {readChapter}"
 
 #: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "You haven't dropped any series."
-msgstr "Vous n'avez abandonné aucune série."
+msgid "You haven't dropped any series"
+msgstr ""
 
 #: src/api/hooks.ts
 #: src/pages/HomePage.tsx
@@ -34772,6 +34933,10 @@ msgstr ""
 #, fuzzy
 msgid "Your library is empty"
 msgstr "Votre bibliothèque est vide"
+
+#: src/pages/settings/SystemCards.tsx
+msgid "Your library, settings and accounts go back to how they were in that backup, then Maki restarts. A password you changed or a single sign-on link you removed since comes back, so redo those afterwards; API keys you revoked stay revoked."
+msgstr ""
 
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy

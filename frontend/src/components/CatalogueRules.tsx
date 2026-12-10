@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
+import { EmptyState } from './ui/EmptyState'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import {
   ActionIcon,
@@ -614,9 +615,7 @@ function RuleBuilder({
   return (
     <Stack gap="xs">
       {rules.length === 0 && (
-        <Text size="sm" c="var(--ink-3)">
-          <Trans>No rules yet. A series has to pass every rule.</Trans>
-        </Text>
+        <EmptyState compact mood="asleep" title={t`No rules yet`} description={t`A series has to pass every rule.`} />
       )}
       {rules.map((rule, i) => (
         <Group key={rowKeys.current[i]} gap="xs" align="flex-start" wrap="nowrap" className="rule-row">
@@ -802,7 +801,7 @@ function TermSearch({
   const browseTarget = browse.find((b) => b.tone === browsing) ?? browse[0]
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
-  const { data: tagOptions, isLoading } = useRecommendationTags()
+  const { data: tagOptions, isLoading, isError } = useRecommendationTags()
   const genreOptions = useGenreOptions()
   const canBrowse = kinds.includes('tag')
 
@@ -830,7 +829,7 @@ function TermSearch({
     }
     return out.slice(0, RESULT_LIMIT)
   }, [needle, kinds, genreOptions, tagOptions, picked])
-  const noTags = kinds.includes('tag') && !isLoading && (tagOptions?.length ?? 0) === 0
+  const noTags = kinds.includes('tag') && !isLoading && !isError && (tagOptions?.length ?? 0) === 0
 
   const pick = (result: SearchResult, tone: 'include' | 'exclude') => {
     onPick(result.term, tone)
@@ -962,6 +961,8 @@ function TermSearch({
             <div className="term-results-empty">
               {isLoading && kinds.includes('tag') ? (
                 <Loader size="xs" />
+              ) : isError && kinds.includes('tag') && !kinds.includes('genre') ? (
+                t`Couldn't load tags`
               ) : noTags && !kinds.includes('genre') ? (
                 t`Tags appear once the recommendation index is built`
               ) : (

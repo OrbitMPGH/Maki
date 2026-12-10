@@ -159,7 +159,7 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
           </Box>
         ) : phase === 'empty' ? (
           <Box px="sm">
-            <EmptyState compact mood="asleep" title={t`No notifications yet`} />
+            <EmptyState compact mood="pleased" title={t`No notifications yet`} />
           </Box>
         ) : (
           <ScrollArea.Autosize mah={380} type="auto">

@@ -26,7 +26,8 @@ export const Default: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText(/^Not connected: .*MyAnimeList/)).toBeVisible()
     await expect(canvas.getByRole('link', { name: 'Connect one on the Scrobble page' })).toHaveAttribute('href', '/scrobble')
-    // Unmatched entries open in a modal from their count.
+    // Unmatched entries are a warning, and open in a modal from their count.
+    await expect(await canvas.findByText('1 list entry could not be matched and was not added to the library.')).toBeVisible()
     await expect(canvas.queryByText('Cloudless Archipelago')).toBeNull()
     await userEvent.click(await canvas.findByRole('button', { name: 'Review' }))
     const modal = within(await within(document.body).findByRole('dialog', { name: 'Not matched or ignored' }))
@@ -124,4 +125,25 @@ export const Loading: Story = {
 
 export const LoadFailed: Story = {
   parameters: { msw: settingsMsw(http.get(api('/importlists'), () => failWith(500))) },
+}
+
+/** Ignored entries were chosen; with nothing unmatched the count is a plain row, not a warning. */
+export const OnlyIgnored: Story = {
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/importlists'), () =>
+        HttpResponse.json({
+          ...importListsStatus,
+          skipped: [
+            { id: 7, service: 'anilist', remoteId: '6001', title: 'Paper Lantern Days', reason: 'Ignored', createdAt: new Date().toISOString() },
+          ],
+        }),
+      ),
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('1 list entry is ignored.')).toBeVisible()
+    await expect(canvas.queryByText('Not matched or ignored')).toBeNull()
+    await expect(canvas.getByRole('button', { name: 'Review' })).toBeVisible()
+  },
 }

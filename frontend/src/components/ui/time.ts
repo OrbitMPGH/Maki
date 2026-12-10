@@ -30,6 +30,11 @@ function formatter(style: Intl.RelativeTimeFormatStyle): Intl.RelativeTimeFormat
   return format
 }
 
+/** "yesterday" in the interface language. */
+export function yesterday(): string {
+  return formatter('long').format(-1, 'day')
+}
+
 /**
  * "3 minutes ago", "yesterday", "2 months ago" - for feeds where the exact timestamp is noise.
  *
@@ -41,11 +46,11 @@ function formatter(style: Intl.RelativeTimeFormatStyle): Intl.RelativeTimeFormat
  * card or list uses it. The long form is only for a stamp inside a sentence ("Last run yesterday: 3
  * added", "Retrying in 5 minutes"), where the clipped form reads as a typo.
  */
-export function relativeTime(iso: string, style: Intl.RelativeTimeFormatStyle = 'long'): string {
+export function relativeTime(iso: string, style: Intl.RelativeTimeFormatStyle = 'long', now = Date.now()): string {
   const then = new Date(iso).getTime()
   if (Number.isNaN(then)) return ''
 
-  const seconds = (then - Date.now()) / 1000
+  const seconds = (then - now) / 1000
   const magnitude = Math.abs(seconds)
   if (magnitude < 60) return t`just now`
 
@@ -62,4 +67,34 @@ export function relativeTime(iso: string, style: Intl.RelativeTimeFormatStyle = 
   }
 
   return t`just now`
+}
+
+const HOUR_MS = 60 * 60 * 1000
+const DAY_MS = 24 * HOUR_MS
+
+/** Local calendar days from `then` to `now`: 1 is the previous date, whatever the hour. */
+function calendarDays(then: Date, now: Date): number {
+  const start = new Date(then.getFullYear(), then.getMonth(), then.getDate()).getTime()
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  // Rounded, so a daylight saving day of 23 or 25 hours still counts as one.
+  return Math.round((end - start) / DAY_MS)
+}
+
+/**
+ * A row's short stamp (TimeAgo): "3m ago" and "5h ago" today, "yesterday" for the previous date, "3d ago"
+ * by calendar days within the week, then `older` (a short date). A future stamp keeps its sign ("in 1d").
+ */
+export function shortStamp(iso: string, older: (iso: string) => string, now = Date.now()): string {
+  const then = new Date(iso)
+  const ms = now - then.getTime()
+  if (Number.isNaN(ms)) return ''
+  if (Math.abs(ms) >= 7 * DAY_MS) return older(iso)
+  if (ms < 0) return relativeTime(iso, 'narrow', now)
+  const days = calendarDays(then, new Date(now))
+  if (days === 0) {
+    // Floored, so a stamp from earlier today never rounds up to "1d ago".
+    return ms < HOUR_MS ? relativeTime(iso, 'narrow', now) : formatter('narrow').format(-Math.floor(ms / HOUR_MS), 'hour')
+  }
+  if (days === 1) return yesterday()
+  return formatter('narrow').format(-days, 'day')
 }

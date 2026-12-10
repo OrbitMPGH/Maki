@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import {
   Anchor,
-  Badge,
   Button,
   Group,
   Modal,
@@ -17,13 +16,14 @@ import { MODAL_SIZE } from './ui/modalSizes'
 import { formatList } from '../format'
 import { notifications } from '../lib/toast'
 import { msg } from '@lingui/core/macro'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { Link, useNavigate } from 'react-router-dom'
 import { SettingsRow, SettingsRows, SettingsRowsBlock } from './settings/SettingsRow'
 import { TagChip, TagChips } from './ui/TagChip'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import { Note } from './ui/Note'
+import { Callout } from './ui/Callout'
 import { relativeTime } from './ui/time'
 import { useLabel } from '../i18n-context'
 import { useAuth } from '../auth/AuthProvider'
@@ -340,11 +340,19 @@ export function ImportListsSection() {
   const [open, setOpen] = useState<string | null>(null)
   const [reviewing, setReviewing] = useState(false)
   const review = data?.skipped.filter((s) => s.reason === 'Unmatched' || s.reason === 'Ignored') ?? []
+  // Ignored entries were the admin's own choice; only unmatched ones are waiting on them.
+  const unmatched = review.filter((s) => s.reason === 'Unmatched').length
 
   // Once the last entry is resolved the modal closes, and stays closed when a later sync adds one.
   if (reviewing && data && review.length === 0) setReviewing(false)
 
   if (!data) return null
+
+  const reviewButton = (
+    <Button size="xs" variant="default" onClick={() => setReviewing(true)}>
+      <Trans>Review</Trans>
+    </Button>
+  )
 
   const connected = data.trackers.filter((tr) => tr.connected)
   const unconnected = data.trackers.filter((tr) => !tr.connected)
@@ -388,19 +396,22 @@ export function ImportListsSection() {
 
       {review.length > 0 && (
         <SettingsRowsBlock>
-          <Group justify="space-between" wrap="nowrap" gap="sm">
-            <Group gap="xs">
-              <Text fw={600} size="sm">
-                <Trans>Not matched or ignored</Trans>
+          {unmatched > 0 ? (
+            <Callout tone="warn" title={<Trans>Not matched or ignored</Trans>} actions={reviewButton}>
+              <Plural
+                value={unmatched}
+                one="# list entry could not be matched and was not added to the library."
+                other="# list entries could not be matched and were not added to the library."
+              />
+            </Callout>
+          ) : (
+            <Group justify="space-between" wrap="nowrap" gap="sm">
+              <Text size="sm" c="var(--ink-2)">
+                <Plural value={review.length} one="# list entry is ignored." other="# list entries are ignored." />
               </Text>
-              <Badge variant="light" color="var(--warn)">
-                {review.length}
-              </Badge>
+              {reviewButton}
             </Group>
-            <Button size="xs" variant="default" onClick={() => setReviewing(true)}>
-              <Trans>Review</Trans>
-            </Button>
-          </Group>
+          )}
         </SettingsRowsBlock>
       )}
       <Modal

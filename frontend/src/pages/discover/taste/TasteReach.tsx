@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { EmptyState } from '../../../components/ui/EmptyState'
 import { Link } from 'react-router-dom'
 import { Button, Text, Tooltip } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -132,9 +133,7 @@ function ReachList({
         </span>
       </div>
       {rows.length === 0 ? (
-        <Text size="sm" c="var(--ink-3)" mt="sm">
-          <Trans>Nothing stands out against your shelf or the catalogue yet.</Trans>
-        </Text>
+        <EmptyState compact mood="asleep" title={t`Nothing stands out against your shelf or the catalogue yet`} />
       ) : (
         <div className="taste-reach-rows" style={{ '--reach-one': 1 / scale } as CSSProperties}>
           {rows.map((row, i) => {

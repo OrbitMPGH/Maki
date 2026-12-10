@@ -300,7 +300,7 @@ export const BulkRemoveRuns: Story = {
     await pick(canvas, userEvent, 'Bluefin Boys', 'Under the Willow Gate')
     await userEvent.click(await canvas.findByRole('button', { name: 'Remove' }))
     const dialog = await body(canvasElement).findByRole('dialog', { name: 'Remove 2 series?' })
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Remove' }))
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Remove 2 series' }))
     await expect(await body(canvasElement).findByText(/Remove: 2\/2 succeeded/)).toBeVisible()
   },
 }

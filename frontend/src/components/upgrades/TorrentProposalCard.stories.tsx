@@ -70,8 +70,26 @@ export const DismissFails: Story = {
     msw: seriesMsw(http.post(api('/upgrades/proposals/:id/dismiss'), () => failWith(409, 'This proposal was already resolved'))),
   },
   args: { proposal: torrentProposal(1) },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Dismiss' }))
+    await expect(await within(canvasElement.ownerDocument.body).findByText('This proposal was already resolved')).toBeVisible()
+    // Already decided elsewhere: neither button offers the same error again.
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Dismiss' })).toBeDisabled())
+    await expect(canvas.getByRole('button', { name: 'Grab' })).toBeDisabled()
+  },
+}
+
+export const DismissFailsBriefly: Story = {
+  parameters: {
+    msw: seriesMsw(http.post(api('/upgrades/proposals/:id/dismiss'), () => failWith(503, 'The server is busy'))),
+  },
+  args: { proposal: torrentProposal(1) },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Dismiss' }))
+    await expect(await within(canvasElement.ownerDocument.body).findByText('The server is busy')).toBeVisible()
+    // A passing failure keeps both choices open for another try.
+    await expect(canvas.getByRole('button', { name: 'Dismiss' })).toBeEnabled()
+    await expect(canvas.getByRole('button', { name: 'Grab' })).toBeEnabled()
   },
 }
 

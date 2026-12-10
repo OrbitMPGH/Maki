@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
+import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import {
   awaitingImportItem,
+  downloadingItem,
   cutoffUnmetPage,
   failedItems,
   longTitleItem,
@@ -48,6 +49,22 @@ export const Default: Story = {
     await waitFor(() => expect(canvas.getAllByText('Needs review').length).toBeGreaterThan(0))
     await expect(await canvas.findByText('The source returned no pages')).toBeVisible()
     await expect(await canvas.findByText('History')).toBeVisible()
+  },
+}
+
+/** The summary polls apart from the list; a stale one never makes the strip say fewer than the rows. */
+export const StripNeverUndercountsTheRows: Story = {
+  parameters: {
+    msw: [http.get(api('/queue/summary'), () => HttpResponse.json({ active: 0, awaitingImport: 0, failed: 0 }))],
+  },
+  play: async ({ canvasElement }) => {
+    const figure = (label: string) =>
+      [...canvasElement.querySelectorAll('.figure-strip-item')].find((cell) => cell.querySelector('.figure-strip-l')?.textContent === label)
+        ?.querySelector('.figure-strip-n')?.textContent
+    const failed = String(queueItems.filter((q) => q.status === 'Failed').length)
+    const review = String(queueItems.filter((q) => q.status === 'AwaitingImport').length)
+    await waitFor(() => expect(figure('Failed')).toBe(failed))
+    await expect(figure('Needs review')).toBe(review)
   },
 }
 
@@ -235,6 +252,29 @@ export const RemoveTorrentRelease: Story = {
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog')
     await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: "Don't grab this release again" })).toBeChecked())
+  },
+}
+
+const restored = fn()
+
+/** One chapter row goes on one click, and the toast's Undo asks the server to put it back. */
+export const RemoveOneDownloadUndo: Story = {
+  parameters: {
+    msw: [
+      http.post(api('/queue/:id/restore'), ({ params }) => {
+        restored(Number(params.id))
+        return new HttpResponse(null, { status: 204 })
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    restored.mockClear()
+    await userEvent.click(await canvas.findByRole('button', { name: /^Remove .*\b143 from the queue$/ }))
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(body.queryByRole('dialog')).toBeNull()
+    await expect(await body.findByText(/^Removed .*\b143 from the queue\.$/)).toBeVisible()
+    await userEvent.click(await body.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(restored).toHaveBeenCalledWith(downloadingItem.id))
   },
 }
 

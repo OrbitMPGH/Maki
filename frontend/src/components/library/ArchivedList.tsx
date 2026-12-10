@@ -1,6 +1,6 @@
 import { forwardRef, memo, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { ActionIcon, Button, Checkbox, Tooltip } from '@mantine/core'
+import { ActionIcon, Button, Tooltip } from '@mantine/core'
 import { RatingPanelOpener } from '../series/RatingPanelOpener'
 import { RatingPill } from '../series/RatingPill'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -71,11 +71,18 @@ const ArchivedRow = memo(function ArchivedRow({
       onClick={selectMode ? (e) => onToggle(series.id, e.shiftKey) : undefined}
     >
       {selectMode && (
-        <Checkbox
-          checked={selected}
-          onChange={(e) => onToggle(series.id, (e.nativeEvent as MouseEvent).shiftKey === true)}
+        <button
+          type="button"
+          role="checkbox"
+          className="row-check archived-row-check"
+          data-visible
+          data-checked={selected || undefined}
+          aria-checked={selected}
           aria-label={t`Select ${displayTitle}`}
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            onToggle(series.id, e.shiftKey)
+          }}
         />
       )}
       <Thumb src={series.coverUrl} size="md" aria-hidden data-series-cover={series.id} />

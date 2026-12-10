@@ -15,8 +15,8 @@ interface AuthState {
   singleUser: boolean
   /** Signed-in state unknown: the server is unreachable and this device holds no copy of it. */
   offline: boolean
-  /** Asks the server who is signed in again, for the offline screen. */
-  retry: () => void
+  /** Asks the server who is signed in again, for the offline screen. Settles once it has answered. */
+  retry: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthState | null>(null)
@@ -91,7 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       can: (permission) => me?.permissionNames.includes(permission) ?? false,
       singleUser: me?.singleUser ?? false,
       offline,
-      retry: () => void refetch(),
+      retry: () => refetch().then(() => undefined),
     }),
     [me, isLoading, isFetched, setupNeeded, offline, refetch],
   )
