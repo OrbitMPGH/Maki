@@ -820,20 +820,20 @@ export default function ActivityPage() {
               <Text size="xs" c="var(--ink-3)">
                 <Trans>Reverted</Trans>
               </Text>
+            ) : !q.upgrade!.trashAvailable ? (
+              <Text size="xs" c="var(--ink-3)">
+                <Trans>Old copy gone</Trans>
+              </Text>
             ) : (
-              <Tooltip
-                label={q.upgrade!.trashAvailable ? t`Revert this upgrade` : t`The trashed copy is gone`}
-                withArrow
-              >
+              <Tooltip label={t`Revert this upgrade`} withArrow>
                 <ActionIcon
                   variant="subtle"
                   color="var(--neutral)"
                   disabled={
-                    !q.upgrade!.trashAvailable ||
-                    (revertBusy &&
-                      !(q.upgrade!.historyGroupId
-                        ? revertingGroup === q.upgrade!.historyGroupId
-                        : revertingRow === q.upgrade!.historyId))
+                    revertBusy &&
+                    !(q.upgrade!.historyGroupId
+                      ? revertingGroup === q.upgrade!.historyGroupId
+                      : revertingRow === q.upgrade!.historyId)
                   }
                   loading={
                     q.upgrade!.historyGroupId

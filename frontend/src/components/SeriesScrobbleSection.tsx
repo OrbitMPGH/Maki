@@ -232,7 +232,8 @@ export function SeriesScrobbleSection({ seriesId }: { seriesId: number }) {
                                 <StatusDot tone="danger">
                                   <Trans>Error</Trans>
                                 </StatusDot>
-                                <Text size="xs" c="var(--ink-3)" mt={2}>
+                                {/* A tracker's message can be a long URL or a stack line: capped so it wraps in place. */}
+                                <Text size="xs" c="var(--ink-3)" mt={2} maw="32ch" style={{ overflowWrap: 'anywhere' }}>
                                   {s.error}
                                 </Text>
                               </>

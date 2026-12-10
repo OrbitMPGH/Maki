@@ -186,6 +186,26 @@ export const LongTitles: Story = {
   },
 }
 
+/** An applied upgrade in History whose trashed copy is gone says so in its row, not in a tooltip on a disabled button. */
+export const HistoryUpgradeOldCopyGone: Story = {
+  parameters: {
+    msw: [
+      http.get(api('/queue/history/grouped'), () => {
+        const base = queueItems.find((q) => q.upgrade?.outcome === 'rejected')!
+        const gone: typeof base = {
+          ...base,
+          upgrade: { ...base.upgrade!, outcome: 'applied', reason: null, historyId: 77, trashAvailable: false },
+        }
+        return HttpResponse.json({ entries: [{ items: [gone] }], total: 1, itemTotal: 1, page: 1, pageSize: 25 })
+      }),
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Old copy gone')).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Revert this upgrade' })).not.toBeInTheDocument()
+  },
+}
+
 export const ReaderView: Story = {
   parameters: { auth: 'reader' },
   play: async ({ canvas }) => {

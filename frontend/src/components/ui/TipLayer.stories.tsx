@@ -16,6 +16,9 @@ const meta = {
         <button type="button" data-tip="Chapter 142 of 143, downloaded from MangaDex">
           Chapter 142
         </button>
+        <a href="#a-long-title" data-tip="A Title Too Long For Its Column">
+          A Title Too Long For Its Column
+        </a>
         <button type="button">No tip</button>
       </div>
     </>
@@ -48,5 +51,22 @@ export const OnKeyboardFocus: Story = {
     await waitFor(() => expect(tip).toHaveAttribute('data-open'))
     await userEvent.tab()
     await waitFor(() => expect(tip).toHaveTextContent('Chapter 142 of 143, downloaded from MangaDex'))
+    await expect(canvas.getByRole('button', { name: 'Chapter 142' })).toHaveAccessibleDescription(
+      'Chapter 142 of 143, downloaded from MangaDex',
+    )
+  },
+}
+
+/** A tip that repeats the target's own text, as on a truncated title, shows but is not read out twice. */
+export const RepeatedTitleNotDescribed: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const tip = await within(canvasElement.ownerDocument.body).findByRole('tooltip', { hidden: true })
+    const link = canvas.getByRole('link', { name: 'A Title Too Long For Its Column' })
+    await userEvent.tab()
+    await userEvent.tab()
+    await userEvent.tab()
+    await waitFor(() => expect(tip).toHaveTextContent('A Title Too Long For Its Column'))
+    await expect(link).toHaveFocus()
+    await expect(link).not.toHaveAttribute('aria-describedby')
   },
 }

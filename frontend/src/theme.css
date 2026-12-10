@@ -16992,6 +16992,8 @@ html[data-layout-no-anim] .layout-drop-slot {
     li a,
     .continue-hero-title a,
     .reading-weeks-title a,
+    a.reading-weeks-week,
+    a.reading-weeks-goal-t,
     .stats-series-link,
     a.source-name-link,
     a.mono-value-text,

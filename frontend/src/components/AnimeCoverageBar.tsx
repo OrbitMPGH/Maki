@@ -277,9 +277,13 @@ export function AnimeCoverageBar({
             )
           })}
 
+          {/* The marker carries the reader's chapter for a screen reader on every width; the axis and
+              legend copies below are visual only, as either may be hidden. */}
           {readPct !== null && (
               <Tooltip label={t`You have read to ch. ${readChapter}`} withArrow zIndex={tooltipZIndex}>
-                <div className="anime-coverage-progress" aria-hidden style={{ left: `${readPct}%` }} />
+                <div className="anime-coverage-progress" role="listitem" style={{ left: `${readPct}%` }}>
+                  <VisuallyHidden>{t`You have read to ch. ${readChapter}`}</VisuallyHidden>
+                </div>
               </Tooltip>
           )}
         </div>
@@ -287,7 +291,7 @@ export function AnimeCoverageBar({
         <div className="anime-coverage-axis tnum">
           <span>{domainMin}</span>
           {readPct !== null && readPct > 8 && readPct < 92 && (
-              <span className="anime-coverage-axis-you" style={{ left: `${readPct}%` }}>
+              <span className="anime-coverage-axis-you" aria-hidden style={{ left: `${readPct}%` }}>
                 <Trans>You: ch. {readChapter}</Trans>
               </span>
           )}
@@ -296,7 +300,7 @@ export function AnimeCoverageBar({
 
         <Group gap={14} mt={10} wrap="wrap">
           {readPct !== null && (
-              <Group gap={6} wrap="nowrap" className="anime-coverage-legend-you">
+              <Group gap={6} wrap="nowrap" className="anime-coverage-legend-you" aria-hidden>
                 <span className="anime-coverage-swatch-you" />
                 <Text size="xs" c="var(--ink-2)" className="tnum">
                   <Trans>You: ch. {readChapter}</Trans>

@@ -23,13 +23,15 @@ export function RatingDumbbell({ series }: { series: RatedSeriesDto[] }) {
         const gap = Math.round((s.yours - s.community) * 10) / 10
         const tone = gap > 0 ? 'pos' : gap < 0 ? 'neg' : undefined
         const gapLabel = formatSignedDecimal(gap)
+        const yours = formatFixedDecimal(s.yours, 1)
+        const crowd = formatFixedDecimal(s.community, 1)
         return (
           <Fragment key={s.seriesId}>
             <Link to={`/series/${s.seriesId}`} className="stats-dumbbell-title stats-series-link" data-tip={s.title}>
               {s.title}
             </Link>
             <VisuallyHidden>
-              {t`You ${formatFixedDecimal(s.yours, 1)}, the crowd ${formatFixedDecimal(s.community, 1)}`}
+              {t`You ${yours}, the crowd ${crowd}`}
             </VisuallyHidden>
             <span className="stats-dumbbell-track" aria-hidden>
               <span

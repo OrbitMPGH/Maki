@@ -102,6 +102,7 @@ export function AnimeSignalsSection({ onOpenList }: { onOpenList: () => void }) 
   const setEnabled = useSetAnimeSignalsEnabled()
   const setStrength = useSetAnimeSignalsStrength()
   const [toggleError, setToggleError] = useState('')
+  const strengthHintId = useId()
 
   // A finished sync can change which series have a finished-anime match, so the callout on the
   // series page and the Discover modal (and Home's rail) need fresh data once one completes.
@@ -198,22 +199,27 @@ export function AnimeSignalsSection({ onOpenList }: { onOpenList: () => void }) 
         )}
 
         {data.enabled && !noTracker && (
-          <Group justify="space-between" align="center" wrap="wrap">
-            <AnimeSignalStrengthControl
-              value={data.strength}
-              topSeedWeight={data.strengths.find((s) => s.value === data.strength)?.topSeedWeight}
-              pending={setStrength.isPending}
-              onChange={(next) => void changeStrength(next)}
-            />
-            <Group gap="xs">
-              <Text size="xs" c="var(--ink-3)">
-                <AnimeSignalsStatusLine data={data} />
-              </Text>
-              <Button size="xs" variant="subtle" onClick={onOpenList}>
-                <Plural value={total} one="Show all #" other="Show all #" />
-              </Button>
+          <Stack gap={4}>
+            <Group justify="space-between" align="center" wrap="wrap">
+              <AnimeSignalStrengthControl
+                value={data.strength}
+                topSeedWeight={data.strengths.find((s) => s.value === data.strength)?.topSeedWeight}
+                pending={setStrength.isPending}
+                hintId={strengthHintId}
+                onChange={(next) => void changeStrength(next)}
+              />
+              <Group gap="xs">
+                <Text size="xs" c="var(--ink-3)">
+                  <AnimeSignalsStatusLine data={data} />
+                </Text>
+                <Button size="xs" variant="subtle" onClick={onOpenList}>
+                  <Plural value={total} one="Show all #" other="Show all #" />
+                </Button>
+              </Group>
             </Group>
-          </Group>
+            {/* Its own line under the toolbar, so a long hint does not push the status to a new row. */}
+            <AnimeSignalStrengthHint id={strengthHintId} value={data.strength} />
+          </Stack>
         )}
 
         {data.enabled && !noTracker && data.pull && data.pull.length > 0 && <AnimePull pull={data.pull} />}
@@ -299,28 +305,19 @@ function AnimeSignalStrengthControl({
   value,
   topSeedWeight,
   pending,
+  hintId,
   onChange,
 }: {
   value: AnimeSignalStrength
   topSeedWeight: number | undefined
   pending: boolean
+  /** The id of the `AnimeSignalStrengthHint` line that describes the control. */
+  hintId: string
   onChange: (value: AnimeSignalStrength) => void
 }) {
   const { t } = useLingui()
 
-  const hint = ((): string => {
-    switch (value) {
-      case 'subtle':
-        return t`Barely nudges. A show you loved stays below a book you never rated.`
-      case 'full':
-        return t`A watched anime counts for as much as a manga you rated yourself.`
-      default:
-        return t`Half of what rating the manga would carry. A show you loved lends its genres and tags to your profile without out-voting a book you actually read.`
-    }
-  })()
-
   const topSeed = topSeedWeight !== undefined ? formatFixedDecimal(topSeedWeight, 2) : ''
-  const hintId = useId()
 
   const control = (
     <SegmentedControl
@@ -339,25 +336,40 @@ function AnimeSignalStrengthControl({
   )
 
   return (
-    <Stack gap={4}>
-      <Group gap="sm" wrap="wrap" align="center">
-        <Text size="xs" fw={500}><Trans>How much they count</Trans></Text>
-        {topSeedWeight !== undefined ? (
-          <Tooltip
-            label={<Trans>A 10/10 anime seeds at {topSeed}, against 1.00 for an unrated book on your shelf.</Trans>}
-            multiline
-            w={300}
-          >
-            {control}
-          </Tooltip>
-        ) : (
-          control
-        )}
-      </Group>
-      <Text id={hintId} size="xs" c="var(--ink-3)">
-        {hint}
-      </Text>
-    </Stack>
+    <Group gap="sm" wrap="wrap" align="center">
+      <Text size="xs" fw={500}><Trans>How much they count</Trans></Text>
+      {topSeedWeight !== undefined ? (
+        <Tooltip
+          label={<Trans>A 10/10 anime seeds at {topSeed}, against 1.00 for an unrated book on your shelf.</Trans>}
+          multiline
+          w={300}
+        >
+          {control}
+        </Tooltip>
+      ) : (
+        control
+      )}
+    </Group>
+  )
+}
+
+/** What the chosen strength does, printed for touch screens; it is also the control's description. */
+function AnimeSignalStrengthHint({ id, value }: { id: string; value: AnimeSignalStrength }) {
+  const { t } = useLingui()
+  const hint = ((): string => {
+    switch (value) {
+      case 'subtle':
+        return t`Barely nudges. A show you loved stays below a book you never rated.`
+      case 'full':
+        return t`A watched anime counts for as much as a manga you rated yourself.`
+      default:
+        return t`Half of what rating the manga would carry. A show you loved lends its genres and tags to your profile without out-voting a book you actually read.`
+    }
+  })()
+  return (
+    <Text id={id} size="xs" c="var(--ink-3)">
+      {hint}
+    </Text>
   )
 }
 

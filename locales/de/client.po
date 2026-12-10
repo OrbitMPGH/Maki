@@ -1241,6 +1241,10 @@ msgstr "{built, plural, one {# CBZ erstellt} other {# CBZ erstellt}}"
 msgid "{busiestChapters, plural, one {# chapter in one month.} other {# chapters in one month.}}"
 msgstr "{busiestChapters, plural, one {# Kapitel in einem Monat.} other {# Kapitel in einem Monat.}}"
 
+#: src/pages/rewind/slides.tsx
+msgid "{busiestMonth} was your busiest month"
+msgstr ""
+
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
 msgid "{busiestShareLabel} of your time"
@@ -2019,6 +2023,10 @@ msgstr "{files, plural, one {{used} von {limit}, # Seite} other {{used} von {lim
 #, fuzzy
 msgid "{finishedCount, plural, one {# series finished} other {# series finished}}"
 msgstr "{finishedCount, plural, one {# Serie abgeschlossen} other {# Serien abgeschlossen}}"
+
+#: src/pages/rewind/slides.tsx
+msgid "{finishedTitle}, seen through to the end"
+msgstr ""
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -3215,6 +3223,10 @@ msgstr "{readerHintReaders, plural, one {# AniList-Leser mit ähnlichen Lesegewo
 msgid "{readGenreName} is {readShare} of what you read and {libraryShare} of the library."
 msgstr "{readGenreName} macht {readShare} deiner gelesenen Kapitel und {libraryShare} der Bibliothek aus."
 
+#: src/pages/rewind/slides.tsx
+msgid "{readingTime} spent in the reader"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "{readInTotal} read"
@@ -3640,6 +3652,10 @@ msgstr "{shown, plural, one {Neu verknüpfen} other {Alle # neu verknüpfen}}"
 msgid "{shown} +{more} more"
 msgstr "{shown} +{more} weitere"
 
+#: src/pages/rewind/slides.tsx
+msgid "{shown} in the reader"
+msgstr ""
+
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "{shownCount, plural, one {# series} other {# series}}"
@@ -3923,9 +3939,17 @@ msgid "{topByTimeSpent} of it on {topByTimeTitle}."
 msgstr "{topByTimeSpent} davon entfallen auf {topByTimeTitle}."
 
 #: src/pages/rewind/slides.tsx
+msgid "{topGenre} was what you kept coming back to"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
 #, fuzzy
 msgid "{topReadCount, plural, one {# chapter} other {# chapters}}"
 msgstr "{topReadCount, plural, one {# Kapitel} other {# Kapitel}}"
+
+#: src/pages/rewind/slides.tsx
+msgid "{topReadTitle} was your most read series"
+msgstr ""
 
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
@@ -4226,6 +4250,30 @@ msgstr "{upgradeCount, plural, one {Ersetzt # Datei} other {Ersetzt # Dateien}}"
 #, fuzzy
 msgid "{used} of {quota} used"
 msgstr "{used} von {quota} belegt"
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# chapter downloaded} other {# chapters downloaded}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# chapter read} other {# chapters read}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# series added} other {# series added}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# series dropped} other {# series dropped}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# series finished} other {# series finished}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# volume read} other {# volumes read}}"
+msgstr ""
 
 #: src/pages/rewind/slides.tsx
 #, fuzzy
@@ -6476,6 +6524,11 @@ msgstr "Bereits aktuell"
 #, fuzzy
 msgid "Already yours"
 msgstr "Bereits deins"
+
+#. Read out on a Rewind slide after the top genre: the other genres and tags read most, as a list
+#: src/pages/rewind/slides.tsx
+msgid "Also {alsoRead}"
+msgstr ""
 
 #: src/components/settings/RatingPromptsSection.tsx
 #, fuzzy
@@ -21939,9 +21992,8 @@ msgstr "Auf MangaBaka öffnen"
 msgid "Open recycle bin"
 msgstr "Papierkorb öffnen"
 
-#. placeholder {0}: pageIndex + 1
 #: src/components/SourceCompareModal.tsx
-msgid "Open row {0} from {name} at full size"
+msgid "Open row {rowNumber} from {name} at full size"
 msgstr ""
 
 #: src/lib/shortcuts.ts
@@ -31152,11 +31204,6 @@ msgstr "Das traditionelle Ideal einer anmutigen, bescheidenen und hingebungsvoll
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
-msgid "The trashed copy is gone"
-msgstr "Die Kopie im Papierkorb ist nicht mehr da"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
 msgid "The trashed copy of this file is gone"
 msgstr "Die Papierkorb-Kopie dieser Datei ist nicht mehr da"
 
@@ -31207,6 +31254,11 @@ msgstr "Der zweite Faktor ist ausgeschaltet und die Authenticator-App zurückges
 #, fuzzy
 msgid "theme, dark mode, light mode, accent colour, accent color, colour, match system, auto, follow system, motion, animation, transitions, page transitions, moving covers, faster animations, speed, reduce motion"
 msgstr "design, dunkelmodus, hellmodus, akzentfarbe, farbe, system übernehmen, auto, systemeinstellung folgen, bewegung, animation, übergänge, seitenübergänge, bewegte cover, schnellere animationen, tempo, bewegung reduzieren"
+
+#. Read out on a Rewind slide after the most read series: the next most read titles, as a list
+#: src/pages/rewind/slides.tsx
+msgid "Then {runnersUp}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -34429,10 +34481,8 @@ msgstr "Gestern"
 msgid "You"
 msgstr "Du"
 
-#. placeholder {0}: formatFixedDecimal(s.yours, 1)
-#. placeholder {1}: formatFixedDecimal(s.community, 1)
 #: src/pages/stats/charts/RatingDumbbell.tsx
-msgid "You {0}, the crowd {1}"
+msgid "You {yours}, the crowd {crowd}"
 msgstr ""
 
 #: src/pages/discover/taste/TasteShelf.tsx

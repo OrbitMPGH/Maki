@@ -76,6 +76,25 @@ export const ZoomFromKeyboard: Story = {
   },
 }
 
+/** At 320px the zoom view's controls wrap, and Close stays inside the dialog. */
+export const ZoomOnNarrowPhone: Story = {
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await dialogOf(canvasElement)
+    const [page] = await within(dialog).findAllByRole('button', { name: /^Open row 1 from Source [A-Z] at full size$/ })
+    await userEvent.click(page)
+    const zoom = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Page at full size' })
+    await expect(window.innerWidth).toBeLessThanOrEqual(320)
+    const close = within(zoom).getByRole('button', { name: 'Close' })
+    const edge = Math.min(window.innerWidth, zoom.getBoundingClientRect().right)
+    for (const button of within(zoom).getAllByRole('button')) {
+      await expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
+    }
+    await expect(close.getBoundingClientRect().left).toBeGreaterThanOrEqual(zoom.getBoundingClientRect().left)
+  },
+}
+
 export const RevealSourceNames: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const dialog = await dialogOf(canvasElement)

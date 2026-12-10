@@ -1036,6 +1036,10 @@ msgstr "{built, plural, one {# CBZ built} other {# CBZs built}}"
 msgid "{busiestChapters, plural, one {# chapter in one month.} other {# chapters in one month.}}"
 msgstr "{busiestChapters, plural, one {# chapter in one month.} other {# chapters in one month.}}"
 
+#: src/pages/rewind/slides.tsx
+msgid "{busiestMonth} was your busiest month"
+msgstr "{busiestMonth} was your busiest month"
+
 #: src/pages/stats/sections/RhythmSection.tsx
 msgid "{busiestShareLabel} of your time"
 msgstr "{busiestShareLabel} of your time"
@@ -1660,6 +1664,10 @@ msgstr "{files, plural, one {{used} of {limit}, # page} other {{used} of {limit}
 #: src/pages/rewind/slides.tsx
 msgid "{finishedCount, plural, one {# series finished} other {# series finished}}"
 msgstr "{finishedCount, plural, one {# series finished} other {# series finished}}"
+
+#: src/pages/rewind/slides.tsx
+msgid "{finishedTitle}, seen through to the end"
+msgstr "{finishedTitle}, seen through to the end"
 
 #: src/pages/DiscoverPage.tsx
 msgid "{firstSeedTitle} +{extraSeeds}"
@@ -2622,6 +2630,10 @@ msgstr "{readerHintReaders, plural, one {# AniList reader with reading habits li
 msgid "{readGenreName} is {readShare} of what you read and {libraryShare} of the library."
 msgstr "{readGenreName} is {readShare} of what you read and {libraryShare} of the library."
 
+#: src/pages/rewind/slides.tsx
+msgid "{readingTime} spent in the reader"
+msgstr "{readingTime} spent in the reader"
+
 #: src/pages/SeriesDetailPage.tsx
 msgid "{readInTotal} read"
 msgstr "{readInTotal} read"
@@ -2965,6 +2977,10 @@ msgstr "{shown, plural, one {Relink it} other {Relink all #}}"
 msgid "{shown} +{more} more"
 msgstr "{shown} +{more} more"
 
+#: src/pages/rewind/slides.tsx
+msgid "{shown} in the reader"
+msgstr "{shown} in the reader"
+
 #: src/components/library/LibraryFilterPanel.tsx
 msgid "{shownCount, plural, one {# series} other {# series}}"
 msgstr "{shownCount, plural, one {# series} other {# series}}"
@@ -3192,8 +3208,16 @@ msgid "{topByTimeSpent} of it on {topByTimeTitle}."
 msgstr "{topByTimeSpent} of it on {topByTimeTitle}."
 
 #: src/pages/rewind/slides.tsx
+msgid "{topGenre} was what you kept coming back to"
+msgstr "{topGenre} was what you kept coming back to"
+
+#: src/pages/rewind/slides.tsx
 msgid "{topReadCount, plural, one {# chapter} other {# chapters}}"
 msgstr "{topReadCount, plural, one {# chapter} other {# chapters}}"
+
+#: src/pages/rewind/slides.tsx
+msgid "{topReadTitle} was your most read series"
+msgstr "{topReadTitle} was your most read series"
 
 #: src/pages/stats/sections/LibrarySection.tsx
 msgid "{topSourceName} delivered {topSourceRate} of its downloads in the last 30 days."
@@ -3435,6 +3459,30 @@ msgstr "{upgradeCount, plural, one {Replaces # file} other {Replaces # files}}"
 #: src/components/settings/OfflineReadingSection.tsx
 msgid "{used} of {quota} used"
 msgstr "{used} of {quota} used"
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# chapter downloaded} other {# chapters downloaded}}"
+msgstr "{value, plural, one {# chapter downloaded} other {# chapters downloaded}}"
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# chapter read} other {# chapters read}}"
+msgstr "{value, plural, one {# chapter read} other {# chapters read}}"
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# series added} other {# series added}}"
+msgstr "{value, plural, one {# series added} other {# series added}}"
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# series dropped} other {# series dropped}}"
+msgstr "{value, plural, one {# series dropped} other {# series dropped}}"
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# series finished} other {# series finished}}"
+msgstr "{value, plural, one {# series finished} other {# series finished}}"
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# volume read} other {# volumes read}}"
+msgstr "{value, plural, one {# volume read} other {# volumes read}}"
 
 #: src/pages/rewind/slides.tsx
 msgid "{value, plural, one {chapter downloaded} other {chapters downloaded}}"
@@ -5276,6 +5324,11 @@ msgstr "Already up to date"
 #: src/pages/discover/AnimeSignalsSection.tsx
 msgid "Already yours"
 msgstr "Already yours"
+
+#. Read out on a Rewind slide after the top genre: the other genres and tags read most, as a list
+#: src/pages/rewind/slides.tsx
+msgid "Also {alsoRead}"
+msgstr "Also {alsoRead}"
 
 #: src/components/settings/RatingPromptsSection.tsx
 msgid "Also ask at the end of each volume"
@@ -17919,10 +17972,9 @@ msgstr "Open on MangaBaka"
 msgid "Open recycle bin"
 msgstr "Open recycle bin"
 
-#. placeholder {0}: pageIndex + 1
 #: src/components/SourceCompareModal.tsx
-msgid "Open row {0} from {name} at full size"
-msgstr "Open row {0} from {name} at full size"
+msgid "Open row {rowNumber} from {name} at full size"
+msgstr "Open row {rowNumber} from {name} at full size"
 
 #: src/lib/shortcuts.ts
 msgid "Open search"
@@ -25429,10 +25481,6 @@ msgid "The traditional ideal of a graceful, modest and devoted Japanese woman."
 msgstr "The traditional ideal of a graceful, modest and devoted Japanese woman."
 
 #: src/pages/ActivityPage.tsx
-msgid "The trashed copy is gone"
-msgstr "The trashed copy is gone"
-
-#: src/pages/ActivityPage.tsx
 msgid "The trashed copy of this file is gone"
 msgstr "The trashed copy of this file is gone"
 
@@ -25474,6 +25522,11 @@ msgstr "Their second factor is turned off and the authenticator reset, so a pass
 #: src/pages/settings/registry.ts
 msgid "theme, dark mode, light mode, accent colour, accent color, colour, match system, auto, follow system, motion, animation, transitions, page transitions, moving covers, faster animations, speed, reduce motion"
 msgstr "theme, dark mode, light mode, accent colour, accent color, colour, match system, auto, follow system, motion, animation, transitions, page transitions, moving covers, faster animations, speed, reduce motion"
+
+#. Read out on a Rewind slide after the most read series: the next most read titles, as a list
+#: src/pages/rewind/slides.tsx
+msgid "Then {runnersUp}"
+msgstr "Then {runnersUp}"
 
 #: src/pages/HealthPage.tsx
 msgid "These are long-strip pages and the two releases cut them at different points, so page {page} on the left is not page {page} on the right. Stacked height is the comparable number: one of them has not been scanned, so it cannot be measured yet."
@@ -28095,11 +28148,9 @@ msgstr "Yesterday"
 msgid "You"
 msgstr "You"
 
-#. placeholder {0}: formatFixedDecimal(s.yours, 1)
-#. placeholder {1}: formatFixedDecimal(s.community, 1)
 #: src/pages/stats/charts/RatingDumbbell.tsx
-msgid "You {0}, the crowd {1}"
-msgstr "You {0}, the crowd {1}"
+msgid "You {yours}, the crowd {crowd}"
+msgstr "You {yours}, the crowd {crowd}"
 
 #: src/pages/discover/taste/TasteShelf.tsx
 msgid "You added it from a recommendation."

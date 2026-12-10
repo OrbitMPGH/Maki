@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { richRhythm } from '../../../../.storybook/mocks/insights'
 import { Panel } from '../../../components/ui/Panel'
+import { formatHour } from '../../../format'
 import { HourMatrix } from './HourMatrix'
 
 const meta = {
@@ -34,6 +35,14 @@ export const KeyboardGrid: Story = {
     const grid = await canvas.findByRole('grid', { name: 'Reading time by weekday and hour' })
     await expect(within(grid).getAllByRole('row')).toHaveLength(8)
     await expect(within(grid).getAllByRole('gridcell')).toHaveLength(168)
+    // Every row has as many cells as the header row has headers, so each hour cell sits under its hour.
+    const [header, monday] = within(grid).getAllByRole('row')
+    const headers = within(header).getAllByRole('columnheader')
+    const mondayCells = [within(monday).getByRole('rowheader'), ...within(monday).getAllByRole('gridcell')]
+    await expect(headers).toHaveLength(mondayCells.length)
+    const midnight = headers.findIndex((h) => h.getAttribute('aria-label') === formatHour(0))
+    await expect(midnight).toBe(mondayCells.indexOf(within(monday).getAllByRole('gridcell')[0]))
+    await expect(headers.at(-1)).toHaveAttribute('aria-label', formatHour(23))
     await userEvent.tab()
     const first = within(grid).getAllByRole('gridcell')[0]
     await expect(first).toHaveFocus()

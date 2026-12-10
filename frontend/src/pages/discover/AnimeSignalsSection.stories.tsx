@@ -30,6 +30,13 @@ export const Enabled: Story = {
     // What the level does is printed under the control, for touch screens, and is its description.
     const control = await canvas.findByRole('radiogroup', { name: 'How much they count' })
     await expect(control).toHaveAccessibleDescription(/^Half of what rating the manga would carry\./)
+    // The hint has its own line, so on a desktop "Show all" stays on the control's row.
+    const showAll = canvas.getByRole('button', { name: /^Show all/ })
+    const middle = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return (r.top + r.bottom) / 2
+    }
+    await expect(Math.abs(middle(showAll) - middle(control))).toBeLessThan(12)
   },
 }
 

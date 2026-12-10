@@ -1242,6 +1242,10 @@ msgstr "{built, plural, one {# CBZ generado} many {# CBZ generados} other {# CBZ
 msgid "{busiestChapters, plural, one {# chapter in one month.} other {# chapters in one month.}}"
 msgstr "{busiestChapters, plural, one {# capítulo en un mes.} many {# capítulos en un mes.} other {# capítulos en un mes.}}"
 
+#: src/pages/rewind/slides.tsx
+msgid "{busiestMonth} was your busiest month"
+msgstr ""
+
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
 msgid "{busiestShareLabel} of your time"
@@ -2020,6 +2024,10 @@ msgstr "{files, plural, one {{used} de {limit}, # página} many {{used} de {limi
 #, fuzzy
 msgid "{finishedCount, plural, one {# series finished} other {# series finished}}"
 msgstr "{finishedCount, plural, one {# serie finalizada} many {# series finalizadas} other {# series finalizadas}}"
+
+#: src/pages/rewind/slides.tsx
+msgid "{finishedTitle}, seen through to the end"
+msgstr ""
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -3216,6 +3224,10 @@ msgstr "{readerHintReaders, plural, one {# lector de AniList con hábitos de lec
 msgid "{readGenreName} is {readShare} of what you read and {libraryShare} of the library."
 msgstr "{readGenreName} representa el {readShare} de lo que lees y el {libraryShare} de la biblioteca."
 
+#: src/pages/rewind/slides.tsx
+msgid "{readingTime} spent in the reader"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "{readInTotal} read"
@@ -3641,6 +3653,10 @@ msgstr "{shown, plural, one {Volver a vincularlo} many {Volver a vincular todos 
 msgid "{shown} +{more} more"
 msgstr "{shown} +{more} más"
 
+#: src/pages/rewind/slides.tsx
+msgid "{shown} in the reader"
+msgstr ""
+
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "{shownCount, plural, one {# series} other {# series}}"
@@ -3924,9 +3940,17 @@ msgid "{topByTimeSpent} of it on {topByTimeTitle}."
 msgstr "{topByTimeSpent} de ello en {topByTimeTitle}."
 
 #: src/pages/rewind/slides.tsx
+msgid "{topGenre} was what you kept coming back to"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
 #, fuzzy
 msgid "{topReadCount, plural, one {# chapter} other {# chapters}}"
 msgstr "{topReadCount, plural, one {# capítulo} many {# capítulos} other {# capítulos}}"
+
+#: src/pages/rewind/slides.tsx
+msgid "{topReadTitle} was your most read series"
+msgstr ""
 
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
@@ -4227,6 +4251,30 @@ msgstr "{upgradeCount, plural, one {Reemplaza # archivo} many {Reemplaza # archi
 #, fuzzy
 msgid "{used} of {quota} used"
 msgstr "{used} de {quota} usados"
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# chapter downloaded} other {# chapters downloaded}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# chapter read} other {# chapters read}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# series added} other {# series added}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# series dropped} other {# series dropped}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# series finished} other {# series finished}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# volume read} other {# volumes read}}"
+msgstr ""
 
 #: src/pages/rewind/slides.tsx
 #, fuzzy
@@ -6478,6 +6526,11 @@ msgstr "Ya está actualizado"
 #, fuzzy
 msgid "Already yours"
 msgstr "Ya lo tienes"
+
+#. Read out on a Rewind slide after the top genre: the other genres and tags read most, as a list
+#: src/pages/rewind/slides.tsx
+msgid "Also {alsoRead}"
+msgstr ""
 
 #: src/components/settings/RatingPromptsSection.tsx
 #, fuzzy
@@ -21941,9 +21994,8 @@ msgstr "Abrir en MangaBaka"
 msgid "Open recycle bin"
 msgstr "Abrir papelera de reciclaje"
 
-#. placeholder {0}: pageIndex + 1
 #: src/components/SourceCompareModal.tsx
-msgid "Open row {0} from {name} at full size"
+msgid "Open row {rowNumber} from {name} at full size"
 msgstr ""
 
 #: src/lib/shortcuts.ts
@@ -31154,11 +31206,6 @@ msgstr "El ideal tradicional de la mujer japonesa elegante, modesta y devota."
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
-msgid "The trashed copy is gone"
-msgstr "La copia de la papelera ya no está"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
 msgid "The trashed copy of this file is gone"
 msgstr "La copia de este archivo en la papelera ya no está"
 
@@ -31209,6 +31256,11 @@ msgstr "Su segundo factor está desactivado y el autenticador restablecido, así
 #, fuzzy
 msgid "theme, dark mode, light mode, accent colour, accent color, colour, match system, auto, follow system, motion, animation, transitions, page transitions, moving covers, faster animations, speed, reduce motion"
 msgstr "tema, modo oscuro, modo claro, color de acento, color, igualar sistema, automático, seguir sistema, movimiento, animación, transiciones, transiciones de página, portadas en movimiento, animaciones más rápidas, velocidad, reducir movimiento"
+
+#. Read out on a Rewind slide after the most read series: the next most read titles, as a list
+#: src/pages/rewind/slides.tsx
+msgid "Then {runnersUp}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -34431,10 +34483,8 @@ msgstr "Ayer"
 msgid "You"
 msgstr "Tú"
 
-#. placeholder {0}: formatFixedDecimal(s.yours, 1)
-#. placeholder {1}: formatFixedDecimal(s.community, 1)
 #: src/pages/stats/charts/RatingDumbbell.tsx
-msgid "You {0}, the crowd {1}"
+msgid "You {yours}, the crowd {crowd}"
 msgstr ""
 
 #: src/pages/discover/taste/TasteShelf.tsx

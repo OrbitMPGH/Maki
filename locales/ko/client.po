@@ -1242,6 +1242,10 @@ msgstr "{built, plural, other {CBZ #개 생성됨}}"
 msgid "{busiestChapters, plural, one {# chapter in one month.} other {# chapters in one month.}}"
 msgstr "{busiestChapters, plural, other {한 달에 챕터 #개}}"
 
+#: src/pages/rewind/slides.tsx
+msgid "{busiestMonth} was your busiest month"
+msgstr ""
+
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
 msgid "{busiestShareLabel} of your time"
@@ -2020,6 +2024,10 @@ msgstr "{files, plural, other {{used} / {limit}, 페이지 #개}}"
 #, fuzzy
 msgid "{finishedCount, plural, one {# series finished} other {# series finished}}"
 msgstr "{finishedCount, plural, other {완료된 시리즈 #개}}"
+
+#: src/pages/rewind/slides.tsx
+msgid "{finishedTitle}, seen through to the end"
+msgstr ""
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -3216,6 +3224,10 @@ msgstr "{readerHintReaders, plural, other {내 독서 습관과 비슷한 AniLis
 msgid "{readGenreName} is {readShare} of what you read and {libraryShare} of the library."
 msgstr "읽은 작품 중 {readGenreName}은(는) {readShare}이고 라이브러리 중 {libraryShare}입니다."
 
+#: src/pages/rewind/slides.tsx
+msgid "{readingTime} spent in the reader"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "{readInTotal} read"
@@ -3641,6 +3653,10 @@ msgstr "{shown, plural, other {#개 모두 다시 연결}}"
 msgid "{shown} +{more} more"
 msgstr "{shown} +{more}개 더"
 
+#: src/pages/rewind/slides.tsx
+msgid "{shown} in the reader"
+msgstr ""
+
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "{shownCount, plural, one {# series} other {# series}}"
@@ -3924,9 +3940,17 @@ msgid "{topByTimeSpent} of it on {topByTimeTitle}."
 msgstr "{topByTimeTitle}에서 {topByTimeSpent}"
 
 #: src/pages/rewind/slides.tsx
+msgid "{topGenre} was what you kept coming back to"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
 #, fuzzy
 msgid "{topReadCount, plural, one {# chapter} other {# chapters}}"
 msgstr "{topReadCount, plural, other {챕터 #개}}"
+
+#: src/pages/rewind/slides.tsx
+msgid "{topReadTitle} was your most read series"
+msgstr ""
 
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
@@ -4227,6 +4251,30 @@ msgstr "{upgradeCount, plural, other {파일 #개 교체}}"
 #, fuzzy
 msgid "{used} of {quota} used"
 msgstr "{used}/{quota} 사용됨"
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# chapter downloaded} other {# chapters downloaded}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# chapter read} other {# chapters read}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# series added} other {# series added}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# series dropped} other {# series dropped}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# series finished} other {# series finished}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# volume read} other {# volumes read}}"
+msgstr ""
 
 #: src/pages/rewind/slides.tsx
 #, fuzzy
@@ -6368,6 +6416,11 @@ msgstr "이미 최신 상태"
 #, fuzzy
 msgid "Already yours"
 msgstr "이미 보유함"
+
+#. Read out on a Rewind slide after the top genre: the other genres and tags read most, as a list
+#: src/pages/rewind/slides.tsx
+msgid "Also {alsoRead}"
+msgstr ""
 
 #: src/components/settings/RatingPromptsSection.tsx
 #, fuzzy
@@ -21783,9 +21836,8 @@ msgstr "MangaBaka에서 열기"
 msgid "Open recycle bin"
 msgstr "휴지통 열기"
 
-#. placeholder {0}: pageIndex + 1
 #: src/components/SourceCompareModal.tsx
-msgid "Open row {0} from {name} at full size"
+msgid "Open row {rowNumber} from {name} at full size"
 msgstr ""
 
 #: src/lib/shortcuts.ts
@@ -30946,11 +30998,6 @@ msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
-msgid "The trashed copy is gone"
-msgstr "휴지통의 사본이 없습니다"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
 msgid "The trashed copy of this file is gone"
 msgstr "이 파일의 휴지통 사본이 없습니다"
 
@@ -30999,6 +31046,11 @@ msgstr "2단계 인증이 꺼지고 인증 앱이 초기화되어, 다시 설정
 #, fuzzy
 msgid "theme, dark mode, light mode, accent colour, accent color, colour, match system, auto, follow system, motion, animation, transitions, page transitions, moving covers, faster animations, speed, reduce motion"
 msgstr "테마, 다크 모드, 라이트 모드, 강조 색상, accent colour, accent color, 색상, colour, 시스템 설정 따르기, match system, follow system, 자동, auto, 모션, motion, 애니메이션, animation, 전환 효과, transitions, 페이지 전환, page transitions, 표지 이동, moving covers, 빠른 애니메이션, faster animations, 속도, speed, 모션 줄이기, reduce motion"
+
+#. Read out on a Rewind slide after the most read series: the next most read titles, as a list
+#: src/pages/rewind/slides.tsx
+msgid "Then {runnersUp}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -34209,10 +34261,8 @@ msgstr "어제"
 msgid "You"
 msgstr "나"
 
-#. placeholder {0}: formatFixedDecimal(s.yours, 1)
-#. placeholder {1}: formatFixedDecimal(s.community, 1)
 #: src/pages/stats/charts/RatingDumbbell.tsx
-msgid "You {0}, the crowd {1}"
+msgid "You {yours}, the crowd {crowd}"
 msgstr ""
 
 #: src/pages/discover/taste/TasteShelf.tsx

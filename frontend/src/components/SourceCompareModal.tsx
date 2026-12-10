@@ -752,12 +752,13 @@ export function SourceCompareModal({
                         </Note>
                       ) : panel.status === 'ready' ? (
                         <Stack gap="xs">
-                          {panel.pages.map((page, pageIndex) =>
-                            page ? (
+                          {panel.pages.map((page, pageIndex) => {
+                            const rowNumber = pageIndex + 1
+                            return page ? (
                               <Box key={page.url}>
                                 <UnstyledButton
                                   className="compare-page"
-                                  aria-label={t`Open row ${pageIndex + 1} from ${name} at full size`}
+                                  aria-label={t`Open row ${rowNumber} from ${name} at full size`}
                                   draggable={false}
                                   onMouseDown={(e) => e.stopPropagation()}
                                   onClick={() => setZoom({ panel: i, page: pageIndex })}
@@ -789,8 +790,8 @@ export function SourceCompareModal({
                                   <Trans>No matching page</Trans>
                                 </Text>
                               </Box>
-                            ),
-                          )}
+                            )
+                          })}
                         </Stack>
                       ) : (
                         <Stack gap="xs">
@@ -886,69 +887,73 @@ export function SourceCompareModal({
       >
         {zoomPage && zoomPanel && (
           <Stack gap={0}>
-            <Group justify="space-between" wrap="nowrap" px="sm" py={6} gap="md">
-              <Group gap="xs" wrap="nowrap">
-                <ActionIcon
-                  variant="subtle"
-                  size="sm"
-                  data-disabled={zoomRank <= 0 || undefined}
-                  aria-disabled={zoomRank <= 0 || undefined}
-                  onClick={() => zoomStep('source', -1)}
-                  aria-label={t`Previous source`}
-                >
-                  <IconChevronLeft size={16} />
-                </ActionIcon>
-                <Text size="sm" fw={500} miw={110} ta="center">
-                  {zoomName}
+            {/* The controls wrap on a narrow screen; Close keeps its own slot at the top right. */}
+            <Group justify="space-between" align="flex-start" wrap="nowrap" px="sm" py={6} gap="xs">
+              <Group gap="md" wrap="wrap" style={{ flex: 1, minWidth: 0, rowGap: 4 }}>
+                <Group gap="xs" wrap="nowrap">
+                  <ActionIcon
+                    variant="subtle"
+                    size="sm"
+                    data-disabled={zoomRank <= 0 || undefined}
+                    aria-disabled={zoomRank <= 0 || undefined}
+                    onClick={() => zoomStep('source', -1)}
+                    aria-label={t`Previous source`}
+                  >
+                    <IconChevronLeft size={16} />
+                  </ActionIcon>
+                  <Text size="sm" fw={500} miw={110} ta="center">
+                    {zoomName}
+                  </Text>
+                  <ActionIcon
+                    variant="subtle"
+                    size="sm"
+                    data-disabled={zoomRank < 0 || zoomRank >= zoomRow.length - 1 || undefined}
+                    aria-disabled={zoomRank < 0 || zoomRank >= zoomRow.length - 1 || undefined}
+                    onClick={() => zoomStep('source', 1)}
+                    aria-label={t`Next source`}
+                  >
+                    <IconChevronRight size={16} />
+                  </ActionIcon>
+                </Group>
+                <Group gap={4} wrap="nowrap">
+                  <ActionIcon
+                    variant="subtle"
+                    size="sm"
+                    data-disabled={!zoomHasPage(-1) || undefined}
+                    aria-disabled={!zoomHasPage(-1) || undefined}
+                    onClick={() => zoomStep('page', -1)}
+                    aria-label={t`Previous page`}
+                  >
+                    <IconChevronUp size={16} />
+                  </ActionIcon>
+                  <ActionIcon
+                    variant="subtle"
+                    size="sm"
+                    data-disabled={!zoomHasPage(1) || undefined}
+                    aria-disabled={!zoomHasPage(1) || undefined}
+                    onClick={() => zoomStep('page', 1)}
+                    aria-label={t`Next page`}
+                  >
+                    <IconChevronDown size={16} />
+                  </ActionIcon>
+                </Group>
+                <Text size="xs" c="var(--ink-3)">
+                  <MetaList
+                    inline
+                    items={[
+                      <Trans key="row">
+                        Row {zoomRowNumber} of {zoomTotalPages}
+                      </Trans>,
+                      zoomPage.width ? `${zoomPage.width}×${zoomPage.height}` : null,
+                      formatBytes(zoomPage.bytes),
+                    ]}
+                  />
                 </Text>
-                <ActionIcon
-                  variant="subtle"
-                  size="sm"
-                  data-disabled={zoomRank < 0 || zoomRank >= zoomRow.length - 1 || undefined}
-                  aria-disabled={zoomRank < 0 || zoomRank >= zoomRow.length - 1 || undefined}
-                  onClick={() => zoomStep('source', 1)}
-                  aria-label={t`Next source`}
-                >
-                  <IconChevronRight size={16} />
-                </ActionIcon>
               </Group>
-              <Group gap={4} wrap="nowrap">
-                <ActionIcon
-                  variant="subtle"
-                  size="sm"
-                  data-disabled={!zoomHasPage(-1) || undefined}
-                  aria-disabled={!zoomHasPage(-1) || undefined}
-                  onClick={() => zoomStep('page', -1)}
-                  aria-label={t`Previous page`}
-                >
-                  <IconChevronUp size={16} />
-                </ActionIcon>
-                <ActionIcon
-                  variant="subtle"
-                  size="sm"
-                  data-disabled={!zoomHasPage(1) || undefined}
-                  aria-disabled={!zoomHasPage(1) || undefined}
-                  onClick={() => zoomStep('page', 1)}
-                  aria-label={t`Next page`}
-                >
-                  <IconChevronDown size={16} />
-                </ActionIcon>
-              </Group>
-              <Text size="xs" c="var(--ink-3)">
-                <MetaList
-                  inline
-                  items={[
-                    <Trans key="row">
-                      Row {zoomRowNumber} of {zoomTotalPages}
-                    </Trans>,
-                    zoomPage.width ? `${zoomPage.width}×${zoomPage.height}` : null,
-                    formatBytes(zoomPage.bytes),
-                  ]}
-                />
-              </Text>
               <ActionIcon
                 variant="subtle"
                 size="sm"
+                style={{ flex: 'none' }}
                 onClick={() => setZoom(null)}
                 aria-label={t`Close`}
               >

@@ -37,7 +37,8 @@ export function HourMatrix({ secondsByWeekdayHour }: { secondsByWeekdayHour: num
     <div className="stats-matrix-scroll">
       <div ref={gridRef} className="stats-matrix" role="grid" aria-label={t`Reading time by weekday and hour`}>
         <div role="row" className="stats-matrix-row">
-          <span className="stats-matrix-label" aria-hidden />
+          {/* The corner over the weekday names: an empty header, so each hour lines up with its column. */}
+          <span role="columnheader" className="stats-matrix-label" />
           {HOURS.map((hour) => (
             <span key={hour} role="columnheader" aria-label={formatHour(hour)} className="stats-matrix-hour">
               {hour % 6 === 0 ? formatHour(hour) : ''}
