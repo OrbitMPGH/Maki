@@ -254,11 +254,9 @@ export const ChapterRow = memo(function ChapterRow({
           <LightGroup gap={6} wrap="nowrap">
             {c.fileVolume !== null && !c.isOneShot && c.number !== null && (
                 <span className="chapter-lead-slot">
-                  <HoverTooltip label={t`Contained in a volume/compilation file`} withArrow>
-                    <LightBadge color="var(--volume)" className="tnum chapter-label">
-                      <Trans>Vol. {fileVolume}</Trans>
-                    </LightBadge>
-                  </HoverTooltip>
+                  <LightBadge color="var(--volume)" className="tnum chapter-label" data-tip={t`Contained in a volume/compilation file`}>
+                    <Trans>Vol. {fileVolume}</Trans>
+                  </LightBadge>
                 </span>
             )}
             <LightText fw={600} className="tnum chapter-label chapter-number">
@@ -539,72 +537,67 @@ export const ChapterRow = memo(function ChapterRow({
             )}
             {/* Marking read needs the file for its page count, so without one the button only clears progress. */}
             {c.hasFile ? (
-                <HoverTooltip label={read ? t`Mark unread` : t`Mark read`} withArrow>
-                  <LightActionIcon
-                      variant={read ? 'light' : 'subtle'}
-                      color={read ? 'var(--brand)' : 'var(--neutral)'}
-                      data-row-action={read ? undefined : ''}
-                      loading={readPending}
-                      onClick={() => actions.setRead(c.id, !read)}
-                      aria-label={t`Toggle read state of ${chapterLbl}`}
-                  >
-                    {!read ? <IconEye size={19} /> : <IconEyeOff size={19} />}
-                  </LightActionIcon>
-                </HoverTooltip>
+                <LightActionIcon
+                    variant={read ? 'light' : 'subtle'}
+                    color={read ? 'var(--brand)' : 'var(--neutral)'}
+                    data-row-action={read ? undefined : ''}
+                    data-tip={read ? t`Mark unread` : t`Mark read`}
+                    loading={readPending}
+                    onClick={() => actions.setRead(c.id, !read)}
+                    aria-label={t`Toggle read state of ${chapterLbl}`}
+                >
+                  {!read ? <IconEye size={19} /> : <IconEyeOff size={19} />}
+                </LightActionIcon>
             ) : (read || inProgress) && (
-                <HoverTooltip label={read ? t`Mark unread` : t`Clear reading progress`} withArrow>
-                  <LightActionIcon
-                      variant="light"
-                      color="var(--brand)"
-                      loading={readPending}
-                      onClick={() => actions.setRead(c.id, false)}
-                      aria-label={read ? t`Mark ${chapterLbl} unread` : t`Clear reading progress of ${chapterLbl}`}
-                  >
-                    <IconEyeOff size={19} />
-                  </LightActionIcon>
-                </HoverTooltip>
+                <LightActionIcon
+                    variant="light"
+                    color="var(--brand)"
+                    data-tip={read ? t`Mark unread` : t`Clear reading progress`}
+                    loading={readPending}
+                    onClick={() => actions.setRead(c.id, false)}
+                    aria-label={read ? t`Mark ${chapterLbl} unread` : t`Clear reading progress of ${chapterLbl}`}
+                >
+                  <IconEyeOff size={19} />
+                </LightActionIcon>
             )}
             {c.hasFile && (
-                <HoverTooltip label={t`Read`} withArrow>
-                  <LightActionIcon
-                      to={`/read/${c.id}`}
-                      variant="subtle"
-                      color="brand"
-                      aria-label={t`Read ${chapterLbl}`}
-                  >
-                    <IconBook size={19} />
-                  </LightActionIcon>
-                </HoverTooltip>
+                <LightActionIcon
+                    to={`/read/${c.id}`}
+                    variant="subtle"
+                    color="brand"
+                    data-tip={t`Read`}
+                    aria-label={t`Read ${chapterLbl}`}
+                >
+                  <IconBook size={19} />
+                </LightActionIcon>
             )}
             {!c.hasFile && canEditMetadata && (
-                <HoverTooltip label={t`Link to a file already on disk`} withArrow>
-                  <LightActionIcon
-                      variant="subtle"
-                      color="var(--neutral)"
-                      data-row-action=""
-                      onClick={() => actions.link(c.id)}
-                      aria-label={t`Link ${chapterLbl} to a file`}
-                  >
-                    <IconLink size={19} />
-                  </LightActionIcon>
-                </HoverTooltip>
+                <LightActionIcon
+                    variant="subtle"
+                    color="var(--neutral)"
+                    data-row-action=""
+                    data-tip={t`Link to a file already on disk`}
+                    onClick={() => actions.link(c.id)}
+                    aria-label={t`Link ${chapterLbl} to a file`}
+                >
+                  <IconLink size={19} />
+                </LightActionIcon>
             )}
             {!c.hasFile && canDownload && (
-                <HoverTooltip label={sourceToolsDisabledReason ?? t`Download this chapter`} withArrow>
-                  <LightActionIcon
-                      variant="subtle"
-                      color="brand"
-                      loading={downloadPending}
-                      data-disabled={sourceToolsDisabledReason !== null || undefined}
-                      aria-disabled={sourceToolsDisabledReason !== null || undefined}
-                      onClick={() => {
-                        if (!downloadPending && sourceToolsDisabledReason === null) actions.download(c.id, chapterLbl)
-                      }}
-                      aria-label={t`Download ${chapterLbl}`}
-                  >
-                    <IconDownload size={19} />
-                  </LightActionIcon>
-                </HoverTooltip>
+                <LightActionIcon
+                    variant="subtle"
+                    color="brand"
+                    data-tip={sourceToolsDisabledReason ?? t`Download this chapter`}
+                    loading={downloadPending}
+                    data-disabled={sourceToolsDisabledReason !== null || undefined}
+                    aria-disabled={sourceToolsDisabledReason !== null || undefined}
+                    onClick={() => {
+                      if (!downloadPending && sourceToolsDisabledReason === null) actions.download(c.id, chapterLbl)
+                    }}
+                    aria-label={t`Download ${chapterLbl}`}
+                >
+                  <IconDownload size={19} />
+                </LightActionIcon>
             )}
             {(canDownload || canDelete || canSaveOffline) && c.hasFile && (
                 <LazyRowMenu
@@ -706,30 +699,24 @@ function OfflineBadge({ record, saving }: { record: OfflineChapter; saving: Save
   const { t } = useLingui()
   if (record.state === 'error') {
     return (
-        <HoverTooltip label={t`Saving for offline failed. Try again from the chapter's menu.`} withArrow>
-          <LightBadge color="var(--danger)" leftSection={<IconDeviceMobileX size={12} />}>
-            <Trans>Not saved</Trans>
-          </LightBadge>
-        </HoverTooltip>
+        <LightBadge color="var(--danger)" leftSection={<IconDeviceMobileX size={12} />} data-tip={t`Saving for offline failed. Try again from the chapter's menu.`}>
+          <Trans>Not saved</Trans>
+        </LightBadge>
     )
   }
   if (record.state === 'saving' || record.state === 'stale') {
     const done = saving?.done ?? 0
     const total = saving?.total ?? 0
     return (
-        <HoverTooltip label={t`Saving on this device for offline reading`} withArrow>
-          <LightBadge color="var(--info)" className="tnum" leftSection={<IconDeviceMobileDown size={12} />}>
-            {total > 0 ? <Trans>Saving {done}/{total}</Trans> : <Trans>Saving</Trans>}
-          </LightBadge>
-        </HoverTooltip>
+        <LightBadge color="var(--info)" className="tnum" leftSection={<IconDeviceMobileDown size={12} />} data-tip={t`Saving on this device for offline reading`}>
+          {total > 0 ? <Trans>Saving {done}/{total}</Trans> : <Trans>Saving</Trans>}
+        </LightBadge>
     )
   }
   return (
-      <HoverTooltip label={t`Saved on this device for offline reading`} withArrow>
-        <LightBadge color="var(--ok)" leftSection={<IconDeviceMobileCheck size={12} />}>
-          <Trans>On this device</Trans>
-        </LightBadge>
-      </HoverTooltip>
+      <LightBadge color="var(--ok)" leftSection={<IconDeviceMobileCheck size={12} />} data-tip={t`Saved on this device for offline reading`}>
+        <Trans>On this device</Trans>
+      </LightBadge>
   )
 }
 

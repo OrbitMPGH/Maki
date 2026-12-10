@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { Text } from '@mantine/core'
 import { smallCoverUrl } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
@@ -16,7 +17,7 @@ const PEEK = 3
  * words, shows what is behind each, and opens the full rail on click.
  * </p>
  */
-export function DiscoverGenreWall({
+export const DiscoverGenreWall = memo(function DiscoverGenreWall({
   rails,
   onOpen,
 }: {
@@ -55,4 +56,4 @@ export function DiscoverGenreWall({
       ))}
     </div>
   )
-}
+})

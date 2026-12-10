@@ -5,10 +5,10 @@ import { onPageScroll, pageScrollTop, pageViewportHeight } from '../../lib/pageS
 export const CHAPTER_WINDOW_THRESHOLD = 80
 
 /** Pixels of rows rendered above and below the viewport to absorb fast scrolling. */
-const OVERSCAN_PX = 420
+const OVERSCAN_PX = 1000
 
 /** Minimum remaining overscan before a scroll recomputes the mounted slice. */
-const HYSTERESIS_PX = 180
+const HYSTERESIS_PX = 500
 
 export interface WindowableChapterRow {
   readonly kind: 'chapter' | 'span' | 'volume'
