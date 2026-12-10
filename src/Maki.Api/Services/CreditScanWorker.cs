@@ -52,7 +52,7 @@ public sealed class CreditScanWorker(
     internal static readonly TimeSpan ReadingQuiet = TimeSpan.FromSeconds(10);
 
     private static readonly TimeSpan StartDelay = TimeSpan.FromMinutes(2);
-    internal TimeSpan BetweenChapters { get; set; } = TimeSpan.FromMilliseconds(100);
+    internal TimeSpan BetweenChapters { get; set; } = TimeSpan.Zero;
     private static readonly TimeSpan FailedRetry = TimeSpan.FromDays(1);
     private static readonly TimeSpan ReadRecently = TimeSpan.FromDays(14);
     private static readonly TimeSpan AddedRecently = TimeSpan.FromDays(1);
@@ -511,7 +511,7 @@ public sealed class CreditScanWorker(
                 }
 
                 await QuietAsync(ct);
-                var (found, failed) = await credits.SearchAsync(slice, references, ct, parallelism: 1);
+                var (found, failed) = await credits.SearchAsync(slice, references, ct, parallelism: Math.Min(2, ImageWorkGate.Parallelism));
                 touched.Add(slice.ArchivePath);
                 foreach (var reference in references)
                 {
@@ -541,8 +541,10 @@ public sealed class CreditScanWorker(
                     _done++;
                 }
 
-                ShrinkOcrArenaIfIdle();
-                await Task.Delay(BetweenChapters, ct);
+                if (BetweenChapters > TimeSpan.Zero)
+                {
+                    await Task.Delay(BetweenChapters, ct);
+                }
             }
         }
         finally
