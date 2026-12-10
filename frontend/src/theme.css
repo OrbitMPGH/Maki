@@ -13405,6 +13405,20 @@ button.import-plan-folder-head:hover {
      a visible step. */
   background: var(--app-bg);
 }
+/* The band's art is 70% of the band wide, which in a card this wide blew the poster up past 6x and
+   left its left edge as a seam mid-card. Here it fills the card's right 60% and fades in from its
+   left edge, with more blur to hide the upscale. */
+.continue-hero .series-hero-art {
+  inset: -4%;
+  left: 40%;
+  background-size: cover;
+  background-position: 50% 22%;
+  filter: saturate(0.95) contrast(1.05) brightness(0.82) blur(6px);
+  mask-image:
+    linear-gradient(to right, transparent 0%, black 40%),
+    linear-gradient(to top, transparent 0%, black 25%);
+  mask-composite: intersect;
+}
 .continue-hero-body {
   position: relative;
   z-index: 1;

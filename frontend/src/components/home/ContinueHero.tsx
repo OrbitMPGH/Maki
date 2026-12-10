@@ -238,7 +238,7 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
 
   return (
     <div className={item.coverAccent ? 'continue-hero has-accent' : 'continue-hero'} style={accentStyle(item)}>
-      <HeroBackdrop coverUrl={item.coverUrl} />
+      <HeroBackdrop coverUrl={item.coverUrl} fullCover />
 
       <div className="continue-hero-body">
         <Link

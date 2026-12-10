@@ -24,12 +24,15 @@ interface BackdropLayerState {
 export function HeroBackdrop({
   coverUrl,
   cinematic = false,
+  fullCover = false,
 }: {
   coverUrl: string | null | undefined
   /** Uses the slower `CINEMATIC.backdrop` cross-fade (Discover hero pick swaps). */
   cinematic?: boolean
+  /** Draws from the 400 px poster instead of the 240 px one, for art stretched across a wide card. */
+  fullCover?: boolean
 }) {
-  const backdrop = smallCoverUrl(coverUrl) ?? null
+  const backdrop = (fullCover ? coverUrl : smallCoverUrl(coverUrl)) ?? null
   const [layer, setLayer] = useState<BackdropLayerState>(() => ({
     shown: backdrop,
     prev: null,
