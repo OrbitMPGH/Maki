@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { notifications } from '../../lib/toast'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
 import { ActionIcon, Anchor, Badge, Button, Group, Progress, Select, Stack, Text, Tooltip } from '@mantine/core'
 import { IconDeviceMobileOff, IconRefresh, IconTrash } from '../../lib/icons'
@@ -22,7 +21,6 @@ import type { OfflineChapter } from '../../pwa/contract'
 import {
   AUTO_KEEP_CHOICES,
   getAutoKeep,
-  removeChaptersOffline,
   removeEverythingOffline,
   removeSeriesOffline,
   saveChaptersOffline,
@@ -33,6 +31,7 @@ import {
 import { queuedProgressCount, replayProgress } from '../../pwa/progressQueue'
 import { chapterLabel } from '../series/chapterTable'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { RemoveOfflineSeriesDialog, useRemoveOfflineChapter } from '../OfflineRemoval'
 import { SecureContextNote } from './SecureContextNote'
 import { Callout } from '../ui/Callout'
 
@@ -282,30 +281,8 @@ function SavedSeriesGroup({
   const size = formatBytes(bytes)
   const seriesTitle = title ?? t`Series ${seriesId}`
   const [confirmSeries, setConfirmSeries] = useState(false)
-
-  // One chapter goes at once: saving it again is the undo, so a toast offers that instead of a question.
-  const removeChapter = (chapterId: number, label: string) => {
-    void removeChaptersOffline([chapterId]).then(() => {
-      const toast = notifications.show({
-        withAction: true,
-        message: (
-          <Group gap="xs" wrap="wrap">
-            <Text size="sm">{t`Removed ${label} of ${seriesTitle} from this device.`}</Text>
-            <Button
-              size="xs"
-              variant="subtle"
-              onClick={() => {
-                notifications.hide(toast)
-                void saveChaptersOffline([{ chapterId, seriesId }])
-              }}
-            >
-              {t`Undo`}
-            </Button>
-          </Group>
-        ),
-      })
-    })
-  }
+  // One chapter goes at once with Undo; a whole series asks first.
+  const removeChapter = useRemoveOfflineChapter()
 
   return (
     <Stack gap={4}>
@@ -363,7 +340,7 @@ function SavedSeriesGroup({
               <ActionIcon
                 variant="subtle"
                 color="var(--danger)"
-                onClick={() => removeChapter(record.chapterId, label)}
+                onClick={() => removeChapter(record.chapterId, label, seriesTitle)}
                 aria-label={t`Remove ${label} from this device`}
               >
                 <IconTrash size={16} />
@@ -372,22 +349,17 @@ function SavedSeriesGroup({
           </Group>
         )
       })}
-      <ConfirmDialog
+      <RemoveOfflineSeriesDialog
         opened={confirmSeries}
         onClose={() => setConfirmSeries(false)}
-        title={t`Remove ${seriesTitle} from this device?`}
-        confirmLabel={<Plural value={records.length} one="Remove # chapter" other="Remove # chapters" />}
+        seriesTitle={seriesTitle}
+        chapterCount={records.length}
+        bytes={bytes}
         onConfirm={() => {
           setConfirmSeries(false)
-          void removeSeriesOffline(seriesId)
+          void removeSeriesOffline(seriesId).catch(() => {})
         }}
-      >
-        <Plural
-          value={records.length}
-          one={`Its saved chapter, ${size}, leaves this device and has to be saved again to read offline. Nothing changes on the server.`}
-          other={`Its # saved chapters, ${size}, leave this device and have to be saved again to read offline. Nothing changes on the server.`}
-        />
-      </ConfirmDialog>
+      />
     </Stack>
   )
 }

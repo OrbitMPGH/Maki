@@ -230,6 +230,7 @@ import { Callout } from '../components/ui/Callout'
 import { useSourceLabel } from '../sourceLabels'
 import { parseNumberingClash } from '../lib/numberingClash'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
+import { RemoveOfflineSeriesDialog, useRemoveOfflineChapter } from '../components/OfflineRemoval'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
 import { MetaList } from '../components/ui/MetaList'
 import { SectionHeader } from '../components/ui/SectionHeader'
@@ -307,7 +308,6 @@ const LazySeriesScanlationGroupsModal = retryableLazy(() =>
   import('../components/ScanlationGroupsModal').then((m) => ({ default: m.SeriesScanlationGroupsModal })),
 )
 import {
-  removeChaptersOffline,
   removeSeriesOffline,
   saveChaptersOffline,
   saveUnreadOffline,
@@ -695,10 +695,12 @@ function SeriesDetailBody() {
   const [notesPanel, setNotesPanel] = useState<{ chapterId: number; open: boolean } | null>(null)
   const canSaveOffline = pwaSupported()
   const { records: offlineRecords, progress: offlineProgress } = useOfflineChapters()
-  const offlineSaved = useMemo(
-      () => [...offlineRecords.values()].filter((r) => r.seriesId === seriesId).length,
-      [offlineRecords, seriesId],
-  )
+  const { offlineSaved, offlineBytes } = useMemo(() => {
+    const mine = [...offlineRecords.values()].filter((r) => r.seriesId === seriesId)
+    return { offlineSaved: mine.length, offlineBytes: mine.reduce((sum, r) => sum + r.bytes, 0) }
+  }, [offlineRecords, seriesId])
+  const [removeOfflineOpen, setRemoveOfflineOpen] = useState(false)
+  const removeOfflineChapter = useRemoveOfflineChapter()
   const { data: queue } = useSeriesQueue(seriesId, bundleReady)
   const queueByChapterId = useMemo(
       () => new Map((queue?.items ?? []).filter((q) => q.seriesId === seriesId).map((q) => [q.chapterId, q])),
@@ -1997,7 +1999,11 @@ function SeriesDetailBody() {
     setTrusted: (fileId, trusted) => setFileTrusted.mutate({ fileId, trusted }),
     deleteFile: (chapterId) => setDeleteFileIds([chapterId]),
     saveOffline: (chapterId) => void saveChaptersOffline([{ chapterId, seriesId }]),
-    removeOffline: (chapterId) => void removeChaptersOffline([chapterId]),
+    removeOffline: (chapterId) => {
+      const chapter = chapters?.find((c) => c.id === chapterId)
+      const label = chapter ? chapterLabel(chapter) : staticT`Chapter ${chapterId}`
+      removeOfflineChapter(chapterId, label, series?.displayTitle ?? '')
+    },
     openNotes: (chapterId) => setNotesPanel({ chapterId, open: true }),
     toggleSpanFold,
     setMarkerRef,
@@ -3101,7 +3107,7 @@ function SeriesDetailBody() {
                             (error: unknown) => notify.err(error instanceof Error ? error.message : String(error)),
                         )
                     }
-                    onRemoveOffline={() => void removeSeriesOffline(seriesId)}
+                    onRemoveOffline={() => setRemoveOfflineOpen(true)}
                 />
               </>
             }
@@ -4714,6 +4720,17 @@ function SeriesDetailBody() {
           </Suspense>
         )}
 
+        <RemoveOfflineSeriesDialog
+            opened={removeOfflineOpen}
+            onClose={() => setRemoveOfflineOpen(false)}
+            seriesTitle={series.displayTitle}
+            chapterCount={offlineSaved}
+            bytes={offlineBytes}
+            onConfirm={() => {
+              setRemoveOfflineOpen(false)
+              void removeSeriesOffline(seriesId).catch(() => {})
+            }}
+        />
         {deleteSeriesModalOpen && (
           <Suspense fallback={null}>
             <LazyRemoveSeriesDialog

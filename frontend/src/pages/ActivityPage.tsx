@@ -57,6 +57,7 @@ import {
   usePauseSeriesQueue,
   useQueueSummary,
   useRemoveQueueItem,
+  useRestoreQueueItem,
   useReorderQueue,
   useResumeSeriesQueue,
   useRetryQueueItem,
@@ -605,6 +606,7 @@ export default function ActivityPage() {
   const resumeSeries = useResumeSeriesQueue()
   const retry = useRetryQueueItem()
   const remove = useRemoveQueueItem()
+  const restore = useRestoreQueueItem()
   const reorder = useReorderQueue()
   const moveButton = useReorderFocus()
   const clear = useClearQueue()
@@ -1114,7 +1116,29 @@ export default function ActivityPage() {
     remove: (q, button) => {
       if (q.releaseTitle === null) {
         if (document.activeElement === button) focusAdjacentQueueRow(q.id)
-        remove.mutate({ id: q.id })
+        // A chapter row goes at once with Undo; the server keeps it a few minutes to put it back.
+        const undoable = q.sourceName !== 'torrent'
+        const itemName = `${q.seriesTitle} ${queueItemLabel(q)}`
+        remove
+          .mutateAsync({ id: q.id })
+          .then(() => {
+            if (!undoable) return
+            notifications.undo({
+              message: t`Removed ${itemName} from the queue.`,
+              onUndo: () =>
+                void restore.mutateAsync(q.id).catch((error: unknown) =>
+                  notifications.show({
+                    color: 'var(--danger)',
+                    // 409: the chapter was queued again since. Anything else: past the few minutes, or a restart.
+                    message:
+                      error instanceof ApiError && error.status === 409
+                        ? error.message
+                        : t`Couldn't put ${itemName} back in the queue.`,
+                  }),
+                ),
+            })
+          })
+          .catch(() => {})
         return
       }
       setBlockRelease(true)

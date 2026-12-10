@@ -4,7 +4,8 @@ import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { api, daysAgo } from '../../../.storybook/mocks/api'
 import type { ChapterDto } from '../../api/types'
-import { deleteUserRecords, putOfflineChapter } from '../../pwa/db'
+import { deleteUserRecords, getOfflineChapter, putOfflineChapter } from '../../pwa/db'
+import { notifications } from '../../lib/toast'
 import type { OfflineChapter } from '../../pwa/contract'
 import { loadOfflineChapters } from '../../pwa/offlineChapters'
 import { OfflineReadingSection } from './OfflineReadingSection'
@@ -147,18 +148,41 @@ export const RemoveOneSeries: Story = {
   },
 }
 
-/** One chapter goes at once and the toast offers Undo, which saves it again. */
+const removeCh131 = /^Remove Ch\.? ?131 from this device$/
+
+/**
+ * One chapter goes at once and the toast offers Undo. Its pages stay until the toast goes, so Undo
+ * brings it back saved, without a download, and an Automatic chapter stays Automatic.
+ */
 export const RemoveOneChapterUndo: Story = {
   beforeEach: seed(records),
   play: async ({ canvas, canvasElement, userEvent }) => {
     const body = within(canvasElement.ownerDocument.body)
-    const removeButton = await canvas.findByRole('button', { name: /^Remove Ch\.? ?130 from this device$/ })
-    await userEvent.click(removeButton)
-    await waitFor(() => expect(canvas.queryByRole('button', { name: /^Remove Ch\.? ?130 from this device$/ })).toBeNull())
+    await userEvent.click(await canvas.findByRole('button', { name: removeCh131 }))
+    await waitFor(() => expect(canvas.queryByRole('button', { name: removeCh131 })).toBeNull())
     await expect(body.queryByRole('dialog')).toBeNull()
-    await expect(await body.findByText(/^Removed Ch\.? ?130 of Lanterns Over Kasumi from this device\.$/)).toBeVisible()
+    await expect(await getOfflineChapter(ME, 1311)).toMatchObject({ state: 'saved', reason: 'auto' })
+    await expect(await body.findByText(/^Removed Ch\.? ?131 of Lanterns Over Kasumi from this device\.$/)).toBeVisible()
     await userEvent.click(await body.findByRole('button', { name: 'Undo' }))
-    await expect(await canvas.findByRole('button', { name: /^Remove Ch\.? ?130 from this device$/ })).toBeVisible()
+    const back = await canvas.findByRole('button', { name: removeCh131 })
+    const row = back.parentElement!.parentElement!
+    await expect(within(row).getByText('Automatic')).toBeVisible()
+    await expect(within(row).getByText('18 MB')).toBeVisible()
+    await expect(within(row).queryByText(/^(Saving|Waiting)/)).toBeNull()
+    await expect(await getOfflineChapter(ME, 1311)).toMatchObject({ state: 'saved', reason: 'auto' })
+  },
+}
+
+/** Once the toast goes without Undo, the chapter leaves the device. */
+export const RemoveOneChapterKeep: Story = {
+  beforeEach: seed(records),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await canvas.findByRole('button', { name: removeCh131 }))
+    await body.findByText(/^Removed Ch\.? ?131 of Lanterns Over Kasumi from this device\.$/)
+    notifications.clean()
+    await waitFor(async () => expect(await getOfflineChapter(ME, 1311)).toBeUndefined())
+    await expect(canvas.queryByRole('button', { name: removeCh131 })).toBeNull()
   },
 }
 

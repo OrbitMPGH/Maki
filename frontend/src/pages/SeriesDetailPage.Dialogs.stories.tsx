@@ -7,6 +7,9 @@ import {
   seriesDto,
   seriesMsw,
 } from '../../.storybook/mocks/series'
+import { chaptersFor } from '../../.storybook/mocks/series/fixtures'
+import { deleteUserRecords, listOfflineChapters, putOfflineChapter } from '../pwa/db'
+import { loadOfflineChapters } from '../pwa/offlineChapters'
 import SeriesDetailPage from './SeriesDetailPage'
 
 const at = (id: number, query = '') => ({ router: { path: '/series/:id', initialEntries: [`/series/${id}${query}`] } })
@@ -158,5 +161,73 @@ export const ReaderRequestsChapters: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Request chapters' }))
     await expect(await body(canvasElement).findByRole('dialog', { name: /Request chapters of Iron Petal Academy/ })).toBeVisible()
+  },
+}
+
+const ME = 1
+
+// Every chapter of series 1 saved on this device as Automatic, in IndexedDB and the store's snapshot.
+const seedOffline = async () => {
+  await deleteUserRecords(ME)
+  for (const c of chaptersFor(1)) {
+    await putOfflineChapter({
+      userId: ME,
+      chapterId: c.id,
+      seriesId: 1,
+      pageVersion: 'v1',
+      pageCount: 20,
+      bytes: 12 * 1024 * 1024,
+      savedAt: new Date().toISOString(),
+      reason: 'auto',
+      state: 'saved',
+    })
+  }
+  await loadOfflineChapters(null)
+  await loadOfflineChapters(ME)
+  return async () => {
+    await deleteUserRecords(ME)
+    await loadOfflineChapters(null)
+  }
+}
+
+/** Removing a whole saved series from the device menu asks first, as Offline reading does. */
+export const RemoveOfflineCopiesAsksFirst: Story = {
+  beforeEach: seedOffline,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const page = body(canvasElement)
+    const openRemove = async () => {
+      await userEvent.click(await canvas.findByRole('button', { name: 'More actions' }))
+      await userEvent.click(await page.findByRole('menuitem', { name: 'This device' }))
+      await userEvent.click(await page.findByRole('menuitem', { name: 'Remove offline copies' }))
+      return page.findByRole('dialog', { name: 'Remove Lanterns Over Kasumi from this device?' })
+    }
+    const dialog = await openRemove()
+    await expect(within(dialog).getByText(/saved chapters, .+, leave this device and have to be saved again/)).toBeVisible()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(page.queryByRole('dialog', { name: /from this device\?$/ })).toBeNull())
+    await expect((await listOfflineChapters(ME)).length).toBeGreaterThan(0)
+    const again = await openRemove()
+    await userEvent.click(within(again).getByRole('button', { name: /^Remove \d+ chapters$/ }))
+    await waitFor(async () => expect(await listOfflineChapters(ME)).toHaveLength(0))
+  },
+}
+
+/** One chapter row removes at once with Undo, which brings it back still Automatic. */
+export const RemoveOfflineChapterUndo: Story = {
+  beforeEach: seedOffline,
+  parameters: at(1, '?tab=chapters'),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const page = body(canvasElement)
+    const [menu] = await canvas.findAllByRole('button', { name: /^More actions for / })
+    const label = menu.getAttribute('aria-label')!.replace(/^More actions for /, '')
+    await userEvent.click(menu)
+    await userEvent.click(await page.findByRole('menuitem', { name: 'Remove from this device' }))
+    await expect(await page.findByText(`Removed ${label} of Lanterns Over Kasumi from this device.`)).toBeVisible()
+    await expect(page.queryByRole('dialog')).toBeNull()
+    await userEvent.click(await page.findByRole('button', { name: 'Undo' }))
+    await userEvent.click(await canvas.findByRole('button', { name: `More actions for ${label}` }))
+    await expect(await page.findByRole('menuitem', { name: 'Remove from this device' })).toBeVisible()
+    const saved = (await listOfflineChapters(ME)).filter((r) => r.reason === 'auto' && r.state === 'saved')
+    await expect(saved).toHaveLength(chaptersFor(1).length)
   },
 }

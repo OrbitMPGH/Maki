@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
+import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import {
   awaitingImportItem,
+  downloadingItem,
   cutoffUnmetPage,
   failedItems,
   longTitleItem,
@@ -215,6 +216,29 @@ export const RemoveTorrentRelease: Story = {
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog')
     await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: "Don't grab this release again" })).toBeChecked())
+  },
+}
+
+const restored = fn()
+
+/** One chapter row goes on one click, and the toast's Undo asks the server to put it back. */
+export const RemoveOneDownloadUndo: Story = {
+  parameters: {
+    msw: [
+      http.post(api('/queue/:id/restore'), ({ params }) => {
+        restored(Number(params.id))
+        return new HttpResponse(null, { status: 204 })
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    restored.mockClear()
+    await userEvent.click(await canvas.findByRole('button', { name: /^Remove .*\b143 from the queue$/ }))
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(body.queryByRole('dialog')).toBeNull()
+    await expect(await body.findByText(/^Removed .*\b143 from the queue\.$/)).toBeVisible()
+    await userEvent.click(await body.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(restored).toHaveBeenCalledWith(downloadingItem.id))
   },
 }
 

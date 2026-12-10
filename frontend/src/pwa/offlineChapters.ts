@@ -56,6 +56,8 @@ export interface OfflineSnapshot {
 
 let snapshot: OfflineSnapshot = { userId: null, records: new Map(), progress: new Map() }
 const listeners = new Set<() => void>()
+/** Chapters hidden while an Undo toast is up: their records and pages stay until it goes. */
+const held = new Set<number>()
 
 function publish(patch: Partial<OfflineSnapshot>): void {
   snapshot = { ...snapshot, ...patch }
@@ -63,7 +65,7 @@ function publish(patch: Partial<OfflineSnapshot>): void {
 }
 
 function showRecord(record: OfflineChapter): void {
-  if (record.userId !== snapshot.userId) return
+  if (record.userId !== snapshot.userId || held.has(record.chapterId)) return
   const records = new Map(snapshot.records)
   records.set(record.chapterId, record)
   publish({ records })
@@ -152,7 +154,8 @@ async function load(userId: number | null): Promise<void> {
   try {
     const list = await listOfflineChapters(userId)
     if (loadingFor !== userId) return
-    publish({ userId, records: new Map(list.map((r) => [r.chapterId, r])), progress: new Map() })
+    const shown = list.filter((r) => !held.has(r.chapterId))
+    publish({ userId, records: new Map(shown.map((r) => [r.chapterId, r])), progress: new Map() })
   } catch {
     if (loadingFor === userId) publish({ userId, records: new Map(), progress: new Map() })
   }
@@ -459,6 +462,53 @@ export async function removeChaptersOffline(chapterIds: number[]): Promise<void>
   if (userId !== null) await removeFor(userId, chapterIds)
 }
 
+export interface HeldRemoval {
+  /** Removes the chapters for good. */
+  commit: () => Promise<void>
+  /** Shows them again as they were, an Automatic one still Automatic; a save that was running resumes. */
+  undo: () => Promise<void>
+}
+
+/**
+ * Hides chapters at once but keeps their records and pages until `commit`, so an Undo brings them
+ * back without downloading them again, which matters most offline. Only the first of `commit` and
+ * `undo` does anything. Null when none of them is shown.
+ */
+export function holdChaptersOffline(chapterIds: number[]): HeldRemoval | null {
+  const userId = snapshot.userId
+  const ids = chapterIds.filter((id) => snapshot.records.has(id) && !held.has(id))
+  if (ids.length === 0) return null
+  for (const id of ids) held.add(id)
+  cancelJobs(new Set(ids))
+  hideRecords(ids)
+  let settled = false
+  // Removing everything in the meantime lets go of the hold, so neither step touches what it cleared.
+  const release = () => {
+    const mine = ids.filter((id) => held.delete(id))
+    settled = true
+    return mine
+  }
+  return {
+    commit: async () => {
+      if (settled) return
+      const mine = release()
+      if (userId !== null) await removeFor(userId, mine)
+    },
+    undo: async () => {
+      if (settled) return
+      const mine = release()
+      if (userId === null || userId !== snapshot.userId) return
+      for (const id of mine) {
+        // Gone already when maintenance pruned or revalidated it away during the hold.
+        const record = await getOfflineChapter(userId, id)
+        if (!record) continue
+        showRecord(record)
+        if (record.state !== 'saved') enqueue({ userId, chapterId: id, seriesId: record.seriesId, reason: record.reason })
+      }
+    },
+  }
+}
+
 export async function removeSeriesOffline(seriesId: number): Promise<void> {
   const ids = [...snapshot.records.values()].filter((r) => r.seriesId === seriesId).map((r) => r.chapterId)
   await removeChaptersOffline(ids)
@@ -490,6 +540,7 @@ export async function removeEverythingOffline(): Promise<void> {
   const userId = await signedIn()
   if (userId === null) return
   cancelAll()
+  held.clear()
   await Promise.all([
     deleteCache(cacheNames.chapters(userId)),
     deleteCache(cacheNames.data(userId)),
