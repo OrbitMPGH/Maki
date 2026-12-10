@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ActionIcon, Button, Checkbox, Menu, Modal, Select, Stack } from '@mantine/core'
+import { ActionIcon, Button, Checkbox, Menu, Modal, Select, Stack, Text } from '@mantine/core'
 import { IconDots, IconRefresh, IconTrash } from '../lib/icons'
 import { notifications } from '../lib/toast'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -14,6 +14,7 @@ import type { QueueFailedAction, QueueFailureGroupDto } from '../api/types'
 import { useLabel } from '../i18n-context'
 import { useSourceLabel } from '../sourceLabels'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
+import { ConfirmDialog } from './ui/ConfirmDialog'
 
 type Mode = 'retry' | 'remove'
 
@@ -117,77 +118,84 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
 
   const showPickers = reasonOptions.length > 1 || sourceOptions.length > 1 || reason !== null || source !== null
 
+  const pickers = showPickers && (
+    <>
+      <Select
+        label={t`Reason`}
+        placeholder={t`All reasons`}
+        data={reasonOptions}
+        value={reason}
+        onChange={setReason}
+        clearable
+        allowDeselect
+        comboboxProps={{ withinPortal: true }}
+      />
+      <Select
+        label={t`Source`}
+        placeholder={t`All sources`}
+        data={sourceOptions}
+        value={source}
+        onChange={setSource}
+        clearable
+        allowDeselect
+        comboboxProps={{ withinPortal: true }}
+      />
+    </>
+  )
+  const status = <Plural value={matchingCount} one="# failed download matches" other="# failed downloads match" />
+
   const dialog = (
-    <Modal
-      opened={mode !== null}
-      onClose={close}
-      centered
-      title={
-        mode === 'retry' ? (
+    <>
+      <Modal
+        opened={mode === 'retry'}
+        onClose={close}
+        centered
+        title={
           <ModalHeading
             title={<Trans>Retry failed downloads</Trans>}
             description={<Trans>Ignores the automatic retry limit.</Trans>}
           />
-        ) : (
-          <ModalHeading title={<Trans>Remove failed downloads</Trans>} />
-        )
-      }
-    >
-      <Stack gap="sm">
-        {showPickers && (
-          <>
-            <Select
-              label={t`Reason`}
-              placeholder={t`All reasons`}
-              data={reasonOptions}
-              value={reason}
-              onChange={setReason}
-              clearable
-              allowDeselect
-              comboboxProps={{ withinPortal: true }}
-            />
-            <Select
-              label={t`Source`}
-              placeholder={t`All sources`}
-              data={sourceOptions}
-              value={source}
-              onChange={setSource}
-              clearable
-              allowDeselect
-              comboboxProps={{ withinPortal: true }}
-            />
-          </>
-        )}
-        {mode === 'remove' && includesTorrents && (
-          <Checkbox
-            checked={blockReleases}
-            onChange={(e) => setBlockReleases(e.currentTarget.checked)}
-            label={t`Don't grab removed torrent releases again`}
-          />
-        )}
-        <ModalFooter
-          status={<Plural value={matchingCount} one="# failed download matches" other="# failed downloads match" />}
-        >
-          <Button variant="default" onClick={close}>
-            <Trans>Cancel</Trans>
-          </Button>
-          {mode === 'retry' ? (
+        }
+      >
+        <Stack gap="sm">
+          {pickers}
+          <ModalFooter status={status}>
+            <Button variant="default" onClick={close}>
+              <Trans>Cancel</Trans>
+            </Button>
             <Button loading={retry.isPending} disabled={matchingCount === 0} onClick={() => runRetry(filter())}>
               <Trans>Retry</Trans>
             </Button>
-          ) : (
-            <Button
-              color="var(--danger-fill)"
-              loading={remove.isPending}
-              disabled={matchingCount === 0}
-              onClick={runRemove}
-            >
-              <Trans>Remove</Trans>
-            </Button>
+          </ModalFooter>
+        </Stack>
+      </Modal>
+      <ConfirmDialog
+        opened={mode === 'remove'}
+        onClose={close}
+        title={
+          <Plural value={matchingCount} one="Remove # failed download?" other="Remove # failed downloads?" />
+        }
+        status={showPickers ? status : undefined}
+        confirmLabel={<Plural value={matchingCount} one="Remove # download" other="Remove # downloads" />}
+        confirmDisabled={matchingCount === 0}
+        loading={remove.isPending}
+        onConfirm={runRemove}
+      >
+        <Stack gap="sm">
+          <Text size="sm">
+            <Trans>They leave the queue with their failure details. This can't be undone.</Trans>
+          </Text>
+          {pickers}
+          {includesTorrents && (
+            <Checkbox
+              checked={blockReleases}
+              onChange={(e) => setBlockReleases(e.currentTarget.checked)}
+              label={t`Don't grab removed torrent releases again`}
+            />
           )}
-        </ModalFooter>
-      </Stack>
-    </Modal>
+        </Stack>
+      </ConfirmDialog>
+    </>
   )
 
   if (total === 0 && !onClearQueue) return null

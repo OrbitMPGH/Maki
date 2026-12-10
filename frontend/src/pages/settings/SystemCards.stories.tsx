@@ -81,7 +81,7 @@ export const RestoreFromUploadedFile: Story = {
     const input = canvasElement.querySelector<HTMLInputElement>('input[type="file"]')!
     await userEvent.upload(input, new File(['zip'], 'maki-from-laptop.zip', { type: 'application/zip' }))
     const dialog = await dialogOf(canvasElement)
-    await expect(await dialog.findByText('maki-from-laptop.zip')).toBeVisible()
+    await expect(dialog.getByRole('heading', { name: 'Restore maki-from-laptop.zip?' })).toBeVisible()
   },
 }
 
@@ -105,9 +105,9 @@ export const EscapeClosesOnlyTheConfirm: Story = {
     const list = within(await within(document.body).findByRole('dialog', { name: 'Backups' }))
     const [first] = await list.findAllByRole('button', { name: 'Delete backup' })
     await userEvent.click(first)
-    await within(document.body).findByRole('dialog', { name: 'Delete backup' })
+    await within(document.body).findByRole('dialog', { name: /^Delete maki-.*\?$/ })
     await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(within(document.body).queryByRole('dialog', { name: 'Delete backup' })).toBeNull())
+    await waitFor(() => expect(within(document.body).queryByRole('dialog', { name: /^Delete maki-.*\?$/ })).toBeNull())
     await expect(within(document.body).getByRole('dialog', { name: 'Backups' })).toBeVisible()
   },
 }
@@ -118,7 +118,7 @@ export const DeleteBackupConfirm: Story = {
     const list = within(await within(document.body).findByRole('dialog', { name: 'Backups' }))
     const [first] = await list.findAllByRole('button', { name: 'Delete backup' })
     await userEvent.click(first)
-    const confirm = within(await within(document.body).findByRole('dialog', { name: 'Delete backup' }))
+    const confirm = within(await within(document.body).findByRole('dialog', { name: /^Delete maki-.*\?$/ }))
     await expect(await confirm.findByRole('button', { name: 'Delete backup' })).toBeVisible()
   },
 }

@@ -88,6 +88,7 @@ function RuleList({ onAdd, onEdit }: { onAdd: () => void; onEdit: (rule: AutoTag
 
   const tagOf = (rule: AutoTagRule) => tags?.find((x) => x.id === rule.tagId)
   const applyingTag = applying ? (tagOf(applying)?.label ?? '') : ''
+  const deletingTag = deleting ? (tagOf(deleting)?.label ?? '') : ''
 
   return (
     <Stack gap="sm">
@@ -197,15 +198,16 @@ function RuleList({ onAdd, onEdit }: { onAdd: () => void; onEdit: (rule: AutoTag
       <ConfirmDialog
         opened={deleting != null}
         onClose={() => setDeleting(null)}
-        title={<Trans>Delete rule</Trans>}
-        description={<Trans>Series it already tagged keep the tag.</Trans>}
-        confirmLabel={<Trans>Delete</Trans>}
+        title={deletingTag ? t`Delete the rule that adds ${deletingTag}?` : t`Delete this rule?`}
+        confirmLabel={<Trans>Delete rule</Trans>}
         loading={remove.isPending}
         onConfirm={() => {
           if (!deleting) return
           remove.mutate(deleting.id, { onSuccess: () => setDeleting(null) })
         }}
-      />
+      >
+        <Trans>Series it already tagged keep the tag. This can't be undone.</Trans>
+      </ConfirmDialog>
     </Stack>
   )
 }

@@ -48,7 +48,7 @@ export const ReviewMissingArchive: Story = {
   },
 }
 
-/** Clearing says what happens to the chapters before it does it, without a second dialog. */
+/** Clearing asks through ConfirmDialog and says what happens to the chapters; Cancel keeps the record. */
 export const ReviewMissingClearRecord: Story = {
   parameters: tab('files'),
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -56,8 +56,50 @@ export const ReviewMissingClearRecord: Story = {
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog', { name: 'Review archive' })
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Clear the record' }))
-    await expect(await within(dialog).findByText(/still wanted, so automation may download them again/)).toBeVisible()
+    const confirm = await body.findByRole('dialog', { name: /^Clear the record for .+\?$/ })
+    await expect(within(confirm).getByText(/still wanted, so automation may download them again\. This can't be undone\.$/)).toBeVisible()
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(body.queryByRole('dialog', { name: /^Clear the record for / })).toBeNull())
+    await expect(within(dialog).getByText('File is gone from disk')).toBeVisible()
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Clear the record' }))
+    const again = await body.findByRole('dialog', { name: /^Clear the record for .+\?$/ })
+    await userEvent.click(within(again).getByRole('button', { name: 'Clear the record' }))
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Review archive' })).toBeNull())
+  },
+}
+
+/** A failed clear closes the confirm, so the error under the panel is not hidden behind it. */
+export const ReviewMissingClearRecordFails: Story = {
+  parameters: {
+    ...tab('files'),
+    msw: [http.post(api('/health/deletions'), () => failWith(409, 'The file changed since it was read'))],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click((await canvas.findAllByRole('button', { name: 'Review' }))[3])
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await body.findByRole('dialog', { name: 'Review archive' })
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Clear the record' }))
+    const confirm = await body.findByRole('dialog', { name: /^Clear the record for .+\?$/ })
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Clear the record' }))
+    await waitFor(() => expect(body.queryByRole('dialog', { name: /^Clear the record for / })).toBeNull())
+    await expect(await within(dialog).findByText('The file changed since it was read')).toBeVisible()
+  },
+}
+
+/** Escape on a panel's confirm closes only the confirm: Mantine listens for Escape once per open modal. */
+export const ReviewEscapeClosesOnlyTheConfirm: Story = {
+  parameters: tab('files'),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click((await canvas.findAllByRole('button', { name: 'Review' }))[3])
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await body.findByRole('dialog', { name: 'Review archive' })
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Clear the record' }))
+    await body.findByRole('dialog', { name: /^Clear the record for .+\?$/ })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(body.queryByRole('dialog', { name: /^Clear the record for / })).toBeNull())
+    await expect(body.getByRole('dialog', { name: 'Review archive' })).toBeVisible()
+    // With the confirm gone, Escape closes the review as before.
+    await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(body.queryByRole('dialog', { name: 'Review archive' })).toBeNull())
   },
 }
@@ -84,8 +126,11 @@ export const ReviewMissingNameOnly: Story = {
     const dialog = await body.findByRole('dialog', { name: 'Review archive' })
     await expect(await within(dialog).findByText('Possible match')).toBeVisible()
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Relink to this file' }))
-    await expect(await within(dialog).findByText(/Only the name matches, so open the file/)).toBeVisible()
-    await expect(await within(dialog).findByRole('button', { name: 'Relink' })).toBeVisible()
+    const confirm = await body.findByRole('dialog', { name: /^Relink .+ to this file\?$/ })
+    await expect(within(confirm).getByText(/Only the name matches, so open the file/)).toBeVisible()
+    // Relinking removes nothing, so the step keeps the accent rather than the destructive red.
+    await expect(confirm.querySelector('.confirm-tile')).toHaveAttribute('data-tone', 'default')
+    await expect(within(confirm).getByRole('button', { name: /^Relink / })).toBeVisible()
   },
 }
 

@@ -21,7 +21,6 @@ import type { OfflineChapter } from '../../pwa/contract'
 import {
   AUTO_KEEP_CHOICES,
   getAutoKeep,
-  removeChaptersOffline,
   removeEverythingOffline,
   removeSeriesOffline,
   saveChaptersOffline,
@@ -32,6 +31,7 @@ import {
 import { queuedProgressCount, replayProgress } from '../../pwa/progressQueue'
 import { chapterLabel } from '../series/chapterTable'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { RemoveOfflineSeriesDialog, useRemoveOfflineChapter } from '../OfflineRemoval'
 import { SecureContextNote } from './SecureContextNote'
 import { Callout } from '../ui/Callout'
 
@@ -280,6 +280,9 @@ function SavedSeriesGroup({
   const bytes = records.reduce((sum, r) => sum + r.bytes, 0)
   const size = formatBytes(bytes)
   const seriesTitle = title ?? t`Series ${seriesId}`
+  const [confirmSeries, setConfirmSeries] = useState(false)
+  // One chapter goes at once with Undo; a whole series asks first.
+  const removeChapter = useRemoveOfflineChapter()
 
   return (
     <Stack gap={4}>
@@ -296,7 +299,7 @@ function SavedSeriesGroup({
           <ActionIcon
             variant="subtle"
             color="var(--danger)"
-            onClick={() => void removeSeriesOffline(seriesId)}
+            onClick={() => setConfirmSeries(true)}
             aria-label={t`Remove ${seriesTitle} from this device`}
           >
             <IconTrash size={16} />
@@ -337,7 +340,7 @@ function SavedSeriesGroup({
               <ActionIcon
                 variant="subtle"
                 color="var(--danger)"
-                onClick={() => void removeChaptersOffline([record.chapterId])}
+                onClick={() => removeChapter(record.chapterId, label, seriesTitle)}
                 aria-label={t`Remove ${label} from this device`}
               >
                 <IconTrash size={16} />
@@ -346,6 +349,17 @@ function SavedSeriesGroup({
           </Group>
         )
       })}
+      <RemoveOfflineSeriesDialog
+        opened={confirmSeries}
+        onClose={() => setConfirmSeries(false)}
+        seriesTitle={seriesTitle}
+        chapterCount={records.length}
+        bytes={bytes}
+        onConfirm={() => {
+          setConfirmSeries(false)
+          void removeSeriesOffline(seriesId).catch(() => {})
+        }}
+      />
     </Stack>
   )
 }

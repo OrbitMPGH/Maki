@@ -230,6 +230,7 @@ import { Callout } from '../components/ui/Callout'
 import { useSourceLabel } from '../sourceLabels'
 import { parseNumberingClash } from '../lib/numberingClash'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
+import { RemoveOfflineSeriesDialog, useRemoveOfflineChapter } from '../components/OfflineRemoval'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
 import { MetaList } from '../components/ui/MetaList'
 import { SectionHeader } from '../components/ui/SectionHeader'
@@ -307,7 +308,6 @@ const LazySeriesScanlationGroupsModal = retryableLazy(() =>
   import('../components/ScanlationGroupsModal').then((m) => ({ default: m.SeriesScanlationGroupsModal })),
 )
 import {
-  removeChaptersOffline,
   removeSeriesOffline,
   saveChaptersOffline,
   saveUnreadOffline,
@@ -695,10 +695,12 @@ function SeriesDetailBody() {
   const [notesPanel, setNotesPanel] = useState<{ chapterId: number; open: boolean } | null>(null)
   const canSaveOffline = pwaSupported()
   const { records: offlineRecords, progress: offlineProgress } = useOfflineChapters()
-  const offlineSaved = useMemo(
-      () => [...offlineRecords.values()].filter((r) => r.seriesId === seriesId).length,
-      [offlineRecords, seriesId],
-  )
+  const { offlineSaved, offlineBytes } = useMemo(() => {
+    const mine = [...offlineRecords.values()].filter((r) => r.seriesId === seriesId)
+    return { offlineSaved: mine.length, offlineBytes: mine.reduce((sum, r) => sum + r.bytes, 0) }
+  }, [offlineRecords, seriesId])
+  const [removeOfflineOpen, setRemoveOfflineOpen] = useState(false)
+  const removeOfflineChapter = useRemoveOfflineChapter()
   const { data: queue } = useSeriesQueue(seriesId, bundleReady)
   const queueByChapterId = useMemo(
       () => new Map((queue?.items ?? []).filter((q) => q.seriesId === seriesId).map((q) => [q.chapterId, q])),
@@ -1997,7 +1999,11 @@ function SeriesDetailBody() {
     setTrusted: (fileId, trusted) => setFileTrusted.mutate({ fileId, trusted }),
     deleteFile: (chapterId) => setDeleteFileIds([chapterId]),
     saveOffline: (chapterId) => void saveChaptersOffline([{ chapterId, seriesId }]),
-    removeOffline: (chapterId) => void removeChaptersOffline([chapterId]),
+    removeOffline: (chapterId) => {
+      const chapter = chapters?.find((c) => c.id === chapterId)
+      const label = chapter ? chapterLabel(chapter) : staticT`Chapter ${chapterId}`
+      removeOfflineChapter(chapterId, label, series?.displayTitle ?? '')
+    },
     openNotes: (chapterId) => setNotesPanel({ chapterId, open: true }),
     toggleSpanFold,
     setMarkerRef,
@@ -3101,7 +3107,7 @@ function SeriesDetailBody() {
                             (error: unknown) => notify.err(error instanceof Error ? error.message : String(error)),
                         )
                     }
-                    onRemoveOffline={() => void removeSeriesOffline(seriesId)}
+                    onRemoveOffline={() => setRemoveOfflineOpen(true)}
                 />
               </>
             }
@@ -4250,35 +4256,36 @@ function SeriesDetailBody() {
             <ConfirmDialog
                 opened={deleteChaptersModalOpen}
                 onClose={closeRemoveChapters}
-                title={t`Remove chapters?`}
-                confirmLabel={<Trans>Remove chapters</Trans>}
+                title={plural(selectedCount, { one: 'Remove # chapter?', other: 'Remove # chapters?' })}
+                confirmLabel={<Plural value={selectedCount} one="Remove # chapter" other="Remove # chapters" />}
                 onConfirm={() => removeChapters()}
                 loading={deleteChapters.isPending}
                 confirmDisabled={binRefused === 'chapters'}
             >
               <Stack gap="md">
-                <Text size="sm" c="var(--ink-3)">
-                  <Plural
-                    value={selectedCount}
-                    one="Permanently removes # chapter row and everyone's read history for it."
-                    other="Permanently removes # chapter rows and everyone's read history for them."
-                  />{' '}
+                <Text size="sm">
                   <Plural
                     value={binDays}
                     one="Backing files go to the recycle bin for # day."
                     other="Backing files go to the recycle bin for # days."
                   />{' '}
-                  <Trans>Fix or remove the source mapping first, or a refresh will bring them right back.</Trans>
+                  {selectedNoteCount > 0 && (
+                    <>
+                      <Plural
+                        value={selectedNoteCount}
+                        one="# note on them is deleted too."
+                        other="# notes on them are deleted too."
+                      />{' '}
+                    </>
+                  )}
+                  <Trans>Removing the rows and everyone's read history for them can't be undone.</Trans>
                 </Text>
-                {selectedNoteCount > 0 && (
-                  <Text size="sm">
-                    <Plural
-                      value={selectedNoteCount}
-                      one="# note on the selected chapters will be deleted."
-                      other="# notes on the selected chapters will be deleted."
-                    />
-                  </Text>
-                )}
+                <Text size="sm" c="var(--ink-3)">
+                  <Trans>
+                    A source that still lists them adds them back on its next refresh, without their history, so
+                    fix or remove its mapping first.
+                  </Trans>
+                </Text>
                 {binRefused === 'chapters' && (
                     <PermanentDeleteFallback loading={deleteChapters.isPending} onConfirm={() => removeChapters(true)} />
                 )}
@@ -4713,6 +4720,17 @@ function SeriesDetailBody() {
           </Suspense>
         )}
 
+        <RemoveOfflineSeriesDialog
+            opened={removeOfflineOpen}
+            onClose={() => setRemoveOfflineOpen(false)}
+            seriesTitle={series.displayTitle}
+            chapterCount={offlineSaved}
+            bytes={offlineBytes}
+            onConfirm={() => {
+              setRemoveOfflineOpen(false)
+              void removeSeriesOffline(seriesId).catch(() => {})
+            }}
+        />
         {deleteSeriesModalOpen && (
           <Suspense fallback={null}>
             <LazyRemoveSeriesDialog
@@ -4721,14 +4739,14 @@ function SeriesDetailBody() {
                 setDeleteSeriesModalOpen(false)
                 setBinRefused(null)
               }}
-              title={<Trans>Remove series?</Trans>}
+              title={t`Remove ${seriesTitle}?`}
               deleteFiles={deleteSeriesFiles}
               onDeleteFilesChange={setDeleteSeriesFiles}
               loading={deleteSeries.isPending}
               onConfirm={() => removeSeries()}
               onConfirmPermanent={binRefused === 'series' ? () => removeSeries(true) : undefined}
             >
-              <Trans>This removes "{seriesTitle}" and its chapters from Maki.</Trans>
+              <Trans>Its chapters go with it, and Maki stops monitoring it.</Trans>
             </LazyRemoveSeriesDialog>
           </Suspense>
         )}

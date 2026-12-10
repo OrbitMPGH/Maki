@@ -30,8 +30,14 @@ export const Library: Story = {
 export const MarkWatchedAsksFirst: Story = {
   play: async ({ args, canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: /mark ch\. 1 to 38 watched/i }))
-    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: /mark chapters watched/i })
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Mark watched' }))
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Mark ch. 1 to 38 watched?' })
+    // Marking removes nothing, so the step takes the accent, not the destructive red.
+    await expect(dialog.querySelector('.confirm-tile')).toHaveAttribute('data-tone', 'default')
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Cancel' }))
+    await expect(args.onMarkWatched).not.toHaveBeenCalled()
+    await userEvent.click(await canvas.findByRole('button', { name: /mark ch\. 1 to 38 watched/i }))
+    const again = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Mark ch. 1 to 38 watched?' })
+    await userEvent.click(await within(again).findByRole('button', { name: 'Mark watched' }))
     await waitFor(() => expect(args.onMarkWatched).toHaveBeenCalledWith(38))
   },
 }

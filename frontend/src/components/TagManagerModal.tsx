@@ -8,7 +8,6 @@ import {
   Modal,
   Popover,
   Stack,
-  Text,
   TextInput,
 } from '@mantine/core'
 import { IconCheck, IconPencil, IconPlus, IconTrash, IconX } from '../lib/icons'
@@ -36,6 +35,7 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
   const [editLabel, setEditLabel] = useState('')
   const [deleting, setDeleting] = useState<{ id: number; label: string; seriesCount: number } | null>(null)
   const deletingSeriesCount = deleting?.seriesCount ?? 0
+  const deletingLabel = deleting?.label
 
   const create = () => {
     const label = newLabel.trim()
@@ -181,21 +181,16 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
       <ConfirmDialog
         opened={deleting !== null}
         onClose={() => setDeleting(null)}
-        title={<Trans>Delete this tag?</Trans>}
+        title={deletingLabel ? t`Delete ${deletingLabel}?` : <Trans>Delete this tag?</Trans>}
         confirmLabel={<Trans>Delete tag</Trans>}
         loading={deleteTag.isPending}
         onConfirm={() => deleting && deleteTag.mutate(deleting.id, { onSuccess: () => setDeleting(null) })}
       >
-        <Stack gap="xs">
-          <Text size="sm" fw={600}>{deleting?.label}</Text>
-          <Text size="sm">
-            <Plural
-              value={deletingSeriesCount}
-              one="It is removed from # series. This cannot be undone."
-              other="It is removed from # series. This cannot be undone."
-            />
-          </Text>
-        </Stack>
+        <Plural
+          value={deletingSeriesCount}
+          one="It comes off # series. This can't be undone."
+          other="It comes off # series. This can't be undone."
+        />
       </ConfirmDialog>
     </Modal>
   )

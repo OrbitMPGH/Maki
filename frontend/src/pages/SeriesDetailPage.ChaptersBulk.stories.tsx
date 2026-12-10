@@ -84,7 +84,14 @@ export const SelectModeDeleteMenu: Story = {
     const page = body(ctx.canvasElement)
     await expect(await page.findByRole('menuitem', { name: 'Delete files' })).toBeVisible()
     await ctx.userEvent.click(page.getByRole('menuitem', { name: 'Remove chapters' }))
-    await expect(await page.findByRole('dialog', { name: 'Remove chapters?' })).toBeVisible()
+    const dialog = await page.findByRole('dialog', { name: 'Remove 3 chapters?' })
+    await expect(dialog).toBeVisible()
+    await expect(within(dialog).getByText(/Removing the rows and everyone's read history for them can't be undone\.$/)).toBeVisible()
+    await expect(within(dialog).getByRole('button', { name: 'Remove 3 chapters' })).toBeVisible()
+    await ctx.userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(page.queryByRole('dialog', { name: 'Remove 3 chapters?' })).toBeNull())
+    // Cancel leaves the selection as it was.
+    await expect(ctx.canvas.getByRole('button', { name: 'Delete' })).toBeVisible()
   },
 }
 
@@ -117,6 +124,22 @@ export const ChapterNotes: Story = {
   },
 }
 
+/** The delete confirmation sits outside the notes popover; clicking in it must not close the popover under it. */
+export const ChapterNoteDeleteKeepsPopover: Story = {
+  parameters: { ...at(1, '?tab=chapters'), msw: withNoteCounts },
+  play: async ({ canvas, userEvent, canvasElement }) => {
+    const name = /^Notes on .*Ch\. 2: 1 yours, 2 shared$/
+    await userEvent.click(await canvas.findByRole('button', { name }))
+    const docBody = within(canvasElement.ownerDocument.body)
+    const popover = await docBody.findByRole('dialog', { name })
+    await userEvent.click((await within(popover).findAllByRole('button', { name: 'Delete' }))[0])
+    const confirm = await docBody.findByRole('dialog', { name: /^Delete this (note|reply)\?$/ })
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(docBody.queryByRole('dialog', { name: /^Delete this (note|reply)\?$/ })).toBeNull())
+    await expect(docBody.getByRole('dialog', { name })).toBeVisible()
+  },
+}
+
 export const RemoveChaptersWarnsAboutNotes: Story = {
   parameters: { ...at(1, '?tab=chapters'), msw: withNoteCounts },
   play: async ({ canvas, userEvent, canvasElement }) => {
@@ -126,7 +149,7 @@ export const RemoveChaptersWarnsAboutNotes: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Delete' }))
     const docBody = within(canvasElement.ownerDocument.body)
     await userEvent.click(await docBody.findByRole('menuitem', { name: 'Remove chapters' }))
-    await expect(await docBody.findByText('1 note on the selected chapters will be deleted.')).toBeVisible()
+    await expect(await docBody.findByText(/1 note on them is deleted too\./)).toBeVisible()
   },
 }
 

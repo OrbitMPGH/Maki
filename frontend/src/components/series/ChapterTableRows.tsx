@@ -1,4 +1,4 @@
-import { memo, startTransition, Suspense, useEffect, useId, useState } from 'react'
+import { memo, startTransition, Suspense, useEffect, useId, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { plural, t as staticT } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -38,6 +38,7 @@ import { OverflowButton } from '../ui/OverflowButton'
 import type { NoteCountDto } from '../../api/notes'
 import { retryableLazy } from '../../lib/retryableLazy'
 import { usePhoneSheet } from '../notes/phone'
+import { NoteDialogLayerContext } from '../notes/noteDialogLayer'
 import { queueErrorMessage } from '../../api/queue'
 import type { ChapterProgressDto, ChapterReadState } from '../../api/reader'
 import type { ChapterDto, QueueItemDto } from '../../api/types'
@@ -1287,6 +1288,9 @@ function ChapterNotesCount({
   const { t } = useLingui()
   const phone = usePhoneSheet()
   const [opened, setOpened] = useState(false)
+  // A note's delete confirmation sits outside the dropdown, so the popover holds still under it.
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const layer = useMemo(() => ({ onDialogChange: setDialogOpen }), [])
   const { mine, shared } = counts
   const label = t`Notes on ${name}: ${mine} yours, ${shared} shared`
   const button = (
@@ -1318,19 +1322,31 @@ function ChapterNotesCount({
     )
   }
   return (
-    <Popover opened={opened} onChange={setOpened} width={460} position="bottom-end" offset={4} shadow="lg" returnFocus>
+    <Popover
+      opened={opened}
+      onChange={setOpened}
+      width={460}
+      position="bottom-end"
+      offset={4}
+      shadow="lg"
+      returnFocus
+      closeOnClickOutside={!dialogOpen}
+      closeOnEscape={!dialogOpen}
+    >
       <HoverTooltip label={label} withArrow>
         <Popover.Target>{button}</Popover.Target>
       </HoverTooltip>
       {opened && (
         <Suspense fallback={null}>
-          <LazyChapterNotesDropdown
-            chapterId={chapter.id}
-            seriesId={chapter.seriesId}
-            chapterLabel={name}
-            spoilerGuard={spoilerGuard}
-            onClose={() => setOpened(false)}
-          />
+          <NoteDialogLayerContext.Provider value={layer}>
+            <LazyChapterNotesDropdown
+              chapterId={chapter.id}
+              seriesId={chapter.seriesId}
+              chapterLabel={name}
+              spoilerGuard={spoilerGuard}
+              onClose={() => setOpened(false)}
+            />
+          </NoteDialogLayerContext.Provider>
         </Suspense>
       )}
     </Popover>

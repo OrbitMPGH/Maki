@@ -32,6 +32,7 @@ import {
   IconDownload,
   IconGauge,
   IconHistory,
+  IconRestore,
   IconTrash,
   IconUpload,
 } from '../../lib/icons'
@@ -95,9 +96,10 @@ export function BackupSection() {
     undefined,
   )
 
-  // Named, so the restore sentence extracts as `<0>{backupName}</0>` instead of an anonymous slot.
+  // Named, so the restore title extracts as `{backupName}` instead of an anonymous slot.
   const backupName =
     target?.kind === 'upload' ? target.file.name : target?.kind === 'existing' ? target.name : ''
+  const deletingName = deleting ?? ''
 
   useEffect(() => {
     if (retentionSettings) {
@@ -328,37 +330,39 @@ export function BackupSection() {
       <ConfirmDialog
         opened={target !== null}
         onClose={() => setTarget(null)}
-        title={t`Restore backup`}
-        description={
-          <Trans>
-            This replaces your current library and settings with <b>{backupName}</b>, then restarts
-            Maki. The current database is kept for 7 days as maki.db.pre-restore in the config folder,
-            but putting it back is done by hand, so take a backup first if you want an easy way back.
-            Docker and systemd bring Maki back up on their own; otherwise start it again yourself.
-          </Trans>
-        }
+        title={t`Restore ${backupName}?`}
+        icon={IconRestore}
         confirmLabel={<Trans>Restore &amp; restart</Trans>}
         loading={restore.isPending || upload.isPending}
         onConfirm={confirmRestore}
       >
-        <Trans>
-          Accounts are restored too, exactly as they were in that backup. A password you changed or a
-          single sign-on link you removed since then comes back, so redo those afterwards. API keys you
-          revoked since the backup stay revoked.
-        </Trans>
+        <Stack gap="xs">
+          <Text size="sm">
+            <Trans>
+              Your library, settings and accounts go back to how they were in that backup, then Maki
+              restarts. A password you changed or a single sign-on link you removed since comes back, so redo
+              those afterwards; API keys you revoked stay revoked.
+            </Trans>
+          </Text>
+          <Text size="sm" c="var(--ink-3)">
+            <Trans>
+              The current database stays in the config folder for 7 days as maki.db.pre-restore, but
+              putting it back is done by hand, so back up first if you want an easy way back. Docker and
+              systemd start Maki again on their own; otherwise start it yourself.
+            </Trans>
+          </Text>
+        </Stack>
       </ConfirmDialog>
 
       <ConfirmDialog
         opened={deleting !== null}
         onClose={() => setDeleting(null)}
-        title={t`Delete backup`}
+        title={t`Delete ${deletingName}?`}
         confirmLabel={<Trans>Delete backup</Trans>}
         loading={remove.isPending}
         onConfirm={() => deleting && remove.mutate(deleting, { onSuccess: () => setDeleting(null) })}
       >
-        <Trans>
-          <b>{deleting}</b> is removed from disk. This can't be undone.
-        </Trans>
+        <Trans>The backup file goes from disk. This can't be undone.</Trans>
       </ConfirmDialog>
     </SettingsSection>
   )

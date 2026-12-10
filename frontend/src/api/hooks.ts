@@ -3042,6 +3042,24 @@ export function useRemoveQueueItem() {
   })
 }
 
+/**
+ * Undo for removing one chapter row: the server puts it back with its source, origin, priority and
+ * place. Only for a few minutes after the remove, and only once.
+ */
+export function useRestoreQueueItem() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api<void>(`/queue/${id}/restore`, { method: 'POST' }),
+    // The Undo shows its own failure.
+    meta: { silent: true },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['queue'] })
+      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
+      void queryClient.invalidateQueries({ queryKey: ['queue-failed'] })
+    },
+  })
+}
+
 /** Failed rows bucketed by failure key and source, for picking what a bulk retry or remove acts on. */
 export function useFailedQueueGroups(enabled = true) {
   return useQuery({

@@ -110,7 +110,7 @@ export const DeleteAllConfirm: Story = {
     const dialog = within(
       await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Delete 24 files permanently?' }),
     )
-    await expect(await dialog.findByText('Every file from The Ninth Kitchen in the bin.')).toBeVisible()
+    await expect(await dialog.findByText("Every file from The Ninth Kitchen in the bin goes from disk. This can't be undone.")).toBeVisible()
   },
 }
 
@@ -123,7 +123,8 @@ export const EmptyConfirm: Story = {
     const dialog = within(
       await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Empty the recycle bin?' }),
     )
-    await expect(await dialog.findByText('Deletes 27 files for good.')).toBeVisible()
+    await expect(await dialog.findByText(/^Every file in the bin, 27 files and .+, goes from disk\. This can't be undone\.$/)).toBeVisible()
+    await expect(await dialog.findByRole('button', { name: 'Delete 27 files' })).toBeVisible()
   },
 }
 
@@ -133,5 +134,21 @@ export const Empty: Story = {
     const modal = await modalOf(canvasElement)
     await expect(await modal.findByText('The recycle bin is empty')).toBeVisible()
     await waitFor(() => expect(modal.getByRole('button', { name: 'Empty bin' })).toBeDisabled())
+  },
+}
+
+/** Escape on the empty-bin question closes only the question; the bin stays open. */
+export const EscapeClosesOnlyTheConfirm: Story = {
+  play: async ({ args, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const modal = await modalOf(canvasElement)
+    const empty = await modal.findByRole('button', { name: 'Empty bin' })
+    await waitFor(() => expect(empty).toBeEnabled())
+    await userEvent.click(empty)
+    await body.findByRole('dialog', { name: 'Empty the recycle bin?' })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Empty the recycle bin?' })).toBeNull())
+    await expect(args.onClose).not.toHaveBeenCalled()
+    await expect(body.getByRole('dialog', { name: 'Recycle bin' })).toBeVisible()
   },
 }
