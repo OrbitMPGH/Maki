@@ -158,3 +158,17 @@ export const CreateFails: Story = {
 export const Closed: Story = {
   args: { opened: false },
 }
+
+/** Escape on the delete question closes only the question; Manage tags stays open. */
+export const EscapeClosesOnlyTheConfirm: Story = {
+  play: async ({ args, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await dialogIn(canvasElement)
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Delete Shared with Sam' }))
+    await body.findByRole('dialog', { name: 'Delete Shared with Sam?' })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Delete Shared with Sam?' })).toBeNull())
+    await expect(args.onClose).not.toHaveBeenCalled()
+    await expect(body.getByRole('dialog', { name: 'Manage tags' })).toBeVisible()
+  },
+}

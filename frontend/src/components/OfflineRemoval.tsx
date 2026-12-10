@@ -11,9 +11,13 @@ import { ConfirmDialog } from './ui/ConfirmDialog'
 export function useRemoveOfflineChapter() {
   const { t } = useLingui()
   return (chapterId: number, label: string, seriesTitle: string) => {
-    const removal = holdChaptersOffline([chapterId])
+    let toastId: string | undefined
+    // Saved again by hand while the toast is up: the removal is off, so its Undo goes too.
+    const removal = holdChaptersOffline([chapterId], () => {
+      if (toastId !== undefined) notifications.hide(toastId)
+    })
     if (!removal) return
-    notifications.undo({
+    toastId = notifications.undo({
       message: t`Removed ${label} of ${seriesTitle} from this device.`,
       onUndo: () => void removal.undo().catch(() => {}),
       onKeep: () => void removal.commit().catch(() => {}),

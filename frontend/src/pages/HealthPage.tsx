@@ -68,7 +68,7 @@ import {
   IconTrash,
   type Icon,
 } from '../lib/icons'
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { useDebouncedValue, useMediaQuery } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -2012,14 +2012,11 @@ function FileReview({
   const twinOnly =
     duplicate && counterparts.length > 0 && counterparts.every((c) => c.contentHash === data?.file.contentHash)
   const span = data ? chapterSpan(data.chapters) : null
-  // Mantine listens for Escape once per open modal, so a panel's confirm would close the review too.
-  const [panelConfirm, setPanelConfirm] = useState(false)
 
   return (
     <Modal
       opened
       onClose={close}
-      closeOnEscape={!panelConfirm}
       title={<ModalHeading title={t`Review archive`} />}
       size={MODAL_SIZE.xwide}
       fullScreen={phone}
@@ -2030,17 +2027,9 @@ function FileReview({
           <ReviewSkeleton />
         ) : (
           <>
-          {lead === 'duplicate' && (
-            <DuplicatePanel detail={data} openFile={openFile} close={close} onConfirmChange={setPanelConfirm} />
-          )}
+          {lead === 'duplicate' && <DuplicatePanel detail={data} openFile={openFile} close={close} />}
           {lead === 'missing' && (
-            <MissingPanel
-              detail={data}
-              openFile={openFile}
-              openOperation={openOperation}
-              close={close}
-              onConfirmChange={setPanelConfirm}
-            />
+            <MissingPanel detail={data} openFile={openFile} openOperation={openOperation} close={close} />
           )}
           {lead === 'damaged' && <DamagedPanel detail={data} openOperation={openOperation} />}
           {lead === 'size' && <SizePanel detail={data} />}
@@ -2315,32 +2304,21 @@ const MOVE_EVIDENCE: Record<MoveEvidence, MessageDescriptor> = {
  * it go: fetch it again (a replacement, so the chapters keep their record until the new copy is in)
  * or clear the record, saying plainly what that does to Wanted chapters.
  */
-/** Tells the review modal a panel's confirm is open, so Escape closes only the confirm. */
-function useReportConfirm(open: boolean, report: (open: boolean) => void) {
-  useEffect(() => {
-    report(open)
-    return () => report(false)
-  }, [open, report])
-}
-
 function MissingPanel({
   detail,
   openFile,
   openOperation,
   close,
-  onConfirmChange,
 }: {
   detail: FileDetail
   openFile: (id: number) => void
   openOperation: (id: number) => void
   close: () => void
-  onConfirmChange: (open: boolean) => void
 }) {
   const { t } = useLingui()
   const renderLabel = useLabel()
   const action = useHealthAction()
   const [confirming, setConfirming] = useState<'relink' | 'clear' | null>(null)
-  useReportConfirm(confirming !== null, onConfirmChange)
   const { file, moved, chapters, mappings } = detail
   const span = chapterSpan(chapters) ?? plural(chapters.length, { one: '# chapter', other: '# chapters' })
   const wanted = chapters.some((c) => c.wanted)
@@ -2687,22 +2665,11 @@ function UnreadablePanel({ detail }: { detail: FileDetail }) {
  * than a review screen. Deleting the kept copy instead is offered only when its chapters have
  * somewhere to go: an identical copy in the same series folder takes them over.
  */
-function DuplicatePanel({
-  detail,
-  openFile,
-  close,
-  onConfirmChange,
-}: {
-  detail: FileDetail
-  openFile: (id: number) => void
-  close: () => void
-  onConfirmChange: (open: boolean) => void
-}) {
+function DuplicatePanel({ detail, openFile, close }: { detail: FileDetail; openFile: (id: number) => void; close: () => void }) {
   const { t } = useLingui()
   const renderLabel = useLabel()
   const action = useHealthAction()
   const [confirming, setConfirming] = useState<'spares' | 'self' | null>(null)
-  useReportConfirm(confirming !== null, onConfirmChange)
   // The error shows under the panel, which the confirm would cover.
   const closeConfirm = () => setConfirming(null)
   const [failures, setFailures] = useState<DeleteReport['failures']>([])

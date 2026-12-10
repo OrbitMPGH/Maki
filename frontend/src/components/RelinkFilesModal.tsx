@@ -277,8 +277,6 @@ export function RelinkFilesModal({
     <Modal
       opened={opened}
       onClose={onClose}
-      // Mantine listens for Escape once per open modal, so the confirm's Escape would close this one too.
-      closeOnEscape={!confirming}
       title={<ModalHeading title={t`Relink files`} />}
       size={MODAL_SIZE.wide}
     >

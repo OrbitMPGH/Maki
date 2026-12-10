@@ -136,3 +136,19 @@ export const Empty: Story = {
     await waitFor(() => expect(modal.getByRole('button', { name: 'Empty bin' })).toBeDisabled())
   },
 }
+
+/** Escape on the empty-bin question closes only the question; the bin stays open. */
+export const EscapeClosesOnlyTheConfirm: Story = {
+  play: async ({ args, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const modal = await modalOf(canvasElement)
+    const empty = await modal.findByRole('button', { name: 'Empty bin' })
+    await waitFor(() => expect(empty).toBeEnabled())
+    await userEvent.click(empty)
+    await body.findByRole('dialog', { name: 'Empty the recycle bin?' })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Empty the recycle bin?' })).toBeNull())
+    await expect(args.onClose).not.toHaveBeenCalled()
+    await expect(body.getByRole('dialog', { name: 'Recycle bin' })).toBeVisible()
+  },
+}

@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Button, Modal, Stack, Text } from '@mantine/core'
 import { Trans } from '@lingui/react/macro'
 import { IconTrash, type Icon } from '../../lib/icons'
+import { openConfirm } from './confirmEscape'
 import { ModalFooter, ModalHeading } from './ModalShell'
 
 /**
@@ -18,6 +19,8 @@ import { ModalFooter, ModalHeading } from './ModalShell'
  *
  * `tone="default"` is for a step worth a second look that removes nothing (marking chapters watched,
  * relinking on a weak match): the tile and the button take the normal accent instead of red.
+ *
+ * Escape closes only this dialog, even when it was opened from another modal (see `confirmEscape`).
  */
 export function ConfirmDialog({
   opened,
@@ -54,10 +57,17 @@ export function ConfirmDialog({
   /** Only for a dialog opened from a layer above the usual modals, such as the reader's notes. */
   zIndex?: number
 }) {
+  const closeRef = useRef(onClose)
+  useEffect(() => {
+    closeRef.current = onClose
+  })
+  useEffect(() => (opened ? openConfirm(() => closeRef.current()) : undefined), [opened])
+
   return (
     <Modal
       opened={opened}
       onClose={onClose}
+      closeOnEscape={false}
       centered
       zIndex={zIndex}
       title={

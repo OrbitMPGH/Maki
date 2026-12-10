@@ -8,7 +8,7 @@ It is an ordinary utility modal (centred, `surface-raised`, `radius-lg`, a secti
 
 **What asks:** anything that deletes, cascades or cannot be recreated by typing a name again. A single item that is cheap to get back (one offline chapter, one download in the queue, a saved preset, a shortlist entry) goes at once and shows a toast with Undo instead, through `notifications.undo` in `lib/toast`. Undo must put the item back as it was: one offline chapter is only hidden until the toast goes (`useRemoveOfflineChapter`), and a removed queue row is kept by the server for ten minutes (`POST /queue/{id}/restore`). Inline confirm strips that replace a button are not used; the step always opens this dialog.
 
-**Inside another modal:** Mantine listens for Escape once per open modal, so Escape on a nested confirm would close its parent too. The parent sets `closeOnEscape={false}` while its confirm is open (`RelinkFilesModal`, Health's review modal). When the action fails and the error shows in the parent, the confirm closes on error so the message isn't hidden behind it.
+**Inside another modal:** Escape closes only the confirm. Mantine listens for Escape on the window once per open modal, so a nested confirm used to close its parent too; `confirmEscape` (imported first in `main.tsx`, so its listener runs ahead of every modal's) closes the last confirm opened and stops the event there. The parent needs nothing. When the action fails and the error shows in the parent, the confirm closes on error so the message isn't hidden behind it.
 
 Use `danger-fill`, not `danger`, for the filled button: white on `danger-fill` is 5.6:1 in every theme, while white on dark `danger` is only 3.4:1.
 

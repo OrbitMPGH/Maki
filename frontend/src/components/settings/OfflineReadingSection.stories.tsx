@@ -7,7 +7,7 @@ import type { ChapterDto } from '../../api/types'
 import { deleteUserRecords, getOfflineChapter, putOfflineChapter } from '../../pwa/db'
 import { notifications } from '../../lib/toast'
 import type { OfflineChapter } from '../../pwa/contract'
-import { loadOfflineChapters } from '../../pwa/offlineChapters'
+import { loadOfflineChapters, saveChaptersOffline } from '../../pwa/offlineChapters'
 import { OfflineReadingSection } from './OfflineReadingSection'
 
 const ME = 1
@@ -183,6 +183,37 @@ export const RemoveOneChapterKeep: Story = {
     notifications.clean()
     await waitFor(async () => expect(await getOfflineChapter(ME, 1311)).toBeUndefined())
     await expect(canvas.queryByRole('button', { name: removeCh131 })).toBeNull()
+  },
+}
+
+/** Saving the chapter again while its Undo toast is up calls the removal off, and the toast goes. */
+export const SaveAgainDuringUndo: Story = {
+  beforeEach: seed(records),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await canvas.findByRole('button', { name: removeCh131 }))
+    const toast = /^Removed Ch\.? ?131 of Lanterns Over Kasumi from this device\.$/
+    await body.findByText(toast)
+    await saveChaptersOffline([{ chapterId: 1311, seriesId: 1 }])
+    await expect(await canvas.findByRole('button', { name: removeCh131 })).toBeVisible()
+    await waitFor(() => expect(body.queryByText(toast)).toBeNull())
+    notifications.clean()
+    await expect(await getOfflineChapter(ME, 1311)).toMatchObject({ state: 'saved' })
+    await expect(canvas.getByRole('button', { name: removeCh131 })).toBeVisible()
+  },
+}
+
+/** Closing or reloading the tab with the toast up removes the chapter, as the toast going would. */
+export const PageHideCommitsRemoval: Story = {
+  beforeEach: seed(records),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await canvas.findByRole('button', { name: removeCh131 }))
+    const toast = /^Removed Ch\.? ?131 of Lanterns Over Kasumi from this device\.$/
+    await body.findByText(toast)
+    window.dispatchEvent(new PageTransitionEvent('pagehide'))
+    await waitFor(async () => expect(await getOfflineChapter(ME, 1311)).toBeUndefined())
+    await waitFor(() => expect(body.queryByText(toast)).toBeNull())
   },
 }
 
