@@ -123,7 +123,7 @@ export const Errors: Story = {
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('The database reported a failed integrity check')).toBeVisible()
     await expect(canvasElement.querySelectorAll('.health-attention')).toHaveLength(5)
-    await expect(canvas.getByRole('button', { name: 'Acknowledge all' })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Acknowledge all issues' })).toBeVisible()
   },
 }
 

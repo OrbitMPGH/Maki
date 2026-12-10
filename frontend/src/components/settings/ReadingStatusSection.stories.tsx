@@ -2,7 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { api } from '../../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
+import { pastTheClaimWindow, toastsSaying } from '../../../.storybook/mocks/toasts'
 import { ReadingStatusSection } from './ReadingStatusSection'
 
 const saved = fn()
@@ -70,5 +71,28 @@ export const SwitchOnHold: Story = {
     await waitFor(() => expect(hold).toBeEnabled())
     await userEvent.click(hold)
     await waitFor(() => expect(saved).toHaveBeenCalledWith({ autoHoldDays: 30, autoDropDays: null }))
+  },
+}
+
+/** Placeholder rows while the rules load, not two switches that look off. */
+export const Loading: Story = {
+  parameters: { msw: [http.get(api('/settings/reading-status'), () => neverResolve()), ...settingsMsw()] },
+  play: async ({ canvas, canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelector('[aria-busy]')).not.toBeNull())
+    await expect(canvas.queryByRole('switch')).toBeNull()
+  },
+}
+
+export const LoadFailed: Story = {
+  parameters: {
+    msw: [http.get(api('/settings/reading-status'), () => failWith(500, 'Settings store is offline')), ...settingsMsw()],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load your reading status rules")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
+    await expect(canvas.queryByRole('switch')).toBeNull()
+    // Said once, in place.
+    await pastTheClaimWindow()
+    await expect(toastsSaying('Settings store is offline')).toHaveLength(0)
   },
 }

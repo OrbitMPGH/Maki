@@ -69,6 +69,10 @@ export const SwitchingModel: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Switching model/)).toBeVisible()
     await waitFor(() => expect(canvas.getByRole('switch')).toBeDisabled())
+    // Nothing is counted yet, so the bar is full and striped rather than empty, and a prebuilt
+    // download can't start under the switch.
+    await expect(canvas.getByRole('progressbar', { name: 'Model download progress' })).toHaveAttribute('aria-valuenow', '100')
+    await expect(canvas.getByRole('button', { name: 'Check for prebuilt now' })).toBeDisabled()
   },
 }
 

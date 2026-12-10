@@ -426,6 +426,21 @@ export const RulesFailToLoad: Story = {
   },
 }
 
+/** The page's own status failing used to leave the skeleton up for good. */
+export const StatusFailsToLoad: Story = {
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/pageconversion'), () => HttpResponse.json({ error: 'Page conversion is unavailable' }, { status: 500 })),
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load page conversion")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
+    await pastTheClaimWindow()
+    await expect(toastsSaying('Page conversion is unavailable')).toHaveLength(0)
+  },
+}
+
 /** With the page still loading, nothing shows the rules error in place, so it toasts. */
 export const RulesFailWhileThePageLoads: Story = {
   parameters: {
