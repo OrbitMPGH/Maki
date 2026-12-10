@@ -89,6 +89,11 @@ export const EditNote: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click((await canvas.findAllByRole('button', { name: 'Edit note' }))[0])
     const input = await canvas.findByRole('textbox', { name: 'Note for later' })
+    // The field opens with a transition; clearing before it can take focus fails now and then.
+    await waitFor(() => {
+      input.focus()
+      expect(input).toHaveFocus()
+    })
     await userEvent.clear(input)
     await userEvent.type(input, 'Start in spring{Enter}')
     await expect(await canvas.findByText('Start in spring')).toBeVisible()
