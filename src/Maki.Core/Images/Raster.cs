@@ -504,7 +504,22 @@ public sealed class Raster
         int quality,
         int webpEffort = 2)
     {
-        // Random access allows materializing stamp bands first before Arrayjoin streams untouched regions.
+        if (ImageCodec.TryShape(page) is { } shape && Math.Max(shape.Width, shape.Height) <= ImageCodec.MaxWebpEdge)
+        {
+            using var raster = DecodeNative(page, out _);
+            var changed = false;
+            foreach (var (t, hx, hy) in hits)
+            {
+                if (raster.Width == t.PageWidth)
+                {
+                    changed |= Watermarks.WatermarkRemover.Remove(raster.WritableSpan, raster.Width, raster.Height, t, hx, hy);
+                }
+            }
+
+            return changed ? (EncodeWebp(raster, quality, webpEffort), "image/webp") : null;
+        }
+
+        // Random access allows materializing stamp bands first before Join streams untouched regions for >16k JPEG.
         using var loaded = ImageCodec.Load(page, access: Enums.Access.Random);
         using var srgb = ToSrgb(loaded);
         using var rgb = srgb.HasAlpha() ? srgb.ExtractBand(0, n: 3) : srgb.Copy();
