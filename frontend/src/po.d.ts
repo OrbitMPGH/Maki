@@ -25,3 +25,19 @@ declare module '*.po?slice=discover' {
 declare module '*.po?slice=glossary' {
   export const messages: Record<string, string>
 }
+
+declare module '*.po?slice=series' {
+  export const messages: Record<string, string>
+}
+
+declare module '*.po?slice=reader' {
+  export const messages: Record<string, string>
+}
+
+declare module '*.po?slice=activity' {
+  export const messages: Record<string, string>
+}
+
+declare module '*.po?slice=setup' {
+  export const messages: Record<string, string>
+}

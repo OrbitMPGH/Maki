@@ -1,0 +1,713 @@
+/* --- Chapter table read state -------------------------------------------- */
+/* Left accent stripe + tinted row so read/in-progress chapters are scannable
+   down the table without reading each Status badge. The stripe lives on the
+   first cell because a border on <tr> doesn't render with border-collapse. */
+.chapter-table tbody tr:not(.chapter-volume-row) {
+  transition: background-color var(--dur-base) var(--ease);
+}
+.chapter-table tbody tr:not(.chapter-volume-row) > td:first-child {
+  transition: box-shadow var(--dur-base) var(--ease);
+}
+.chapter-row-read,
+.chapter-row-reading {
+  --chapter-accent: var(--brand);
+}
+/* Half strength while still going, the way the read ring is a partial arc. */
+.chapter-row-reading {
+  --chapter-accent: color-mix(in srgb, var(--brand) 55%, transparent);
+}
+.chapter-row-read td:first-child,
+.chapter-row-reading td:first-child {
+  box-shadow: inset 3px 0 0 var(--chapter-accent);
+}
+.chapter-row-read,
+.chapter-row-reading {
+  background: color-mix(in srgb, var(--chapter-accent) 7%, transparent);
+}
+/* The same mix reads far heavier over white, and a long run of read rows floods the table. */
+[data-theme='light'] .chapter-row-read,
+[data-theme='light'] .chapter-row-reading {
+  background: color-mix(in srgb, var(--chapter-accent) 4%, transparent);
+}
+
+/* Read by everyone and on course for read file cleanup: same stripe and tint as a read row, in the
+   warning colour, so the files about to go stand out from the ones that stay. */
+.chapter-row-read.chapter-row-removing {
+  --chapter-accent: var(--warn);
+}
+
+/* A watched chapter is read for every count the UI shows, but it was ticked off
+   rather than opened, so it gets its own desaturated accent: a run of watched
+   rows has to be distinguishable at a glance from a run actually read. */
+.chapter-row-watched {
+  --chapter-accent: var(--anime);
+}
+.chapter-row-watched td:first-child {
+  box-shadow: inset 3px 0 0 var(--chapter-accent);
+}
+.chapter-row-watched {
+  background: color-mix(in srgb, var(--chapter-accent) 6%, transparent);
+}
+[data-theme='light'] .chapter-row-watched {
+  background: color-mix(in srgb, var(--chapter-accent) 4%, transparent);
+}
+
+/* --- Chapter table anime spans ------------------------------------------- */
+/* A season's run is drawn as an overlay ON TOP of the table, measured in
+   SeriesDetailPage from the start and end badges' own DOM rects. Nothing about
+   it participates in table layout, which is the point: earlier attempts that
+   did, a merged <td rowSpan>, per-cell borders, inset box-shadows, each
+   distorted the rows they crossed (broken row heights, the read-state tint
+   clipped at span boundaries) and could only ever draw per-row segments rather
+   than one continuous line.
+
+   The layer is click-through so rows underneath stay selectable; only the
+   lines take pointer events back. */
+.chapter-span-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.chapter-span-line {
+  position: absolute;
+  /* A 2px line is far too thin to hit, so the button is a wider invisible
+     column centred on the anchor and the visible rule is drawn inside it. */
+  width: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.chapter-span-line::before {
+  content: '';
+  width: 2px;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--anime) 60%, transparent);
+  transition: background var(--dur-fast) var(--ease), width var(--dur-fast) var(--ease);
+}
+.chapter-span-line[data-static] {
+  pointer-events: none;
+}
+.chapter-span-line:hover::before {
+  width: 3px;
+  background: var(--anime);
+}
+.chapter-span-line:focus-visible,
+.chapter-span-badge:focus-visible,
+.chapter-row-selectable:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+  border-radius: var(--radius-2xs);
+}
+/* Missing anchors can be off-page or filtered out. Fade each
+   clipped edge independently, including both edges on a continuation page. */
+.chapter-span-line[data-open-start]::before {
+  mask-image: linear-gradient(to bottom, transparent, #000 15%);
+}
+.chapter-span-line[data-open-ended]::before {
+  mask-image: linear-gradient(to bottom, #000 85%, transparent);
+}
+.chapter-span-line[data-open-start][data-open-ended]::before {
+  mask-image: linear-gradient(to bottom, transparent, #000 15%, #000 85%, transparent);
+}
+
+/* The marker badges sit in a fixed slot at the right of the Chapter cell, and
+   EVERY Chapter cell reserves that slot as padding, not just the handful that
+   carry a badge. The width is measured in SeriesDetailPage (the labels are free
+   text from MangaBaka, so "S1" and "Film + OVA" differ wildly) and fed in as
+   --chapter-marker-slot. Reserving it only where a badge exists is what let the
+   chapter labels on every other row grow out under the line. */
+.chapter-cell {
+  position: relative;
+  padding-inline-end: calc(var(--chapter-marker-slot, 0px) + 18px) !important;
+}
+/* Neither the volume pill nor the chapter number may shrink or wrap, so the
+   Chapter column can't be squeezed narrower than "Vol. 11 Ch. 102". Release
+   dates likewise stay on one line. */
+.chapter-table .chapter-label,
+.chapter-table .chapter-span-badge {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+/* The pill before the number ("S1", "Vol. 10") gets a slot of one width, so "Ch." starts at the
+   same x on season rows and volume rows. */
+.chapter-lead-slot {
+  display: inline-flex;
+  flex-shrink: 0;
+  min-width: 3.75rem;
+}
+/* The list reads as a table of contents: the number in the display face, the date beside it. */
+.chapter-table .chapter-number {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.chapter-table thead th {
+  position: relative;
+}
+
+/* Drag handle on a header cell's trailing edge (lib/useColumnWidths.ts). The
+   hit area straddles the border; the visible rule only shows on hover, focus
+   or while dragging. */
+.column-resize-handle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: -5px;
+  width: 10px;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+}
+.column-resize-handle[data-edge='start'] {
+  inset-inline-end: auto;
+  inset-inline-start: -5px;
+}
+.column-resize-handle::after {
+  content: '';
+  position: absolute;
+  inset-block: 20%;
+  inset-inline-start: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--border);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+thead th:hover > .column-resize-handle::after,
+.column-resize-handle:focus-visible::after {
+  opacity: 1;
+}
+.column-resize-handle:hover::after,
+.column-resize-handle:focus-visible::after,
+.column-resize-handle[data-resizing]::after {
+  opacity: 1;
+  background: var(--brand);
+}
+.column-resize-handle:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+  border-radius: var(--radius-2xs);
+}
+body.column-resizing,
+body.column-resizing * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+/* Every marker sits in a slot as wide as the widest one in the series and is
+   centred in it, so "S1" and "Film + OVA" share a centre line rather than only
+   a right edge. That shared centre is where the season lines run.
+
+   `min-width` rather than `width`: the slot is measured from these very boxes,
+   and pinning their width to the value they produce would feed the measurement
+   its own output, on the first pass, before the variable is set, every box
+   would measure 0 and the slot would never grow past it. With min-width the
+   first pass still measures intrinsic content, and the second settles. */
+.chapter-span-markers {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 8px;
+  min-width: var(--chapter-marker-slot, 0px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.chapter-span-marker {
+  flex: 0 0 auto;
+}
+.chapter-span-badge {
+  cursor: pointer;
+}
+
+/* The row a folded span collapses to. Reads as a header for the run it stands
+   in for rather than as another chapter. */
+.chapter-span-row {
+  background: color-mix(in srgb, var(--anime) 8%, transparent);
+}
+[data-theme='light'] .chapter-span-row {
+  background: color-mix(in srgb, var(--anime) 5%, transparent);
+}
+
+/* The heading over a volume's chapters. Taller than a chapter row, tinted with the volume pill's
+   colour and set apart by a gap, so it never reads as another chapter. Opaque, because it sticks under
+   the toolbar while its chapters scroll beneath it. Sticky on the row: a sticky cell can't leave its
+   row. The row sticks for the whole table, so each heading slides over the one before it. */
+.chapter-table {
+  --chapter-band: color-mix(in srgb, var(--volume) 18%, var(--surface-2));
+  --chapter-band-hover: color-mix(in srgb, var(--volume) 23%, var(--surface-2));
+}
+[data-theme='light'] .chapter-table {
+  --chapter-band: color-mix(in srgb, var(--volume) 16%, var(--surface-2));
+  --chapter-band-hover: color-mix(in srgb, var(--volume) 21%, var(--surface-2));
+}
+.chapter-table tbody tr.chapter-volume-row {
+  position: sticky;
+  top: var(--chapter-sticky-top, 0px);
+  /* Over the anime season lines' overlay, which is z-index 2. */
+  z-index: 3;
+  background-color: var(--chapter-band);
+}
+.chapter-table tbody tr.chapter-volume-row[data-covered] {
+  visibility: hidden;
+}
+/* The toolbar's fade would wash over the top of a stuck heading, which already marks the edge. */
+.series-detail-chapter-head[data-grouped]::after {
+  display: none;
+}
+.chapter-table tbody tr.chapter-volume-row:hover {
+  background-color: var(--chapter-band-hover);
+}
+.chapter-table tbody tr.chapter-volume-row > td {
+  height: 56px;
+  border-bottom: 0;
+  box-shadow: inset 0 1px 0 var(--border-strong), inset 0 -1px 0 var(--border-strong);
+}
+.chapter-table tbody tr.chapter-volume-gap,
+.chapter-table tbody tr.chapter-volume-gap:hover {
+  background-color: var(--app-bg);
+}
+.chapter-table tbody tr.chapter-volume-gap > td {
+  height: 10px;
+  padding: 0;
+  border-bottom: 0;
+}
+.chapter-table tbody tr.chapter-virtual-spacer,
+.chapter-table tbody tr.chapter-virtual-spacer:hover {
+  background-color: transparent !important;
+  pointer-events: none;
+  transition: none;
+}
+.chapter-table tbody tr.chapter-virtual-spacer > td {
+  height: auto;
+  padding: 0 !important;
+  border-bottom: 0 !important;
+}
+.chapter-volume-name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+}
+/* A season the volume's chapters belong to, in the anime's colour like the badges on its rows. */
+.chapter-volume-season {
+  flex: none;
+}
+.chapter-volume-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  width: fit-content;
+  max-width: 100%;
+  padding-inline-end: 8px;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+.chapter-volume-toggle > svg {
+  flex: none;
+  color: var(--ink-3);
+}
+.chapter-volume-chevron {
+  transition: transform var(--dur-base) var(--ease);
+}
+.chapter-volume-toggle[aria-expanded='true'] .chapter-volume-chevron {
+  transform: rotate(90deg);
+}
+.chapter-volume-title {
+  font-size: var(--type-subhead);
+  font-weight: var(--fw-semibold);
+  color: var(--ink-hi);
+  white-space: nowrap;
+}
+.chapter-volume-range {
+  min-width: 0;
+  margin-inline-start: 4px;
+  overflow: hidden;
+  font-size: var(--type-meta);
+  color: var(--ink-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.chapter-volume-progress-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  min-width: 0;
+}
+.chapter-volume-counts {
+  font-size: var(--type-meta);
+  color: var(--ink-3);
+}
+.chapter-volume-counts strong {
+  font-weight: var(--fw-medium);
+  color: var(--ink-hi);
+}
+.chapter-volume-count-warn {
+  color: var(--warn);
+}
+.chapter-volume-count-danger {
+  color: var(--danger-fg);
+}
+.chapter-volume-download {
+  font-variant-numeric: tabular-nums;
+}
+
+/* One mark per chapter, coloured like its status pill. Read marks stand taller, so read and
+   downloaded never rely on hue alone (an emerald accent sits right next to the green). */
+.volume-strip {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  /* Shrinks in a narrow column rather than pushing the actions out of the panel, which doesn't scroll. */
+  flex: 0 1 150px;
+  min-width: 48px;
+  height: 10px;
+}
+.volume-strip > i {
+  flex: 1 1 0;
+  min-width: 2px;
+  height: 6px;
+  border-radius: var(--radius-2xs);
+  background: var(--neutral);
+}
+.volume-strip > i[data-kind='read'] {
+  height: 10px;
+  background: var(--brand);
+}
+.volume-strip > i[data-kind='watched'] {
+  height: 10px;
+  background: var(--anime);
+}
+.volume-strip > i[data-kind='downloaded'] {
+  background: var(--ok);
+}
+.volume-strip > i[data-kind='active'] {
+  background: var(--info);
+}
+.volume-strip > i[data-kind='missing'] {
+  background: var(--warn);
+}
+.volume-strip > i[data-kind='failed'] {
+  background: var(--danger);
+}
+.volume-strip > i[data-kind='removed'],
+.volume-strip > i[data-kind='unwanted'] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--neutral);
+}
+
+/* A folded span's Wanted switch when the chapters under it disagree. There is no
+   ARIA mixed state for role="switch", so the difference has to be carried visually
+   (half-filled track, dash in the thumb) and in the switch's own label text. */
+.chapter-span-wanted-mixed {
+  background: color-mix(in srgb, var(--brand) 45%, transparent);
+  border-color: color-mix(in srgb, var(--brand) 55%, transparent);
+}
+
+/* --- Chapter table select mode ------------------------------------------- */
+/* Rows are the selection control (no checkbox column), so they have to look
+   clickable, and shift-click must not leave the spanned labels highlighted. */
+.chapter-row-selectable {
+  cursor: pointer;
+  user-select: none;
+}
+/* Wins over the read/reading tint above: which rows are selected is what the
+   toolbar's buttons act on, so it has to be the louder of the two. */
+.chapter-row-selected {
+  background: color-mix(in srgb, var(--brand) 20%, transparent);
+}
+[data-theme='light'] .chapter-row-selected {
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+}
+.chapter-row-selected td:first-child {
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+
+/* A panel a little narrower than the default columns (a laptop with the sidebar open) drops the
+   Released column before it falls back to list rows. By position, so folded span rows lose their
+   matching empty cell. */
+.chapter-rows-compact .chapter-table :is(th, tr:not(.chapter-volume-row) > td):nth-child(3) {
+  display: none;
+}
+
+/* Columns the reader hid from the table's view menu. By position like the shed above, so span rows
+   lose their matching cell, and in every layout including the list rows. Volume headings span
+   columns instead, sized to what shows. */
+.chapter-hide-released .chapter-table :is(th, tr:not(.chapter-volume-row) > td):nth-child(3),
+.chapter-hide-title .chapter-table :is(th, tr:not(.chapter-volume-row) > td):nth-child(4),
+.chapter-hide-source .chapter-table :is(th, tr:not(.chapter-volume-row) > td):nth-child(5),
+.chapter-hide-status .chapter-table :is(th, tr:not(.chapter-volume-row) > td):nth-child(6) {
+  display: none !important;
+}
+
+/* When the panel is narrower than the columns need even without Released (a phone, the 800px
+   pane, a small laptop with the sidebar open), each chapter becomes a two-line list row instead of a table that scrolls the title
+   down to a few characters: switch, number, title and actions on top, then date, source and status
+   wrapping underneath. SeriesDetailPage measures the panel and sets the class. The cells stay the
+   same so every action survives; `order` plus a full-width ::before is what forces the line break. */
+.chapter-rows-list .chapter-table,
+.chapter-rows-list .chapter-table tbody {
+  display: block;
+  width: 100%;
+}
+/* Visually hidden rather than display:none, so the column names stay with the table for screen
+   readers. The page drops the resize handles in this mode, so nothing in it takes focus. */
+.chapter-rows-list .chapter-table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.chapter-rows-list .chapter-table tbody tr {
+  --chapter-lead: 34px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  /* The switch hangs out into this padding, so every wrapped line lines up under the number. */
+  padding: 8px 6px 8px calc(10px + var(--chapter-lead) + 8px);
+  border-bottom: 1px solid var(--hairline);
+  box-shadow: inset 3px 0 0 var(--chapter-accent, transparent);
+}
+[data-mantine-color-scheme='dark'] .chapter-rows-list .chapter-table tbody tr:hover {
+  background-image: linear-gradient(color-mix(in srgb, white 2%, transparent), color-mix(in srgb, white 2%, transparent));
+}
+[data-mantine-color-scheme='dark'] .chapter-rows-list .chapter-table tbody tr:hover > td {
+  background-color: transparent;
+}
+.chapter-rows-list .chapter-table tbody tr:last-child {
+  border-bottom: 0;
+}
+.chapter-rows-list .chapter-table tbody tr::before {
+  content: '';
+  order: 2;
+  flex-basis: 100%;
+  height: 0;
+}
+.chapter-rows-list .chapter-table tbody tr.chapter-row-selected {
+  --chapter-accent: var(--brand);
+}
+.chapter-rows-list .chapter-table tbody td {
+  display: block;
+  width: auto !important;
+  height: auto;
+  min-width: 0;
+  padding: 0 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+.chapter-rows-list .chapter-table tbody td:nth-child(1) {
+  order: 1;
+  flex: 0 0 var(--chapter-lead);
+  margin-inline-start: calc(-1 * (var(--chapter-lead) + 8px));
+}
+.chapter-rows-list .chapter-table tbody td:nth-child(2) {
+  order: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+/* The title gets a line of its own under the number: beside the switch, number and row actions it
+   had about 70px on a phone and every title cut to its first word. */
+.chapter-rows-list .chapter-table tbody td:nth-child(4) {
+  order: 2;
+  flex: 1 1 100%;
+}
+.chapter-rows-list .chapter-table tbody td:nth-child(4):not(:has(*:not(:empty))) {
+  display: none;
+}
+.chapter-rows-list .chapter-table tbody td:nth-child(4) .mantine-Text-root {
+  --text-line-clamp: 2 !important;
+}
+.chapter-rows-list .chapter-table tbody td:nth-child(7) {
+  order: 1;
+  margin-inline-start: auto;
+}
+.chapter-rows-list .chapter-table tbody td:nth-child(3),
+.chapter-rows-list .chapter-table tbody td:nth-child(5),
+.chapter-rows-list .chapter-table tbody td:nth-child(6) {
+  order: 3;
+}
+.chapter-rows-list .chapter-table .chapter-source-empty {
+  display: none;
+}
+.chapter-rows-list .chapter-table tbody td:nth-child(5) > div {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+/* A folded span's summary and progress bar need the full second line, and its two empty
+   cells would otherwise add gaps to it. */
+.chapter-rows-list .chapter-table tbody tr.chapter-span-row td:empty {
+  display: none;
+}
+.chapter-rows-list .chapter-table tbody tr.chapter-span-row td:nth-child(4),
+.chapter-rows-list .chapter-table tbody tr.chapter-span-row td:nth-child(6) {
+  order: 3;
+  flex: 1 1 100%;
+}
+/* A volume heading in list rows: name and actions on top, the strip and counts underneath. */
+.chapter-rows-list .chapter-table tbody tr.chapter-volume-row {
+  padding-block: 4px 10px;
+}
+.chapter-rows-list .chapter-table tbody tr.chapter-volume-row > td {
+  height: auto;
+}
+.chapter-rows-list .chapter-table tbody tr.chapter-volume-row > td.chapter-volume-name {
+  order: 1;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.chapter-rows-list .chapter-table tbody tr.chapter-volume-row > td.chapter-volume-progress {
+  order: 3;
+  flex: 1 1 100%;
+  padding-inline-start: 24px !important;
+}
+.chapter-rows-list .chapter-table tbody tr.chapter-volume-row > td.chapter-volume-actions {
+  order: 1;
+  flex: none;
+  margin-inline-start: auto;
+}
+.chapter-rows-list .chapter-table tbody tr.chapter-volume-gap {
+  display: block;
+  height: 10px;
+  padding: 0;
+  border-bottom: 0;
+  box-shadow: none;
+}
+.chapter-rows-list .chapter-table tbody tr.chapter-volume-gap::before,
+.chapter-rows-list .chapter-table tbody tr.chapter-volume-gap > td {
+  display: none;
+}
+.chapter-rows-list .chapter-table tbody tr.chapter-virtual-spacer {
+  display: block;
+  padding: 0;
+  border-bottom: 0;
+  box-shadow: none;
+}
+.chapter-rows-list .chapter-table tbody tr.chapter-virtual-spacer::before,
+.chapter-rows-list .chapter-table tbody tr.chapter-virtual-spacer > td {
+  display: none;
+}
+.chapter-rows-list .chapter-table .chapter-cell {
+  padding-inline-end: 0 !important;
+}
+.chapter-rows-list .chapter-table .chapter-span-markers {
+  position: static;
+  min-width: 0;
+}
+.chapter-rows-list .chapter-span-overlay {
+  display: none;
+}
+
+/* --- Series files on a phone ---------------------------------------------- */
+/* Eight columns at a 880px minimum scrolled sideways inside a 350px panel, clipping the file name
+   to "Call... 0.." and the status to "Missing from di". Below the tablet width each file becomes a
+   row: the name across the full width, then the parsed label, status, mapping, size and quality
+   wrapping under it with the actions at the end. */
+@media (max-width: 47.9375em) {
+  .series-files-panel .mantine-TableScrollContainer-scrollContainer .mantine-ScrollArea-viewport {
+    overflow-x: visible;
+  }
+  .series-files-panel .mantine-TableScrollContainer-scrollContainerInner {
+    min-width: 0 !important;
+  }
+  .series-files-table,
+  .series-files-table tbody {
+    display: block;
+    width: 100%;
+  }
+  .series-files-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .series-files-table tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .series-files-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .series-files-table tbody tr::before {
+    content: '';
+    order: 2;
+    flex-basis: 100%;
+    height: 0;
+  }
+  .series-files-table tbody td {
+    display: block;
+    width: auto !important;
+    height: auto !important;
+    min-width: 0;
+    padding: 0 !important;
+    border: 0 !important;
+  }
+  .series-files-table .files-cell-select {
+    order: 1;
+    flex: none;
+  }
+  .series-files-table .files-cell-name {
+    order: 1;
+    flex: 1 1 0;
+  }
+  .series-files-table .files-cell-actions {
+    order: 4;
+    flex: none;
+    margin-inline-start: auto;
+  }
+  .series-files-table :is(.files-cell-parsed, .files-cell-status, .files-cell-mapped, .files-cell-size, .files-cell-quality) {
+    order: 3;
+  }
+  .series-files-table .files-cell-mapped {
+    flex: 1 1 8rem;
+    max-width: 100%;
+  }
+  /* The name, its copy button and the mapping are single-line and lose their middle or end inside
+     the row; without a floor of 0 their nowrap width pushed the row actions off the panel. */
+  .series-files-table :is(.files-cell-name, .files-cell-mapped) * {
+    min-width: 0;
+  }
+  .series-files-table .files-cell-name > .mantine-Group-root {
+    overflow: hidden;
+  }
+  .series-files-table .files-cell-mapped:not(:has(*:not(:empty))) {
+    display: none;
+  }
+  /* Cut to one line, every name in a series read "Call of th... 0n) (f2).cbz". The name wraps
+     instead (anywhere: release names are one long token) and shows in full. */
+  .series-files-table .files-cell-name > .mantine-Group-root {
+    align-items: flex-start;
+  }
+  .series-files-table .files-cell-name .mono-value {
+    flex: 1 1 auto;
+    align-items: flex-start;
+  }
+  .series-files-table .files-cell-name .mono-value-text {
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+  }
+  .series-files-table .files-cell-name :is(.mono-value-head, .mono-value-tail) {
+    display: inline;
+    max-width: none;
+    overflow: visible;
+  }
+}

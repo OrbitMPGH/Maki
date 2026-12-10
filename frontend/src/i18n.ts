@@ -104,9 +104,30 @@ export function resolveInitialLocale(): LocaleCode {
 type CatalogModule = Promise<{ messages: Record<string, string> }>
 type LocaleLoaderMap = Record<LocaleCode, () => CatalogModule>
 
-export type CatalogGroup = 'settings' | 'stats' | 'health' | 'ops' | 'discover' | 'glossary'
+export type CatalogGroup =
+  | 'settings'
+  | 'stats'
+  | 'health'
+  | 'ops'
+  | 'discover'
+  | 'glossary'
+  | 'series'
+  | 'reader'
+  | 'activity'
+  | 'setup'
 
-const ALL_GROUPS: readonly CatalogGroup[] = ['settings', 'stats', 'health', 'ops', 'discover', 'glossary']
+const ALL_GROUPS: readonly CatalogGroup[] = [
+  'settings',
+  'stats',
+  'health',
+  'ops',
+  'discover',
+  'glossary',
+  'series',
+  'reader',
+  'activity',
+  'setup',
+]
 
 // Static literal specifiers, one per shipped locale, through the `@locales` alias (`vite.config.ts`)
 // rather than a relative `../../locales/...` traversal so Linux/musl Docker builds resolve cleanly.
@@ -202,6 +223,58 @@ const GROUP_LOADERS: Record<CatalogGroup, LocaleLoaderMap> = {
     ja: () => import('@locales/ja/client.po?slice=glossary'),
     'zh-Hans': () => import('@locales/zh-Hans/client.po?slice=glossary'),
     ko: () => import('@locales/ko/client.po?slice=glossary'),
+  },
+  series: {
+    en: () => import('@locales/en/client.po?slice=series'),
+    de: () => import('@locales/de/client.po?slice=series'),
+    fr: () => import('@locales/fr/client.po?slice=series'),
+    es: () => import('@locales/es/client.po?slice=series'),
+    'pt-BR': () => import('@locales/pt-BR/client.po?slice=series'),
+    pl: () => import('@locales/pl/client.po?slice=series'),
+    ru: () => import('@locales/ru/client.po?slice=series'),
+    tr: () => import('@locales/tr/client.po?slice=series'),
+    ja: () => import('@locales/ja/client.po?slice=series'),
+    'zh-Hans': () => import('@locales/zh-Hans/client.po?slice=series'),
+    ko: () => import('@locales/ko/client.po?slice=series'),
+  },
+  reader: {
+    en: () => import('@locales/en/client.po?slice=reader'),
+    de: () => import('@locales/de/client.po?slice=reader'),
+    fr: () => import('@locales/fr/client.po?slice=reader'),
+    es: () => import('@locales/es/client.po?slice=reader'),
+    'pt-BR': () => import('@locales/pt-BR/client.po?slice=reader'),
+    pl: () => import('@locales/pl/client.po?slice=reader'),
+    ru: () => import('@locales/ru/client.po?slice=reader'),
+    tr: () => import('@locales/tr/client.po?slice=reader'),
+    ja: () => import('@locales/ja/client.po?slice=reader'),
+    'zh-Hans': () => import('@locales/zh-Hans/client.po?slice=reader'),
+    ko: () => import('@locales/ko/client.po?slice=reader'),
+  },
+  activity: {
+    en: () => import('@locales/en/client.po?slice=activity'),
+    de: () => import('@locales/de/client.po?slice=activity'),
+    fr: () => import('@locales/fr/client.po?slice=activity'),
+    es: () => import('@locales/es/client.po?slice=activity'),
+    'pt-BR': () => import('@locales/pt-BR/client.po?slice=activity'),
+    pl: () => import('@locales/pl/client.po?slice=activity'),
+    ru: () => import('@locales/ru/client.po?slice=activity'),
+    tr: () => import('@locales/tr/client.po?slice=activity'),
+    ja: () => import('@locales/ja/client.po?slice=activity'),
+    'zh-Hans': () => import('@locales/zh-Hans/client.po?slice=activity'),
+    ko: () => import('@locales/ko/client.po?slice=activity'),
+  },
+  setup: {
+    en: () => import('@locales/en/client.po?slice=setup'),
+    de: () => import('@locales/de/client.po?slice=setup'),
+    fr: () => import('@locales/fr/client.po?slice=setup'),
+    es: () => import('@locales/es/client.po?slice=setup'),
+    'pt-BR': () => import('@locales/pt-BR/client.po?slice=setup'),
+    pl: () => import('@locales/pl/client.po?slice=setup'),
+    ru: () => import('@locales/ru/client.po?slice=setup'),
+    tr: () => import('@locales/tr/client.po?slice=setup'),
+    ja: () => import('@locales/ja/client.po?slice=setup'),
+    'zh-Hans': () => import('@locales/zh-Hans/client.po?slice=setup'),
+    ko: () => import('@locales/ko/client.po?slice=setup'),
   },
 }
 

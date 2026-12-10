@@ -12,7 +12,18 @@ import {
   getCatalogs,
 } from '@lingui/cli/api'
 
-export type CatalogSlice = 'core' | 'settings' | 'stats' | 'health' | 'ops' | 'discover' | 'glossary'
+export type CatalogSlice =
+  | 'core'
+  | 'settings'
+  | 'stats'
+  | 'health'
+  | 'ops'
+  | 'discover'
+  | 'glossary'
+  | 'series'
+  | 'reader'
+  | 'activity'
+  | 'setup'
 
 const VALID_SLICES = new Set<CatalogSlice>([
   'core',
@@ -22,6 +33,10 @@ const VALID_SLICES = new Set<CatalogSlice>([
   'ops',
   'discover',
   'glossary',
+  'series',
+  'reader',
+  'activity',
+  'setup',
 ])
 
 // Maps a PO `#: src/...` source path to a lazy catalog slice, or `core` if it can render during boot
@@ -74,9 +89,46 @@ function sliceForOrigin(file: string): CatalogSlice {
   }
   if (
     norm === 'src/pages/DiscoverPage.tsx' ||
-    (norm.startsWith('src/pages/discover/') && norm !== 'src/pages/discover/SignalStatus.tsx')
+    (norm.startsWith('src/pages/discover/') && norm !== 'src/pages/discover/SignalStatus.tsx') ||
+    norm.startsWith('src/components/discover/')
   ) {
     return 'discover'
+  }
+  if (
+    norm === 'src/pages/SeriesDetailPage.tsx' ||
+    norm.startsWith('src/components/series/') ||
+    norm === 'src/components/SourceMappingsSection.tsx' ||
+    norm === 'src/components/SourceCompareModal.tsx' ||
+    norm === 'src/components/RelinkFilesModal.tsx' ||
+    norm === 'src/components/ManageSourcesModal.tsx' ||
+    norm === 'src/components/SeriesFilesSection.tsx'
+  ) {
+    return 'series'
+  }
+  if (
+    norm.startsWith('src/pages/reader/') ||
+    norm.startsWith('src/components/reader/') ||
+    norm.startsWith('src/lib/enhance/')
+  ) {
+    return 'reader'
+  }
+  if (
+    norm === 'src/pages/ActivityPage.tsx' ||
+    norm.startsWith('src/components/upgrades/') ||
+    norm === 'src/components/ImportReviewModal.tsx' ||
+    norm === 'src/api/upgrades.ts'
+  ) {
+    return 'activity'
+  }
+  if (
+    norm === 'src/components/SetupWizard.tsx' ||
+    norm === 'src/pages/SetupAccountPage.tsx' ||
+    norm === 'src/pages/LoginPage.tsx' ||
+    norm === 'src/auth/OfflineStartPage.tsx' ||
+    norm === 'src/pages/MetadataGatePage.tsx' ||
+    norm === 'src/components/AuthFrame.tsx'
+  ) {
+    return 'setup'
   }
 
   return 'core'
