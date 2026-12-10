@@ -20,6 +20,7 @@ public class SettingsService(IServiceScopeFactory scopeFactory) : IAppSettings
     // Bumped by every write. A read that started before a write may have fetched the old row, so it
     // only fills the cache if no write landed while it was querying.
     private long _version;
+    private bool _preloaded;
 
     public async Task<string?> GetAsync(string key, CancellationToken ct = default)
     {
@@ -28,21 +29,46 @@ public class SettingsService(IServiceScopeFactory scopeFactory) : IAppSettings
             return cached;
         }
 
+        if (Volatile.Read(ref _preloaded))
+        {
+            return null;
+        }
+
         var version = Interlocked.Read(ref _version);
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
 
         try
         {
-            var entry = await db.AppConfig.FirstOrDefaultAsync(c => c.Key == key, ct);
+            var entries = await db.AppConfig
+                .AsNoTracking()
+                .Select(c => new { c.Key, c.Value })
+                .ToListAsync(ct);
+
+            string? result = null;
             lock (_gate)
             {
                 if (_version == version)
                 {
-                    _cache.TryAdd(key, entry?.Value);
+                    foreach (var entry in entries)
+                    {
+                        _cache[entry.Key] = entry.Value;
+                    }
+
+                    Volatile.Write(ref _preloaded, true);
                 }
             }
-            return entry?.Value;
+
+            foreach (var entry in entries)
+            {
+                if (entry.Key == key)
+                {
+                    result = entry.Value;
+                    break;
+                }
+            }
+
+            return result;
         }
         catch (SqliteException ex) when (ex.SqliteErrorCode == 1 && ex.Message.Contains("no such table"))
         {
@@ -73,6 +99,7 @@ public class SettingsService(IServiceScopeFactory scopeFactory) : IAppSettings
             entry.Value = value;
         }
 
+        var succeeded = false;
         try
         {
             try
@@ -89,13 +116,30 @@ public class SettingsService(IServiceScopeFactory scopeFactory) : IAppSettings
                 raced.Value = value;
                 await db.SaveChangesAsync(ct);
             }
+
+            succeeded = true;
         }
         finally
         {
             lock (_gate)
             {
                 _version++;
-                _cache.TryRemove(key, out _);
+                if (succeeded)
+                {
+                    if (string.IsNullOrWhiteSpace(value))
+                    {
+                        _cache.TryRemove(key, out _);
+                    }
+                    else
+                    {
+                        _cache[key] = value;
+                    }
+                }
+                else
+                {
+                    Volatile.Write(ref _preloaded, false);
+                    _cache.TryRemove(key, out _);
+                }
             }
         }
     }
@@ -106,6 +150,7 @@ public class SettingsService(IServiceScopeFactory scopeFactory) : IAppSettings
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var keys = values.Select(v => v.Key).ToList();
+        var succeeded = false;
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -133,15 +178,34 @@ public class SettingsService(IServiceScopeFactory scopeFactory) : IAppSettings
 
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
+            succeeded = true;
         }
         finally
         {
             lock (_gate)
             {
                 _version++;
-                foreach (var key in keys)
+                if (succeeded)
                 {
-                    _cache.TryRemove(key, out _);
+                    foreach (var (key, value) in values)
+                    {
+                        if (string.IsNullOrWhiteSpace(value))
+                        {
+                            _cache.TryRemove(key, out _);
+                        }
+                        else
+                        {
+                            _cache[key] = value;
+                        }
+                    }
+                }
+                else
+                {
+                    Volatile.Write(ref _preloaded, false);
+                    foreach (var key in keys)
+                    {
+                        _cache.TryRemove(key, out _);
+                    }
                 }
             }
         }
@@ -153,6 +217,7 @@ public class SettingsService(IServiceScopeFactory scopeFactory) : IAppSettings
         lock (_gate)
         {
             _version++;
+            Volatile.Write(ref _preloaded, false);
             _cache.Clear();
         }
     }
