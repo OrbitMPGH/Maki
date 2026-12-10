@@ -1047,7 +1047,7 @@
 }
 
 /* Previous and next slide, at the screen's edges; the tap zones still work around them. On a phone
-   they drop to the bottom corners, clear of the text. */
+   they move to the bottom edge (below, after the narrow-screen block). */
 .rewind-nav {
   position: absolute;
   top: 50%;
@@ -1063,13 +1063,6 @@
 .rewind-nav[data-disabled] {
   background: transparent;
   color: rgba(255, 255, 255, 0.3);
-}
-@media (max-width: 36em) {
-  .rewind-nav {
-    top: auto;
-    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-    translate: none;
-  }
 }
 
 .rewind-slide {
@@ -1310,6 +1303,32 @@
   .rewind-slide .rewind-figure-pair {
     flex-direction: column;
     gap: 20px;
+  }
+}
+
+/* The slide keeps clear of Previous and Next: 12px edge + 44px button + 12px gap on each side. On a
+   phone the two sit together at the bottom left, opposite Pause and Close and above the progress
+   rail, and the slide's bottom padding clears them (the wall slide's lockup already sits higher). After the block above, so these win. */
+@media (min-width: 36.0625em) {
+  .rewind-overlay {
+    padding-inline: 68px;
+  }
+}
+@media (max-width: 36em) {
+  .rewind-nav {
+    top: auto;
+    bottom: 34px;
+    translate: none;
+  }
+  .rewind-nav[data-side='prev'] {
+    left: 8px;
+  }
+  .rewind-nav[data-side='next'] {
+    left: 56px;
+    right: auto;
+  }
+  .rewind-overlay {
+    padding-bottom: 90px;
   }
 }
 

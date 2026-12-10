@@ -126,10 +126,21 @@ export function RewindIntro({
   const slide = slides[index]
   const slideNumber = index + 1
   const slideCount = slides.length
+  const slideText = slide.spoken
   useEffect(() => {
-    const text = overlayRef.current?.querySelector('.rewind-slide')?.textContent ?? ''
-    setSpoken(`${t`Slide ${slideNumber} of ${slideCount}`}. ${text}`)
-  }, [t, slideNumber, slideCount])
+    setSpoken(`${t`Slide ${slideNumber} of ${slideCount}`}. ${slideText}`)
+  }, [t, slideNumber, slideCount, slideText])
+
+  // The last slide has no Pause button. If it had focus, focus would drop to the page behind the
+  // dialog, so it moves to Close. Only on arriving there: on open, focus belongs to the opener.
+  const wasLast = useRef(isLast)
+  useLayoutEffect(() => {
+    const arrived = isLast && !wasLast.current
+    wasLast.current = isLast
+    if (!arrived) return
+    const active = document.activeElement
+    if (!active || active === document.body || !overlayRef.current?.contains(active)) closeRef.current?.focus()
+  }, [isLast])
   // Keyed by what is drawn rather than by slide, so two slides on the same cover hold it instead of
   // flashing it out and back in.
   const backdropKey = slide.mosaic ? 'mosaic' : (slide.backdrop ?? 'none')
