@@ -45,6 +45,11 @@ export const MoveColumnsWithoutDragging: Story = {
     await userEvent.click(await within(dialog).findByRole('button', { name: `Move ${first} right` }))
     await waitFor(() => expect(names().slice(0, 2)).toEqual([second, first]))
     await expect(within(dialog).getByRole('button', { name: `Move ${second} left` })).toBeDisabled()
+    // From the keyboard: moving a column to the end keeps focus on it, on the arrow still enabled.
+    within(dialog).getByRole('button', { name: `Move ${first} left` }).focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(names().slice(0, 2)).toEqual([first, second]))
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: `Move ${first} right` })).toHaveFocus())
   },
 }
 

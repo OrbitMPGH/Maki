@@ -8417,6 +8417,10 @@ tr[data-muted] :is(img, svg, .mantine-Avatar-root):not(.mantine-ActionIcon-root 
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  /* A header tip button would be a tab stop with nothing to see; the labels stay for screen readers. */
+  .table-stack thead [tabindex] {
+    visibility: hidden;
+  }
   .table-stack tbody tr {
     --stack-gap: 10px;
     display: flex;
@@ -17001,18 +17005,19 @@ html[data-layout-no-anim] .layout-drop-slot {
 /* On a phone every segmented control may wrap, and the segments on a row share its width, so an
    option is never clipped past the card edge out of reach. */
 @media (max-width: 47.9375em) {
-  .mantine-SegmentedControl-root {
+  .mantine-SegmentedControl-root:not([data-orientation='vertical']) {
     flex-wrap: wrap;
     max-width: 100%;
   }
-  .mantine-SegmentedControl-control {
+  .mantine-SegmentedControl-root:not([data-orientation='vertical']) .mantine-SegmentedControl-control {
     flex: 1 1 auto;
   }
   .mantine-SegmentedControl-label {
     white-space: normal;
   }
   /* A divider would stand alone at the start of a wrapped row. */
-  .mantine-SegmentedControl-root[data-with-items-borders] .mantine-SegmentedControl-control::before {
+  .mantine-SegmentedControl-root[data-with-items-borders]:not([data-orientation='vertical'])
+    .mantine-SegmentedControl-control::before {
     background-color: transparent;
   }
 }

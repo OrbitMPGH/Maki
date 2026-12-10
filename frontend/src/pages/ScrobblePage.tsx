@@ -471,6 +471,15 @@ function ActivityLog({ data }: { data: ScrobbleStatus | undefined }) {
     if (v) setMore(v.scrollHeight - v.clientHeight - v.scrollTop > 1)
   }, [])
   useLayoutEffect(measure, [measure, data?.log.length])
+  // A rotation or a wider font reflows the lines without a scroll, so size changes measure too.
+  useEffect(() => {
+    const v = viewport.current
+    if (!v || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(v)
+    if (v.firstElementChild) ro.observe(v.firstElementChild)
+    return () => ro.disconnect()
+  }, [measure])
 
   return (
     <ScrollArea.Autosize

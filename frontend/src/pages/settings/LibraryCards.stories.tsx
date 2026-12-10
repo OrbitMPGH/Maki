@@ -70,6 +70,13 @@ export const RootFoldersLongPathOnPhone: Story = {
     const edge = canvasElement.querySelector('.settings-row')!.getBoundingClientRect().right
     await waitFor(() => expect(canvasElement.querySelector('.mono-value')!.getBoundingClientRect().right).toBeLessThanOrEqual(edge))
     await expect(remove.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
+    const copy = canvas.getByRole('button', { name: /^Copy C:\\Users/ })
+    await expect(copy.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
+    // The head gives way and the tail stays whole: the middle is what goes.
+    const head = canvasElement.querySelector<HTMLElement>('.mono-value-head')!
+    const tail = head.nextElementSibling as HTMLElement
+    await expect(head.scrollWidth).toBeGreaterThan(head.clientWidth)
+    await expect(tail.scrollWidth).toBeLessThanOrEqual(tail.clientWidth)
   },
 }
 
