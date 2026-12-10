@@ -203,7 +203,7 @@ public class OnnxPageUpscalerTests : OnnxPageUpscalerTestBase
         var span = _catalog.Get(UpscaleModelId.SpanS);
         var maki = _catalog.Get(UpscaleModelId.Maki2x);
 
-        Assert.Equal(6, OnnxPageUpscaler.MaxWorkers(tile, span));
+        Assert.Equal(2, OnnxPageUpscaler.MaxWorkers(tile, span));
         Assert.Equal(20, OnnxPageUpscaler.MaxWorkers(tile, maki));
         Assert.Equal(18, OnnxPageUpscaler.MaxWorkers(tile, maki, openVino: true));
         Assert.Equal(1, OnnxPageUpscaler.MaxWorkers(tile with { ContextWidth = 4000, ContextHeight = 4000 }, span));
@@ -220,10 +220,10 @@ public class OnnxPageUpscalerTests : OnnxPageUpscalerTestBase
         Assert.Equal(1, maki10.IntraOpThreads);
 
         var esrgan6 = OnnxPageUpscaler.TuneOnnxCpuChoice(EngineChoice.OnnxRuntime, esrgan, threads: 6);
-        Assert.Equal(1, esrgan6.IntraOpThreads);
+        Assert.Equal(3, esrgan6.IntraOpThreads);
 
         var esrgan8 = OnnxPageUpscaler.TuneOnnxCpuChoice(EngineChoice.OnnxRuntime, esrgan, threads: 8);
-        Assert.Equal(3, esrgan8.IntraOpThreads);
+        Assert.Equal(4, esrgan8.IntraOpThreads);
 
         var esrgan10 = OnnxPageUpscaler.TuneOnnxCpuChoice(EngineChoice.OnnxRuntime, esrgan, threads: 10);
         Assert.Equal(5, esrgan10.IntraOpThreads);

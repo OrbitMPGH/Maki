@@ -38,7 +38,7 @@ public sealed class OnnxPageUpscaler(
     /// and never exceeding <see cref="UpscaleRun.NarrowWorkers"/>) to <c>IntraOpNumThreads</c> with
     /// <c>EnableCpuMemArena = false</c> and <c>EnableMemoryPattern = true</c>.
     /// </summary>
-    internal const long HeavyOnnxWorkerBudgetBytes = 140L << 20;
+    internal const long HeavyOnnxWorkerBudgetBytes = 48L << 20;
 
     /// <summary>Upper bound on <c>IntraOpNumThreads</c> for tuned heavy ONNX CPU sessions.</summary>
     internal const int MaxHeavyIntraOpThreads = 8;
@@ -1350,8 +1350,6 @@ public sealed class OnnxPageUpscaler(
             }
 
             Task.WaitAll(started);
-            // Reusable worker threads do not exit at page end, so purge allocator dirty extents explicitly.
-            NativeHeap.PurgeAllocator();
         }
 
         ct.ThrowIfCancellationRequested();
