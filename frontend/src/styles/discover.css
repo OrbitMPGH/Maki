@@ -1290,6 +1290,7 @@
   .discover-hero .series-hero-art {
     background-size: cover;
     background-position: 70% 20%;
+    mask-image: linear-gradient(to top, transparent 0%, black 25%);
   }
 }
 @media (max-width: 35.9375em) {

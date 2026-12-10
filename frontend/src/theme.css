@@ -5448,15 +5448,20 @@ button.site-chip:hover {
 }
 
 /* 1. The art. The poster filled to a band four times its aspect ratio, so it is always a crop;
-      the blur is what stops that crop reading as a mistake. */
+      the blur is what stops that crop reading as a mistake, and hides the 3-4x upscale on a wide
+      window. The image starts 26% across the box (70% wide at 87%), so the mask fades it in there
+      rather than leaving its edge as a seam behind the scrim. */
 .series-hero-art {
   position: absolute;
   inset: -7%;
-  filter: saturate(0.95) contrast(1.05) brightness(0.82) blur(2px);
+  filter: saturate(0.95) contrast(1.05) brightness(0.82) blur(4px);
   background-position: 87% 20%;
   background-repeat: no-repeat;
   background-size: 70%;
-  mask-image: linear-gradient(to top, transparent 0%, black 25%);
+  mask-image:
+    linear-gradient(to right, transparent 26%, black 42%),
+    linear-gradient(to top, transparent 0%, black 25%);
+  mask-composite: intersect;
 }
 .series-hero-art-entering {
   animation: hero-backdrop-in var(--dur-slow) var(--ease) both;
