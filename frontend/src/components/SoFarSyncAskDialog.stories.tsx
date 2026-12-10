@@ -34,6 +34,14 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+/** The prompt as it first appears: a short two-choice question at the narrow dialog width. */
+export const Asking: Story = {
+  play: async ({ canvasElement }) => {
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
+    await expect(within(dialog).getByRole('button', { name: 'Send them' })).toBeVisible()
+  },
+}
+
 export const SendThem: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
