@@ -1860,6 +1860,7 @@ try
     builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
     builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
 
+    builder.Services.Configure<HostOptions>(o => o.ServicesStartConcurrently = true);
     var app = builder.Build();
     DataDiagnostics.Logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Maki.Data");
     app.Lifetime.ApplicationStopped.Register(() => SqliteStartup.Release(paths));
@@ -2010,7 +2011,10 @@ try
 
         // Anything read before the migration and the marker-gated repairs above may have changed
         // under the settings cache.
-        app.Services.GetRequiredService<SettingsService>().Invalidate();
+        if (pending.Count > 0 || freshDatabase)
+        {
+            app.Services.GetRequiredService<SettingsService>().Invalidate();
+        }
 
         // Providers build their sources from settings, so after the invalidate, and before Kestrel and
         // Quartz so a sync or a priority save never asks for one of them by name before it exists.

@@ -169,14 +169,17 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             .Select(p => p.ChapterId)
             .Distinct()
             .ToList();
-        var onDisk = partReadIds.Count == 0
+        var onDiskChapters = partReadIds.Count == 0
             ? []
-            : (await db.Chapters
+            : await db.Chapters
                 .AsNoTracking()
                 .Where(c => partReadIds.Contains(c.Id) && c.ChapterFileId != null)
-                .Select(c => c.Id)
-                .ToListAsync(ct))
-            .ToHashSet();
+                .Select(c => new { c.Id, c.Number, c.Volume, c.Title, c.IsOneShot })
+                .ToListAsync(ct);
+        var onDisk = onDiskChapters.Select(c => c.Id).ToHashSet();
+        var resumeLabels = onDiskChapters.ToDictionary(
+            c => c.Id,
+            c => ChapterLabel.For(c.Number, c.Volume, c.Title, c.IsOneShot));
 
         var resumable = recent
             .Where(p => !p.Completed && p.UnreadAt == null && p.PageIndex > 0 && onDisk.Contains(p.ChapterId))
@@ -207,9 +210,6 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             .Where(s => seriesIds.Contains(s.Id))
             .Select(s => new { s.Id, s.Title, s.CoverPath, s.LastMetadataRefresh, s.ContentRating })
             .ToDictionaryAsync(s => s.Id, ct);
-
-        var resumeLabels = await ChapterLabelsAsync(
-            candidates.Where(c => !c.Completed && resumable.ContainsKey(c.ChapterId)).Select(c => c.ChapterId).ToList(), ct);
 
         // Resolved a chunk at a time, in the same newest-first order, so the chapter lists of the
         // later candidates are only read when the list is still short of `limit`.
@@ -540,6 +540,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             });
         }
 
+        var dumpPresentTask = mangaBakaStore.IsAvailableAsync(ct);
         var followingJson = await userSettings.GetAsync(SettingKeys.DiscoverFollowing, ct);
         var sections = layout.Sections ?? [];
         bool On(string key) => sections.FirstOrDefault(s => s.Key == key)?.Enabled ?? false;
@@ -548,7 +549,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         var glanceOn = continueOn && (continueSection?.Options?.TryGetValue(HomeHeroOptions.Glance, out var g) == true
             ? g
             : HomeHeroOptions.ContinueDefaults[HomeHeroOptions.Glance]);
-        var dumpPresent = await mangaBakaStore.IsAvailableAsync(ct);
+        var dumpPresent = await dumpPresentTask;
 
         var followingSpec = dumpPresent && On(HomeSections.Following)
             ? FollowedCreatorsSpec.Parse(followingJson)
@@ -640,25 +641,6 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             followingFeed = CompletedOrNull(followingFeedTask),
             shortlistIds,
         });
-    }
-
-    /// <summary>Labels for a set of chapter ids, in one query.</summary>
-    private async Task<Dictionary<int, string>> ChapterLabelsAsync(
-        IReadOnlyCollection<int> chapterIds, CancellationToken ct)
-    {
-        if (chapterIds.Count == 0)
-        {
-            return [];
-        }
-
-        return (await db.Chapters
-                .AsNoTracking()
-                .Where(c => chapterIds.Contains(c.Id))
-                .Select(c => new { c.Id, c.Number, c.Volume, c.Title, c.IsOneShot })
-                .ToListAsync(ct))
-            .ToDictionary(
-                c => c.Id,
-                c => ChapterLabel.For(c.Number, c.Volume, c.Title, c.IsOneShot));
     }
 
 }
