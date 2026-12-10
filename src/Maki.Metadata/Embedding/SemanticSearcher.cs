@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -722,97 +723,101 @@ public class SemanticSearcher(
         var denseHeap = canDense ? new TopRowHeap<float>(heapCap) : null;
         var tagHeap = hasTags ? new TopRowHeap<double>(heapCap) : null;
 
-        const int chunkRows = 4096;
-        var denseChunk = canDense ? SohPools.Floats.Rent(chunkRows) : null;
-        var tagChunk = hasTags ? SohPools.Doubles.Rent(chunkRows) : null;
+        var tagMaskLen = 0;
+        var maxTagId = 0;
+        if (hasTags)
+        {
+            foreach (var entry in tagEntries)
+            {
+                if (entry.Id > maxTagId)
+                {
+                    maxTagId = entry.Id;
+                }
+            }
+
+            if (maxTagId is >= 0 and < 4096)
+            {
+                tagMaskLen = (maxTagId >> 6) + 1;
+            }
+        }
+
+        ulong[]? tagMask = tagMaskLen > 0 ? new ulong[tagMaskLen] : null;
+        if (tagMask is not null)
+        {
+            foreach (var entry in tagEntries)
+            {
+                tagMask[entry.Id >> 6] |= 1UL << (entry.Id & 63);
+            }
+        }
+
         var scoredCount = 0;
+        var gate = new object();
         var parallelOpts = new ParallelOptions { CancellationToken = ct };
 
-        try
-        {
-            for (var chunkStart = 0; chunkStart < index.Count; chunkStart += chunkRows)
+        Parallel.ForEach(
+            Partitioner.Create(0, index.Count, 4096),
+            parallelOpts,
+            () => (
+                Dense: canDense ? new TopRowHeap<float>(heapCap) : null,
+                Tags: hasTags ? new TopRowHeap<double>(heapCap) : null,
+                Scored: 0),
+            (range, _, local) =>
             {
-                var chunkLen = Math.Min(chunkRows, index.Count - chunkStart);
-                var blockCount = (chunkLen + 63) >> 6;
-                Parallel.For(0, blockCount, parallelOpts, b =>
+                Span<sbyte> unpacked = canDense
+                    ? (dim <= 1024 ? stackalloc sbyte[dim] : new sbyte[dim])
+                    : default;
+                var wideSpan = wideQuery.AsSpan();
+                var tagMaskSpan = tagMask is not null ? tagMask.AsSpan() : default;
+                for (var row = range.Item1; row < range.Item2; row++)
                 {
-                    var localStart = b << 6;
-                    var blockLen = Math.Min(64, chunkLen - localStart);
-                    Span<sbyte> unpacked = canDense
-                        ? (dim <= 1024 ? stackalloc sbyte[dim] : new sbyte[dim])
-                        : default;
-                    var wideSpan = wideQuery.AsSpan();
-                    for (var i = 0; i < blockLen; i++)
+                    if (!index.Matches(row, plan))
                     {
-                        var localRow = localStart + i;
-                        var row = chunkStart + localRow;
-                        if (index.Matches(row, plan))
-                        {
-                            if (denseChunk is not null)
-                            {
-                                index.UnpackRow(row, unpacked);
-                                denseChunk[localRow] = EmbeddingMath.QuantizedDotShortSbyte(
-                                    wideSpan, queryScale, unpacked, index.ScaleAt(row));
-                            }
-
-                            if (tagChunk is not null)
-                            {
-                                tagChunk[localRow] = ScoreAgainstQueryTagsFast(index.TagsAt(row), tagEntries, tagNorm);
-                            }
-                        }
-                        else
-                        {
-                            if (denseChunk is not null)
-                            {
-                                denseChunk[localRow] = float.NegativeInfinity;
-                            }
-
-                            if (tagChunk is not null)
-                            {
-                                tagChunk[localRow] = 0;
-                            }
-                        }
+                        continue;
                     }
-                });
 
-                if (denseChunk is not null)
-                {
-                    for (var localRow = 0; localRow < chunkLen; localRow++)
+                    if (local.Dense is not null)
                     {
-                        var score = denseChunk[localRow];
-                        if (!float.IsNegativeInfinity(score))
+                        index.UnpackRow(row, unpacked);
+                        var score = EmbeddingMath.QuantizedDotShortSbyte(
+                            wideSpan, queryScale, unpacked, index.ScaleAt(row));
+                        local.Dense.Offer(score, row);
+                    }
+
+                    if (local.Tags is not null)
+                    {
+                        var tagScore = ScoreAgainstQueryTagsFast(index.TagsAt(row), tagEntries, tagNorm, tagMaskSpan);
+                        if (tagScore > 0)
                         {
-                            denseHeap!.Offer(score, chunkStart + localRow);
+                            local.Scored++;
+                            local.Tags.Offer(tagScore, row);
                         }
                     }
                 }
 
-                if (tagChunk is not null)
+                return local;
+            },
+            local =>
+            {
+                lock (gate)
                 {
-                    for (var localRow = 0; localRow < chunkLen; localRow++)
+                    if (local.Dense is not null)
                     {
-                        var score = tagChunk[localRow];
-                        if (score > 0)
+                        foreach (var (row, score) in local.Dense.DrainPairsDescending())
                         {
-                            scoredCount++;
-                            tagHeap!.Offer(score, chunkStart + localRow);
+                            denseHeap!.Offer(score, row);
+                        }
+                    }
+
+                    if (local.Tags is not null)
+                    {
+                        scoredCount += local.Scored;
+                        foreach (var (row, score) in local.Tags.DrainPairsDescending())
+                        {
+                            tagHeap!.Offer(score, row);
                         }
                     }
                 }
-            }
-        }
-        finally
-        {
-            if (denseChunk is not null)
-            {
-                SohPools.Floats.Return(denseChunk);
-            }
-
-            if (tagChunk is not null)
-            {
-                SohPools.Doubles.Return(tagChunk);
-            }
-        }
+            });
 
         if (hasTags && logger.IsEnabled(LogLevel.Debug))
         {
@@ -832,7 +837,8 @@ public class SemanticSearcher(
     private static double ScoreAgainstQueryTagsFast(
         ReadOnlySpan<byte> candidateBlob,
         (int Id, double Wanted, double Idf)[] entries,
-        double profileNorm)
+        double profileNorm,
+        ReadOnlySpan<ulong> tagMask)
     {
         if (candidateBlob.Length == 0 || candidateBlob.Length % TagMath.EntrySize != 0)
         {
@@ -840,9 +846,19 @@ public class SemanticSearcher(
         }
 
         var dot = 0.0;
+        var hasMask = !tagMask.IsEmpty;
         for (var i = 0; i < candidateBlob.Length; i += TagMath.EntrySize)
         {
             var id = BinaryPrimitives.ReadInt32LittleEndian(candidateBlob[i..]);
+            if (hasMask)
+            {
+                var wordIdx = id >> 6;
+                if ((uint)wordIdx >= (uint)tagMask.Length || (tagMask[wordIdx] & (1UL << (id & 63))) == 0)
+                {
+                    continue;
+                }
+            }
+
             for (var j = 0; j < entries.Length; j++)
             {
                 if (entries[j].Id == id)
@@ -1055,6 +1071,47 @@ public class SemanticSearcher(
         if (string.IsNullOrWhiteSpace(json))
         {
             return [];
+        }
+
+        var span = json.AsSpan().Trim();
+        if (span.Length == 2 && span[0] == '[' && span[1] == ']')
+        {
+            return [];
+        }
+
+        if (span.IndexOf('\\') < 0 && span.Length >= 2 && span[0] == '[' && span[^1] == ']')
+        {
+            var list = new List<string>(4);
+            var i = 1;
+            while (i < span.Length - 1)
+            {
+                while (i < span.Length - 1 && (span[i] == ' ' || span[i] == ',' || span[i] == '\t' || span[i] == '\r' || span[i] == '\n'))
+                {
+                    i++;
+                }
+
+                if (i >= span.Length - 1 || span[i] != '"')
+                {
+                    list = null;
+                    break;
+                }
+
+                var start = ++i;
+                var endOffset = span[start..].IndexOf('"');
+                if (endOffset < 0)
+                {
+                    list = null;
+                    break;
+                }
+
+                list.Add(span.Slice(start, endOffset).ToString());
+                i = start + endOffset + 1;
+            }
+
+            if (list is not null)
+            {
+                return list;
+            }
         }
 
         try

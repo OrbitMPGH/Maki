@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Maki.Core.Entities;
 using Maki.Core.Security;
 using Maki.Data;
@@ -88,10 +89,14 @@ public class RecentActivityRailService(
     /// rather than an empty rail so the client can leave the row out entirely instead of rendering a
     /// heading over nothing.
     /// </returns>
+    private sealed record CachedRecentSeeds(string Key, DateTime BuiltAt, IReadOnlyList<RecentSeed> Seeds);
+    private static readonly TimeSpan SeedsCacheFor = TimeSpan.FromSeconds(60);
+    private readonly ConcurrentDictionary<long, CachedRecentSeeds> _seedsCache = new();
+
     public async Task<DiscoverRail?> GetAsync(
         ICurrentUser scope, bool refresh, CancellationToken ct = default)
     {
-        var seeds = await RecentSeedsAsync(scope, ct);
+        var seeds = await GetSeedsCachedAsync(scope, refresh, ct);
         if (seeds.Count == 0)
         {
             return null;
@@ -204,6 +209,33 @@ public class RecentActivityRailService(
     /// folder the caller can no longer see must neither seed the rail nor be named in its subtitle.
     /// </para>
     /// </summary>
+    private async Task<IReadOnlyList<RecentSeed>> GetSeedsCachedAsync(
+        ICurrentUser scope, bool refresh, CancellationToken ct)
+    {
+        if (scope.UserId <= 0)
+        {
+            return [];
+        }
+
+        var key = $"{scope.MaxContentRating}|{(scope.AllRootFolders ? 1 : 0)}";
+        if (!refresh
+            && _seedsCache.TryGetValue(scope.UserId, out var cached)
+            && string.Equals(cached.Key, key, StringComparison.Ordinal)
+            && DateTime.UtcNow - cached.BuiltAt < SeedsCacheFor)
+        {
+            return cached.Seeds;
+        }
+
+        var seeds = await RecentSeedsAsync(scope, ct);
+        if (_seedsCache.Count >= 64)
+        {
+            _seedsCache.Clear();
+        }
+
+        _seedsCache[scope.UserId] = new CachedRecentSeeds(key, DateTime.UtcNow, seeds);
+        return seeds;
+    }
+
     private async Task<IReadOnlyList<RecentSeed>> RecentSeedsAsync(
         ICurrentUser scope, CancellationToken ct)
     {

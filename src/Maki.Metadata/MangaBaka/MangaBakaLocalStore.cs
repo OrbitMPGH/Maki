@@ -523,7 +523,8 @@ public class MangaBakaLocalStore(
         int limit,
         CancellationToken ct)
     {
-        using var cmd = BuildMatchCommand(conn, "s.id", match, allowed, restrictToIds, limit);
+        var source = MangaBakaDumpService.BrowseSource(conn);
+        using var cmd = BuildMatchCommand(conn, source, "s.id", match, allowed, restrictToIds, limit);
         var results = new List<long>();
         using var reader = await cmd.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
@@ -536,6 +537,7 @@ public class MangaBakaLocalStore(
 
     private SqliteCommand BuildMatchCommand(
         SqliteConnection conn,
+        string tableName,
         string selectColumns,
         string match,
         IReadOnlyList<string> allowed,
@@ -566,7 +568,7 @@ public class MangaBakaLocalStore(
                 WHERE {MangaBakaDumpService.SearchTableName} MATCH $query
                 GROUP BY series_id
             ) m
-            JOIN series s ON s.id = m.series_id
+            JOIN {tableName} s ON s.id = m.series_id
             WHERE s.type != 'novel'
               AND {restriction}
               AND {(allowed.Count < ContentRating.All.Length ? $"s.content_rating IN ({string.Join(",", allowedNames)})" : "1=1")}
@@ -593,6 +595,7 @@ public class MangaBakaLocalStore(
     {
         using var cmd = BuildMatchCommand(
             conn,
+            "series",
             $"s.id, {DisplayTitleSql("s")}, s.cover_raw_url, s.year, s.status, s.description, s.total_chapters",
             match, allowed, restrictToIds, limit);
 
