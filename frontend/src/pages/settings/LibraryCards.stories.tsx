@@ -52,6 +52,34 @@ export const RootFolders: Story = {
   },
 }
 
+/** A long path on a phone loses its middle and keeps its copy button inside the row. */
+export const RootFoldersLongPathOnPhone: Story = {
+  parameters: {
+    viewport: { defaultViewport: 'mobile1' },
+    msw: settingsMsw(
+      http.get(api('/rootfolder'), () =>
+        HttpResponse.json([
+          { id: 1, path: 'C:\\Users\\reader\\Documents\\Comics\\Maki\\library-shelf\\manga', freeSpace: 842_000_000_000, accessible: true },
+        ]),
+      ),
+    ),
+  },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas, canvasElement }) => {
+    const remove = await canvas.findByRole('button', { name: 'Remove root folder' })
+    const edge = canvasElement.querySelector('.settings-row')!.getBoundingClientRect().right
+    await waitFor(() => expect(canvasElement.querySelector('.mono-value')!.getBoundingClientRect().right).toBeLessThanOrEqual(edge))
+    await expect(remove.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
+    const copy = canvas.getByRole('button', { name: /^Copy C:\\Users/ })
+    await expect(copy.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
+    // The head gives way and the tail stays whole: the middle is what goes.
+    const head = canvasElement.querySelector<HTMLElement>('.mono-value-head')!
+    const tail = head.nextElementSibling as HTMLElement
+    await expect(head.scrollWidth).toBeGreaterThan(head.clientWidth)
+    await expect(tail.scrollWidth).toBeLessThanOrEqual(tail.clientWidth)
+  },
+}
+
 export const RootFoldersEmpty: Story = {
   parameters: { msw: settingsMsw(http.get(api('/rootfolder'), () => HttpResponse.json([]))) },
   play: async ({ canvas }) => {

@@ -74,6 +74,21 @@ export const ScheduledJobs: Story = {
   },
 }
 
+
+/** On a phone every job keeps its Run now, with how often it repeats and its last and next run under the name. */
+export const ScheduledJobsOnPhone: Story = {
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas, userEvent }) => {
+    const row = (await canvas.findByText('Housekeeping')).closest('tr') as HTMLElement
+    const run = within(row).getByRole('button', { name: /^Run now: / })
+    await expect(run.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
+    await expect(within(row).getByText(/^in /)).toBeVisible()
+    await userEvent.click(run)
+    await expect(await within(row.ownerDocument.body).findByText('Started Housekeeping')).toBeVisible()
+  },
+}
+
 export const RunHeavyJobAsksFirst: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Show all 9 jobs' }))

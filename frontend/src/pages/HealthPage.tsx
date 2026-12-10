@@ -4074,7 +4074,7 @@ function ScheduledPanel() {
       ) : (
         <Panel p={0} className="table-panel">
           <Table.ScrollContainer minWidth={760}>
-            <Table className="panel-table" layout="fixed">
+            <Table className="panel-table table-stack health-jobs-table" layout="fixed">
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>
@@ -4101,7 +4101,7 @@ function ScheduledPanel() {
                   const path = `/scheduled/${encodeURIComponent(job.group)}/${encodeURIComponent(job.name)}/run`
                   return (
                     <Table.Tr key={`${job.group}.${job.name}`}>
-                      <Table.Td>
+                      <Table.Td data-stack="lead">
                         <Text size="sm" c="var(--ink-hi)" fw={600} truncate>
                           {job.label}
                         </Text>
@@ -4111,7 +4111,7 @@ function ScheduledPanel() {
                           {job.intervalSeconds ? <RepeatLabel seconds={job.intervalSeconds} /> : <Trans>On demand</Trans>}
                         </Text>
                       </Table.Td>
-                      <Table.Td>
+                      <Table.Td data-label={t`Last run`}>
                         <Text size="sm" c={job.lastFailed ? 'var(--danger)' : 'var(--ink-3)'} truncate>
                           {job.lastRunUtc ? (
                             <Tooltip
@@ -4129,7 +4129,7 @@ function ScheduledPanel() {
                           )}
                         </Text>
                       </Table.Td>
-                      <Table.Td>
+                      <Table.Td data-label={job.running || job.paused || !job.nextRunUtc ? undefined : t`Next run`}>
                         <Text size="sm" c="var(--ink-3)" truncate>
                           {job.running ? (
                             <StatusDot tone="info" live>
@@ -4144,7 +4144,7 @@ function ScheduledPanel() {
                           )}
                         </Text>
                       </Table.Td>
-                      <Table.Td ta="right">
+                      <Table.Td ta="right" data-stack="end">
                         {!job.running && (
                           <RunNowButton
                             label={job.label}

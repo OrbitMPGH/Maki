@@ -18563,6 +18563,14 @@ msgstr "将 {label} 上移"
 msgid "Move {name} down"
 msgstr "将 {name} 下移"
 
+#: src/components/SourceCompareModal.tsx
+msgid "Move {name} left"
+msgstr ""
+
+#: src/components/SourceCompareModal.tsx
+msgid "Move {name} right"
+msgstr ""
+
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
 msgid "Move {name} up"
@@ -26501,9 +26509,8 @@ msgid "Saved filters"
 msgstr "已保存的筛选条件"
 
 #: src/pages/settings/LogsSection.tsx
-#, fuzzy
-msgid "Saved in <0>{logDir}</0>"
-msgstr "已保存在 <0>{logDir}</0> 中"
+msgid "Saved in <0/>"
+msgstr ""
 
 #: src/components/rails/CustomRailEditor.tsx
 #, fuzzy

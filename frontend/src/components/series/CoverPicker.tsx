@@ -119,7 +119,7 @@ function PagePick({ seriesId, busy, onPick }: PickProps & { seriesId: number }) 
   }
 
   return (
-    <Group align="flex-end" gap="sm" wrap="nowrap">
+    <Group align="flex-end" gap="sm" className="cover-pick-row">
       {thumb && (
         <img
           src={thumb}
@@ -128,7 +128,7 @@ function PagePick({ seriesId, busy, onPick }: PickProps & { seriesId: number }) 
         />
       )}
       <Select
-        style={{ flex: 1 }}
+        className="cover-pick-main"
         size="xs"
         label={t`Chapter`}
         searchable
@@ -202,8 +202,8 @@ function SourcePick({ seriesId, busy, onPick }: PickProps & { seriesId: number }
   }
 
   return (
-    <Group align="flex-end" gap="sm" wrap="nowrap">
-      <Select style={{ flex: 1 }} size="xs" label={t`Source`} data={usable} value={chosen} onChange={setMappingId} allowDeselect={false} />
+    <Group align="flex-end" gap="sm" className="cover-pick-row">
+      <Select className="cover-pick-main" size="xs" label={t`Source`} data={usable} value={chosen} onChange={setMappingId} allowDeselect={false} />
       <Button
         size="xs"
         variant="default"
@@ -224,9 +224,9 @@ function UrlPick({ busy, onPick }: PickProps) {
 
   return (
     <Stack gap={4}>
-      <Group align="flex-end" gap="sm" wrap="nowrap">
+      <Group align="flex-end" gap="sm" className="cover-pick-row">
         <TextInput
-          style={{ flex: 1 }}
+          className="cover-pick-main"
           size="xs"
           label={t`Image URL`}
           placeholder="https://"

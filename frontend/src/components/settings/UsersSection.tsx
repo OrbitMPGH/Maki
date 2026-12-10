@@ -229,7 +229,7 @@ export function UsersSection() {
         </div>
       ) : (
         <Table.ScrollContainer minWidth={576}>
-          <Table className="panel-table ops-table users-table">
+          <Table className="panel-table ops-table users-table table-stack">
             <Table.Thead>
               <Table.Tr>
                 <Table.Th><Trans>User</Trans></Table.Th>
@@ -243,7 +243,7 @@ export function UsersSection() {
               {phase === 'pending' &&
                 Array.from({ length: 3 }, (_, r) => (
                   <Table.Tr key={r} aria-hidden>
-                    <Table.Td>
+                    <Table.Td data-stack="lead">
                       <Group gap={10} wrap="nowrap">
                         <Skeleton circle h={28} w={28} />
                         <Skeleton h={10} w={r === 1 ? 72 : 104} />
@@ -252,7 +252,7 @@ export function UsersSection() {
                     <Table.Td><Skeleton h={10} w={88} /></Table.Td>
                     <Table.Td><Skeleton h={10} w={40} /></Table.Td>
                     <Table.Td><Skeleton h={10} w={64} /></Table.Td>
-                    <Table.Td />
+                    <Table.Td data-stack="end" />
                   </Table.Tr>
                 ))}
               {users?.map((user) => {
@@ -261,7 +261,7 @@ export function UsersSection() {
                 const rating = contentRatingVisual(user.maxContentRating)
                 return (
                   <Table.Tr key={user.id} data-muted={user.disabled || undefined}>
-                    <Table.Td>
+                    <Table.Td data-stack="lead">
                       <Group gap={10} wrap="nowrap">
                         <span className="user-avatar" aria-hidden>
                           {name.charAt(0).toUpperCase()}
@@ -301,10 +301,10 @@ export function UsersSection() {
                         </Text>
                       )}
                     </Table.Td>
-                    <Table.Td c="var(--ink-3)">
+                    <Table.Td c="var(--ink-3)" data-label={t`Last sign-in`}>
                       {user.lastLoginAt ? <TimeAgo value={user.lastLoginAt} /> : <Trans>Never</Trans>}
                     </Table.Td>
-                    <Table.Td ta="right">
+                    <Table.Td ta="right" data-stack="end">
                       <Group gap={2} justify="flex-end" wrap="nowrap">
                         <ActionIcon
                           variant="subtle"

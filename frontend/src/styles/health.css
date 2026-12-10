@@ -321,3 +321,14 @@
     margin-left: 0;
   }
 }
+
+/* Scheduled jobs on a phone: the job name and Run now, then how often it repeats and its last and
+   next run on the line under it. */
+@media (max-width: 47.9375em) {
+  .health-jobs-table {
+    --stack-end: 6.5rem;
+  }
+  .health-jobs-table tbody td:not([data-stack]) .mantine-Text-root {
+    font-size: var(--type-meta);
+  }
+}

@@ -208,7 +208,7 @@ import {
 import { showBulkRestoreQueued, showRestoreResult } from '../components/series/restoreToast'
 import {
   DensityMenuItems,
-  LIBRARY_POSTER_COLS_BY_DENSITY,
+  POSTER_COLS_BY_DENSITY,
   readStored,
   ToolbarMenuButton,
   ViewModeToggle,
@@ -2375,7 +2375,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       )
     }
     return (
-      <SimpleGrid ref={innerRef} cols={LIBRARY_POSTER_COLS_BY_DENSITY[density]} spacing="md">
+      <SimpleGrid ref={innerRef} cols={POSTER_COLS_BY_DENSITY[density]} spacing="md">
         {items.map((s, idx) =>
           archivedScope ? (
             <ArchivedSeriesCard
@@ -3744,7 +3744,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           <PosterSkeletons
             density={density}
             viewMode={shownView === 'grid' ? 'grid' : 'list'}
-            colsByDensity={LIBRARY_POSTER_COLS_BY_DENSITY}
+            colsByDensity={POSTER_COLS_BY_DENSITY}
           />
         ))}
       {error && (

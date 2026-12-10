@@ -45,7 +45,7 @@ import { ListError, listState } from '../ui/ListState'
 import { Rail } from '../ui/Rail'
 import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
-import { DensityMenu, LIBRARY_POSTER_COLS_BY_DENSITY, useDensityPref } from '../ui/viewPrefs'
+import { DensityMenu, POSTER_COLS_BY_DENSITY, useDensityPref } from '../ui/viewPrefs'
 import type { CustomRailDraft } from './CustomRailEditor'
 import { retryableLazy } from '../../lib/retryableLazy'
 import { ensureCatalogGroup } from '../../i18n'
@@ -269,7 +269,7 @@ function LibraryRailModal({ rail, onClose }: { rail: CustomRail; onClose: () => 
   const { byId, seriesQuery } = useSeriesById()
   const readTracking = useReadTracking()
   const { density, setDensity } = useDensityPref('custom-rail-expand')
-  const cols = LIBRARY_POSTER_COLS_BY_DENSITY[density]
+  const cols = POSTER_COLS_BY_DENSITY[density]
   const series = byId ? (data?.seriesIds ?? []).map((id) => byId.get(id)).filter((s): s is SeriesDto => s != null) : []
   const count = series.length
   // The rail's ids and the library both have to land; whichever failed is the one Retry asks again.

@@ -525,9 +525,11 @@
   min-width: 0;
   flex: 1;
 }
+/* The group name is the one thing that says what the list is, so it gets three lines before it is
+   cut, and the line under it wraps rather than ending mid-word. */
 .discover-cohort-title {
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   margin: 0;
   overflow: hidden;
@@ -538,11 +540,8 @@
   line-height: 1.15;
 }
 .discover-cohort-sub {
-  overflow: hidden;
   color: var(--ink-3);
   font-size: var(--type-meta);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .discover-cohort-label {
   flex: none;

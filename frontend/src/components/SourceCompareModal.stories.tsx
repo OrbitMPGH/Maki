@@ -34,6 +34,25 @@ export const ThreeSources: Story = {
   },
 }
 
+
+/** Move left and right set the order without a drag, for touch and the keyboard. */
+export const MoveColumnsWithoutDragging: Story = {
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await dialogOf(canvasElement)
+    await within(dialog).findByText('Source A')
+    const names = () => [...dialog.querySelectorAll('.compare-panel')].map((p) => p.querySelector('[data-truncate]')?.textContent)
+    const [first, second] = names()
+    await userEvent.click(await within(dialog).findByRole('button', { name: `Move ${first} right` }))
+    await waitFor(() => expect(names().slice(0, 2)).toEqual([second, first]))
+    await expect(within(dialog).getByRole('button', { name: `Move ${second} left` })).toBeDisabled()
+    // From the keyboard: moving a column to the end keeps focus on it, on the arrow still enabled.
+    within(dialog).getByRole('button', { name: `Move ${first} left` }).focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(names().slice(0, 2)).toEqual([first, second]))
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: `Move ${first} right` })).toHaveFocus())
+  },
+}
+
 export const RevealSourceNames: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const dialog = await dialogOf(canvasElement)

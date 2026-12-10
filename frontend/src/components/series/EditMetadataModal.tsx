@@ -239,7 +239,7 @@ export function EditMetadataModal({
           <Trans>A field you save is locked, so metadata refreshes leave it alone. It applies to everyone who can see this series.</Trans>
         </ModalNote>
 
-        <Group align="flex-start" gap="md" wrap="nowrap" mt="xs">
+        <Group align="flex-start" gap="md" mt="xs">
           {series.coverUrl && (
             <img
               src={series.coverUrl}
@@ -253,7 +253,7 @@ export function EditMetadataModal({
               }}
             />
           )}
-          <Stack gap={4} style={{ flex: 1 }}>
+          <Stack gap={4} className="cover-pick-panel">
             <Text size="sm" fw={500}>
               {fieldLabel('cover', <Trans>Poster</Trans>)}
             </Text>

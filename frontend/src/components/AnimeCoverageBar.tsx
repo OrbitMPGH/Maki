@@ -287,6 +287,14 @@ export function AnimeCoverageBar({
         </div>
 
         <Group gap={14} mt={10} wrap="wrap">
+          {readPct !== null && (
+              <Group gap={6} wrap="nowrap" className="anime-coverage-legend-you">
+                <span className="anime-coverage-swatch-you" />
+                <Text size="xs" c="var(--ink-2)" className="tnum">
+                  <Trans>You: ch. {readChapter}</Trans>
+                </Text>
+              </Group>
+          )}
           {kindsPresent.map((k) => (
               <Group key={k} gap={6} wrap="nowrap">
                 <span className="anime-coverage-swatch" data-kind={k} />

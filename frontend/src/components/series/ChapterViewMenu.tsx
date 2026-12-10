@@ -42,7 +42,7 @@ export function ChapterViewMenu({ sortKey, onSortKey, hidden, onToggleColumn, gr
             <IconColumns size={16} />
           </ActionIcon>
         </Popover.Target>
-        <Popover.Dropdown p="sm" maw={280}>
+        <Popover.Dropdown p="sm" maw="min(280px, calc(100vw - 2rem))">
           <Stack gap="md">
             <Radio.Group
                 label={<Trans>Sort by</Trans>}

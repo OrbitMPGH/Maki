@@ -39,6 +39,26 @@ export const UserList: Story = {
   },
 }
 
+
+/** On a phone each account is a stacked row: badges whole and both actions inside the panel. */
+export const UserListOnPhone: Story = {
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas, canvasElement }) => {
+    const disabled = await canvas.findByText('Disabled')
+    await expect(disabled).toBeVisible()
+    // The table fits its scroll box, so nothing sits off to the side waiting for a sideways scroll.
+    const table = canvasElement.querySelector<HTMLElement>('.users-table')!
+    await expect(table.scrollWidth).toBeLessThanOrEqual(table.parentElement!.clientWidth)
+    const edge = window.innerWidth
+    await expect(disabled.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
+    const actions = await canvas.findAllByRole('button', { name: /^(Edit|Delete) / })
+    for (const button of actions) await expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
+    // The header row is hidden here, so each stacked value names its column through data-label.
+    await expect(table.querySelectorAll('tbody td[data-label="Last sign-in"]').length).toBe(users.length)
+  },
+}
+
 export const Loading: Story = {
   parameters: { msw: settingsMsw(http.get(api('/users'), () => neverResolve())) },
   play: async ({ canvas }) => {

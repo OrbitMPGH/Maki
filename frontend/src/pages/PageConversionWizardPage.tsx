@@ -311,7 +311,7 @@ function Plan({
 
       <div className="pc-plan-footer">
         <FooterSummary on={!!format} estimate={estimate} />
-        <Group gap="sm" wrap="nowrap">
+        <Group gap="sm" justify="flex-end" ml="auto">
           {format && (estimate.result || estimate.broken || estimate.startFailed) && (
             <Button variant="subtle" onClick={() => setDetailsOpen(true)}>
               <Trans>Details</Trans>
