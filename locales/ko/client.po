@@ -18630,6 +18630,14 @@ msgstr "{label} 위로 이동"
 msgid "Move {name} down"
 msgstr "{name}을(를) 아래로 이동"
 
+#: src/components/SourceCompareModal.tsx
+msgid "Move {name} left"
+msgstr ""
+
+#: src/components/SourceCompareModal.tsx
+msgid "Move {name} right"
+msgstr ""
+
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
 msgid "Move {name} up"
@@ -26592,9 +26600,8 @@ msgid "Saved filters"
 msgstr "저장된 필터"
 
 #: src/pages/settings/LogsSection.tsx
-#, fuzzy
-msgid "Saved in <0>{logDir}</0>"
-msgstr "<0>{logDir}</0>에 저장됨"
+msgid "Saved in <0/>"
+msgstr ""
 
 #: src/components/rails/CustomRailEditor.tsx
 #, fuzzy

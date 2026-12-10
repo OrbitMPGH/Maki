@@ -30,6 +30,19 @@ export const WithGoals: Story = {
   },
 }
 
+
+/** On a phone the period control wraps, so a yearly goal can still be picked. */
+export const WithGoalsOnPhone: Story = {
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas, userEvent }) => {
+    const yearly = await canvas.findByText('Every year')
+    await expect(yearly.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
+    await userEvent.click(yearly)
+    await waitFor(() => expect(canvas.getByRole('radio', { name: 'Every year' })).toBeChecked())
+  },
+}
+
 export const TrackingOff: Story = {
   parameters: {
     msw: settingsMsw(http.get(api('/progress/settings'), () => HttpResponse.json({ ...progressSettings, enabled: false }))),

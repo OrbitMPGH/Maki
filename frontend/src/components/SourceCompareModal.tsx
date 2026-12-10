@@ -258,6 +258,22 @@ export function SourceCompareModal({
     setHoverIndex(Math.min(Math.max(raw, 0), panels.length - 1))
   }
 
+  /** The touch and keyboard path to the same order the drag sets: one place left or right. */
+  function moveColumn(from: number, delta: -1 | 1, name: string) {
+    const to = from + delta
+    if (to < 0 || to >= panels.length) return
+    const next = panels.map((p) => p.mappingId)
+    ;[next[from], next[to]] = [next[to], next[from]]
+    setOrder(next)
+    setRanked(true)
+    // Keep focus on the moved column. At an end the pressed arrow turns disabled, so the other one takes it.
+    const atEnd = delta < 0 ? to === 0 : to === panels.length - 1
+    const label = (delta < 0) !== atEnd ? t`Move ${name} left` : t`Move ${name} right`
+    requestAnimationFrame(() => {
+      rowRef.current?.querySelector<HTMLElement>(`.compare-moves [aria-label="${CSS.escape(label)}"]`)?.focus()
+    })
+  }
+
   function commitDrag() {
     if (dragFromIndex !== null && hoverIndex !== null && dragFromIndex !== hoverIndex) {
       const next = panels.map((p) => p.mappingId)
@@ -538,6 +554,7 @@ export function SourceCompareModal({
                 const { chapterLabel, quality } = panel
                 const score = quality?.score ?? null
                 const weight = formatBytes(weightOf(panel))
+                const name = blind ? (blindLabels.get(panel.mappingId) ?? '?') : panel.displayName
                 let shift = 0
                 if (dragFromIndex !== null && hoverIndex !== null && i !== dragFromIndex) {
                   if (dragFromIndex < hoverIndex && i > dragFromIndex && i <= hoverIndex) shift = -1
@@ -586,7 +603,7 @@ export function SourceCompareModal({
                         {!pick && <IconGripVertical size={16} style={{ opacity: 0.5 }} />}
                         <span className="compare-rank tnum">{i + 1}</span>
                         <Text size="sm" fw={500} truncate>
-                          {blind ? (blindLabels.get(panel.mappingId) ?? '?') : panel.displayName}
+                          {name}
                         </Text>
                         {pick && pick.currentSourceName === panel.sourceName && (
                           <Badge size="sm" variant="light" color="var(--neutral)">
@@ -609,6 +626,32 @@ export function SourceCompareModal({
                               <Trans>Unmatched</Trans>
                             </Badge>
                           </Tooltip>
+                        )}
+                        {!pick && (
+                          <span className="compare-moves">
+                            <ActionIcon
+                              variant="subtle"
+                              color="var(--neutral)"
+                              size="sm"
+                              aria-label={t`Move ${name} left`}
+                              disabled={i === 0}
+                              draggable={false}
+                              onClick={() => moveColumn(i, -1, name)}
+                            >
+                              <IconChevronLeft size={16} />
+                            </ActionIcon>
+                            <ActionIcon
+                              variant="subtle"
+                              color="var(--neutral)"
+                              size="sm"
+                              aria-label={t`Move ${name} right`}
+                              disabled={i === panels.length - 1}
+                              draggable={false}
+                              onClick={() => moveColumn(i, 1, name)}
+                            >
+                              <IconChevronRight size={16} />
+                            </ActionIcon>
+                          </span>
                         )}
                       </Group>
 

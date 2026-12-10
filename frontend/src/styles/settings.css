@@ -41,7 +41,11 @@ button.settings-row-head:hover,
   gap: 6px 10px;
   min-width: 0;
 }
+/* May shrink, so a long value in it (a root folder's path) loses its middle instead of running
+   past the row. */
 .settings-row-title {
+  min-width: 0;
+  max-width: 100%;
   color: var(--ink-hi);
   font-size: var(--type-body);
   font-weight: var(--fw-semibold);
@@ -129,6 +133,29 @@ button.settings-row-head:hover,
 .users-table thead th:last-child,
 .users-table tbody td:last-child {
   padding-right: var(--mantine-spacing-lg);
+}
+/* Stacked on a phone: avatar, name, badges and the two actions, then permissions, rating and last
+   sign-in under the name. */
+@media (max-width: 47.9375em) {
+  .users-table {
+    --stack-end: 3.75rem;
+  }
+  /* The lines under the name start where the name does, past the avatar. */
+  .users-table tbody tr {
+    padding-inline: calc(var(--mantine-spacing-lg) + 38px) var(--mantine-spacing-lg);
+  }
+  .users-table.table-stack tbody tr > td:is(:first-child, :last-child) {
+    padding: 0;
+  }
+  .users-table.table-stack tbody tr > td[data-stack='lead'] {
+    margin-inline-start: -38px;
+  }
+  .users-table td[data-stack='lead'] .mantine-Group-root {
+    flex-wrap: wrap;
+  }
+  .users-table tbody td:nth-child(4) {
+    font-size: var(--type-meta);
+  }
 }
 .user-avatar {
   display: inline-grid;
@@ -256,10 +283,14 @@ button.settings-row-head:hover,
   }
 }
 
+/* Wraps, so a long hint (or a longer translation) moves the button under it instead of past the card. */
 .save-control {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  justify-content: flex-end;
+  gap: 6px 10px;
+  max-width: 100%;
 }
 .save-control-hint {
   display: inline-flex;
@@ -268,9 +299,9 @@ button.settings-row-head:hover,
   color: var(--warn);
   font-size: var(--type-meta);
   font-weight: var(--fw-medium);
-  white-space: nowrap;
 }
 .save-control-hint::before {
+  flex-shrink: 0;
   content: '';
   width: 6px;
   height: 6px;

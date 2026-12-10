@@ -163,7 +163,7 @@ function EntryAction({ repository, entry, onUpdate }: {
       break
     case 'detached':
       action = (
-        <Group gap={6} wrap="nowrap">
+        <Group gap={6} justify="flex-end">
           <Text size="xs" c="var(--ink-3)"><Trans>Edited locally</Trans></Text>
           <Button size="compact-xs" variant="default" loading={install.isPending} onClick={() => run(false)}>
             <Trans>Replace with repository version</Trans>
@@ -203,8 +203,8 @@ function RepositoryCard({ repository, onUpdate }: { repository: CustomRepository
   return (
     <Panel p="md">
       <Stack gap="xs">
-        <Group justify="space-between" wrap="nowrap" align="flex-start">
-          <div style={{ minWidth: 0 }}>
+        <Group justify="space-between" align="flex-start">
+          <div style={{ minWidth: 0, flex: '1 1 14rem' }}>
             <Text fw={600}>{repository.name}</Text>
             <MonoValue value={repository.url} copy wrap fz="var(--mantine-font-size-xs)" c="var(--ink-3)" />
           </div>

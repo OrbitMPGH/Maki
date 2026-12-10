@@ -524,7 +524,7 @@ export function SourceMappingsSection({
           minWidth={560}
           scrollAreaProps={{ type: 'always', scrollbars: 'x', offsetScrollbars: 'present' }}
         >
-          <Table className="ops-table sources-table" layout="fixed">
+          <Table className="ops-table sources-table table-stack" layout="fixed">
             <Table.Thead>
             <Table.Tr>
               <Table.Th w={64}><Trans>Order</Trans></Table.Th>
@@ -555,7 +555,7 @@ export function SourceMappingsSection({
               return (
               <Fragment key={m.id}>
               <Table.Tr {...(byQuality ? {} : reorder.rowProps(index))}>
-                <Table.Td>
+                <Table.Td data-stack="start">
                   {byQuality ? (
                     tryOrder.has(m.id) && (
                       <HoverTooltip
@@ -580,7 +580,7 @@ export function SourceMappingsSection({
                     </Group>
                   )}
                 </Table.Td>
-                <Table.Td>
+                <Table.Td data-stack="lead">
                   <Group gap="xs" wrap="nowrap" align="flex-start">
                     {SOURCE_ICONS[m.sourceName] && (
                         <Image
@@ -684,7 +684,7 @@ export function SourceMappingsSection({
                     )
                   })()}
                 </Table.Td>
-                <Table.Td ta="center">
+                <Table.Td ta="center" data-stack="end">
                   <HoverTooltip
                     label={t`${sourceName} is switched off in Settings → Downloads → Sources. This series' setting is kept and applies again once it's back on.`}
                     withArrow
@@ -707,7 +707,7 @@ export function SourceMappingsSection({
                     </Box>
                   </HoverTooltip>
                 </Table.Td>
-                <Table.Td>
+                <Table.Td className="sources-row-actions">
                   <Group gap={0} wrap="nowrap" justify="flex-end">
                   {!byQuality && (
                     <span className="sources-moves">
@@ -782,10 +782,10 @@ export function SourceMappingsSection({
                     setFaded((prev) => ({ ...prev, [name]: true }))
                   }}
                 >
-                  <Table.Td>
-                    <Skeleton height={10} width={16} radius="sm" ml={20} animate={state === 'Searching'} />
+                  <Table.Td data-stack="start">
+                    <Skeleton height={10} width={16} radius="sm" ml={{ base: 0, sm: 20 }} animate={state === 'Searching'} />
                   </Table.Td>
-                  <Table.Td>
+                  <Table.Td data-stack="lead">
                     <Group gap="xs" wrap="nowrap">
                       {SOURCE_ICONS[name] && (
                         <Image
@@ -830,7 +830,7 @@ export function SourceMappingsSection({
                   <Table.Td>
                     <Skeleton height={10} width="45%" radius="sm" animate={state === 'Searching'} />
                   </Table.Td>
-                  <Table.Td />
+                  <Table.Td data-stack="end" />
                   <Table.Td />
                 </Table.Tr>
               ))}

@@ -419,7 +419,7 @@ function PageTab({
     <Popover
       opened={opened}
       onChange={setOpened}
-      width={400}
+      width="min(400px, calc(100vw - 24px))"
       position="left-start"
       offset={8}
       shadow="lg"

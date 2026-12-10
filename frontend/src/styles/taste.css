@@ -177,6 +177,11 @@ a:focus-visible > .taste-cover {
   .taste-portrait-collage {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+  /* Two by two, so no count is left alone on a second line. */
+  .taste-portrait-figures {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .taste-portrait-collage > :nth-child(n + 5) {
     display: none;
   }
@@ -330,6 +335,11 @@ a:focus-visible > .taste-cover {
     max-width: 17rem;
     grid-template-columns: minmax(0, auto) auto;
   }
+  /* While a theme sits past the edge the strip's end fades, so the cut one reads as more to swipe to. */
+  .taste-theme-list[data-fade-end] {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+  }
   .taste-theme-row .taste-theme-bar {
     display: none;
   }
@@ -339,6 +349,25 @@ a:focus-visible > .taste-cover {
   }
   .taste-stage-covers {
     grid-auto-columns: 112px;
+  }
+}
+/* A phone shows about two and a half themes, so the cut one says the strip goes on. The name takes
+   two lines rather than an ellipsis at that width, and the share moves under it. */
+@media (max-width: 36em) {
+  .taste-theme-row {
+    max-width: 10rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    padding-inline: 12px;
+  }
+  .taste-theme-pct {
+    text-align: start;
+  }
+  .taste-theme-name {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
   }
 }
 
@@ -402,15 +431,30 @@ a:focus-visible > .taste-cover {
 .taste-stops-bar[data-median] {
   background: var(--brand);
 }
+/* The label sits on its own chip above the bars beside it, so a taller neighbour never cuts it. Near
+   either end of the axis it lines up with the chart edge instead of running past it. */
 .taste-stops-median {
   position: absolute;
+  z-index: 1;
   bottom: calc(100% + 6px);
   left: 50%;
   translate: -50% 0;
+  padding: 1px 6px;
+  border-radius: var(--radius-2xs);
+  background: var(--surface);
   color: var(--ink-hi);
   font-size: var(--type-badge);
   font-weight: var(--fw-semibold);
   white-space: nowrap;
+}
+.taste-stops-bar:nth-child(-n + 2) .taste-stops-median {
+  left: 0;
+  translate: 0 0;
+}
+.taste-stops-bar:nth-last-child(-n + 2) .taste-stops-median {
+  right: 0;
+  left: auto;
+  translate: 0 0;
 }
 .taste-stops-axis {
   position: relative;

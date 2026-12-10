@@ -8394,6 +8394,89 @@ tr[data-muted] .status-dot {
 tr[data-muted] :is(img, svg, .mantine-Avatar-root):not(.mantine-ActionIcon-root *) {
   opacity: 0.55;
 }
+/* Below the phone breakpoint a `.table-stack` table becomes stacked rows, so no column sits past the
+   panel edge. Each row is a wrapping line of its cells: the `lead` cell (and a `start` cell before
+   it) share the first line with the `end` cell, which holds the row's actions; the other cells
+   follow on the lines under it. `--stack-start` and `--stack-end` are those cells' widths, so the
+   lead fills exactly what is left and the next cell always breaks. A cell with `data-label` prints
+   its column name before its value, since the header row is hidden. */
+@media (max-width: 47.9375em) {
+  .mantine-TableScrollContainer-scrollContainerInner:has(> .table-stack) {
+    min-width: 0;
+  }
+  .table-stack,
+  .table-stack tbody {
+    display: block;
+    width: 100%;
+  }
+  .table-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* A header tip button would be a tab stop with nothing to see; the labels stay for screen readers. */
+  .table-stack thead [tabindex] {
+    visibility: hidden;
+  }
+  .table-stack tbody tr {
+    --stack-gap: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px var(--stack-gap);
+    padding: 12px var(--mantine-spacing-md);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .table-stack tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .table-stack.table-stack tbody tr > td {
+    display: block;
+    order: 2;
+    min-width: 0;
+    height: auto;
+    padding: 0;
+    border: 0;
+    text-align: start;
+  }
+  .table-stack.table-stack tbody tr > td:is([data-stack='start'], [data-stack='lead']) {
+    order: 0;
+  }
+  .table-stack tbody td[data-stack='start'] {
+    flex: 0 0 var(--stack-start, 0px);
+  }
+  .table-stack tbody td[data-stack='lead'] {
+    flex: 1 1 calc(100% - var(--stack-start, 0px) - var(--stack-end) - 2 * var(--stack-gap) - 1px);
+  }
+  .table-stack.table-stack tbody tr > td[data-stack='end'] {
+    order: 1;
+    flex: 0 0 auto;
+    min-width: var(--stack-end);
+    display: flex;
+    justify-content: flex-end;
+  }
+  .table-stack tbody td[colspan] {
+    flex-basis: 100%;
+  }
+  .table-stack tbody td [data-truncate] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .table-stack.table-stack tbody tr > td[data-label] {
+    display: flex;
+    align-items: baseline;
+    gap: 0.3em;
+  }
+  .table-stack tbody td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    color: var(--ink-4);
+    font-size: var(--type-meta);
+  }
+}
 /* A row's own icon buttons (mark read, more, lock, delete). In the neutral grey every row read as
    disabled, so they sit at the secondary ink and brighten with the row under the pointer or focus.
    Delete stays neutral until it is the one hovered, so a table is not a column of red bins. */
@@ -9350,6 +9433,13 @@ body.column-resizing * {
 .settings-drill .drill-row-value {
   max-width: min(60%, 24rem);
 }
+/* On a phone a long value wraps rather than losing its end ("error a..."). */
+@media (max-width: 47.9375em) {
+  .settings-drill .drill-row-value {
+    white-space: normal;
+    text-align: end;
+  }
+}
 .settings-drill-page {
   padding: 0 10px 4px;
 }
@@ -9396,12 +9486,10 @@ body.column-resizing * {
   gap: 0 36px;
   align-items: start;
 }
+/* Stacked, each block keeps its Event, Bell and Push header, so no tick sits without a column name. */
 @media (max-width: 900px) {
   .notify-columns {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .notify-columns > * + * thead {
-    display: none;
   }
 }
 /* File name parsing's languages with their markers in columns. */
@@ -10706,14 +10794,17 @@ button.upscale-device:focus-visible {
   overflow: hidden;
 }
 
+/* Wraps, so with a download badge, the read ring and a count beside it the bar keeps a readable
+   length on a line of its own instead of shrinking to nothing. */
 .row-progress {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
   margin-top: 2px;
 }
 .row-bar {
-  flex: 1;
+  flex: 1 1 4rem;
   height: 4px;
   border-radius: var(--radius-pill);
   background: var(--surface-2);
@@ -10987,6 +11078,24 @@ button.upscale-device:focus-visible {
   background: color-mix(in srgb, var(--brand) 10%, transparent);
 }
 
+
+/* --- Edit metadata: the poster picker ------------------------------------ */
+/* Beside the poster in a wide modal, under it once the modal is narrower than the picker needs. */
+.cover-pick-panel {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+.cover-pick-main {
+  flex: 1 1 7rem;
+  min-width: 0;
+}
+/* On a phone the chapter, source or address field takes its own line and the rest share the next. */
+@media (max-width: 36em) {
+  .cover-pick-row > .cover-pick-main {
+    order: -1;
+    flex-basis: 100%;
+  }
+}
 
 /* --- Anime coverage bar --------------------------------------------------
    The adaptation ranges drawn over a chapter-number axis, shared by the series
@@ -11437,6 +11546,32 @@ tr:hover .mono-value-copy {
 }
 .sources-table tr[data-drop='after'] > td {
   box-shadow: inset 0 -2px 0 var(--brand);
+}
+/* Stacked on a phone: grip, source and its switch, then languages, quality and the row's actions
+   under the source name. */
+@media (max-width: 47.9375em) {
+  .sources-table {
+    --stack-start: 1.75rem;
+    --stack-end: 2.25rem;
+  }
+  .sources-table tbody td[data-stack='lead'] + td {
+    margin-inline-start: calc(var(--stack-start) + var(--stack-gap));
+  }
+  .sources-table tbody td.sources-row-actions {
+    margin-inline-start: auto;
+  }
+  .sources-table tbody td.sources-row-actions .mantine-Group-root {
+    flex-wrap: wrap;
+  }
+  .sources-table tr[data-drop] > td {
+    box-shadow: none;
+  }
+  .sources-table tr[data-drop='before'] {
+    box-shadow: inset 0 2px 0 var(--brand);
+  }
+  .sources-table tr[data-drop='after'] {
+    box-shadow: inset 0 -2px 0 var(--brand);
+  }
 }
 /* The Enabled column's header is a power glyph; it takes focus so its tooltip names the column. */
 .sources-table-icon-head {
@@ -14314,6 +14449,23 @@ button.import-plan-folder-head:hover {
 .compare-panel[data-leading] .compare-rank {
   color: var(--brand-fg);
 }
+/* Move left and right: the touch and keyboard path to the order the drag sets. They show on hover or
+   focus, and always on a touch screen. */
+.compare-moves {
+  display: flex;
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease);
+}
+.compare-panel:is(:hover, :focus-within) .compare-moves {
+  opacity: 1;
+}
+@media (hover: none) {
+  .compare-moves {
+    opacity: 1;
+  }
+}
 
 /* --- Phone treatment for the pages that had none --------------------------
    Rewind, Scrobble, Activity, Requests, signal rows and the coverage bar were
@@ -14530,8 +14682,9 @@ button.import-plan-folder-head:hover {
    invisible label (see FieldAction) puts it level with the inputs. */
 .settings-field-action {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--mantine-spacing-md);
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-md);
 }
 .settings-section .settings-field-row {
   align-items: flex-start;
@@ -14897,6 +15050,10 @@ button.import-plan-folder-head:hover {
   margin: 0;
   padding: 4px 0;
   list-style: none;
+}
+.scrobble-log-scroll[data-fade-end] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
 }
 .scrobble-log-line {
   display: grid;
@@ -15553,8 +15710,19 @@ button.series-title:hover {
 }
 
 /* Coverage bar. The "you" marker is a second label between the two domain
-   endpoints; at 360px the three collide, and the tick itself still shows the
-   position. */
+   endpoints; at 360px the three collide, so on a phone the reader's chapter
+   leads the legend instead, beside a swatch of the tick. */
+.anime-coverage-swatch-you {
+  width: 2px;
+  height: 12px;
+  border-radius: var(--radius-pill);
+  background: var(--ink-hi);
+}
+@media (min-width: 48em) {
+  .anime-coverage-legend-you {
+    display: none;
+  }
+}
 @media (max-width: 47.9375em) {
   .anime-coverage-axis-you {
     display: none;
@@ -16149,6 +16317,12 @@ html[data-layout-no-anim] .layout-drop-slot {
   width: 1px;
   height: 18px;
   background: var(--border);
+}
+/* On a phone the two counts can wrap apart, which would leave the rule alone at a line's end. */
+@media (max-width: 47.9375em) {
+  .source-summary-sep {
+    display: none;
+  }
 }
 
 .source-manager {
@@ -16831,6 +17005,25 @@ html[data-layout-no-anim] .layout-drop-slot {
 :root[data-text-scale] .mantine-SegmentedControl-label,
 .a11y-choice .mantine-SegmentedControl-label {
   white-space: normal;
+}
+/* On a phone every segmented control may wrap, and the segments on a row share its width, so an
+   option is never clipped past the card edge out of reach. */
+@media (max-width: 47.9375em) {
+  .mantine-SegmentedControl-root:not([data-orientation='vertical']) {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .mantine-SegmentedControl-root:not([data-orientation='vertical']) .mantine-SegmentedControl-control {
+    flex: 1 1 auto;
+  }
+  .mantine-SegmentedControl-label {
+    white-space: normal;
+  }
+  /* A divider would stand alone at the start of a wrapped row. */
+  .mantine-SegmentedControl-root[data-with-items-borders]:not([data-orientation='vertical'])
+    .mantine-SegmentedControl-control::before {
+    background-color: transparent;
+  }
 }
 
 /* Readable font: Atkinson Hyperlegible Next, loaded on first use (lib/a11yPrefs.ts). It covers Latin

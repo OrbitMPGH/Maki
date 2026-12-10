@@ -1,6 +1,6 @@
 import { errorText } from '../api/errorText'
 import { scrobbleOAuthErrorLabel, scrobbleOAuthTrackerName } from '../api/scrobbleOAuth'
-import { useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import {
   Box,
   Button,
@@ -43,6 +43,7 @@ import {
   useScrobbleSyncNow,
   type ScrobbleConnection,
   type ScrobbleSyncRow,
+  type ScrobbleStatus,
   type ScrobbleUnmatchedItem,
 } from '../api/hooks'
 import { formatDateTime } from '../format'
@@ -457,6 +458,66 @@ function ConnectionChip({ connection }: { connection: ScrobbleConnection }) {
   )
 }
 
+/**
+ * The scrobble log in a box of its own height. While more lines sit below the fold its foot fades, so
+ * a line cut at the edge reads as more to scroll to rather than as clipped text.
+ */
+function ActivityLog({ data }: { data: ScrobbleStatus | undefined }) {
+  const { t } = useLingui()
+  const viewport = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState(false)
+  const measure = useCallback(() => {
+    const v = viewport.current
+    if (v) setMore(v.scrollHeight - v.clientHeight - v.scrollTop > 1)
+  }, [])
+  useLayoutEffect(measure, [measure, data?.log.length])
+  // A rotation or a wider font reflows the lines without a scroll, so size changes measure too.
+  useEffect(() => {
+    const v = viewport.current
+    if (!v || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(v)
+    if (v.firstElementChild) ro.observe(v.firstElementChild)
+    return () => ro.disconnect()
+  }, [measure])
+
+  return (
+    <ScrollArea.Autosize
+      mah={360}
+      viewportRef={viewport}
+      onScrollPositionChange={measure}
+      className="scrobble-log-scroll"
+      data-fade-end={more || undefined}
+    >
+      {!data ? (
+        <Box p="sm">
+          <Skeleton h={48} aria-hidden />
+        </Box>
+      ) : data.log.length > 0 ? (
+        <ul className="scrobble-log">
+          {dedupeKeys(data.log.map((l) => `${l.timestamp}-${l.service}-${l.message}`)).map((key, i) => {
+            const l = data.log[i]
+            return (
+              <li key={key} className="scrobble-log-line" data-level={l.level}>
+                <span className="scrobble-log-time tnum">{fmtTime(l.timestamp)}</span>
+                <span className="scrobble-log-service">
+                  {l.service && <TrackerMarks services={[l.service]} connections={data.connections} />}
+                </span>
+                <span className="scrobble-log-text">
+                  {l.title && <span className="scrobble-log-title">{l.title}</span>}
+                  {l.message}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <EmptyState compact mood="asleep" title={t`No activity yet.`} />
+      )}
+    </ScrollArea.Autosize>
+  )
+}
+
 function UnmatchedCard({ item }: { item: ScrobbleUnmatchedItem }) {
   const { t } = useLingui()
   const match = useScrobbleMatch()
@@ -747,33 +808,7 @@ export default function ScrobblePage() {
         <Stack gap="sm">
           <SectionHeader icon={IconListDetails} title={t`Activity log`} />
           <Panel p={0}>
-            <ScrollArea.Autosize mah={360}>
-              {!data ? (
-                <Box p="sm">
-                  <Skeleton h={48} aria-hidden />
-                </Box>
-              ) : data.log.length > 0 ? (
-                <ul className="scrobble-log">
-                  {dedupeKeys(data.log.map((l) => `${l.timestamp}-${l.service}-${l.message}`)).map((key, i) => {
-                    const l = data.log[i]
-                    return (
-                      <li key={key} className="scrobble-log-line" data-level={l.level}>
-                        <span className="scrobble-log-time tnum">{fmtTime(l.timestamp)}</span>
-                        <span className="scrobble-log-service">
-                          {l.service && <TrackerMarks services={[l.service]} connections={data.connections} />}
-                        </span>
-                        <span className="scrobble-log-text">
-                          {l.title && <span className="scrobble-log-title">{l.title}</span>}
-                          {l.message}
-                        </span>
-                      </li>
-                    )
-                  })}
-                </ul>
-              ) : (
-                <EmptyState compact mood="asleep" title={t`No activity yet.`} />
-              )}
-            </ScrollArea.Autosize>
+            <ActivityLog data={data} />
           </Panel>
         </Stack>
       </Stack>

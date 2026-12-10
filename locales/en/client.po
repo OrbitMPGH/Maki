@@ -15370,6 +15370,14 @@ msgstr "Move {label} up"
 msgid "Move {name} down"
 msgstr "Move {name} down"
 
+#: src/components/SourceCompareModal.tsx
+msgid "Move {name} left"
+msgstr "Move {name} left"
+
+#: src/components/SourceCompareModal.tsx
+msgid "Move {name} right"
+msgstr "Move {name} right"
+
 #: src/components/ScanlationGroupsModal.tsx
 msgid "Move {name} up"
 msgstr "Move {name} up"
@@ -21885,8 +21893,8 @@ msgid "Saved filters"
 msgstr "Saved filters"
 
 #: src/pages/settings/LogsSection.tsx
-msgid "Saved in <0>{logDir}</0>"
-msgstr "Saved in <0>{logDir}</0>"
+msgid "Saved in <0/>"
+msgstr "Saved in <0/>"
 
 #: src/components/rails/CustomRailEditor.tsx
 msgid "Saved Library filter"

@@ -18785,6 +18785,14 @@ msgstr "Przenieś {label} wyżej"
 msgid "Move {name} down"
 msgstr "Przesuń {name} w dół"
 
+#: src/components/SourceCompareModal.tsx
+msgid "Move {name} left"
+msgstr ""
+
+#: src/components/SourceCompareModal.tsx
+msgid "Move {name} right"
+msgstr ""
+
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
 msgid "Move {name} up"
@@ -26756,9 +26764,8 @@ msgid "Saved filters"
 msgstr "Zapisane filtry"
 
 #: src/pages/settings/LogsSection.tsx
-#, fuzzy
-msgid "Saved in <0>{logDir}</0>"
-msgstr "Zapisano w <0>{logDir}</0>"
+msgid "Saved in <0/>"
+msgstr ""
 
 #: src/components/rails/CustomRailEditor.tsx
 #, fuzzy
