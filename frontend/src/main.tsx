@@ -30,6 +30,7 @@ import type { MetadataSettings, UiSettings } from './api/hooks'
 import { isDiscoverAvailable, rememberStartPageTarget, resolveStartPageTarget } from './lib/startPage'
 import { ME_QUERY_KEY, type Me } from './api/auth'
 import { syncSkeletonPulses } from './lib/skeletonSync'
+import { reportUnlessShownInline } from './lib/inlineErrors'
 import { pwaSupported, registerServiceWorker } from './lib/pwa/serviceWorker'
 
 syncSkeletonPulses()
@@ -106,12 +107,15 @@ const queryClient = new QueryClient({
     mutations: withWorker ? { networkMode: 'always' } : {},
   },
   // Background refetches fail silently by design: a toast on every poll while the API is down
-  // would bury the app. Only surface a query error when there's no data to fall back on.
+  // would bury the app. Only surface a query error when there's no data to fall back on, and not
+  // when a list already shows it in place with Retry (ListError).
   // Offline, every read the device holds no copy of fails the same way, and polls repeat it; the
   // offline banner already says so, and the page shows its own empty state. Actions still toast.
   queryCache: new QueryCache({
     onError: (error, query) => {
-      if (query.state.data === undefined && !isOfflineUnavailable(error)) reportError(error, query.meta)
+      if (query.state.data === undefined && !isOfflineUnavailable(error)) {
+        reportUnlessShownInline(error, () => reportError(error, query.meta))
+      }
     },
   }),
   mutationCache: new MutationCache({

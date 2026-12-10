@@ -5372,13 +5372,6 @@ button.site-chip:hover {
     padding: 12px 20px;
   }
 }
-.auth-error {
-  padding: 9px 12px;
-  border-radius: var(--radius-control);
-  background: var(--danger-soft);
-  color: var(--danger);
-  font-size: var(--type-body);
-}
 @keyframes auth-panel-in {
   from {
     opacity: 0;
@@ -15095,7 +15088,7 @@ button.import-plan-folder-head:hover {
 }
 .scrobble-log-line {
   display: grid;
-  grid-template-columns: 10.5rem 22px minmax(0, 1fr);
+  grid-template-columns: 6.5rem 22px minmax(0, 1fr);
   align-items: center;
   gap: 2px 12px;
   padding: 5px var(--mantine-spacing-md);

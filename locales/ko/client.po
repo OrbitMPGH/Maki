@@ -434,7 +434,7 @@ msgstr "{0, plural, other {#줄}}"
 
 #. placeholder {0}: review.length
 #: src/components/ImportListsSection.tsx
-msgid "{0, plural, one {# list entry is not matched or was ignored.} other {# list entries are not matched or were ignored.}}"
+msgid "{0, plural, one {# list entry is ignored.} other {# list entries are ignored.}}"
 msgstr ""
 
 #. placeholder {0}: c.looseFiles.length
@@ -4178,6 +4178,10 @@ msgstr "{unmatched, plural, other {챕터와 일치하지 않는 파일 #개입�
 #, fuzzy
 msgid "{unmatched, plural, one {# file Maki could not match to a chapter} other {# files Maki could not match to a chapter}}"
 msgstr "{unmatched, plural, other {Maki가 챕터와 연결하지 못한 파일 #개}}"
+
+#: src/components/ImportListsSection.tsx
+msgid "{unmatched, plural, one {# list entry could not be matched and was not added to the library.} other {# list entries could not be matched and were not added to the library.}}"
+msgstr ""
 
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
@@ -10330,6 +10334,10 @@ msgstr ""
 msgid "Couldn't load the notes"
 msgstr ""
 
+#: src/pages/reader/NotesMargin.tsx
+msgid "Couldn't load the notes on this chapter."
+msgstr ""
+
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the page image."
 msgstr ""
@@ -12149,6 +12157,10 @@ msgstr "{maxChapter}화에서 제외됨"
 #, fuzzy
 msgid "Due"
 msgstr "예정"
+
+#: src/pages/ScrobblePage.tsx
+msgid "Due now"
+msgstr ""
 
 #: src/components/rails/CustomRailSection.tsx
 #: src/pages/HealthPage.tsx
@@ -15479,6 +15491,7 @@ msgid "in the reader"
 msgstr "리더 안에서"
 
 #: src/pages/HealthPage.tsx
+#: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "in under a minute"
 msgstr "1분 안에"
@@ -16337,9 +16350,8 @@ msgid "Larger than the auto-grab size limit"
 msgstr "자동 가져오기 크기 제한보다 큽니다"
 
 #: src/pages/ScrobblePage.tsx
-#, fuzzy
-msgid "Last {lastSync}"
-msgstr "마지막 {lastSync}"
+msgid "Last <0/>"
+msgstr ""
 
 #: src/components/CatalogueFilterBar.tsx
 #, fuzzy
@@ -19306,9 +19318,8 @@ msgid "Next"
 msgstr "다음"
 
 #: src/pages/ScrobblePage.tsx
-#, fuzzy
-msgid "Next {nextSync}"
-msgstr "다음 {nextSync}"
+msgid "Next {when}"
+msgstr ""
 
 #: src/lib/shortcuts.ts
 #, fuzzy
@@ -20681,6 +20692,7 @@ msgid "Not supported on this device"
 msgstr "이 기기에서는 지원되지 않습니다"
 
 #: src/pages/discover/AnimeSignalsSection.tsx
+#: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "Not synced yet"
 msgstr "아직 동기화되지 않음"
@@ -25836,6 +25848,8 @@ msgstr "재시도"
 #: src/pages/HealthPage.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/LibraryPage.tsx
+#: src/pages/PageConversionWizardPage.tsx
+#: src/pages/reader/NotesMargin.tsx
 #: src/pages/ScrobblePage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -29310,9 +29324,8 @@ msgid "Started {label}"
 msgstr "{label} 시작됨"
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Started {time}"
-msgstr "{time}에 시작됨"
+msgid "Started <0/>"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -29428,6 +29441,10 @@ msgstr "단계"
 #, fuzzy
 msgid "Still a {soFar}"
 msgstr "아직 {soFar}"
+
+#: src/auth/OfflineStartPage.tsx
+msgid "Still can't reach the server."
+msgstr ""
 
 #. {source} is a site name and is never translated.
 #: src/api/queue.ts
@@ -31348,6 +31365,10 @@ msgstr "이 페이지에서 오류가 발생했습니다"
 msgid "This page is kept as it is."
 msgstr "이 페이지는 그대로 유지됩니다."
 
+#: src/components/LazyOverlay.tsx
+msgid "This part of Maki didn't load. Check the connection and open it again."
+msgstr ""
+
 #: src/pages/settings/PageConversionSection.tsx
 #, fuzzy
 msgid "This pass:"
@@ -32727,6 +32748,7 @@ msgstr "업데이트 {latestVersion} 사용 가능"
 #: src/api/inbox.ts
 #: src/components/NotificationsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
+#: src/pages/settings/SystemCards.tsx
 #, fuzzy
 msgid "Update available"
 msgstr "업데이트 가능"

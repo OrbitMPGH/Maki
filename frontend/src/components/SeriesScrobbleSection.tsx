@@ -228,11 +228,15 @@ export function SeriesScrobbleSection({ seriesId }: { seriesId: number }) {
                           </Table.Td>
                           <Table.Td>
                             {s.error ? (
-                              <Tooltip label={s.error} withArrow multiline w={280}>
+                              // The reason sits under the word, so touch and keyboard users read it too.
+                              <Stack gap={2} maw={320}>
                                 <StatusDot tone="danger">
                                   <Trans>Error</Trans>
                                 </StatusDot>
-                              </Tooltip>
+                                <Text size="xs" c="var(--ink-3)" lineClamp={2} data-tip={s.error}>
+                                  {s.error}
+                                </Text>
+                              </Stack>
                             ) : s.syncedAt ? (
                               (() => {
                                 const visual = trackerStatusVisual(s.status ?? '')

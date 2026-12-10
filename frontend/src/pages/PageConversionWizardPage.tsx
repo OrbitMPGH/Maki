@@ -49,6 +49,9 @@ import { Panel } from '../components/ui/Panel'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { MODAL_SIZE } from '../components/ui/modalSizes'
 import { ModalHeading } from '../components/ui/ModalShell'
+import { Callout } from '../components/ui/Callout'
+import { useShownInline } from '../lib/inlineErrors'
+import { Note } from '../components/ui/Note'
 
 const SETTINGS_URL = '/settings?tab=library&s=page-conversion'
 
@@ -63,7 +66,11 @@ export default function PageConversionWizardPage() {
   const navigate = useNavigate()
   const { data: status } = usePageConversion()
   const [edits, setEdits] = useState<Partial<PageConversionSettings>>({})
-  const { data: savedRules, isError: rulesFailed } = usePageConversionRules()
+  const { data: savedRules, isError: rulesLoadFailed, error: rulesError, refetch: refetchRules } = usePageConversionRules()
+  // A query with no data goes back to pending while it refetches, so the failure is held on screen,
+  // its Retry busy, until the new answer is in. Otherwise the whole plan would drop to the skeleton.
+  const [rulesRetrying, setRulesRetrying] = useState(false)
+  const rulesFailed = rulesLoadFailed || rulesRetrying
   const [ruleEdits, setRuleEdits] = useState<RuleDraft[] | null>(null)
   const loadedRules = useMemo(() => (savedRules?.rules ?? []).map(toRuleDraft), [savedRules])
   const rulesReady = savedRules !== undefined || rulesFailed
@@ -100,6 +107,12 @@ export default function PageConversionWizardPage() {
           savedRules={savedRules?.rules ?? []}
           onRulesChange={setRuleEdits}
           rulesFailed={rulesFailed}
+          rulesError={rulesError}
+          rulesRetrying={rulesRetrying}
+          onRetryRules={() => {
+            setRulesRetrying(true)
+            void refetchRules().finally(() => setRulesRetrying(false))
+          }}
           status={status}
           onDone={() => navigate(SETTINGS_URL)}
         />
@@ -115,6 +128,9 @@ function Plan({
   savedRules,
   onRulesChange,
   rulesFailed,
+  rulesError,
+  rulesRetrying,
+  onRetryRules,
   status,
   onDone,
 }: {
@@ -124,10 +140,15 @@ function Plan({
   savedRules: PageConversionRule[]
   onRulesChange: (rules: RuleDraft[]) => void
   rulesFailed: boolean
+  rulesError: unknown
+  rulesRetrying: boolean
+  onRetryRules: () => void
   status: PageConversionStatus
   onDone: () => void
 }) {
   const { t } = useLingui()
+  // The Callout below shows it, so the query toast stays quiet.
+  useShownInline(rulesError, rulesFailed)
   const shortTarget = (target: PageTarget) => {
     const formatName = t(FORMAT_LABELS[target.format])
     const stopName = t(STOP_LABELS[target.stop])
@@ -168,6 +189,9 @@ function Plan({
   )
   const scope = counts.data
   const countsStale = settledRules !== rules || counts.isFetching
+  // Held through a retry, as the rules failure is above, so Retry stays put and keeps focus.
+  const [countsRetrying, setCountsRetrying] = useState(false)
+  const countsFailed = counts.isError || countsRetrying
   const ruleBucket = (rule: RuleDraft): ScopeBucket | undefined => {
     const at = scope?.ruleKeys.indexOf(rule.key) ?? -1
     return at >= 0 ? scope?.rules[at] : undefined
@@ -215,9 +239,17 @@ function Plan({
           </Group>
 
           {rulesFailed && (
-            <Text size="sm" c="var(--warn)" role="alert">
+            <Callout
+              tone="warn"
+              role="alert"
+              actions={
+                <Button size="xs" variant="default" loading={rulesRetrying} onClick={onRetryRules}>
+                  <Trans>Retry</Trans>
+                </Button>
+              }
+            >
               <Trans>Saved rules could not be loaded; saving will replace them.</Trans>
-            </Text>
+            </Callout>
           )}
 
           {format && scopeRequest && (
@@ -293,10 +325,26 @@ function Plan({
               </Group>
 
               <ScopeNotes scope={scope} />
-              {counts.isError && (
-                <Text size="sm" c="var(--danger-fg)">
+              {countsFailed && (
+                <Note
+                  tone="danger"
+                  role="alert"
+                  action={
+                    <Button
+                      size="compact-xs"
+                      variant="default"
+                      loading={countsRetrying}
+                      onClick={() => {
+                        setCountsRetrying(true)
+                        void counts.refetch().finally(() => setCountsRetrying(false))
+                      }}
+                    >
+                      <Trans>Retry</Trans>
+                    </Button>
+                  }
+                >
                   <Trans>The counts could not be loaded. The rules still save as you wrote them.</Trans>
-                </Text>
+                </Note>
               )}
             </>
           )}

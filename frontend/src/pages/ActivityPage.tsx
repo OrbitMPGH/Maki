@@ -98,6 +98,7 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
 import { TableSkeleton } from '../components/ui/TableSkeleton'
 import { FigureStrip, FigureStripReveal } from '../components/ui/FigureStrip'
+import { TimeAgo } from '../components/ui/TimeAgo'
 import { StatusDot } from '../components/ui/StatusDot'
 import { TagChip, TagChips } from '../components/ui/TagChip'
 import { readStored, writeStored } from '../components/ui/viewPrefs'
@@ -118,7 +119,6 @@ import {
   chapterRangeLabel,
   formatBytes,
   formatCalendarDate,
-  formatDateTime,
   formatTime,
 } from '../format'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
@@ -813,7 +813,7 @@ export default function ActivityPage() {
         </Table.Td>
         <Table.Td data-priority="low">
           <Text size="xs" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
-            {q.completedAt ? formatDateTime(q.completedAt) : '-'}
+            {q.completedAt ? <TimeAgo value={q.completedAt} /> : '-'}
           </Text>
         </Table.Td>
         <Table.Td>
@@ -1159,16 +1159,18 @@ export default function ActivityPage() {
   )
 
   // The list is one page; the summary counts the whole queue, the same numbers the sidebar badge shows.
+  // The two poll apart, so the strip never says fewer than the rows below it.
   const { data: summary } = useQueueSummary()
-  const stats = useMemo(
-    () => ({
+  const stats = useMemo(() => {
+    const listedReview = queueItems.filter((q) => needsImportReview(q.status)).length
+    const listedFailed = queueItems.filter((q) => q.status === 'Failed').length
+    return {
       active: queueItems.filter((q) => isQueueActive(q.status)).length,
       queued: queueItems.filter((q) => q.status === 'Queued').length,
-      review: summary?.awaitingImport ?? queueItems.filter((q) => needsImportReview(q.status)).length,
-      failed: summary?.failed ?? queueItems.filter((q) => q.status === 'Failed').length,
-    }),
-    [queueItems, summary],
-  )
+      review: Math.max(summary?.awaitingImport ?? 0, listedReview),
+      failed: Math.max(summary?.failed ?? 0, listedFailed),
+    }
+  }, [queueItems, summary])
   const stripShown = stats.active + stats.queued + stats.review + stats.failed > 0
   const tabSwitched = useTabSwitched(tab)
 
@@ -1507,7 +1509,7 @@ export default function ActivityPage() {
                             </Table.Td>
                             <Table.Td data-priority="low">
                               <Text size="xs" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
-                                {first.completedAt ? formatDateTime(first.completedAt) : '-'}
+                                {first.completedAt ? <TimeAgo value={first.completedAt} /> : '-'}
                               </Text>
                             </Table.Td>
                             <Table.Td>
@@ -1699,7 +1701,7 @@ export default function ActivityPage() {
                                     </Table.Td>
                                     <Table.Td data-priority="low">
                                       <Text size="xs" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
-                                        {formatDateTime(first.createdAt)}
+                                        <TimeAgo value={first.createdAt} />
                                       </Text>
                                     </Table.Td>
                                     <Table.Td>
@@ -1768,7 +1770,7 @@ export default function ActivityPage() {
                                     </Table.Td>
                                     <Table.Td data-priority="low">
                                       <Text size="xs" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
-                                        {formatDateTime(first.createdAt)}
+                                        <TimeAgo value={first.createdAt} />
                                       </Text>
                                     </Table.Td>
                                     <Table.Td>

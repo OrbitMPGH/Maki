@@ -1750,7 +1750,7 @@ function CheckGroup({
       <Text component="div" size="xs" c="var(--ink-3)" mt={2}>
         <MetaList
           items={[
-            formatDateTime(latest),
+            <TimeAgo key="latest" value={latest} />,
             acknowledged > 0 && <Plural key="acknowledged" value={acknowledged} one="# acknowledged" other="# acknowledged" />,
           ]}
         />
@@ -1875,7 +1875,7 @@ function CheckRow({
         <MetaList
           items={[
             card && category,
-            formatDateTime(check.checkedAt),
+            <TimeAgo key="checked" value={check.checkedAt} />,
             check.acknowledged && <Trans key="acknowledged">Acknowledged, hidden from the header badge</Trans>,
           ]}
         />
@@ -3679,8 +3679,14 @@ function RunningRow({ item }: { item: RunningItem }) {
     }
   }
   if (item.startedAtUtc) {
-    const time = formatTime(item.startedAtUtc)
-    facts.push(<Trans key="started">Started {time}</Trans>)
+    // One span, so the MetaList item's flex layout keeps the space before the time.
+    facts.push(
+      <span key="started">
+        <Trans>
+          Started <TimeAgo value={item.startedAtUtc} />
+        </Trans>
+      </span>,
+    )
   }
   const link = RUNNING_LINK[item.kind]
 
@@ -4062,16 +4068,10 @@ function ScheduledPanel() {
                       <Table.Td data-label={t`Last run`}>
                         <Text size="sm" c={job.lastFailed ? 'var(--danger)' : 'var(--ink-3)'} truncate>
                           {job.lastRunUtc ? (
-                            <Tooltip
-                              label={
-                                job.lastFailed
-                                  ? t`Failed at ${formatDateTime(job.lastRunUtc)}`
-                                  : formatDateTime(job.lastRunUtc)
-                              }
-                              withArrow
-                            >
-                              <span>{relativeTime(job.lastRunUtc, 'narrow')}</span>
-                            </Tooltip>
+                            <TimeAgo
+                              value={job.lastRunUtc}
+                              tip={job.lastFailed ? t`Failed at ${formatDateTime(job.lastRunUtc)}` : undefined}
+                            />
                           ) : (
                             <Trans>Not yet</Trans>
                           )}

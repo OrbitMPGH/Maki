@@ -6,7 +6,7 @@ import { EmptyState } from '../ui/EmptyState'
 import { ListState } from '../ui/ListState'
 import { TableSkeleton } from '../ui/TableSkeleton'
 import { errorText } from '../../api/errorText'
-import { formatDateTime } from '../../format'
+import { TimeAgo } from '../ui/TimeAgo'
 import { useDeclinedReleases, useUnblockRelease } from '../../api/torrentLifecycle'
 import { MODAL_SIZE } from '../ui/modalSizes'
 
@@ -72,8 +72,8 @@ export function DeclinedReleasesModal({ opened, onClose }: { opened: boolean; on
                       </Text>
                     </td>
                     <td>
-                      <Text size="sm" c="var(--ink-2)" style={{ whiteSpace: 'nowrap' }}>
-                        {formatDateTime(row.resolvedAtUtc ?? row.createdAtUtc)}
+                      <Text size="sm" c="var(--ink-2)" className="tnum">
+                        <TimeAgo value={row.resolvedAtUtc ?? row.createdAtUtc} />
                       </Text>
                     </td>
                     <td style={{ textAlign: 'end' }}>

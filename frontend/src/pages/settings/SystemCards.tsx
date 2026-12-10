@@ -64,6 +64,7 @@ import { SettingsDrill, SettingsDrillPage } from '../../components/settings/Sett
 import { DrillBack, DrillRow, useDrillPages } from '../../components/ui/DrillPanel'
 import { useHealthAction, useHealthData, type HealthOptions } from '../../api/health'
 import { TimeAgo } from '../../components/ui/TimeAgo'
+import { StatusDot } from '../../components/ui/StatusDot'
 import { Callout } from '../../components/ui/Callout'
 import { ReleaseNotesModal } from '../../components/ReleaseNotesModal'
 
@@ -406,6 +407,13 @@ export function UpdatesSection() {
     <SettingsSection
       id="updates"
       title={<Trans>Updates</Trans>}
+      status={
+        status?.updateAvailable && !status.isDevBuild ? (
+          <StatusDot tone="warn" role="status">
+            <Trans>Update available</Trans>
+          </StatusDot>
+        ) : undefined
+      }
       description={
         desktop ? (
           <Trans>Maki downloads updates in the background and installs them when you restart it.</Trans>

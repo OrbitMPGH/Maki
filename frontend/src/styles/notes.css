@@ -474,6 +474,14 @@
   justify-items: end;
   gap: 6px;
 }
+.notes-load-failed {
+  max-width: 280px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-right: 0;
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
+  background: var(--surface);
+}
 .notes-page-tab {
   display: inline-flex;
   align-items: center;

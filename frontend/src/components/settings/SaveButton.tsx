@@ -1,3 +1,4 @@
+import '../../styles/settings.css'
 import { createContext, useContext, useEffect, useId } from 'react'
 import { Button } from '@mantine/core'
 import { Trans } from '@lingui/react/macro'

@@ -20,8 +20,16 @@ export const Minutes: Story = {
   },
 }
 
+const yesterdayNoon = () => {
+  const day = new Date()
+  day.setDate(day.getDate() - 1)
+  day.setHours(12, 0, 0, 0)
+  return day.toISOString()
+}
+
+/** The previous calendar date, whatever the hour now. */
 export const Yesterday: Story = {
-  args: { value: ago(30 * 60 * 60 * 1000) },
+  args: { value: yesterdayNoon() },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/yesterday/i)).toBeVisible()
   },
@@ -36,4 +44,14 @@ export const OlderThanAWeek: Story = {
 
 export const Missing: Story = {
   args: { value: null },
+}
+
+/** A custom tip (Health's "Failed at ...") is also what a screen reader hears. */
+export const CustomTip: Story = {
+  args: { value: ago(3 * 60 * 1000), tip: 'Failed at 9 Dec 2026, 14:02' },
+  play: async ({ canvas }) => {
+    const el = await canvas.findByRole('time')
+    await expect(el).toHaveAttribute('data-tip', 'Failed at 9 Dec 2026, 14:02')
+    await expect(el).toHaveTextContent('Failed at 9 Dec 2026, 14:02')
+  },
 }

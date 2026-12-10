@@ -434,7 +434,7 @@ msgstr "{0, plural, one {# ligne} many {# lignes} other {# lignes}}"
 
 #. placeholder {0}: review.length
 #: src/components/ImportListsSection.tsx
-msgid "{0, plural, one {# list entry is not matched or was ignored.} other {# list entries are not matched or were ignored.}}"
+msgid "{0, plural, one {# list entry is ignored.} other {# list entries are ignored.}}"
 msgstr ""
 
 #. placeholder {0}: c.looseFiles.length
@@ -4178,6 +4178,10 @@ msgstr "{unmatched, plural, one {# fichier n'a pas pu être associé à un chapi
 #, fuzzy
 msgid "{unmatched, plural, one {# file Maki could not match to a chapter} other {# files Maki could not match to a chapter}}"
 msgstr "{unmatched, plural, one {# fichier que Maki n'a pas pu associer à un chapitre} many {# fichiers que Maki n'a pas pu associer à un chapitre} other {# fichiers que Maki n'a pas pu associer à un chapitre}}"
+
+#: src/components/ImportListsSection.tsx
+msgid "{unmatched, plural, one {# list entry could not be matched and was not added to the library.} other {# list entries could not be matched and were not added to the library.}}"
+msgstr ""
 
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
@@ -10463,6 +10467,10 @@ msgstr ""
 msgid "Couldn't load the notes"
 msgstr ""
 
+#: src/pages/reader/NotesMargin.tsx
+msgid "Couldn't load the notes on this chapter."
+msgstr ""
+
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the page image."
 msgstr ""
@@ -12282,6 +12290,10 @@ msgstr "abandonnée au ch. {maxChapter}"
 #, fuzzy
 msgid "Due"
 msgstr "Échéance"
+
+#: src/pages/ScrobblePage.tsx
+msgid "Due now"
+msgstr ""
 
 #: src/components/rails/CustomRailSection.tsx
 #: src/pages/HealthPage.tsx
@@ -15622,6 +15634,7 @@ msgid "in the reader"
 msgstr "dans le lecteur"
 
 #: src/pages/HealthPage.tsx
+#: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "in under a minute"
 msgstr "en moins d'une minute"
@@ -16485,9 +16498,8 @@ msgid "Larger than the auto-grab size limit"
 msgstr "Dépasse la limite de taille de la récupération automatique"
 
 #: src/pages/ScrobblePage.tsx
-#, fuzzy
-msgid "Last {lastSync}"
-msgstr "Dernière {lastSync}"
+msgid "Last <0/>"
+msgstr ""
 
 #: src/components/CatalogueFilterBar.tsx
 #, fuzzy
@@ -19463,9 +19475,8 @@ msgid "Next"
 msgstr "Suivant"
 
 #: src/pages/ScrobblePage.tsx
-#, fuzzy
-msgid "Next {nextSync}"
-msgstr "Prochaine {nextSync}"
+msgid "Next {when}"
+msgstr ""
 
 #: src/lib/shortcuts.ts
 #, fuzzy
@@ -20838,6 +20849,7 @@ msgid "Not supported on this device"
 msgstr "Non pris en charge sur cet appareil"
 
 #: src/pages/discover/AnimeSignalsSection.tsx
+#: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "Not synced yet"
 msgstr "Pas encore synchronisé"
@@ -25995,6 +26007,8 @@ msgstr "Nouvelles tentatives"
 #: src/pages/HealthPage.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/LibraryPage.tsx
+#: src/pages/PageConversionWizardPage.tsx
+#: src/pages/reader/NotesMargin.tsx
 #: src/pages/ScrobblePage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -29491,9 +29505,8 @@ msgid "Started {label}"
 msgstr "Démarré {label}"
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Started {time}"
-msgstr "Démarré {time}"
+msgid "Started <0/>"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -29609,6 +29622,10 @@ msgstr "Étapes"
 #, fuzzy
 msgid "Still a {soFar}"
 msgstr "Toujours {soFar}"
+
+#: src/auth/OfflineStartPage.tsx
+msgid "Still can't reach the server."
+msgstr ""
 
 #. {source} is a site name and is never translated.
 #: src/api/queue.ts
@@ -31558,6 +31575,10 @@ msgstr "Cette page a rencontré une erreur"
 msgid "This page is kept as it is."
 msgstr "Cette page est conservée telle quelle."
 
+#: src/components/LazyOverlay.tsx
+msgid "This part of Maki didn't load. Check the connection and open it again."
+msgstr ""
+
 #: src/pages/settings/PageConversionSection.tsx
 #, fuzzy
 msgid "This pass:"
@@ -32941,6 +32962,7 @@ msgstr "Mise à jour {latestVersion} disponible"
 #: src/api/inbox.ts
 #: src/components/NotificationsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
+#: src/pages/settings/SystemCards.tsx
 #, fuzzy
 msgid "Update available"
 msgstr "Mise à jour disponible"

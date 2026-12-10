@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button, Checkbox, Group, Modal, NumberInput, Stack, Text, TextInput } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { useEditChapter, useRenumberChapters } from '../api/hooks'
+import { errorText } from '../api/errorText'
 import type { ChapterDto } from '../api/types'
 import { chapterRangeLabel } from '../format'
 import { type ChapterTarget, enteredChapterLabel, numberOrNull, oneShotFor, sameChapter } from '../lib/chapterEdit'
@@ -52,6 +53,15 @@ export function EditChaptersModal({
   const { t } = useLingui()
   const edit = useEditChapter()
   const renumber = useRenumberChapters()
+  const { reset: resetEdit } = edit
+  const { reset: resetRenumber } = renumber
+  // A failure from the last time the dialog was open is not about the chapters it opens on now.
+  useEffect(() => {
+    if (!opened) return
+    resetEdit()
+    resetRenumber()
+  }, [opened, resetEdit, resetRenumber])
+  const saveError = edit.error ?? renumber.error
 
   // Taken when the dialog opens, so the closing fade and a refetch that drops a row leave it as it was.
   const [held, setHeld] = useState<ChapterDto[]>([])
@@ -285,6 +295,11 @@ export function EditChaptersModal({
               )
             )}
           </Stack>
+        )}
+        {saveError && (
+          <ModalNote tone="danger" role="alert">
+            {errorText(saveError)}
+          </ModalNote>
         )}
         <ModalFooter
           status={single ? undefined : plural(held.length, { one: '# chapter selected', other: '# chapters selected' })}

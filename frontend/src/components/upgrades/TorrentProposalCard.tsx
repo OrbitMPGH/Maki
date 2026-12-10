@@ -9,6 +9,7 @@ import {
   QUALITY_TIER_LABELS,
   proposalCountsText,
   proposalReasonLabel,
+  proposalSettledElsewhere,
   releaseSpanText,
   useDismissProposal,
   useGrabProposal,
@@ -47,6 +48,7 @@ export function TorrentProposalCard({
   const countsText = proposalCountsText(proposal)
   const tierLabel = renderLabel(QUALITY_TIER_LABELS[tier])
   const size = formatBytes(sizeBytes)
+  const settled = proposalSettledElsewhere(grab.error) || proposalSettledElsewhere(dismiss.error)
   const running =
     queueItemId != null ||
     (queue?.items ?? []).some((q) => q.seriesId === seriesId && q.releaseTitle === title)
@@ -107,7 +109,7 @@ export function TorrentProposalCard({
                 variant="light"
                 leftSection={<IconDownload size={16} />}
                 loading={grab.isPending}
-                disabled={running || dismiss.isPending}
+                disabled={running || settled || dismiss.isPending}
                 onClick={onGrab}
               >
                 <Trans>Grab</Trans>
@@ -120,7 +122,7 @@ export function TorrentProposalCard({
             color="var(--neutral)"
             leftSection={<IconX size={16} />}
             loading={dismiss.isPending}
-            disabled={grab.isPending}
+            disabled={settled || grab.isPending}
             onClick={onDismiss}
           >
             <Trans>Dismiss</Trans>

@@ -340,11 +340,19 @@ export function ImportListsSection() {
   const [open, setOpen] = useState<string | null>(null)
   const [reviewing, setReviewing] = useState(false)
   const review = data?.skipped.filter((s) => s.reason === 'Unmatched' || s.reason === 'Ignored') ?? []
+  // Ignored entries were the admin's own choice; only unmatched ones are waiting on them.
+  const unmatched = review.filter((s) => s.reason === 'Unmatched').length
 
   // Once the last entry is resolved the modal closes, and stays closed when a later sync adds one.
   if (reviewing && data && review.length === 0) setReviewing(false)
 
   if (!data) return null
+
+  const reviewButton = (
+    <Button size="xs" variant="default" onClick={() => setReviewing(true)}>
+      <Trans>Review</Trans>
+    </Button>
+  )
 
   const connected = data.trackers.filter((tr) => tr.connected)
   const unconnected = data.trackers.filter((tr) => !tr.connected)
@@ -387,20 +395,24 @@ export function ImportListsSection() {
       )}
 
       {review.length > 0 && (
-        <Callout
-          tone="warn"
-          actions={
-            <Button size="xs" variant="default" onClick={() => setReviewing(true)}>
-              <Trans>Review</Trans>
-            </Button>
-          }
-        >
-          <Plural
-            value={review.length}
-            one="# list entry is not matched or was ignored."
-            other="# list entries are not matched or were ignored."
-          />
-        </Callout>
+        <SettingsRowsBlock>
+          {unmatched > 0 ? (
+            <Callout tone="warn" title={<Trans>Not matched or ignored</Trans>} actions={reviewButton}>
+              <Plural
+                value={unmatched}
+                one="# list entry could not be matched and was not added to the library."
+                other="# list entries could not be matched and were not added to the library."
+              />
+            </Callout>
+          ) : (
+            <Group justify="space-between" wrap="nowrap" gap="sm">
+              <Text size="sm" c="var(--ink-2)">
+                <Plural value={review.length} one="# list entry is ignored." other="# list entries are ignored." />
+              </Text>
+              {reviewButton}
+            </Group>
+          )}
+        </SettingsRowsBlock>
       )}
       <Modal
         opened={reviewing}

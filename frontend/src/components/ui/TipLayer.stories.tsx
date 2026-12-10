@@ -50,3 +50,72 @@ export const OnKeyboardFocus: Story = {
     await waitFor(() => expect(tip).toHaveTextContent('Chapter 142 of 143, downloaded from MangaDex'))
   },
 }
+
+const delayed = () => (
+  <>
+    <TipLayer />
+    <div style={{ display: 'flex', gap: 16, paddingTop: 80 }}>
+      <button type="button" data-tip="Mark as read">
+        Mark
+      </button>
+      <button type="button" data-tip="Tuesday 9 December 2026, 14:02" data-tip-delay={300}>
+        4m ago
+      </button>
+      <button type="button">No tip</button>
+    </div>
+  </>
+)
+
+/** Longer than the 300ms delay above. */
+const pastTheDelay = () => new Promise((resolve) => setTimeout(resolve, 500))
+
+export const DelayedShowsAfterItsWait: Story = {
+  render: delayed,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const tip = await within(canvasElement.ownerDocument.body).findByRole('tooltip', { hidden: true })
+    await userEvent.hover(await canvas.findByRole('button', { name: '4m ago' }))
+    await expect(tip).not.toHaveAttribute('data-open')
+    await waitFor(() => expect(tip).toHaveTextContent('Tuesday 9 December 2026, 14:02'))
+    await expect(tip).toHaveAttribute('data-open')
+  },
+}
+
+export const EscapeCancelsAPendingTip: Story = {
+  render: delayed,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const tip = await within(canvasElement.ownerDocument.body).findByRole('tooltip', { hidden: true })
+    await userEvent.hover(await canvas.findByRole('button', { name: '4m ago' }))
+    await userEvent.keyboard('{Escape}')
+    await pastTheDelay()
+    await expect(tip).not.toHaveAttribute('data-open')
+  },
+}
+
+export const LeavingTheWindowCancelsAPendingTip: Story = {
+  render: delayed,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const tip = await within(canvasElement.ownerDocument.body).findByRole('tooltip', { hidden: true })
+    const target = await canvas.findByRole('button', { name: '4m ago' })
+    await userEvent.hover(target)
+    // What the browser sends when the pointer leaves the page: no element to go to.
+    target.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: null }))
+    await pastTheDelay()
+    await expect(tip).not.toHaveAttribute('data-open')
+  },
+}
+
+export const BackOnTheOpenTipDropsAPendingOne: Story = {
+  render: delayed,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const tip = await within(canvasElement.ownerDocument.body).findByRole('tooltip', { hidden: true })
+    const mark = await canvas.findByRole('button', { name: 'Mark' })
+    await userEvent.hover(mark)
+    await waitFor(() => expect(tip).toHaveTextContent('Mark as read'))
+    // Crossing the delayed target and straight back, inside the leave grace.
+    await userEvent.hover(await canvas.findByRole('button', { name: '4m ago' }))
+    await userEvent.hover(mark)
+    await pastTheDelay()
+    await expect(tip).toHaveTextContent('Mark as read')
+    await expect(tip).toHaveAttribute('data-open')
+  },
+}

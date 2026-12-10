@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
+import { expect, waitFor, within } from 'storybook/test'
+import { http } from 'msw'
+import { api, failWith } from '../../../.storybook/mocks/api'
 import { catalogueItem, discoverPage, resetTabState } from '../../../.storybook/mocks/discover'
 import { shortlistEntry, shortlistMock } from '../../../.storybook/mocks/shortlist'
 import { ShortlistButton, ShortlistNote } from './ShortlistButton'
@@ -40,6 +42,18 @@ export const NotShortlisted: Story = {
     await userEvent.click(button)
     await expect(await canvas.findByRole('button', { name: 'Shortlisted' })).toHaveAttribute('aria-pressed', 'true')
     await waitFor(() => expect(unsaved.snapshot().map((e) => e.savedFrom)).toEqual(['rail:trending']))
+  },
+}
+
+export const SaveFails: Story = {
+  parameters: {
+    msw: discoverPage(http.put(api('/shortlist/:id'), () => failWith(500, 'The shortlist could not be saved')), ...unsaved.handlers),
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Shortlist' }))
+    await expect(await within(canvasElement.ownerDocument.body).findByText('The shortlist could not be saved')).toBeVisible()
+    // The optimistic mark rolls back, so the button does not claim a save that did not happen.
+    await expect(await canvas.findByRole('button', { name: 'Shortlist' })).toHaveAttribute('aria-pressed', 'false')
   },
 }
 

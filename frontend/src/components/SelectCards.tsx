@@ -32,6 +32,8 @@ export function SelectCards<T extends string>({
       {options.map((o, index) => {
         const active = value === o.value
         const selectedIndex = options.findIndex((opt) => opt.value === value)
+        // The options a ceiling also allows: a faint accent fill, so only the chosen card has the edge.
+        const inRange = fillLeft && index < selectedIndex
         return (
           <UnstyledButton
             key={o.value}
@@ -43,8 +45,12 @@ export function SelectCards<T extends string>({
             style={{
               padding: '12px 14px',
               borderRadius: 'var(--radius-surface)',
-              border: `1px ${(fillLeft && index < selectedIndex) ? 'dashed' : 'solid'} ${active || (fillLeft && index < selectedIndex) ? 'var(--brand)' : 'var(--border-control)'}`,
-              background: active || (fillLeft && index < selectedIndex) ? 'var(--surface-hover)' : 'transparent',
+              border: `1px solid ${active ? 'var(--brand)' : 'var(--border-control)'}`,
+              background: active
+                ? 'var(--surface-hover)'
+                : inRange
+                  ? 'color-mix(in srgb, var(--brand) 10%, transparent)'
+                  : 'transparent',
               boxShadow: active ? '0 0 0 1px var(--brand)' : undefined,
               opacity: disabled && !active ? 0.6 : 1,
               cursor: disabled ? 'default' : 'pointer',

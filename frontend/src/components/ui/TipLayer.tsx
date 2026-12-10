@@ -51,6 +51,13 @@ export function TipLayer() {
       window.clearTimeout(leaveTimer)
       leaveTimer = undefined
     }
+    // A target with `data-tip-delay` (ms) waits that long under the pointer before it shows.
+    let waiting: Element | null = null
+    let showTimer: number | undefined
+    const cancelShow = () => {
+      window.clearTimeout(showTimer)
+      waiting = null
+    }
     // The bubble lets clicks through to what is under it, so resting on it is a hit test on its box.
     const overBubble = (e: PointerEvent) => {
       const b = bubble.current?.getBoundingClientRect()
@@ -88,12 +95,39 @@ export function TipLayer() {
       cancelLeave()
       leaveTimer = window.setTimeout(hide, LEAVE_GRACE_MS)
     }
+    const dismiss = () => {
+      cancelShow()
+      hide()
+    }
 
     const onOver = (e: PointerEvent) => {
       const el = (e.target as HTMLElement | null)?.closest?.('[data-tip]')
-      if (target.current && (el === target.current || overBubble(e))) cancelLeave()
-      else if (el) show(el)
-      else hideSoon()
+      if (target.current && (el === target.current || overBubble(e))) {
+        // Back on the open tip: a show still pending for a target crossed on the way is dropped.
+        cancelShow()
+        cancelLeave()
+      } else if (el && el === waiting) return
+      else if (el) {
+        cancelShow()
+        const delay = Number(el.getAttribute('data-tip-delay'))
+        if (delay > 0) {
+          if (target.current) hideSoon()
+          waiting = el
+          showTimer = window.setTimeout(() => {
+            waiting = null
+            if (el.isConnected) show(el)
+          }, delay)
+        } else show(el)
+      } else {
+        cancelShow()
+        hideSoon()
+      }
+    }
+    // Out of the window: no later pointerover would cancel a pending show, so drop it here.
+    const onOut = (e: PointerEvent) => {
+      if (e.relatedTarget) return
+      cancelShow()
+      if (target.current) hideSoon()
     }
     const onMove = (e: PointerEvent) => {
       if (!target.current) return
@@ -101,40 +135,46 @@ export function TipLayer() {
       else if (leaveTimer === undefined) hideSoon()
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || !target.current) return
+      if (e.key !== 'Escape') return
+      cancelShow()
+      if (!target.current) return
       // Only the tip closes, not a modal or drawer the target sits in.
       e.stopPropagation()
       hide()
     }
     const onFocus = (e: Event) => {
       const el = (e.target as HTMLElement | null)?.closest?.('[data-tip]')
+      cancelShow()
       if (el) show(el)
       else hide()
     }
 
     document.addEventListener('pointerover', onOver)
+    document.addEventListener('pointerout', onOut)
     document.addEventListener('pointermove', onMove, { passive: true })
-    document.addEventListener('pointerdown', hide)
+    document.addEventListener('pointerdown', dismiss)
     document.addEventListener('keydown', onKey, { capture: true })
     document.addEventListener('focusin', onFocus)
-    document.addEventListener('focusout', hide)
+    document.addEventListener('focusout', dismiss)
     // Capture, so a scroll inside any nested scroller dismisses too rather than leaving the
     // bubble stranded next to where the target used to be. Passive: this fires on every frame of
     // every scroll in the app, including each Discover rail's own.
-    window.addEventListener('scroll', hide, { capture: true, passive: true })
-    window.addEventListener('blur', hide)
+    window.addEventListener('scroll', dismiss, { capture: true, passive: true })
+    window.addEventListener('blur', dismiss)
 
     return () => {
       document.removeEventListener('pointerover', onOver)
+      document.removeEventListener('pointerout', onOut)
       document.removeEventListener('pointermove', onMove)
       cancelLeave()
+      cancelShow()
       if (target.current) describe(target.current, false)
-      document.removeEventListener('pointerdown', hide)
+      document.removeEventListener('pointerdown', dismiss)
       document.removeEventListener('keydown', onKey, { capture: true })
       document.removeEventListener('focusin', onFocus)
-      document.removeEventListener('focusout', hide)
-      window.removeEventListener('scroll', hide, true)
-      window.removeEventListener('blur', hide)
+      document.removeEventListener('focusout', dismiss)
+      window.removeEventListener('scroll', dismiss, true)
+      window.removeEventListener('blur', dismiss)
     }
   }, [])
 
