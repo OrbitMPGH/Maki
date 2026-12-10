@@ -1,6 +1,6 @@
 import { Fragment, useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { Text } from '@mantine/core'
+import { Text, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import type { TasteDriftPoint } from '../../../api/hooks'
@@ -92,6 +92,11 @@ export function TasteDrift({ drift }: { drift: TasteDriftPoint[] }) {
             )}
             <div role="listitem" className="taste-quarter-item">
               <Quarter point={point} />
+              {previous && (
+                <VisuallyHidden>
+                  {toward ? t`${same} the same as the quarter before, toward ${toward}` : t`${same} the same as the quarter before`}
+                </VisuallyHidden>
+              )}
             </div>
           </Fragment>
         )

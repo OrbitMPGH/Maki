@@ -37,24 +37,14 @@ export function SelectCards<T extends string>({
         return (
           <UnstyledButton
             key={o.value}
+            className="select-card"
             disabled={disabled}
             onClick={() => {
               onChange(o.value)
             }}
             aria-pressed={active}
-            style={{
-              padding: '12px 14px',
-              borderRadius: 'var(--radius-surface)',
-              border: `1px solid ${active ? 'var(--brand)' : 'var(--border-control)'}`,
-              background: active
-                ? 'var(--surface-hover)'
-                : inRange
-                  ? 'color-mix(in srgb, var(--brand) 10%, transparent)'
-                  : 'transparent',
-              boxShadow: active ? '0 0 0 1px var(--brand)' : undefined,
-              opacity: disabled && !active ? 0.6 : 1,
-              cursor: disabled ? 'default' : 'pointer',
-            }}
+            data-active={active || undefined}
+            data-included={inRange || undefined}
           >
             <Text size="sm" fw={active ? 700 : 600}>
               {o.title}

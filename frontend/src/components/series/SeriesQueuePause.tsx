@@ -34,10 +34,15 @@ export function SeriesPausedButton({ seriesId }: { seriesId: number }) {
   if (!paused) return null
   return (
     <Tooltip
-      label={t`Downloads for this series are paused. Queued chapters wait until you resume; other series keep downloading.`}
+      label={
+        canManage
+          ? t`Downloads for this series are paused. Queued chapters wait until you resume; other series keep downloading.`
+          : t`Downloads for this series are paused. Someone who manages the download queue can resume them.`
+      }
       withArrow
       multiline
       w={260}
+      events={{ hover: true, focus: true, touch: true }}
     >
       <Button
         variant="light"

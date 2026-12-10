@@ -62,6 +62,9 @@ export function ReadingStatusSection() {
             value={shown}
             onChange={(v) => setDraft((d) => ({ ...d, [field]: typeof v === 'number' ? v : '' }))}
             onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commit()
+            }}
           />
         )}
       </div>

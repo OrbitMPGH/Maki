@@ -36,8 +36,20 @@ export function ScoredSiteChips({
       scoredExtra={
         <>
           {unlinked.map((r) => (
-            <Tooltip key={r.source} label={r.source} withArrow zIndex={1001}>
-              <span className="site-chip" data-static tabIndex={0}>
+            <Tooltip
+              key={r.source}
+              label={r.source}
+              withArrow
+              zIndex={1001}
+              events={{ hover: true, focus: true, touch: true }}
+            >
+              <span
+                className="site-chip"
+                data-static
+                tabIndex={0}
+                role="img"
+                aria-label={`${r.source} ${formatFixedDecimal(r.rating / 10, 1)}`}
+              >
                 <MetadataSiteIcon site={r.source.toLowerCase()} monogram={r.source.slice(0, 2).toUpperCase()} size={15} />
                 <span className="tnum">{formatFixedDecimal(r.rating / 10, 1)}</span>
               </span>

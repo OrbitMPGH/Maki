@@ -1,4 +1,4 @@
-import { Divider, Group, Skeleton, Stack, Text, Tooltip } from '@mantine/core'
+import { Divider, Group, Skeleton, Stack, Text } from '@mantine/core'
 import { IconCalendarEvent } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -7,6 +7,7 @@ import { formatDayRange, formatWeekdayDateTime } from '../../format'
 import { useLabel } from '../../i18n-context'
 import { PanelTitle } from '../ui/PanelTitle'
 import { LightBadge } from '../series/lightMantine'
+import { HoverTooltip } from '../series/HoverTooltip'
 import { relativeTime } from '../ui/time'
 import { Note } from '../ui/Note'
 import { ListError, listState } from '../ui/ListState'
@@ -78,16 +79,16 @@ export function ReleaseOutlookView({ outlook, idleReason }: { outlook: ReleaseOu
           <Trans>Next chapter</Trans>
         </PanelTitle>
         {showsWindow && (
-          <Tooltip
+          <HoverTooltip
             withArrow
             multiline
             w={260}
             label={t`${hits} of the last ${checked} chapters came out inside the window drawn for them.`}
           >
-            <LightBadge color={level === 'medium' ? 'var(--neutral)' : 'var(--brand)'}>
+            <LightBadge color={level === 'medium' ? 'var(--neutral)' : 'var(--brand)'} tabIndex={0}>
               {renderLabel(CONFIDENCE_LABEL[level])}
             </LightBadge>
-          </Tooltip>
+          </HoverTooltip>
         )}
       </Group>
 

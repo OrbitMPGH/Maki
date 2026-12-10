@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import type { DiscoverCohortGroup, DiscoverRail, RecommendationItem } from '../../api/hooks'
@@ -204,7 +205,6 @@ function CohortRowView({
       type="button"
       className="discover-cohort-row"
       onClick={() => onOpen(item, sectionSource('cohort'))}
-      aria-label={owned ? t`${item.title}, in your library` : item.title}
     >
       {coverProps ? (
         <FadeCover {...coverProps} thumbHash={item.thumbHash} className="discover-cohort-cover" loading="lazy" decoding="async" />
@@ -212,7 +212,10 @@ function CohortRowView({
         <span className="discover-cohort-blank" aria-hidden />
       )}
       <span className="discover-cohort-copy">
-        <span className="discover-cohort-row-title">{item.title}</span>
+        <span className="discover-cohort-row-title">
+          {item.title}
+          {owned && <VisuallyHidden>, {t`in your library`}</VisuallyHidden>}
+        </span>
         <MetaList
           inline
           className="discover-cohort-meta"

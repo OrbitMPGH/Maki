@@ -3,6 +3,8 @@ import { Group, SimpleGrid, Stack, Text } from '@mantine/core'
 import { useReduceMotion } from '../../lib/a11yPrefs'
 import { CINEMATIC, EASE_CSS, pacedMs } from '../../lib/motion'
 import { Trans, Plural } from '@lingui/react/macro'
+import { i18n } from '@lingui/core'
+import { plural, t as now } from '@lingui/core/macro'
 import type { ActivityStats } from '../../api/hooks'
 import { formatNumber, formatTimeSpent, monthName } from '../../format'
 import { GENRE_LABELS } from '../../components/CatalogueFilters'
@@ -138,6 +140,11 @@ function coversOf(stats: ActivityStats): string[] {
 export interface RewindSlide {
   key: string
   node: ReactNode
+  /**
+   * The slide as one plain sentence for the live region, built from the figures rather than read off
+   * the DOM: a count-up still shows 0 when the slide mounts, and block text joins without spaces.
+   */
+  spoken: string
   /** A cover blurred full-bleed behind the slide. Slides without one keep the plain brand dark. */
   backdrop?: string | null
   /**
@@ -145,6 +152,40 @@ export interface RewindSlide {
    * left like its wordmark. Too few covers draw the sign-in page's accent shapes instead.
    */
   mosaic?: string[]
+}
+
+/** A count with its noun, as the summary grid and the big figures say it. */
+function countPhrase(id: string, value: number): string {
+  switch (id) {
+    case 'chapters-read':
+      return plural(value, { one: '# chapter read', other: '# chapters read' })
+    case 'volumes-read':
+      return plural(value, { one: '# volume read', other: '# volumes read' })
+    case 'downloaded':
+      return plural(value, { one: '# chapter downloaded', other: '# chapters downloaded' })
+    case 'series-added':
+      return plural(value, { one: '# series added', other: '# series added' })
+    case 'finished':
+      return plural(value, { one: '# series finished', other: '# series finished' })
+    case 'dropped':
+      return plural(value, { one: '# series dropped', other: '# series dropped' })
+    default:
+      return formatNumber(value)
+  }
+}
+
+function listOf(parts: string[]): string {
+  return typeof Intl.ListFormat === 'function'
+    ? new Intl.ListFormat(i18n.locale || undefined).format(parts)
+    : parts.join(', ')
+}
+
+/** Phrases as sentences: each ends in a stop, so a screen reader pauses between them. */
+function sentences(parts: (string | null | false | undefined)[]): string {
+  return parts
+    .filter((p): p is string => !!p && p.trim() !== '')
+    .map((p) => (/[.!?。！？…]$/.test(p.trim()) ? p.trim() : `${p.trim()}.`))
+    .join(' ')
 }
 
 /** Builds the intro slide deck; slides with nothing to show are skipped. */
@@ -156,6 +197,7 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
   slides.push({
     key: 'title',
     mosaic: covers.length >= 4 ? covers : [],
+    spoken: sentences([now`Your ${label}`]),
     node: (
       <div className="auth-content">
         <div className="auth-identity">
@@ -179,6 +221,12 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
     const volumesRead = t.volumesRead
     slides.push({
       key: 'read',
+      spoken: sentences([
+        countPhrase(t.chaptersRead > 0 ? 'chapters-read' : 'volumes-read', readValue),
+        t.chaptersRead > 0 &&
+          t.volumesRead > 0 &&
+          plural(volumesRead, { one: '…plus # whole volume.', other: '…plus # whole volumes.' }),
+      ]),
       node: (
         <Stack align="center" gap="xs">
           <Reveal>
@@ -209,8 +257,13 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
     const topByTime = stats.topByTime[0]
     const topByTimeSpent = topByTime ? formatTimeSpent(topByTime.seconds) : ''
     const topByTimeTitle = topByTime ? topByTime.title : ''
+    const readingTime = formatTimeSpent(t.readingSeconds)
     slides.push({
       key: 'time',
+      spoken: sentences([
+        now`${readingTime} spent in the reader`,
+        topByTime && now`${topByTimeSpent} of it on ${topByTimeTitle}.`,
+      ]),
       backdrop: topByTime?.coverUrl,
       node: (
         <Stack align="center" gap="xs">
@@ -241,6 +294,10 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
     const busiestChapters = busiest.chaptersRead
     slides.push({
       key: 'busiest',
+      spoken: sentences([
+        now`${busiestMonth} was your busiest month`,
+        plural(busiestChapters, { one: '# chapter in one month.', other: '# chapters in one month.' }),
+      ]),
       node: (
         <Stack align="center" gap="xs">
           <Reveal>
@@ -266,8 +323,18 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
   if (stats.topRead.length > 0) {
     const topReadTitle = stats.topRead[0].title
     const topReadCount = stats.topRead[0].count
+    const runnersUp = listOf(stats.topRead.slice(1, 5).map((s) => s.title))
     slides.push({
       key: 'top-read',
+      spoken: sentences([
+        now`${topReadTitle} was your most read series`,
+        plural(topReadCount, { one: '# chapter', other: '# chapters' }),
+        stats.topRead.length > 1 &&
+          now({
+            message: `Then ${runnersUp}`,
+            comment: 'Read out on a Rewind slide after the most read series: the next most read titles, as a list',
+          }),
+      ]),
       backdrop: stats.topRead[0].coverUrl,
       node: (
         <Stack align="center" gap="sm">
@@ -303,8 +370,25 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
 
   if (stats.topGenres.length > 0) {
     const topGenreName = stats.topGenres[0].name
+    const genreText = (name: string) => {
+      const label = GENRE_LABELS[name]
+      return label ? i18n._(label) : name
+    }
+    const topGenre = genreText(topGenreName)
+    const alsoRead = listOf([
+      ...stats.topGenres.slice(1, 6).map((g) => genreText(g.name)),
+      ...stats.topTags.slice(0, 4).map((tag) => tag.name),
+    ])
     slides.push({
       key: 'genres',
+      spoken: sentences([
+        now`${topGenre} was what you kept coming back to`,
+        (stats.topGenres.length > 1 || stats.topTags.length > 0) &&
+          now({
+            message: `Also ${alsoRead}`,
+            comment: 'Read out on a Rewind slide after the top genre: the other genres and tags read most, as a list',
+          }),
+      ]),
       node: (
         <Stack align="center" gap="sm">
           <Reveal>
@@ -339,6 +423,10 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
     const chaptersDownloaded = t.chaptersDownloaded
     slides.push({
       key: 'growth',
+      spoken: sentences([
+        seriesAdded > 0 && countPhrase('series-added', seriesAdded),
+        chaptersDownloaded > 0 && countPhrase('downloaded', chaptersDownloaded),
+      ]),
       node: (
         <Stack align="center" gap="lg">
           <Group justify="center" className="rewind-figure-pair">
@@ -373,8 +461,13 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
   if (stats.finished.length > 0) {
     const finishedCount = stats.finished.length
     const onlyFinished = finishedCount === 1 ? stats.finished[0] : null
+    const finishedTitle = onlyFinished?.title ?? ''
+    const finishedList = listOf(stats.finished.slice(0, 5).map((s) => s.title))
     slides.push({
       key: 'finished',
+      spoken: onlyFinished
+        ? sentences([now`${finishedTitle}, seen through to the end`])
+        : sentences([countPhrase('finished', finishedCount), finishedList]),
       backdrop: onlyFinished?.coverUrl,
       node: (
         <Stack align="center" gap="sm">
@@ -417,8 +510,14 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
 
   if (stats.dropped.length > 0) {
     const droppedCount = stats.dropped.length
+    const droppedList = listOf(
+      stats.dropped.slice(0, 4).map(({ title, maxChapter }) =>
+        maxChapter > 0 ? `${title}, ${now`dropped at ch. ${maxChapter}`}` : title,
+      ),
+    )
     slides.push({
       key: 'dropped',
+      spoken: sentences([countPhrase('dropped', droppedCount), droppedList]),
       node: (
         <Stack align="center" gap="sm">
           <Reveal>
@@ -473,6 +572,15 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
   if (summary.length > 0) {
     slides.push({
       key: 'summary',
+      spoken: sentences(
+        summary.map((entry) => {
+          if ('shown' in entry) {
+            const { shown } = entry
+            return now`${shown} in the reader`
+          }
+          return countPhrase(entry.id, entry.value)
+        }),
+      ),
       node: (
         <Stack align="center" gap="lg">
           <Reveal>

@@ -822,20 +822,20 @@ export default function ActivityPage() {
               <Text size="xs" c="var(--ink-3)">
                 <Trans>Reverted</Trans>
               </Text>
+            ) : !q.upgrade!.trashAvailable ? (
+              <Text size="xs" c="var(--ink-3)">
+                <Trans>Old copy gone</Trans>
+              </Text>
             ) : (
-              <Tooltip
-                label={q.upgrade!.trashAvailable ? t`Revert this upgrade` : t`The trashed copy is gone`}
-                withArrow
-              >
+              <Tooltip label={t`Revert this upgrade`} withArrow>
                 <ActionIcon
                   variant="subtle"
                   color="var(--neutral)"
                   disabled={
-                    !q.upgrade!.trashAvailable ||
-                    (revertBusy &&
-                      !(q.upgrade!.historyGroupId
-                        ? revertingGroup === q.upgrade!.historyGroupId
-                        : revertingRow === q.upgrade!.historyId))
+                    revertBusy &&
+                    !(q.upgrade!.historyGroupId
+                      ? revertingGroup === q.upgrade!.historyGroupId
+                      : revertingRow === q.upgrade!.historyId)
                   }
                   loading={
                     q.upgrade!.historyGroupId
@@ -1709,15 +1709,16 @@ export default function ActivityPage() {
                                         <Text size="xs" c="var(--ink-3)">
                                           <Trans>Reverted</Trans>
                                         </Text>
+                                      ) : !first.trashAvailable ? (
+                                        <Text size="xs" c="var(--ink-3)">
+                                          <Trans>Old copy gone</Trans>
+                                        </Text>
                                       ) : (
-                                        <Tooltip
-                                          label={first.trashAvailable ? t`Revert this upgrade` : t`The trashed copy is gone`}
-                                          withArrow
-                                        >
+                                        <Tooltip label={t`Revert this upgrade`} withArrow>
                                           <ActionIcon
                                             variant="subtle"
                                             color="var(--neutral)"
-                                            disabled={!first.trashAvailable || (revertBusy && revertingRow !== first.id)}
+                                            disabled={revertBusy && revertingRow !== first.id}
                                             loading={revertingRow === first.id}
                                             onClick={() => revertUpgradeRow(first.id)}
                                             aria-label={t`Revert this upgrade`}
@@ -1778,15 +1779,16 @@ export default function ActivityPage() {
                                         <Text size="xs" c="var(--ink-3)">
                                           <Trans>Reverted</Trans>
                                         </Text>
+                                      ) : !revertable ? (
+                                        <Text size="xs" c="var(--ink-3)">
+                                          <Trans>Old copy gone</Trans>
+                                        </Text>
                                       ) : (
-                                        <Tooltip
-                                          label={revertable ? t`Revert this upgrade` : t`The trashed copy is gone`}
-                                          withArrow
-                                        >
+                                        <Tooltip label={t`Revert this upgrade`} withArrow>
                                           <ActionIcon
                                             variant="subtle"
                                             color="var(--neutral)"
-                                            disabled={!revertable || (revertBusy && revertingGroup !== groupId)}
+                                            disabled={revertBusy && revertingGroup !== groupId}
                                             loading={revertingGroup === groupId}
                                             onClick={() => revertGroupRow(groupId)}
                                             aria-label={t`Revert this upgrade`}

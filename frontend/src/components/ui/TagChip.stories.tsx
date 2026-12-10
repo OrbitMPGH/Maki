@@ -36,6 +36,27 @@ export const Toggle: Story = {
   },
 }
 
+export const Active: Story = {
+  args: { children: 'Comedy', active: true, onClick: fn() },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('button', { name: /comedy/i, pressed: true })).toHaveAttribute('data-active')
+  },
+}
+
+/** Tab reaches the chip, it shows the focus ring, and Space and Enter toggle it. */
+export const KeyboardFocus: Story = {
+  args: { children: 'Comedy', active: false, onClick: fn() },
+  play: async ({ args, canvas, userEvent }) => {
+    const chip = await canvas.findByRole('button', { name: /comedy/i })
+    await userEvent.tab()
+    await expect(chip).toHaveFocus()
+    await expect(getComputedStyle(chip).outlineStyle).toBe('solid')
+    await userEvent.keyboard(' ')
+    await userEvent.keyboard('{Enter}')
+    await expect(args.onClick).toHaveBeenCalledTimes(2)
+  },
+}
+
 export const AsLink: Story = {
   args: { children: 'Drama', href: '/library?tag=drama' },
   play: async ({ canvas }) => {

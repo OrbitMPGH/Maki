@@ -48,7 +48,9 @@ export const WithWarnings: Story = {
 export const AlreadyDownloading: Story = {
   args: { proposal: torrentProposal(1, { queueItemId: 9100 }) },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Grab' })).toBeDisabled())
+    // The reason shows as text where Grab was, so touch and keyboard users see it too.
+    await expect(await canvas.findByText('Already downloading')).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Grab' })).toBeNull()
   },
 }
 

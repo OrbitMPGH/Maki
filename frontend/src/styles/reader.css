@@ -31,6 +31,11 @@ body.reader-open {
   --mantine-primary-color-light: color-mix(in srgb, var(--brand) 18%, transparent);
   --mantine-primary-color-light-hover: color-mix(in srgb, var(--brand) 26%, transparent);
   --mantine-primary-color-light-color: var(--brand-fg-on-art);
+  /* A disabled control (zoom out at 100%, the chapter arrows at either end) stays a dim chip on the
+     dark stage instead of Light's pale one. */
+  --mantine-color-disabled: rgba(255, 255, 255, 0.06);
+  --mantine-color-disabled-color: var(--reader-ink-4);
+  --mantine-color-disabled-border: transparent;
 }
 /* The failure page's shared EmptyState sets its title and action in the app's top inks. */
 .reader-message {

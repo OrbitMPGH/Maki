@@ -1005,12 +1005,6 @@ msgstr "{0}件のリンク。最初は{1}"
 msgid "{0} pages on the sample chapter."
 msgstr "サンプルの章には{0}ページあります。"
 
-#. placeholder {0}: item.title
-#: src/components/discover/DiscoverCohortColumns.tsx
-#, fuzzy
-msgid "{0}, in your library"
-msgstr "{0}、ライブラリ内"
-
 #: src/components/discover/discoverBrowse.ts
 #, fuzzy
 msgid "{a} and {b} readers"
@@ -1253,6 +1247,10 @@ msgstr "{built, plural, other {#件のCBZを作成}}"
 #, fuzzy
 msgid "{busiestChapters, plural, one {# chapter in one month.} other {# chapters in one month.}}"
 msgstr "{busiestChapters, plural, other {1か月に#章。}}"
+
+#: src/pages/rewind/slides.tsx
+msgid "{busiestMonth} was your busiest month"
+msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
@@ -2084,6 +2082,10 @@ msgstr "{files, plural, other {{used}/{limit}、#ページ}}"
 #, fuzzy
 msgid "{finishedCount, plural, one {# series finished} other {# series finished}}"
 msgstr "{finishedCount, plural, other {#シリーズ完了}}"
+
+#: src/pages/rewind/slides.tsx
+msgid "{finishedTitle}, seen through to the end"
+msgstr ""
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -3331,6 +3333,10 @@ msgstr "{readerHintReaders, plural, other {あなたと似た読書傾向のAniL
 msgid "{readGenreName} is {readShare} of what you read and {libraryShare} of the library."
 msgstr "{readGenreName}は読書量の{readShare}、ライブラリの{libraryShare}を占めています。"
 
+#: src/pages/rewind/slides.tsx
+msgid "{readingTime} spent in the reader"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "{readInTotal} read"
@@ -3503,6 +3509,14 @@ msgstr "{review, plural, other {アクティビティ、インポートの判断
 #, fuzzy
 msgid "{ruleCount, plural, one {# rule} other {# rules}}"
 msgstr "{ruleCount, plural, other {#件のルール}}"
+
+#: src/pages/discover/taste/TasteDrift.tsx
+msgid "{same} the same as the quarter before"
+msgstr ""
+
+#: src/pages/discover/taste/TasteDrift.tsx
+msgid "{same} the same as the quarter before, toward {toward}"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -3753,6 +3767,10 @@ msgstr "{shown, plural, other {#件をすべて再リンク}}"
 #, fuzzy
 msgid "{shown} +{more} more"
 msgstr "{shown}、ほか{more}件"
+
+#: src/pages/rewind/slides.tsx
+msgid "{shown} in the reader"
+msgstr ""
 
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
@@ -4066,9 +4084,17 @@ msgid "{topByTimeSpent} of it on {topByTimeTitle}."
 msgstr "{topByTimeTitle}に読書時間の{topByTimeSpent}を費やしました。"
 
 #: src/pages/rewind/slides.tsx
+msgid "{topGenre} was what you kept coming back to"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
 #, fuzzy
 msgid "{topReadCount, plural, one {# chapter} other {# chapters}}"
 msgstr "{topReadCount, plural, other {#章}}"
+
+#: src/pages/rewind/slides.tsx
+msgid "{topReadTitle} was your most read series"
+msgstr ""
 
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
@@ -4386,6 +4412,30 @@ msgid "{used} of {quota} used"
 msgstr "{used} / {quota} 使用中"
 
 #: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# chapter downloaded} other {# chapters downloaded}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# chapter read} other {# chapters read}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# series added} other {# series added}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# series dropped} other {# series dropped}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# series finished} other {# series finished}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# volume read} other {# volumes read}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
 #, fuzzy
 msgid "{value, plural, one {chapter downloaded} other {chapters downloaded}}"
 msgstr "{value, plural, other {章をダウンロード}}"
@@ -4546,6 +4596,10 @@ msgstr "{year}～現在"
 #, fuzzy
 msgid "{zone} (this browser)"
 msgstr "{zone}（このブラウザー）"
+
+#: src/components/SourceCompareModal.tsx
+msgid "{zoomName}, row {zoomRowNumber} of {zoomTotalPages}"
+msgstr ""
 
 #: src/components/series/RatingPanel.tsx
 #, fuzzy
@@ -5934,6 +5988,10 @@ msgstr "アクティビティログ"
 msgid "Adaptation"
 msgstr "アニメ化"
 
+#: src/components/AnimeCoverageBar.tsx
+msgid "Adaptations by chapter"
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/settings/registry.ts
@@ -6535,6 +6593,11 @@ msgstr "最新です"
 #, fuzzy
 msgid "Already yours"
 msgstr "所持済み"
+
+#. Read out on a Rewind slide after the top genre: the other genres and tags read most, as a list
+#: src/pages/rewind/slides.tsx
+msgid "Also {alsoRead}"
+msgstr ""
 
 #: src/components/settings/RatingPromptsSection.tsx
 #, fuzzy
@@ -8530,6 +8593,10 @@ msgstr "変更"
 msgid "Change chapter languages for {sourceName}"
 msgstr "{sourceName}の章の言語を変更"
 
+#: src/components/TagManagerModal.tsx
+msgid "Change colour"
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Change group"
@@ -8570,6 +8637,10 @@ msgstr "{label}の章の言語を変更"
 #, fuzzy
 msgid "Change the chapter range"
 msgstr "章の範囲を変更"
+
+#: src/components/TagManagerModal.tsx
+msgid "Change the colour of {label}"
+msgstr ""
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -12197,6 +12268,10 @@ msgstr "{title}のダウンロードは{time}まで一時停止中"
 msgid "Downloads for this series are paused. Queued chapters wait until you resume; other series keep downloading."
 msgstr "このシリーズのダウンロードは一時停止中です。キュー内の章は再開するまで待機します。他のシリーズはダウンロードを続けます。"
 
+#: src/components/series/SeriesQueuePause.tsx
+msgid "Downloads for this series are paused. Someone who manages the download queue can resume them."
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Downloads from {sourceName} keep failing, so it is tried after every other source whatever its quality."
@@ -15675,6 +15750,10 @@ msgstr "リーダー内"
 #, fuzzy
 msgid "in under a minute"
 msgstr "1分以内に"
+
+#: src/components/discover/DiscoverCohortColumns.tsx
+msgid "in your library"
+msgstr ""
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
@@ -19543,6 +19622,7 @@ msgstr "次の確認: {nextAttemptTime}"
 msgid "Next is {hereTitle}"
 msgstr ""
 
+#: src/components/SourceCompareModal.tsx
 #: src/lib/shortcuts.ts
 #: src/theme-context.tsx
 #, fuzzy
@@ -19557,6 +19637,10 @@ msgstr ""
 #, fuzzy
 msgid "Next run"
 msgstr "次回の実行"
+
+#: src/pages/rewind/RewindIntro.tsx
+msgid "Next slide"
+msgstr ""
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -21623,6 +21707,10 @@ msgstr "oidc、openid connect、sso、authelia、authentik、keycloak、発行�
 msgid "OK"
 msgstr "OK"
 
+#: src/pages/ActivityPage.tsx
+msgid "Old copy gone"
+msgstr ""
+
 #: src/pages/settings/LogsSection.tsx
 #, fuzzy
 msgid "Older files are deleted."
@@ -22096,6 +22184,10 @@ msgstr "MangaBakaで開く"
 msgid "Open recycle bin"
 msgstr "ごみ箱を開く"
 
+#: src/components/SourceCompareModal.tsx
+msgid "Open row {rowNumber} from {name} at full size"
+msgstr ""
+
 #: src/lib/shortcuts.ts
 #, fuzzy
 msgid "Open search"
@@ -22447,6 +22539,10 @@ msgstr "{pageNumber}ページ"
 #, fuzzy
 msgid "Page {pageNumber} of {pageCount}"
 msgstr "{pageCount}ページ中{pageNumber}ページ"
+
+#: src/components/SourceCompareModal.tsx
+msgid "Page at full size"
+msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -23294,6 +23390,7 @@ msgstr "前の章"
 msgid "Previous default"
 msgstr "以前の既定"
 
+#: src/components/SourceCompareModal.tsx
 #: src/lib/shortcuts.ts
 #: src/theme-context.tsx
 #, fuzzy
@@ -23302,6 +23399,10 @@ msgstr "前のページ"
 
 #: src/components/series/SeriesChapterMap.tsx
 msgid "Previous range"
+msgstr ""
+
+#: src/pages/rewind/RewindIntro.tsx
+msgid "Previous slide"
 msgstr ""
 
 #: src/components/SourceCompareModal.tsx
@@ -24363,6 +24464,10 @@ msgstr "読書ステータス, 読む予定, 保留, 一時停止, 除外, 除�
 msgid "Reading status: {currentLabel}"
 msgstr "読書ステータス: {currentLabel}"
 
+#: src/components/series/ReadingStatus.tsx
+msgid "Reading status: {currentLabel}, set automatically"
+msgstr ""
+
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
 msgid "Reading the folder and every volume archive…"
@@ -24372,6 +24477,10 @@ msgstr "フォルダーとすべての巻アーカイブを読み込み中…"
 #, fuzzy
 msgid "Reading the folders…"
 msgstr "フォルダーを読み込んでいます…"
+
+#: src/pages/stats/charts/HourMatrix.tsx
+msgid "Reading time by weekday and hour"
+msgstr ""
 
 #: src/components/RatingImportModal.tsx
 #, fuzzy
@@ -28113,6 +28222,10 @@ msgstr "セッション"
 msgid "Set"
 msgstr "設定済み"
 
+#: src/components/series/ReadingStatus.tsx
+msgid "Set automatically"
+msgstr ""
+
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
 msgid "Set by {user}"
@@ -29036,6 +29149,10 @@ msgstr "章の冒頭と末尾にあるスキャンレーターのクレジット
 #, fuzzy
 msgid "Slice of Life"
 msgstr "日常系"
+
+#: src/pages/rewind/RewindIntro.tsx
+msgid "Slide {slideNumber} of {slideCount}"
+msgstr ""
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -31322,11 +31439,6 @@ msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
-msgid "The trashed copy is gone"
-msgstr "ゴミ箱のコピーがありません"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
 msgid "The trashed copy of this file is gone"
 msgstr "このファイルのゴミ箱のコピーがありません"
 
@@ -31379,6 +31491,11 @@ msgstr "その人の二要素認証はオフになり、認証アプリもリセ
 #, fuzzy
 msgid "theme, dark mode, light mode, accent colour, accent color, colour, match system, auto, follow system, motion, animation, transitions, page transitions, moving covers, faster animations, speed, reduce motion"
 msgstr "テーマ, theme, ダークモード, dark mode, ライトモード, light mode, アクセントカラー, accent color, 色, システムに合わせる, match system, auto, 自動, 動き, motion, アニメーション, animation, 切り替え, transitions, ページの切り替え, page transitions, 動く表紙, moving covers, アニメーションを速く, faster animations, 速度, speed, 動きを減らす, reduce motion"
+
+#. Read out on a Rewind slide after the most read series: the next most read titles, as a list
+#: src/pages/rewind/slides.tsx
+msgid "Then {runnersUp}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -34600,6 +34717,10 @@ msgstr "昨日"
 #, fuzzy
 msgid "You"
 msgstr "あなた"
+
+#: src/pages/stats/charts/RatingDumbbell.tsx
+msgid "You {yours}, the crowd {crowd}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteShelf.tsx
 #, fuzzy

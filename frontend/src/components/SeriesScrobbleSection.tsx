@@ -233,7 +233,7 @@ export function SeriesScrobbleSection({ seriesId }: { seriesId: number }) {
                                 <StatusDot tone="danger">
                                   <Trans>Error</Trans>
                                 </StatusDot>
-                                <Text size="xs" c="var(--ink-3)" lineClamp={2} data-tip={s.error}>
+                                <Text size="xs" c="var(--ink-3)" lineClamp={2} data-tip={s.error} style={{ overflowWrap: 'anywhere' }}>
                                   {s.error}
                                 </Text>
                               </Stack>

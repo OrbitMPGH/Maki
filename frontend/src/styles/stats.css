@@ -557,6 +557,10 @@
   padding-block: 5px;
   padding-inline-end: 5px;
 }
+/* Rows are there for the grid role only; the cells lay out on the parent grid. */
+.stats-matrix-row {
+  display: contents;
+}
 .stats-matrix-label {
   padding-inline-end: 6px;
   color: var(--ink-3);
@@ -583,9 +587,14 @@
 .stats-matrix-cell:focus-visible {
   position: relative;
   z-index: 1;
-  outline: none;
-  box-shadow: 0 0 0 1.5px var(--ink-hi);
   transform: scale(1.06);
+}
+.stats-matrix-cell:hover {
+  box-shadow: 0 0 0 1.5px var(--ink-hi);
+}
+.stats-matrix-cell:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 /* Reading heatmap: fluid 53-week CSS grid on wide screens, horizontally scrollable on phones. */
@@ -640,9 +649,14 @@
 .stats-heatmap-cell:not(.stats-heatmap-cell-future):focus-visible {
   position: relative;
   z-index: 1;
-  outline: none;
-  box-shadow: 0 0 0 1.5px var(--ink-hi);
   transform: scale(1.1);
+}
+.stats-heatmap-cell:not(.stats-heatmap-cell-future):hover {
+  box-shadow: 0 0 0 1.5px var(--ink-hi);
+}
+.stats-heatmap-cell:not(.stats-heatmap-cell-future):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 /* Rhythm: Habits in numbers fills its column cleanly as a 2x3 figure grid + bookmarks footer. */
@@ -1032,6 +1046,25 @@
   gap: 4px;
 }
 
+/* Previous and next slide, at the screen's edges; the tap zones still work around them. On a phone
+   they move to the bottom edge (below, after the narrow-screen block). */
+.rewind-nav {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  translate: 0 -50%;
+}
+.rewind-nav[data-side='prev'] {
+  left: 12px;
+}
+.rewind-nav[data-side='next'] {
+  right: 12px;
+}
+.rewind-nav[data-disabled] {
+  background: transparent;
+  color: rgba(255, 255, 255, 0.3);
+}
+
 .rewind-slide {
   max-width: 640px;
   text-align: center;
@@ -1272,6 +1305,32 @@
   .rewind-slide .rewind-figure-pair {
     flex-direction: column;
     gap: 20px;
+  }
+}
+
+/* The slide keeps clear of Previous and Next: 12px edge + 44px button + 12px gap on each side. On a
+   phone the two sit together at the bottom left, opposite Pause and Close and above the progress
+   rail, and the slide's bottom padding clears them (the wall slide's lockup already sits higher). After the block above, so these win. */
+@media (min-width: 36.0625em) {
+  .rewind-overlay {
+    padding-inline: 68px;
+  }
+}
+@media (max-width: 36em) {
+  .rewind-nav {
+    top: auto;
+    bottom: 34px;
+    translate: none;
+  }
+  .rewind-nav[data-side='prev'] {
+    left: 8px;
+  }
+  .rewind-nav[data-side='next'] {
+    left: 56px;
+    right: auto;
+  }
+  .rewind-overlay {
+    padding-bottom: 90px;
   }
 }
 

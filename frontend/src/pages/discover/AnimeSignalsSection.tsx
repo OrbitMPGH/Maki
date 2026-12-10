@@ -1,9 +1,9 @@
 import { errorText } from '../../api/errorText'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { randomUUID } from '../../lib/uuid'
 import {
-  Button, Group, SegmentedControl, Stack, Switch, Text, Tooltip,
+  Button, Group, SegmentedControl, Stack, Switch, Text, Tooltip, VisuallyHidden,
 } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -307,6 +307,7 @@ function AnimeSignalStrengthControl({
   onChange: (value: AnimeSignalStrength) => void
 }) {
   const { t } = useLingui()
+  const hintId = useId()
 
   const hint = ((): string => {
     switch (value) {
@@ -336,9 +337,11 @@ function AnimeSignalStrengthControl({
   return (
     <Group gap="sm" wrap="wrap" align="center">
       <Text size="xs" fw={500}><Trans>How much they count</Trans></Text>
-      <Tooltip label={tooltipLabel} multiline w={300}>
+      {/* A tap on a level also opens the tip, so a phone learns what the level does. */}
+      <Tooltip label={tooltipLabel} multiline w={300} events={{ hover: true, focus: true, touch: true }}>
         <SegmentedControl
           aria-label={t`How much they count`}
+          aria-describedby={hintId}
           size="xs"
           value={value}
           disabled={pending}
@@ -350,6 +353,7 @@ function AnimeSignalStrengthControl({
           ]}
         />
       </Tooltip>
+      <VisuallyHidden id={hintId}>{hint}</VisuallyHidden>
     </Group>
   )
 }

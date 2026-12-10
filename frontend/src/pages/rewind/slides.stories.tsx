@@ -36,7 +36,8 @@ export const AllSlides: Story = {
     await body.findByRole('dialog')
     for (const [i, text] of SLIDES.entries()) {
       if (i > 0) await userEvent.keyboard('{ArrowRight}')
-      await waitFor(() => expect(body.getByText(text)).toBeVisible())
+      // The live region repeats the slide's text for screen readers, so it is left out of the match.
+      await waitFor(() => expect(body.getByText(text, { ignore: 'script, style, [aria-live]' })).toBeVisible())
     }
   },
 }

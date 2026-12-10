@@ -1075,7 +1075,7 @@ a:focus-visible > .taste-cover {
   font-weight: var(--fw-semibold);
 }
 .taste-format-cell[aria-pressed='true'] .taste-format-name {
-  color: var(--brand);
+  color: var(--brand-fg);
 }
 .taste-format-count {
   color: var(--ink-4);

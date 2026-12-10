@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Collapse, Group, Text, Tooltip, UnstyledButton } from '@mantine/core'
+import { Collapse, Group, Text, Tooltip, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { IconChevronDown } from '../lib/icons'
 import {
   animeSpanKind,
@@ -220,6 +220,8 @@ export function AnimeCoverageBar({
         <div
             ref={trackRef}
             className="anime-coverage-track"
+            role="list"
+            aria-label={t`Adaptations by chapter`}
             style={{ height: lanes * 24 + (lanes - 1) * 4 }}
         >
           {spans.map((span) => {
@@ -235,6 +237,8 @@ export function AnimeCoverageBar({
                 >
                   <div
                       className="anime-coverage-span"
+                      role="listitem"
+                      tabIndex={0}
                       data-kind={kind}
                       data-open-ended={span.openEnded || undefined}
                       style={{
@@ -247,9 +251,11 @@ export function AnimeCoverageBar({
                         ref={(el) => setLabelRef(span.key, el)}
                         className="anime-coverage-span-label"
                         data-fits={labelFits[span.key] === false ? 'false' : undefined}
+                        aria-hidden
                     >
                       {span.label}
                     </span>
+                    <VisuallyHidden>{`${span.label}: ${rangeText(span)}`}</VisuallyHidden>
                   </div>
                 </Tooltip>
             )
@@ -264,14 +270,20 @@ export function AnimeCoverageBar({
                     withArrow
                     zIndex={tooltipZIndex}
                 >
-                  <div className="anime-coverage-tick" style={{ left: `${pct(num)}%` }} />
+                  <div className="anime-coverage-tick" role="listitem" style={{ left: `${pct(num)}%` }}>
+                    <VisuallyHidden>{now`${label} ends at ch. ${num}`}</VisuallyHidden>
+                  </div>
                 </Tooltip>
             )
           })}
 
+          {/* The marker carries the reader's chapter for a screen reader on every width; the axis and
+              legend copies below are visual only, as either may be hidden. */}
           {readPct !== null && (
               <Tooltip label={t`You have read to ch. ${readChapter}`} withArrow zIndex={tooltipZIndex}>
-                <div className="anime-coverage-progress" style={{ left: `${readPct}%` }} />
+                <div className="anime-coverage-progress" role="listitem" style={{ left: `${readPct}%` }}>
+                  <VisuallyHidden>{t`You have read to ch. ${readChapter}`}</VisuallyHidden>
+                </div>
               </Tooltip>
           )}
         </div>
@@ -279,7 +291,7 @@ export function AnimeCoverageBar({
         <div className="anime-coverage-axis tnum">
           <span>{domainMin}</span>
           {readPct !== null && readPct > 8 && readPct < 92 && (
-              <span className="anime-coverage-axis-you" style={{ left: `${readPct}%` }}>
+              <span className="anime-coverage-axis-you" aria-hidden style={{ left: `${readPct}%` }}>
                 <Trans>You: ch. {readChapter}</Trans>
               </span>
           )}
@@ -288,7 +300,7 @@ export function AnimeCoverageBar({
 
         <Group gap={14} mt={10} wrap="wrap">
           {readPct !== null && (
-              <Group gap={6} wrap="nowrap" className="anime-coverage-legend-you">
+              <Group gap={6} wrap="nowrap" className="anime-coverage-legend-you" aria-hidden>
                 <span className="anime-coverage-swatch-you" />
                 <Text size="xs" c="var(--ink-2)" className="tnum">
                   <Trans>You: ch. {readChapter}</Trans>
