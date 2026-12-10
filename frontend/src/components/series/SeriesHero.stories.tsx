@@ -337,3 +337,18 @@ export const Skeleton: StoryObj<typeof SeriesHeroSkeleton> = {
   render: () => <SeriesHeroSkeleton />,
   parameters: { msw: seriesMsw(http.get(api('/chapter'), () => neverResolve())) },
 }
+
+/** The Progress card's chapter map: the Map chip swaps the bars for one cell per chapter. */
+export const ChapterMap: Story = {
+  args: { map: { continueAt: { chapterId: chaptersFor(1)[11].id, page: 4 }, onShowChapter: fn() } },
+  play: async ({ canvas, userEvent }) => {
+    const chip = await canvas.findByRole('button', { name: 'Chapter map' })
+    if (chip.getAttribute('aria-expanded') !== 'true') await userEvent.click(chip)
+    await expect(chip).toHaveAttribute('aria-expanded', 'true')
+    await expect(await canvas.findByRole('group', { name: /^Chapters 1 to / })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: /You are at Ch\. 12/ })).toBeVisible()
+    // Back to Bars, the choice every series shares, so other stories open as they always have.
+    await userEvent.click(chip)
+    await expect(chip).toHaveAttribute('aria-expanded', 'false')
+  },
+}

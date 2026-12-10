@@ -29,6 +29,8 @@ export interface ChapterTableWindow {
   padTop: number
   /** Height of the bottom spacer row in pixels. */
   padBottom: number
+  /** Where row `index` starts below the table body's top, mounted or not, so a row can be scrolled to. */
+  offsetOf: (index: number) => number
 }
 
 function defaultRowHeight(row: WindowableChapterRow, index: number, asList: boolean): number {
@@ -233,6 +235,7 @@ export function useChapterTableWindow(
       end: rows.length,
       padTop: 0,
       padBottom: 0,
+      offsetOf: () => 0,
     }
   }
 
@@ -272,5 +275,6 @@ export function useChapterTableWindow(
     end,
     padTop,
     padBottom,
+    offsetOf: (index: number) => offsets[Math.max(0, Math.min(index, rows.length))] ?? 0,
   }
 }

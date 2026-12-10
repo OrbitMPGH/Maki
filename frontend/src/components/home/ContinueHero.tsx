@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 import { Button, Group, Skeleton } from '@mantine/core'
 import { IconBook, IconPlayerTrackNext } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { plural } from '@lingui/core/macro'
 import type { HomeReadingItem } from '../../api/hooks'
 import { warmReaderCredits } from '../../api/reader'
 import { reduceMotion } from '../../lib/a11yPrefs'
@@ -17,6 +16,7 @@ import { NextUpList, NextUpListSkeleton } from './NextUpList'
 import { ReadingCardMenu } from './ReadingCardMenu'
 import { ReadingRail } from './ReadingRail'
 import { serverChapterLabel } from '../../format'
+import { HomeHeroPills, HomeHeroStage, useHomeHeroViews } from './ContinueHeroViews'
 
 /** Where the rest of the section goes: a tray of posters under the hero, or a list in a card beside it. */
 export type HeroQueue = 'tray' | 'beside'
@@ -103,7 +103,7 @@ export function ContinueHeroSkeleton({ queue = 'tray' }: { queue?: HeroQueue }) 
                 <Skeleton h={18} w={96} />
                 <Skeleton h={14} w={76} />
               </Group>
-              <Skeleton h={4} w="min(440px, 100%)" mt={10} radius="xl" />
+              <Skeleton h={6} w="min(440px, 100%)" mt={10} radius="xl" />
               <div className="continue-hero-unread continue-hero-skeleton-slot">
                 <Skeleton h={26} w={84} radius="md" />
               </div>
@@ -231,13 +231,18 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
   // page 0 means the chapter was never opened, so "Resume" would be a lie.
   const started = item.page > 0
   const lastRead = relativeTime(item.lastReadAt, 'narrow')
-  const { seriesTitle, unreadChapters, pageCount } = item
+  const { seriesTitle, pageCount } = item
   const chapterLabel = serverChapterLabel(item.chapterLabel)
   const pageNumber = item.page + 1
-  const unreadLabel = plural(unreadChapters, { one: '# unread', other: '# unread' })
+  const views = useHomeHeroViews(item)
 
   return (
-    <div className={item.coverAccent ? 'continue-hero has-accent' : 'continue-hero'} style={accentStyle(item)}>
+    <div
+      className={item.coverAccent ? 'continue-hero has-accent' : 'continue-hero'}
+      style={accentStyle(item)}
+      data-glance={glance ? '' : undefined}
+      data-home-panel={views.panel !== 'none' ? views.panel : undefined}
+    >
       <HeroBackdrop coverUrl={item.coverUrl} fullCover />
 
       <div className="continue-hero-body">
@@ -293,8 +298,6 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
                 </Trans>
               </span>
             )}
-            {/* The phone's place for the count; the block under the bar is hidden there. */}
-            {unreadChapters > 0 && <span className="continue-hero-chapter-unread">{unreadLabel}</span>}
           </div>
 
           {hasProgress && (
@@ -310,9 +313,7 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
             </div>
           )}
 
-          {unreadChapters > 0 && (
-            <span className="continue-hero-unread">{unreadLabel}</span>
-          )}
+          <HomeHeroPills views={views} />
 
           <div className="continue-hero-actions">
             <Button component={Link} to={`/read/${item.chapterId}`} leftSection={<IconBook size={16} />}>
@@ -324,6 +325,7 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
             <ReadingCardMenu key={item.seriesId} item={item} className="continue-hero-menu" variant="default" size={36} />
           </div>
         </div>
+        <HomeHeroStage views={views} />
         {/* Last in the DOM so Resume stays the first tab stop; the grid places it. */}
         {glance}
       </div>

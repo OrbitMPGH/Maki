@@ -3284,11 +3284,10 @@ img[data-fade] {
   container: continue-lead / inline-size;
 }
 .continue-lead {
-  /* Hero and tray are one object: one faint ring and one shadow around both, no border on either.
-     The ring gives the edge, since the hero's ground is the page's and a shadow barely shows on it. */
+  /* Hero and tray are one object: one ring and one shadow around both, no border on either. */
   border-radius: var(--radius-overlay);
   box-shadow:
-    0 0 0 1px var(--line-soft),
+    0 0 0 1px var(--border-strong),
     var(--shadow-object);
   /* The right column's width. Fixed, because `.reading-weeks` sizes its layout from it. */
   --glance-w: 22.5rem;
@@ -3350,7 +3349,7 @@ img[data-fade] {
 }
 .continue-lead[data-queue='beside'] > .continue-hero {
   box-shadow:
-    0 0 0 1px var(--line-soft),
+    0 0 0 1px var(--border-strong),
     var(--shadow-object);
 }
 .continue-lead[data-queue='beside'] > .next-up {
@@ -5474,8 +5473,8 @@ button.site-chip:hover {
   background: radial-gradient(
           120% 150% at 88% 10%,
           rgba(0, 0, 0, 0) 0%,
-          color-mix(in srgb, var(--app-bg) 55%, transparent) 62%,
-          color-mix(in srgb, var(--app-bg) 90%, transparent) 100%
+          color-mix(in srgb, var(--hero-scrim, var(--app-bg)) 55%, transparent) 62%,
+          color-mix(in srgb, var(--hero-scrim, var(--app-bg)) 90%, transparent) 100%
   );
 }
 /* 3. Horizontal scrim: buys the title its contrast without dimming the art on the right. */
@@ -5484,10 +5483,10 @@ button.site-chip:hover {
   inset: 0;
   background: linear-gradient(
           90deg,
-          var(--app-bg) 13%,
-          color-mix(in srgb, var(--app-bg) 88%, transparent) 34%,
-          color-mix(in srgb, var(--app-bg) 46%, transparent) 62%,
-          color-mix(in srgb, var(--app-bg) 18%, transparent) 100%
+          var(--hero-scrim, var(--app-bg)) 13%,
+          color-mix(in srgb, var(--hero-scrim, var(--app-bg)) 88%, transparent) 34%,
+          color-mix(in srgb, var(--hero-scrim, var(--app-bg)) 46%, transparent) 62%,
+          color-mix(in srgb, var(--hero-scrim, var(--app-bg)) 18%, transparent) 100%
   );
 }
 /* On the series page the light and the scrim follow the content column rather than the window, so
@@ -5498,20 +5497,20 @@ button.site-chip:hover {
   background: radial-gradient(
           min(120%, 150rem) 150% at calc(100% - var(--page-gutter-end) - 6rem) 10%,
           rgba(0, 0, 0, 0) 0%,
-          color-mix(in srgb, var(--app-bg) 55%, transparent) 62%,
-          color-mix(in srgb, var(--app-bg) 90%, transparent) 100%
+          color-mix(in srgb, var(--hero-scrim, var(--app-bg)) 55%, transparent) 62%,
+          color-mix(in srgb, var(--hero-scrim, var(--app-bg)) 90%, transparent) 100%
   );
 }
 .app-main-hero .series-hero-scrim-x {
   --band-column: calc(100% - var(--page-gutter-start) - var(--page-gutter-end));
   background: linear-gradient(
           90deg,
-          var(--app-bg) calc(var(--page-gutter-start) + var(--band-column) * 0.13),
-          color-mix(in srgb, var(--app-bg) 88%, transparent) calc(var(--page-gutter-start) + var(--band-column) * 0.34),
-          color-mix(in srgb, var(--app-bg) 46%, transparent) calc(var(--page-gutter-start) + var(--band-column) * 0.62),
-          color-mix(in srgb, var(--app-bg) 18%, transparent) calc(100% - var(--page-gutter-end)),
-          color-mix(in srgb, var(--app-bg) 72%, transparent) calc(100% - var(--page-gutter-end) + 13rem),
-          var(--app-bg) calc(100% - var(--page-gutter-end) + 24rem)
+          var(--hero-scrim, var(--app-bg)) calc(var(--page-gutter-start) + var(--band-column) * 0.13),
+          color-mix(in srgb, var(--hero-scrim, var(--app-bg)) 88%, transparent) calc(var(--page-gutter-start) + var(--band-column) * 0.34),
+          color-mix(in srgb, var(--hero-scrim, var(--app-bg)) 46%, transparent) calc(var(--page-gutter-start) + var(--band-column) * 0.62),
+          color-mix(in srgb, var(--hero-scrim, var(--app-bg)) 18%, transparent) calc(100% - var(--page-gutter-end)),
+          color-mix(in srgb, var(--hero-scrim, var(--app-bg)) 72%, transparent) calc(100% - var(--page-gutter-end) + 13rem),
+          var(--hero-scrim, var(--app-bg)) calc(100% - var(--page-gutter-end) + 24rem)
   );
 }
 /* 4. Vertical scrim: dissolves the band into the page rather than ending it on an edge. */
@@ -5523,6 +5522,36 @@ button.site-chip:hover {
           color-mix(in srgb, var(--app-bg) 40%, transparent) 0%,
           color-mix(in srgb, var(--app-bg) 2%, transparent) 24%,
           color-mix(in srgb, var(--app-bg) 68%, transparent) 70%,
+          var(--app-bg) 100%
+  );
+}
+
+/* The series page band takes the cover's colour (`--hero-tint`, sampled by SeriesHero) into its
+   ground and along its top edge, and its scrims fade to that ground, so the top and sides carry the
+   cover's hue. The bottom still ends on the page ground, so there is no step under the tabs. No
+   colour to sample leaves the plain ground. The Discover modal sets none of this. */
+.app-main-hero .series-hero {
+  --hero-scrim: color-mix(in oklab, var(--hero-tint, var(--app-bg)) 14%, var(--app-bg));
+  --hero-hairline: color-mix(in srgb, var(--hero-tint, var(--hairline)) 38%, var(--hairline));
+  background: var(--hero-scrim);
+}
+/* Smaller than the modal's art (55% of the box, not 70%), so more of the picture is in view, and
+   faded on every side: in from the left, out before the band's right edge, out at the top and the
+   bottom, so no edge of the image shows anywhere. */
+.app-main-hero .series-hero-art {
+  background-size: 55%;
+  background-position: 80% 22%;
+  mask-image:
+    linear-gradient(to right, transparent 34%, black 52%, black 80%, transparent 96%),
+    linear-gradient(to bottom, transparent 0%, black 22%, black 70%, transparent 100%);
+}
+.app-main-hero .series-hero-scrim-y {
+  background: linear-gradient(
+          180deg,
+          color-mix(in oklab, var(--hero-tint, var(--app-bg)) 20%, var(--app-bg)) 0%,
+          color-mix(in srgb, color-mix(in oklab, var(--hero-tint, var(--app-bg)) 16%, var(--app-bg)) 45%, transparent) 14%,
+          transparent 34%,
+          color-mix(in srgb, var(--app-bg) 60%, transparent) 72%,
           var(--app-bg) 100%
   );
 }
@@ -5552,7 +5581,7 @@ button.site-chip:hover {
     grid-row: 4;
   }
   .series-page .series-hero:not([data-compact]) .series-hero-tabs .page-tabs {
-    border-bottom: 1px solid var(--hairline);
+    border-bottom: 1px solid var(--hero-hairline, var(--hairline));
     margin-bottom: 0;
   }
   .series-tab-stage {
@@ -7525,9 +7554,11 @@ button.site-chip:hover {
 .page-tabs .series-tab {
   padding-top: 2px;
 }
-/* In the series band the rail is the band's last line, and the body pads the panels below it. */
+/* In the series band the rail is the band's last line, and the body pads the panels below it. On
+   the series page the hairline carries some of the cover's colour (`--hero-hairline`). */
 .series-hero-tabs .page-tabs {
   margin-bottom: 0;
+  border-bottom-color: var(--hero-hairline, var(--hairline));
 }
 
 /* Touch: thumb-sized (40px) hit areas on the small controls people tap most, without changing what
@@ -13399,23 +13430,35 @@ button.import-plan-folder-head:hover {
   min-height: 380px;
   align-items: flex-end;
   border-radius: var(--radius-overlay);
-  /* The vertical scrim ends on --app-bg, so the card's ground has to match or the fade lands on
-     a visible step. */
-  background: var(--app-bg);
+  /* Its own surface, a trace of the cover's colour over the card colour. The scrims fade to it, so
+     the fade never lands on a step. */
+  --hero-card: color-mix(in oklab, var(--hero-tint, var(--surface)) 9%, var(--surface));
+  --hero-scrim: var(--hero-card);
+  background: var(--hero-card);
 }
 /* The band's art is 70% of the band wide, which in a card this wide blew the poster up past 6x and
-   left its left edge as a seam mid-card. Here it fills the card's right 60% and fades in from its
-   left edge, with more blur to hide the upscale. */
+   left its left edge as a seam mid-card. Here it is zoomed in across the space after the copy and
+   fades in from its left edge, with more blur to hide the upscale. With the glance in the card it
+   stops before the glance and fades out at that end too (the container queries below). */
 .continue-hero .series-hero-art {
   inset: -4%;
-  left: 40%;
+  left: 30%;
   background-size: cover;
-  background-position: 50% 22%;
-  filter: saturate(0.95) contrast(1.05) brightness(0.82) blur(6px);
+  background-position: 50% 24%;
+  filter: saturate(1.1) contrast(1.05) brightness(0.82) blur(7px);
   mask-image:
-    linear-gradient(to right, transparent 0%, black 40%),
+    linear-gradient(to right, transparent 0%, black 38%),
     linear-gradient(to top, transparent 0%, black 25%);
   mask-composite: intersect;
+}
+.continue-hero .series-hero-scrim-y {
+  background: linear-gradient(
+          180deg,
+          color-mix(in oklab, var(--hero-tint, var(--surface)) 22%, var(--surface)) 0%,
+          transparent 38%,
+          color-mix(in srgb, var(--hero-card) 55%, transparent) 78%,
+          var(--hero-card) 100%
+  );
 }
 .continue-hero-body {
   position: relative;
@@ -13492,6 +13535,7 @@ button.import-plan-folder-head:hover {
   --tile-accent-fg: var(--brand-fg);
 }
 .continue-hero.has-accent {
+  --hero-tint: var(--series-accent);
   --tile-accent: var(--series-accent);
   --tile-accent-fg: color-mix(in oklab, var(--series-accent) 68%, white);
 }
@@ -13501,7 +13545,7 @@ button.import-plan-folder-head:hover {
 /* Says which of the two cards this is: part-way through a chapter, or the next one not started. */
 .continue-hero-label {
   margin-bottom: 8px;
-  color: var(--brand-fg);
+  color: var(--tile-accent-fg);
   font-size: var(--type-meta);
   font-weight: var(--fw-semibold);
 }
@@ -13551,10 +13595,10 @@ button.import-plan-folder-head:hover {
 .continue-hero-bar {
   overflow: hidden;
   width: min(440px, 100%);
-  height: 4px;
+  height: 6px;
   margin-top: 10px;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--ink-3) 30%, transparent);
+  background: color-mix(in srgb, var(--ink-3) 48%, transparent);
 }
 .continue-hero-fill {
   height: 100%;
@@ -13624,6 +13668,12 @@ button.import-plan-folder-head:hover {
   .continue-section:not([data-queue='beside']) > .continue-glance-below {
     display: none;
   }
+  .continue-lead:not([data-queue='beside']) .continue-hero[data-glance] .series-hero-art {
+    right: calc(var(--glance-w) - 3rem);
+    mask-image:
+      linear-gradient(to right, transparent 0%, black 38%, black 78%, transparent 100%),
+      linear-gradient(to top, transparent 0%, black 25%);
+  }
 }
 /* Laptop with the sidebar open: a narrower glance column, so the hero's right half isn't bare art.
    Narrower than this (a tablet held upright) the column squeezed the copy and the figures, so the
@@ -13643,6 +13693,12 @@ button.import-plan-folder-head:hover {
   }
   .continue-section:not([data-queue='beside']) > .continue-glance-below {
     display: none;
+  }
+  .continue-lead:not([data-queue='beside']) .continue-hero[data-glance] .series-hero-art {
+    right: calc(var(--glance-w) - 3rem);
+    mask-image:
+      linear-gradient(to right, transparent 0%, black 38%, black 78%, transparent 100%),
+      linear-gradient(to top, transparent 0%, black 25%);
   }
 }
 /* A tablet held upright: the copy has the hero's width to itself, and a bigger poster fills the
@@ -13666,6 +13722,12 @@ button.import-plan-folder-head:hover {
     grid-column: 3;
     grid-row: 1;
     margin-top: 0;
+  }
+  .continue-lead[data-queue='beside'] .continue-hero[data-glance] .series-hero-art {
+    right: calc(var(--glance-w) - 3rem);
+    mask-image:
+      linear-gradient(to right, transparent 0%, black 38%, black 78%, transparent 100%),
+      linear-gradient(to top, transparent 0%, black 25%);
   }
 }
 /* Phone: the poster beside the title and the action row under both. The copy's children join the
@@ -13732,6 +13794,1118 @@ button.import-plan-folder-head:hover {
 }
 :root[data-reduce-motion] :is(.cover-check, .cover-check::after, .cover-corner-left, .row-check, .row-check::after, .library-saved-filters, .next-up-menu) {
   transition: none;
+}
+
+/* --- Hero views: the chapter map and Last pages ---------------------------------------------- */
+/* Two opt-in views on the series page band and Home's Continue reading card: a map with one cell
+   per chapter, and the last pages read. Pink is you (read, where you are), green done, amber
+   wanted; nothing here adds a colour meaning. The cover art behind both surfaces stays as it is
+   whatever is open. Motion is opacity and height; page tiles and cells may lift, covers never do. */
+
+/* One focus ring for every control in them. */
+:where(.m-chip, .range-pill, .stepper button, .you-btn, .home-pill, .pg, .pg-gate, .run-c, .cpop button, .hero-pages-seg):focus-visible {
+  outline: 2px solid var(--brand-fg);
+  outline-offset: 2px;
+}
+
+/* The small neutral chip: Map/Bars in the Progress card, Hide and Close on the panels. */
+.m-chip {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+.m-chip:hover {
+  background: var(--surface-hover);
+  color: var(--ink-hi);
+}
+.m-chip svg {
+  color: var(--ink-3);
+}
+.m-chip.quiet {
+  height: 24px;
+  padding: 0 8px;
+  gap: 4px;
+  border-color: var(--border);
+  background: transparent;
+  color: var(--ink-3);
+}
+.m-chip.quiet:hover {
+  background: var(--surface-hover);
+  color: var(--ink-hi);
+}
+.series-progress[data-map] .m-chip[data-toggle-map] {
+  border-color: color-mix(in srgb, var(--brand) 50%, var(--border-strong));
+  background: color-mix(in srgb, var(--brand) 14%, var(--surface-2));
+  color: var(--ink-hi);
+}
+.series-progress[data-map] .m-chip[data-toggle-map] svg {
+  color: var(--brand-fg);
+}
+.series-progress-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* --- Series page: the Read button's joined pages segment ---------------------------------------- */
+.hero-read-split {
+  flex-wrap: nowrap;
+}
+.mantine-Button-root.hero-pages-seg {
+  position: relative;
+  overflow: visible;
+  width: 44px;
+  padding-inline: 0;
+  box-shadow: inset 1px 0 0 color-mix(in srgb, var(--brand-on) 30%, transparent);
+}
+.mantine-Button-root.hero-pages-seg[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--brand) 20%, var(--surface));
+  color: var(--brand-fg);
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+.seg-dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--brand-fg);
+  box-shadow: 0 0 0 2px var(--app-bg);
+}
+
+/* --- Series page: the strip under the title column ---------------------------------------------- */
+.dstrip-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  min-width: 0;
+  margin-top: 0;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
+    margin-top var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 140ms ease;
+}
+.dstrip-wrap[data-open] {
+  grid-template-rows: 1fr;
+  margin-top: 12px;
+  opacity: 1;
+  transition:
+    grid-template-rows 260ms var(--ease),
+    margin-top 260ms var(--ease),
+    opacity 120ms ease;
+}
+/* Side room, so the ring on the page you stopped on is not clipped by the height animation. */
+.dstrip-clip {
+  overflow: hidden;
+  min-height: 0;
+  margin: 0 -12px;
+  padding: 0 12px;
+}
+.dstrip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--border-strong) 70%, transparent);
+}
+.dstrip-head,
+.hhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 24px;
+  min-width: 0;
+}
+.dstrip-title,
+.hhead-l {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--ink-hi);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+.dstrip-title svg,
+.hhead-l svg {
+  flex: none;
+  color: var(--brand-fg);
+}
+.dstrip-sub,
+.hhead-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-3);
+  font-weight: var(--fw-medium);
+}
+.dstrip-sub::before,
+.hhead-sub::before {
+  content: '\00b7';
+  margin: 0 6px 0 1px;
+  color: var(--ink-4);
+}
+.series-hero[data-pages] .series-hero-tabs {
+  margin-top: calc(var(--mantine-spacing-xl) - 10px);
+}
+
+/* --- Page tiles, on both surfaces ----------------------------------------------------------------- */
+.lp-row {
+  position: relative;
+  min-width: 0;
+}
+.lp-tiles {
+  --pg-veil: var(--hero-scrim, var(--app-bg));
+  --pg-w: 92px;
+  display: flex;
+  gap: 10px;
+  margin: -3px;
+  padding: 3px;
+  overflow: hidden;
+}
+.lp-tiles[data-scroll] {
+  --fade-l: 0px;
+  --fade-r: 0px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding: 3px;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
+}
+.lp-tiles[data-scroll]::-webkit-scrollbar {
+  display: none;
+}
+.lp-tiles[data-more-r] {
+  --fade-r: 48px;
+}
+.lp-tiles[data-more-l] {
+  --fade-l: 48px;
+}
+.pg {
+  position: relative;
+  display: block;
+  flex: none;
+  width: var(--pg-w);
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--radius-surface);
+  background: var(--surface-sunken);
+  box-shadow: 0 12px 26px -14px rgba(0, 0, 0, 0.9);
+  scroll-snap-align: start;
+  text-decoration: none;
+  transition:
+    translate 180ms var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+.pg:hover {
+  translate: 0 -2px;
+  border-color: rgba(255, 255, 255, 0.36);
+}
+.pg img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* Older pages sit back a little, at most a quarter. */
+.pg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--pg-veil, var(--surface));
+  opacity: min(0.25, calc(var(--i) * 0.04));
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+.pg:hover::after,
+.pg:focus-visible::after {
+  opacity: 0;
+}
+.pg[data-here] {
+  border-color: transparent;
+  box-shadow:
+    0 0 0 2px var(--brand-fg),
+    0 12px 26px -14px rgba(0, 0, 0, 0.9);
+}
+.pg-n {
+  position: absolute;
+  z-index: 1;
+  bottom: 4px;
+  left: 4px;
+  overflow: hidden;
+  max-width: calc(100% - 8px);
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(13, 13, 13, 0.88);
+  color: var(--ink-2);
+  font-size: 0.6875rem;
+  font-weight: var(--fw-strong);
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pg[data-here] .pg-n {
+  background: var(--brand);
+  color: var(--brand-on);
+}
+/* A mature series: blurred like a hidden cover until shown for this visit. */
+.lp-row[data-mature] .pg img {
+  filter: blur(12px) brightness(0.7) saturate(0.8);
+}
+.lp-row[data-mature] .pg-n {
+  visibility: hidden;
+}
+.lp-row[data-mature] .pg {
+  pointer-events: none;
+}
+.pg-gate {
+  all: unset;
+  box-sizing: border-box;
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  left: 12px;
+  translate: 0 -50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 6px 0 10px;
+  border: 1px solid color-mix(in srgb, var(--cr-erotica) 45%, var(--border-strong));
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pg-gate svg {
+  color: var(--cr-erotica);
+}
+.pg-gate b {
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--surface-hover);
+  color: var(--ink-hi);
+  font-weight: var(--fw-semibold);
+}
+.dstrip-wrap[data-open] .pg {
+  animation: pg-in 220ms var(--ease) both;
+  animation-delay: min(140ms, calc(var(--i) * 20ms));
+}
+@keyframes pg-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+/* --- Series page: the Progress card's two views ---------------------------------------------------- */
+/* Bars and map are stacked height wrappers (`grid-template-rows: 0fr` to `1fr`). The 12px of side
+   room keeps the current cell's outside ring and hover outlines from being clipped. */
+.pv {
+  display: grid;
+  min-width: 0;
+}
+.pv-in {
+  overflow: hidden;
+  min-height: 0;
+  margin: 0 -12px;
+  padding: 0 12px;
+}
+.pv-bars {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 100ms ease 70ms;
+}
+.pv-map {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 110ms ease;
+}
+.series-progress[data-map] .pv-bars {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    opacity 120ms ease,
+    grid-template-rows 280ms var(--ease);
+}
+.series-progress[data-map] .pv-map {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 280ms var(--ease),
+    opacity 0ms;
+}
+/* The bars are a mouse shortcut to the map; the Map chip is the keyboard's way in. */
+.hero-bars[data-bars-click] {
+  position: relative;
+  /* The hover wash's padding comes out of the margin, so the bars sit where they always did. */
+  margin: 10px -8px 0;
+  padding: 8px 8px 6px;
+  border-radius: var(--radius-surface);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.hero-bars[data-bars-click]:hover {
+  background: color-mix(in srgb, var(--ink-3) 8%, transparent);
+}
+.bars-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: -6px;
+  color: var(--ink-4);
+  font-size: var(--type-micro);
+  font-weight: var(--fw-semibold);
+  opacity: 0;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.hero-bars[data-bars-click]:hover .bars-cue {
+  opacity: 1;
+  color: var(--brand-fg);
+}
+
+.cmap-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+}
+.cmap-top:empty {
+  display: none;
+}
+.you-btn {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  margin-left: -8px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  color: var(--ink-hi);
+  font-family: inherit;
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+.you-btn:hover {
+  background: var(--surface-hover);
+}
+.you-btn .run-c {
+  --cell: 12px;
+  outline-width: 1.5px;
+}
+.you-sub {
+  color: var(--ink-3);
+  font-weight: var(--fw-medium);
+}
+.you-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  color: var(--ink-hi);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+}
+.you-line svg {
+  color: var(--ok);
+}
+.cmap-ranges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 8px 0 2px;
+}
+.range-pill,
+.stepper button {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: var(--type-badge);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.range-pill:hover,
+.stepper button:hover {
+  background: var(--surface-hover);
+  color: var(--ink-hi);
+}
+.range-pill[aria-pressed='true'],
+.stepper .stepper-label[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--brand) 55%, var(--border-strong));
+  background: color-mix(in srgb, var(--brand) 16%, var(--surface-2));
+  color: var(--ink-hi);
+}
+.yours-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--brand-fg);
+}
+.stepper {
+  display: inline-flex;
+}
+.stepper button {
+  margin-left: -1px;
+  border-radius: 0;
+}
+.stepper button:first-child {
+  margin-left: 0;
+  padding: 0 6px;
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
+}
+.stepper button:last-child {
+  padding: 0 6px;
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+}
+.stepper button:disabled {
+  color: var(--ink-4);
+  opacity: 0.5;
+  cursor: default;
+}
+.stepper .stepper-label {
+  position: relative;
+  z-index: 1;
+  justify-content: center;
+  min-width: 7.5rem;
+}
+.yours-tag {
+  color: var(--brand-fg);
+  font-weight: var(--fw-semibold);
+}
+.cmap-box {
+  margin-top: 10px;
+}
+.cmap-box[data-anim] {
+  overflow: hidden;
+  transition: height 220ms var(--ease);
+}
+.cmap-box[data-scroll] {
+  max-height: 22rem;
+  overflow: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+}
+.cmap-loading {
+  height: 96px;
+  border-radius: var(--radius-surface);
+  background: color-mix(in srgb, var(--ink-3) 10%, transparent);
+}
+
+/* --- The map's cells ---------------------------------------------------------------------------------- */
+.cmap {
+  --cell: 12px;
+  --gi: 2.5px;
+  --gg: 7px;
+  display: grid;
+  gap: var(--rg, 3px);
+}
+.cmap-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gg);
+}
+.cmap-rl {
+  flex: none;
+  width: 32px;
+  overflow: hidden;
+  margin-right: calc(6px - var(--gg));
+  color: var(--ink-4);
+  font-size: 0.6875rem;
+  font-weight: var(--fw-semibold);
+  line-height: 1;
+  text-align: right;
+}
+.cmap[data-mode='picked'] .cmap-rl {
+  font-size: var(--type-micro);
+}
+.cmap-g {
+  display: grid;
+  grid-template-columns: repeat(10, var(--cell));
+  gap: var(--gi);
+}
+.run-c {
+  all: unset;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: var(--cell, 12px);
+  height: var(--cell, 12px);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ink-3) 34%, transparent);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: var(--type-meta);
+  font-weight: 700;
+  line-height: 1;
+  transition: scale 120ms var(--ease);
+}
+button.run-c {
+  cursor: pointer;
+}
+.cmap[data-mode='big'] .run-c {
+  border-radius: 7px;
+}
+.cmap:is([data-mode='picked'], [data-mode='mid']) .run-c {
+  border-radius: 4px;
+  font-size: 0.6875rem;
+}
+.run-c[data-k='read'] {
+  background: var(--brand);
+  color: var(--brand-on);
+}
+/* Where you are: a full pink-tinted fill and an outside ring, so it is found at a glance. */
+.run-c:is([data-k='current'], [data-k='next']) {
+  outline: 2px solid var(--ink-hi);
+  outline-offset: 1px;
+  background: color-mix(in srgb, var(--brand) 42%, var(--surface));
+  color: var(--ink-hi);
+}
+.run-c[data-k='next'] {
+  background: color-mix(in srgb, var(--brand) 26%, var(--surface));
+}
+.run-c[data-k='unread'] {
+  background: color-mix(in srgb, var(--ink-3) 30%, transparent);
+}
+.run-c[data-k='wanted'] {
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 80%, transparent);
+  color: var(--warn);
+}
+.run-c[data-k='skipped'] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--ink-4);
+}
+.run-c[data-k='gap'] {
+  background: transparent;
+  background-image: repeating-linear-gradient(135deg, transparent 0 2px, color-mix(in srgb, var(--ink-4) 40%, transparent) 2px 3px);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--ink-4);
+}
+.cmap .run-c:hover {
+  position: relative;
+  z-index: 2;
+  scale: 1.16;
+}
+.cmap:is([data-mode='big'], [data-mode='mid']) .run-c:hover {
+  scale: 1.06;
+}
+.cmap .run-c:not([data-k='current'], [data-k='next']):hover {
+  outline: 2px solid var(--ink-hi);
+  outline-offset: 1px;
+}
+.cmap .run-c:focus-visible {
+  position: relative;
+  z-index: 3;
+}
+/* Opening the map: the bars fade out, then the rows fade in 12ms apart, capped at 160ms. */
+.series-progress[data-map-entering] .cmap-row {
+  animation: cell-in 200ms var(--ease) both;
+  animation-delay: calc(120ms + min(160ms, var(--ri) * 12ms));
+}
+@keyframes cell-in {
+  from {
+    opacity: 0;
+  }
+}
+.run-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin-top: 12px;
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+}
+.run-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.run-key b {
+  color: var(--ink-hi);
+}
+.run-key-quiet {
+  color: var(--ink-3);
+}
+.run-key .run-c,
+.cpop-s .run-c {
+  --cell: 11px;
+  outline: none;
+}
+.run-key .run-c:is([data-k='current'], [data-k='next']),
+.cpop-s .run-c:is([data-k='current'], [data-k='next']) {
+  box-shadow: inset 0 0 0 1.5px var(--ink-hi);
+}
+
+/* A dense map's popover: names the chapter before anything opens. */
+.cpop {
+  position: fixed;
+  z-index: var(--z-popover, 300);
+  display: grid;
+  gap: 8px;
+  min-width: 13rem;
+  padding: 12px;
+  border: 1px solid var(--border-raised);
+  border-radius: var(--radius-surface);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-raised), 0 18px 44px -12px rgba(0, 0, 0, 0.6);
+  font-size: var(--type-meta);
+}
+.cpop-t {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--ink-hi);
+  font-size: var(--type-body);
+  font-weight: 700;
+}
+.cpop-s {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-3);
+}
+.cpop-b {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--radius-control);
+  background: var(--brand);
+  color: var(--brand-on);
+  font-family: inherit;
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+.cpop-b:hover {
+  background: var(--brand-hover, var(--brand));
+}
+.cpop-b[data-variant='default'] {
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--ink-hi);
+}
+.cpop-b[data-variant='default']:hover {
+  background: var(--surface-hover);
+}
+.cpop-x {
+  all: unset;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -4px -4px -4px 0;
+  border-radius: 5px;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.cpop-x:hover {
+  background: var(--surface-hover);
+  color: var(--ink-hi);
+}
+
+/* The band's layout with the strip in it, from where the card sits beside the title. The card keeps
+   its 0.6fr column, and the map widens that column (to 23rem below 1440px, 440px from there and
+   520px from 1680px), never so far that the action row wraps. The map's box takes its open width
+   at once, so its cells lay out once rather than on every frame of the widening. */
+@media (min-width: 68.8125em) {
+  .series-page .series-hero:not([data-compact]) .series-hero-content {
+    --open-w: 0px;
+    grid-template-rows: auto auto auto 1fr;
+    transition: grid-template-columns var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .series-page .series-hero:not([data-compact]) .series-hero-content:has(> .series-progress[data-map]) {
+    grid-template-columns: minmax(0, 2fr) minmax(max(18rem, var(--open-w)), 0.6fr);
+    transition: grid-template-columns 300ms var(--ease);
+  }
+  .series-page .series-hero:not([data-compact]) .series-progress[data-map] .cmap-host {
+    min-width: calc(var(--open-w) - 42px);
+  }
+  .series-page .series-hero:not([data-compact]) .dstrip-wrap {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .series-page .series-hero:not([data-compact]) .series-hero-tabs {
+    grid-row: 3;
+  }
+}
+/* A narrow desktop keeps the action row on one line: a smaller poster, and Search releases as an
+   icon with its name in a tooltip (SeriesDetailPage sets both). */
+@media (min-width: 68.8125em) and (max-width: 89.99em) {
+  .series-page .series-hero:not([data-compact]) .series-hero-content {
+    --open-w: 23rem;
+  }
+  .series-page .series-hero:not([data-compact]) .series-hero-poster {
+    width: 200px;
+    height: 300px;
+  }
+  .series-page .series-hero:not([data-compact]) .series-hero-row {
+    gap: 26px;
+  }
+  .series-page .series-hero:not([data-compact]) .hero-actions {
+    gap: 6px;
+  }
+  .series-page .mantine-Button-root.hero-search-btn {
+    width: 42px;
+    padding-inline: 0;
+  }
+  .series-page .hero-search-btn .mantine-Button-label {
+    display: none;
+  }
+  .series-page .hero-search-btn .mantine-Button-section {
+    margin: 0;
+  }
+}
+@media (min-width: 90em) {
+  .series-page .series-hero:not([data-compact]) .series-hero-content {
+    --open-w: 440px;
+  }
+}
+@media (min-width: 105em) {
+  .series-page .series-hero:not([data-compact]) .series-hero-content {
+    --open-w: 520px;
+  }
+}
+@container series-page (min-width: 98.5rem) {
+  .series-page .series-hero:not([data-compact]) .series-hero-tabs {
+    grid-row: 5;
+  }
+}
+
+/* A row reached from the map's "Show in Chapters" lights up once, so the eye lands on it. */
+.chapter-table tr[data-found] > td {
+  animation: chapter-row-found var(--dur-highlight, 1.2s) var(--ease) 1;
+}
+@keyframes chapter-row-found {
+  0%,
+  30% {
+    background: color-mix(in srgb, var(--ink-3) 18%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+/* --- Home: pills, and the stage between the copy and the five-week grid ------------------------------ */
+.continue-hero {
+  container: continue-card / inline-size;
+}
+.home-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.home-pill {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.home-pill svg {
+  color: var(--ink-3);
+}
+.home-pill:hover {
+  background: var(--surface-hover);
+  color: var(--ink-hi);
+}
+.home-pill[aria-expanded='true'] {
+  border-color: color-mix(in srgb, var(--brand) 60%, var(--border-strong));
+  background: color-mix(in srgb, var(--brand) 18%, var(--surface-2));
+  color: var(--ink-hi);
+}
+.home-pill[aria-expanded='true'] svg {
+  color: var(--brand-fg);
+}
+
+/* Stacked by default: under the text at the card's full width, its height animated. */
+.hstage {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 0fr;
+  min-width: 0;
+  margin-top: 0;
+  transition:
+    grid-template-rows var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
+    margin-top var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1);
+}
+.hstage[data-open] {
+  grid-template-rows: 1fr;
+  margin-top: 24px;
+  transition:
+    grid-template-rows 240ms var(--ease),
+    margin-top 240ms var(--ease);
+}
+.hstage-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  margin: -3px -12px;
+  padding: 3px 12px;
+}
+.hpanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  justify-self: start;
+  width: max-content;
+  max-width: 100%;
+  min-width: 0;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+.hstage[data-open] .hpanel {
+  opacity: 1;
+  transition: opacity 90ms ease;
+}
+@starting-style {
+  .hstage[data-open] .hpanel {
+    opacity: 0;
+  }
+}
+.hpanel .lp-tiles {
+  --pg-veil: var(--hero-card, var(--surface));
+  --pg-w: 146px;
+}
+.hpanel-map {
+  width: min(100%, 760px);
+}
+.hpanel-map .cmap-box {
+  margin-top: 0;
+}
+.hpanel-map .run-keys {
+  margin-top: 4px;
+}
+.hmap-end {
+  color: var(--ink-4);
+  font-size: 0.75rem;
+  font-weight: var(--fw-semibold);
+  line-height: 1;
+}
+.hmap-end[data-end='before'] {
+  margin-bottom: 6px;
+}
+.hmap-end[data-end='after'] {
+  margin-top: 6px;
+  text-align: right;
+}
+/* Entrances: the current page and the current cell first, all within about 250ms. */
+.hstage[data-anim][data-open] .pg {
+  animation: pg-in 170ms var(--ease) both;
+  animation-delay: min(80ms, calc(var(--i) * 14ms));
+}
+.hstage[data-anim][data-open] .cmap .run-c {
+  animation: cell-in 150ms var(--ease) both;
+  animation-delay: calc(40ms + min(60ms, var(--ri, 0) * 20ms));
+}
+.hstage[data-anim][data-open] .cmap .run-c:is([data-k='current'], [data-k='next']) {
+  animation-delay: 0ms;
+}
+
+/* Beside the text when there is room for it (22rem at least), between the copy and the grid. */
+@container continue-card (min-width: 95rem) {
+  .continue-lead .continue-hero[data-glance] .continue-hero-body {
+    grid-template-columns: auto minmax(0, 27rem) minmax(22rem, 1fr) var(--glance-w);
+  }
+  .continue-lead .continue-hero[data-glance] .continue-hero-body > .home-glance {
+    grid-column: 4;
+  }
+  .continue-lead .continue-hero[data-glance] .hstage {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: end;
+    grid-template-rows: 1fr;
+    margin-top: 0;
+  }
+}
+@container continue-card (min-width: 71rem) {
+  .continue-lead .continue-hero:not([data-glance]) .continue-hero-body {
+    grid-template-columns: auto minmax(0, 27rem) minmax(22rem, 1fr);
+  }
+  .continue-lead .continue-hero:not([data-glance]) .hstage {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: end;
+    grid-template-rows: 1fr;
+    margin-top: 0;
+  }
+}
+/* Phone: the pills stay under the chapter line, and the panel opens under the buttons. */
+@container continue-lead (max-width: 35.99rem) {
+  .home-pills {
+    grid-column: 1 / -1;
+    margin-top: 12px;
+  }
+  .home-pill {
+    height: 44px;
+    padding: 0 14px;
+  }
+  .hstage {
+    grid-row: auto;
+  }
+  .hhead {
+    height: 44px;
+  }
+  .hpanel .m-chip.quiet {
+    height: 44px;
+    padding: 0 12px;
+  }
+  .hpanel .lp-tiles {
+    --pg-w: 104px;
+    margin: -3px -16px;
+    padding: 3px 16px;
+    scroll-padding: 16px;
+  }
+}
+
+/* --- Phone, on the series page ---------------------------------------------------------------------- */
+@media (max-width: 40em) {
+  .hero-read-split .mantine-Button-root {
+    height: 44px;
+  }
+  .mantine-Button-root.hero-pages-seg {
+    width: 48px;
+  }
+  .series-progress .m-chip {
+    height: 44px;
+    padding: 0 14px;
+  }
+  .dstrip-head {
+    height: 44px;
+  }
+  .dstrip .m-chip.quiet {
+    height: 44px;
+    margin-right: -8px;
+    border-color: transparent;
+  }
+  .you-btn {
+    height: 44px;
+  }
+  .cmap-ranges {
+    flex-wrap: nowrap;
+    margin: 4px -20px 0;
+    padding: 2px 20px;
+    overflow-x: auto;
+    scroll-padding: 20px;
+    scrollbar-width: none;
+  }
+  .cmap-ranges::-webkit-scrollbar {
+    display: none;
+  }
+  .range-pill,
+  .stepper button {
+    height: 44px;
+    padding: 0 14px;
+    font-size: var(--type-meta);
+  }
+  .stepper button:first-child,
+  .stepper button:last-child {
+    padding: 0 12px;
+  }
+  .bars-cue {
+    display: none;
+  }
+  .dstrip .lp-tiles {
+    --pg-w: 88px;
+    margin: -3px -16px;
+    padding: 3px 16px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding: 16px;
+    scrollbar-width: none;
+  }
+  .dstrip .lp-tiles::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Reduced motion: nothing lifts or scales, and the height and entrance animations go too. */
+:root[data-reduce-motion] :is(.pg:hover) {
+  translate: none;
+}
+:root[data-reduce-motion] .cmap .run-c:hover {
+  scale: none;
+}
+:root[data-reduce-motion] :is(.pg, .cmap-row, .run-c) {
+  animation: none;
 }
 
 /* --- Utility modal tier --------------------------------------------------- */
@@ -17006,17 +18180,17 @@ html[data-layout-no-anim] .layout-drop-slot {
   --q-aggregator-soft: color-mix(in srgb, var(--q-aggregator) 15%, var(--surface));
 }
 :root[data-transparency='reduce'] .series-hero-scrim-x {
-  background: linear-gradient(90deg, var(--app-bg) 0 55%, color-mix(in srgb, var(--app-bg) 40%, transparent) 75%, transparent);
+  background: linear-gradient(90deg, var(--hero-scrim, var(--app-bg)) 0 55%, color-mix(in srgb, var(--hero-scrim, var(--app-bg)) 40%, transparent) 75%, transparent);
 }
 /* The page band keeps the base rule's fade past the column's right edge. */
 :root[data-transparency='reduce'] .app-main-hero .series-hero-scrim-x {
   background: linear-gradient(
     90deg,
-    var(--app-bg) calc(var(--page-gutter-start) + var(--band-column) * 0.55),
-    color-mix(in srgb, var(--app-bg) 40%, transparent) calc(var(--page-gutter-start) + var(--band-column) * 0.75),
-    color-mix(in srgb, var(--app-bg) 18%, transparent) calc(100% - var(--page-gutter-end)),
-    color-mix(in srgb, var(--app-bg) 72%, transparent) calc(100% - var(--page-gutter-end) + 13rem),
-    var(--app-bg) calc(100% - var(--page-gutter-end) + 24rem)
+    var(--hero-scrim, var(--app-bg)) calc(var(--page-gutter-start) + var(--band-column) * 0.55),
+    color-mix(in srgb, var(--hero-scrim, var(--app-bg)) 40%, transparent) calc(var(--page-gutter-start) + var(--band-column) * 0.75),
+    color-mix(in srgb, var(--hero-scrim, var(--app-bg)) 18%, transparent) calc(100% - var(--page-gutter-end)),
+    color-mix(in srgb, var(--hero-scrim, var(--app-bg)) 72%, transparent) calc(100% - var(--page-gutter-end) + 13rem),
+    var(--hero-scrim, var(--app-bg)) calc(100% - var(--page-gutter-end) + 24rem)
   );
 }
 

@@ -425,6 +425,62 @@ export function useSeriesReadProgress(seriesId: number, enabled = true) {
 
 export const readerContinueKey = (seriesId: number) => ['reader-continue', seriesId]
 
+/** One page on the Last pages strip. `page` is from 0, as the thumbnail endpoint takes it. */
+export interface LastPageDto {
+  chapterId: number
+  /** Rendered server-side; `serverChapterLabel` turns it into the house form. */
+  chapterLabel: string
+  page: number
+  /** The page you stopped on, or the last page of a finished chapter. */
+  here: boolean
+}
+
+/** Where you left off and the pages just before it, newest first. */
+export interface LastPagesDto {
+  chapterId: number
+  chapterLabel: string
+  page: number
+  pageCount: number
+  /** That chapter is finished, so the next one has not been started. */
+  finished: boolean
+  contentRating: string | null
+  pages: LastPageDto[]
+}
+
+/**
+ * Under the series' `reader-progress` key, so every write that refreshes read state refreshes the
+ * strip too. Null when nothing in the series has been read (the endpoint's 204).
+ */
+export function useLastPages(seriesId: number, enabled = true) {
+  return useQuery({
+    queryKey: ['reader-progress', seriesId, 'last-pages'],
+    queryFn: async () => (await api<LastPagesDto | undefined>(`/reader/series/${seriesId}/last-pages`)) ?? null,
+    enabled: enabled && Number.isFinite(seriesId) && seriesId > 0,
+    staleTime: 60_000,
+    meta: { silent: true },
+  })
+}
+
+/** A chapter on Home's reading map: read, or on disk and still to read. */
+export interface ReadingMapCellDto {
+  id: number
+  label: string
+  read: boolean
+}
+
+export function useReadingMap(seriesId: number, enabled = true) {
+  return useQuery({
+    queryKey: ['reader-progress', seriesId, 'reading-map'],
+    queryFn: () => api<{ chapters: ReadingMapCellDto[] }>(`/reader/series/${seriesId}/reading-map`),
+    enabled: enabled && Number.isFinite(seriesId) && seriesId > 0,
+    staleTime: 60_000,
+    meta: { silent: true },
+  })
+}
+
+/** A Last pages tile's link: the chapter in the reader at that page (from 1, as the reader's `?page=` takes it). */
+export const readerPageHref = (chapterId: number, page: number) => `/read/${chapterId}?page=${page + 1}`
+
 export function useContinueReading(seriesId: number, enabled = true) {
   return useQuery({
     queryKey: readerContinueKey(seriesId),

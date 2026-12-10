@@ -1262,6 +1262,7 @@ try
     builder.Services.AddSingleton<Maki.Api.Services.Ocr.IPageTextReader>(sp =>
         sp.GetRequiredService<Maki.Api.Services.Ocr.PageTextReader>());
     builder.Services.AddScoped<ContinueReadingService>();
+    builder.Services.AddScoped<ReadingTrailService>();
     builder.Services.AddScoped<ReadingStatusService>();
     builder.Services.AddScoped<ReadingProfileService>();
     builder.Services.AddScoped<Maki.Api.Services.Upscaling.EnhanceAvailability>();

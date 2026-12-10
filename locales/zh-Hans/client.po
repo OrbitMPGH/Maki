@@ -1113,6 +1113,10 @@ msgstr "{affected, plural, other {已移除 # 个失败的下载}}"
 msgid "{affected, plural, one {Retrying # failed download} other {Retrying # failed downloads}}"
 msgstr "{affected, plural, other {正在重试 # 个失败的下载}}"
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{after, plural, one {# more} other {# more}}"
+msgstr ""
+
 #: src/pages/discover/taste/TastePortrait.tsx
 #, fuzzy
 msgid "{allCount, plural, one {Your biggest themes, across all # series you own.} other {Your biggest themes, across all # series you own.}}"
@@ -1194,6 +1198,10 @@ msgstr "{backgroundName}，已裁剪"
 msgid "{backupCount, plural, one {# backup, {totalSize}} other {# backups, {totalSize}}}"
 msgstr "{backupCount, plural, other {# 个备份，{totalSize}}}"
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{before, plural, one {# earlier} other {# earlier}}"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "{beforeLabel} to {afterLabel}"
@@ -1257,10 +1265,28 @@ msgstr "你的时间中有 {busiestShareLabel}"
 msgid "{cellDate}: nothing read"
 msgstr "{cellDate}：没有阅读内容"
 
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/LastPagesStrip.tsx
+msgid "{chapter} · p. {pageNumber}"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/LastPagesStrip.tsx
+msgid "{chapter} finished"
+msgstr ""
+
+#: src/components/series/LastPagesStrip.tsx
+msgid "{chapter} finished · {next} is next"
+msgstr ""
+
 #: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
 msgid "{chapter}, page {page}"
 msgstr "{chapter}，第 {page} 页"
+
+#: src/components/series/LastPagesStrip.tsx
+msgid "{chapter}, page {page} of {pageCount}"
+msgstr ""
 
 #: src/components/LinkChaptersModal.tsx
 #, fuzzy
@@ -1730,6 +1756,10 @@ msgstr "{count, plural, other {显示全部 # 项操作}}"
 msgid "{count, plural, one {The next unread chapter} other {The next # unread chapters}}"
 msgstr "{count, plural, other {接下来 # 个未读章节}}"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{count, plural, one {The one chapter is read} other {All # read}}"
+msgstr ""
+
 #: src/components/import/RecentImports.tsx
 #, fuzzy
 msgid "{count, plural, one {Undo the import of # folder?} other {Undo the import of # folders?}}"
@@ -2137,6 +2167,10 @@ msgstr "{from} 至 {to}"
 msgid "{from} to {upTo}"
 msgstr "{from} 至 {upTo}"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{gapCount, plural, one {# not at any source} other {# not at any source}}"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "{gone, plural, one {Deleted # file} other {Deleted # files}}"
@@ -2453,6 +2487,18 @@ msgstr "{label}，{source}"
 msgid "{label}, {source}, {time}"
 msgstr "{label}，{source}，{time}"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{label}, page {page}"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{label}, page {page} of {pageCount}"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{label}, page {page} of {pages}"
+msgstr ""
+
 #: src/components/pageconversion/labels.ts
 #, fuzzy
 msgid "{label}, PNG lossless"
@@ -2503,11 +2549,16 @@ msgstr "{latestVersion} 已发布，已跳过"
 msgid "{left, plural, one {# chapter file could not be searched yet and is tried again later.} other {# chapter files could not be searched yet and are tried again later.}}"
 msgstr "{left, plural, other {# 个章节文件暂时无法搜索，稍后会再次尝试。}}"
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{left, plural, one {# chapter left} other {# chapters left}}"
+msgstr ""
+
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
 msgid "{left, plural, one {# day left} other {# days left}}"
 msgstr "{left, plural, other {还剩 # 天}}"
 
+#: src/components/home/ContinueHeroViews.tsx
 #: src/pages/stats/MidwayList.tsx
 #, fuzzy
 msgid "{left, plural, one {# left} other {# left}}"
@@ -2743,6 +2794,7 @@ msgstr "{missingSnapshotNames} 必须先记录章节快照，Maki 才能安全�
 msgid "{missingWanted, plural, one {# wanted chapter is missing} other {# wanted chapters are missing}}"
 msgstr "{missingWanted, plural, other {# 个想要的章节缺失}}"
 
+#: src/components/series/SeriesChapterMap.tsx
 #: src/components/series/SeriesHero.tsx
 #, fuzzy
 msgid "{missingWanted, plural, one {# wanted} other {# wanted}}"
@@ -2903,6 +2955,10 @@ msgstr "在你读的作品中，{name} 出现的频率是 MangaBaka 目录中的
 msgid "{name} turns up {shelfValue} as often in what you read as on your shelf, across {series}"
 msgstr "在你读的作品中，{name} 出现的频率是书架上的 {shelfValue}，涉及 {series}。"
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{name}, {state}"
+msgstr ""
+
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "{name}: {ok}/{total} succeeded"
@@ -2981,6 +3037,10 @@ msgstr "{noticeTotal, plural, other {# 条提示}}"
 #, fuzzy
 msgid "{notWanted, plural, one {# more listed, not wanted} other {# more listed, not wanted}}"
 msgstr "{notWanted, plural, other {另有 # 个列出，但不想要}}"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{notWanted, plural, one {# not wanted} other {# not wanted}}"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -3202,6 +3262,10 @@ msgstr "{rating}/10，你的评分"
 msgid "{rating}/10, your rating at ch. {chapter}"
 msgstr "{rating}/10，你在第 {chapter} 章时的评分"
 
+#: src/components/series/LastPagesStrip.tsx
+msgid "{ratingName}, pages hidden"
+msgstr ""
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "{ratio} times as fast as ONNX Runtime on this server."
@@ -3222,6 +3286,10 @@ msgstr "已读下载章节 {readChapterCount}/{have}"
 #, fuzzy
 msgid "{readCount, plural, one {# chapter read} other {# chapters read}}"
 msgstr "{readCount, plural, other {已读 # 章}}"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{readCount, plural, one {# read} other {# read}}"
+msgstr ""
 
 #: src/components/series/ChapterCountsInfo.tsx
 #, fuzzy
@@ -3818,6 +3886,10 @@ msgstr "{sparesTotal, plural, other {# 个多余副本与保留的文件相同�
 msgid "{speed}/s"
 msgstr "{speed}/秒"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{spoken}, {state}"
+msgstr ""
+
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
 msgid "{staleChapters, plural, one {# downloaded chapter came from another source.} other {# downloaded chapters came from another source.}}"
@@ -3927,6 +3999,18 @@ msgstr "{timedChapters, plural, other {阅读速度基于 {formattedTimed} 个�
 #, fuzzy
 msgid "{timeout, plural, one {# minute} other {# minutes}}"
 msgstr "{timeout, plural, other {# 分钟}}"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{tip} · page {page}"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{tip} · page {page} of {pageCount}"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{tip} · page {page} of {pages}"
+msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -4208,12 +4292,15 @@ msgstr "{unread, plural, other {还剩 # 个}}"
 msgid "{unread, plural, one {# unread} other {# unread}}"
 msgstr "{unread, plural, other {# 个未读}}"
 
-#: src/components/home/ContinueHero.tsx
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #, fuzzy
 msgid "{unreadChapters, plural, one {# unread} other {# unread}}"
 msgstr "{unreadChapters, plural, other {# 个未读}}"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{unreadCount, plural, one {# unread} other {# unread}}"
+msgstr ""
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -4617,6 +4704,14 @@ msgstr "0 表示关闭重试。"
 #, fuzzy
 msgid "1 (lowest) to 5 (highest)."
 msgstr "1（最低）到 5（最高）。"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "1 in progress"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "1 up next"
+msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
@@ -6184,6 +6279,7 @@ msgstr "聚合站"
 #: src/components/CatalogueRules.tsx
 #: src/components/ChapterMapParts.tsx
 #: src/components/import/MihonReview.tsx
+#: src/components/series/SeriesChapterMap.tsx
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
@@ -7613,6 +7709,10 @@ msgstr "影响很小。你喜欢的动画仍会排在从未评分的书籍之后
 msgid "Barely touched"
 msgstr "几乎未读"
 
+#: src/components/series/SeriesHero.tsx
+msgid "Bars"
+msgstr ""
+
 #. placeholder {0}: formatNumber(group.shared)
 #: src/components/discover/DiscoverCohortColumns.tsx
 #, fuzzy
@@ -8338,6 +8438,10 @@ msgstr "第 {from} 章起"
 msgid "Ch. {from}+"
 msgstr "第 {from} 章起"
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Ch. {hereLabel} next"
+msgstr ""
+
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
 msgid "Ch. {label}: {detail}"
@@ -8566,10 +8670,16 @@ msgstr "章节 {n}"
 msgid "chapter {number}"
 msgstr "第 {number} 章"
 
+#: src/components/series/SeriesChapterMap.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Chapter {number}"
 msgstr "第 {number} 章"
+
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Chapter {number}, {state}"
+msgstr ""
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -8632,6 +8742,10 @@ msgstr "章节语言"
 msgid "Chapter list"
 msgstr "章节列表"
 
+#: src/components/series/SeriesHero.tsx
+msgid "Chapter map"
+msgstr ""
+
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
 msgid "Chapter markers"
@@ -8673,6 +8787,10 @@ msgstr "章节页面"
 msgid "Chapter progress"
 msgstr "章节进度"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Chapter range"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 msgid "Chapter records, Wanted flags and reading history stay, so anything still wanted can be downloaded again. This can't be undone."
 msgstr ""
@@ -8712,6 +8830,7 @@ msgstr "章节"
 #: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/RequestForm.tsx
+#: src/components/series/SeriesChapterMap.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/RequestsPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -8723,6 +8842,12 @@ msgstr "章节"
 #, fuzzy
 msgid "Chapters"
 msgstr "章节"
+
+#. placeholder {0}: shown[0].number
+#. placeholder {1}: shown[shown.length - 1].number
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Chapters {0} to {1}, of {count}"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -8883,6 +9008,10 @@ msgstr "磁盘上没有文件的章节，不含被主动删除的文件。"
 #, fuzzy
 msgid "Chapters with Wanted switched on, downloaded or not."
 msgstr "已开启「想要」的章节，无论是否已下载。"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Chapters you can read"
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -9321,6 +9450,7 @@ msgstr "客户端密钥"
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/FollowingRail.tsx
 #: src/components/home/AnimeResumeRail.tsx
+#: src/components/home/ContinueHeroViews.tsx
 #: src/components/import/IgnoredFoldersModal.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/components/ImportReviewModal.tsx
@@ -9331,6 +9461,7 @@ msgstr "客户端密钥"
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/RenameSeriesModal.tsx
 #: src/components/ScanlationGroupsModal.tsx
+#: src/components/series/ChapterMap.tsx
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/components/series/SeriesReviews.tsx
 #: src/components/series/UpgradeNowResultModal.tsx
@@ -10790,6 +10921,10 @@ msgstr "大众"
 #, fuzzy
 msgid "Ctrl"
 msgstr "Ctrl"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "current"
+msgstr ""
 
 #: src/components/settings/AccountSection.tsx
 #, fuzzy
@@ -14739,6 +14874,7 @@ msgid "Hidden while progression is switched off."
 msgstr "进度跟踪关闭时隐藏。"
 
 #: src/components/layout/LayoutEditSurface.tsx
+#: src/components/series/SeriesLastPages.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #, fuzzy
 msgid "Hide"
@@ -14777,6 +14913,15 @@ msgstr "隐藏详情"
 #, fuzzy
 msgid "Hide everywhere on Discover"
 msgstr "在“发现”中的所有位置隐藏"
+
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/SeriesLastPages.tsx
+msgid "Hide last pages"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Hide reading map"
+msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -15469,6 +15614,10 @@ msgstr "在 Mihon 中依次打开「更多」>「设置」>「数据和存储」
 #, fuzzy
 msgid "In minutes. 0 means no limit."
 msgstr "以分钟计。0 表示不限制。"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "in progress"
+msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -16430,6 +16579,11 @@ msgstr "上次测量于 {measured}。"
 #, fuzzy
 msgid "Last page"
 msgstr "最后一页"
+
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/SeriesLastPages.tsx
+msgid "Last pages"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -17791,6 +17945,10 @@ msgstr "需要手动匹配"
 msgid "Manual priority"
 msgstr "手动优先级"
 
+#: src/components/series/SeriesHero.tsx
+msgid "Map"
+msgstr ""
+
 #: src/components/SeriesFilesSection.tsx
 #, fuzzy
 msgid "Mapped to"
@@ -17995,6 +18153,7 @@ msgstr "正在匹配剩余来源……"
 msgid "Matching your library to MangaBaka"
 msgstr "正在将资料库与 MangaBaka 匹配"
 
+#: src/components/series/LastPagesStrip.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -19348,11 +19507,19 @@ msgstr "下次检查：{next}。"
 msgid "Next check at {nextAttemptTime}"
 msgstr "下次检查于 {nextAttemptTime}"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Next is Ch. {hereNumber}"
+msgstr ""
+
 #: src/lib/shortcuts.ts
 #: src/theme-context.tsx
 #, fuzzy
 msgid "Next page"
 msgstr "下一页"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Next range"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -20345,6 +20512,10 @@ msgstr "不是升级：{reason}"
 msgid "Not analyzed"
 msgstr "未分析"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "not at any source"
+msgstr ""
+
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -20722,6 +20893,10 @@ msgstr "未放大"
 #, fuzzy
 msgid "Not verified yet. Replacing or deleting this file needs a verify first."
 msgstr "尚未校验。替换或删除此文件前需要先校验。"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "not wanted"
+msgstr ""
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -21461,6 +21636,11 @@ msgstr "在另一个文件中"
 msgid "On demand"
 msgstr "按需"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "on disk"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
 #: src/components/series/SeriesHero.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -21760,11 +21940,16 @@ msgid "OPDS catalogue"
 msgstr "OPDS 目录"
 
 #: src/components/series/ArchivedSeriesCard.tsx
+#: src/components/series/ChapterMap.tsx
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Open"
 msgstr "打开"
+
+#: src/components/series/LastPagesStrip.tsx
+msgid "Open {chapter} at page {pageNumber}"
+msgstr ""
 
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
@@ -22160,6 +22345,14 @@ msgstr "收藏多于阅读"
 #, fuzzy
 msgid "Own settings"
 msgstr "自有设置"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "p. {herePage}"
+msgstr ""
+
+#: src/components/series/LastPagesStrip.tsx
+msgid "p. {pageNumber}"
+msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
@@ -23062,6 +23255,10 @@ msgstr "之前的默认"
 msgid "Previous page"
 msgstr "上一页"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Previous range"
+msgstr ""
+
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
 msgid "Previous source"
@@ -23654,6 +23851,7 @@ msgstr "无论如何都会重新触发 Kavita 对两个位置的扫描。"
 msgid "Reachable"
 msgstr "可访问"
 
+#: src/components/series/SeriesChapterMap.tsx
 #: src/pages/discover/taste/TastePortrait.tsx
 #, fuzzy
 msgid "read"
@@ -23664,6 +23862,7 @@ msgstr "已读"
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/library/LibraryTable.tsx
 #: src/components/series/ChapterTableRows.tsx
+#: src/components/series/SeriesChapterMap.tsx
 #: src/components/series/SeriesHero.tsx
 #: src/components/ui/SeriesRow.tsx
 #: src/pages/discover/FeedbackLab.tsx
@@ -24048,6 +24247,10 @@ msgstr "阅读目标"
 #, fuzzy
 msgid "Reading history stays visible when a source is excluded from recommendations."
 msgstr "来源从推荐中排除后，阅读记录仍会显示。"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Reading map"
+msgstr ""
 
 #: src/components/discover/SeriesPreviewReader.tsx
 #, fuzzy
@@ -28189,6 +28392,7 @@ msgid "Shounen"
 msgstr "少年向"
 
 #: src/components/layout/LayoutEditSurface.tsx
+#: src/components/series/LastPagesStrip.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/reader/NotesMargin.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -28228,6 +28432,10 @@ msgstr "显示全部"
 msgid "Show all unlinked files"
 msgstr "显示所有未关联的文件"
 
+#: src/components/series/SeriesHero.tsx
+msgid "Show chapter map"
+msgstr ""
+
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Show covers from the library"
@@ -28252,6 +28460,14 @@ msgstr "显示更少"
 #, fuzzy
 msgid "Show folders"
 msgstr "显示文件夹"
+
+#: src/components/series/ChapterMap.tsx
+msgid "Show in Chapters"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Show last pages"
+msgstr ""
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/DiscoverReviews.tsx
@@ -28331,6 +28547,10 @@ msgstr "显示密码"
 #, fuzzy
 msgid "Show picks from every series"
 msgstr "显示所有系列的推荐"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Show reading map, {leftText}"
+msgstr ""
 
 #: src/components/settings/ProgressSection.tsx
 #, fuzzy
@@ -29249,6 +29469,10 @@ msgstr "开始"
 #, fuzzy
 msgid "Start {seriesTitle}, {chapterLabel}"
 msgstr "开始阅读 {seriesTitle}，{chapterLabel}"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Start at Ch. {hereNumber}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -32555,6 +32779,10 @@ msgstr "未评级"
 msgid "Unreachable"
 msgstr "无法连接"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "unread"
+msgstr ""
+
 #: src/components/library/libraryColumns.ts
 #: src/components/NotificationBell.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
@@ -32678,6 +32906,10 @@ msgstr "无标题"
 #, fuzzy
 msgid "Up"
 msgstr "上移"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "up next"
+msgstr ""
 
 #: src/components/settings/FolderBrowserModal.tsx
 #, fuzzy
@@ -33677,6 +33909,10 @@ msgstr "在它离开之前要不要评分？"
 msgid "Want to rate it before it goes? You had it at {soFar} so far."
 msgstr "在它离开之前要不要评分？目前你的评分是 {soFar}。"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "wanted"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Wanted"
@@ -34004,6 +34240,10 @@ msgstr "时间花在哪里"
 msgid "Where to go next"
 msgstr "接下来前往哪里"
 
+#: src/components/series/SeriesLastPages.tsx
+msgid "Where you left off"
+msgstr ""
+
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
 msgid "Where you stop"
@@ -34310,6 +34550,10 @@ msgstr "你"
 #, fuzzy
 msgid "You added it from a recommendation."
 msgstr "你是从推荐中添加的。"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "You are at Ch. {hereNumber}"
+msgstr ""
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -34621,6 +34865,14 @@ msgstr "你的选择"
 #, fuzzy
 msgid "Your priority order"
 msgstr "你的优先级顺序"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "your range"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Your range"
+msgstr ""
 
 #: src/components/series/RatingPanel.tsx
 #: src/components/series/RatingPanelOpener.tsx

@@ -1185,6 +1185,8 @@ export interface HomeReadingItem {
   unreadChapters: number
   /** The colour the cover lends to the card's bar and button, `#rrggbb`; null keeps the theme accent. */
   coverAccent: string | null
+  /** The series' content rating, so the card can hide mature pages. */
+  contentRating?: string | null
 }
 
 export interface HomeReadingResponse {

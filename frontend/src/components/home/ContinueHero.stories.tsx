@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
+import { http, HttpResponse } from 'msw'
+import { api } from '../../../.storybook/mocks/api'
 import { continueReading, notStarted, progressSummary } from '../../../.storybook/mocks/home'
 import { heatmapDays } from '../../../.storybook/mocks/insights/stats'
 import { ContinueHero } from './ContinueHero'
@@ -94,5 +96,57 @@ export const QueueBesideWithoutGlance: Story = {
   args: { queue: 'beside' },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('region', { name: 'Next up' })).toBeVisible()
+  },
+}
+
+// Series 1's lead: chapter 132 at page 12 of 24, eleven chapters left. Last pages cross into 131.
+const lead = continueReading[0]
+const lastPagesMsw = [
+  http.get(api('/reader/series/:id/last-pages'), () =>
+    HttpResponse.json({
+      chapterId: lead.chapterId,
+      chapterLabel: 'Ch.132',
+      page: 11,
+      pageCount: 24,
+      finished: false,
+      contentRating: 'safe',
+      pages: [
+        ...Array.from({ length: 12 }, (_, i) => ({ chapterId: lead.chapterId, chapterLabel: 'Ch.132', page: 11 - i, here: i === 0 })),
+      ].slice(0, 9),
+    }),
+  ),
+  http.get(api('/reader/series/:id/reading-map'), () =>
+    HttpResponse.json({
+      chapters: Array.from({ length: 142 }, (_, i) => ({ id: 1000 + i + 1, label: `Ch.${i + 1}`, read: i + 1 < 132 })).map(
+        (c) => (c.id === 1132 ? { ...c, id: lead.chapterId } : c),
+      ),
+    }),
+  ),
+]
+
+export const LastPagesOpen: Story = {
+  args: { items: continueReading.slice(0, 1) },
+  parameters: { msw: lastPagesMsw },
+  play: async ({ canvas, userEvent }) => {
+    const pill = await canvas.findByRole('button', { name: 'Show last pages' })
+    await userEvent.click(pill)
+    await expect(await canvas.findByRole('link', { name: 'Open Ch. 132 at page 12' })).toHaveAttribute('href', '/read/1132?page=12')
+    await expect(canvas.getByRole('button', { name: 'Hide last pages' })).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Show last pages' })).toHaveAttribute('aria-expanded', 'false'))
+  },
+}
+
+export const ReadingMapOpen: Story = {
+  args: { items: continueReading.slice(0, 1) },
+  parameters: { msw: lastPagesMsw },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /Show reading map, 11 chapters left/ }))
+    const map = await canvas.findByRole('group', { name: 'Chapters you can read' })
+    await expect(within(map).getByRole('button', { name: /Chapter 132, in progress, page 12 of 24/ })).toBeVisible()
+    // The legend counts the same chapters the pill does: 1 in progress and 10 unread make 11 left.
+    await expect(canvas.getByText('1 in progress')).toBeVisible()
+    await expect(canvas.getByText('10 unread')).toBeVisible()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Close' }))
   },
 }

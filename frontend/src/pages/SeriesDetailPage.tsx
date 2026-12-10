@@ -254,6 +254,8 @@ import { useGlossaryOptions } from '../lib/glossary/useGlossary'
 import { useIncognitoOptions } from '../components/ui/incognito'
 import { useSeriesNotificationOptions } from '../components/ui/seriesNotifications'
 import { scrollBehavior } from '../lib/scrollBehavior'
+import { pageScrollTop, pageViewportHeight, scrollPageTo } from '../lib/pageScroll'
+import { LastPagesPanel, LastPagesSegment, useSeriesLastPages } from '../components/series/SeriesLastPages'
 import { offersPermanentDelete, useRecycleBinDays } from '../api/recycleBin'
 import { PermanentDeleteFallback } from '../components/PermanentDeleteFallback'
 import { pwaSupported } from '../lib/pwa/serviceWorker'
@@ -665,6 +667,10 @@ function SeriesDetailBody() {
   const { data: readingStats } = useSeriesReadingStats(seriesId, readTracking && bundleReady)
   const { data: progressRows } = useSeriesReadProgress(seriesId, chaptersTabOpen)
   const { data: continueAt } = useContinueReading(seriesId, bundleReady)
+  // Between the band's two-column layout and 1440px the action row only fits on one line with
+  // Search releases as an icon (theme.css, `.hero-search-btn`).
+  const compactSearch = useMediaQuery('(min-width: 68.8125em) and (max-width: 89.99em)') ?? false
+  const lastPages = useSeriesLastPages(seriesId, series?.contentRating, bundleReady && Boolean(continueAt))
   // Read opens this chapter, so its credit page search starts while the page is looked at.
   useEffect(() => {
     if (continueAt?.chapterId != null) warmReaderCredits(continueAt.chapterId)
@@ -1729,6 +1735,65 @@ function SeriesDetailBody() {
   useEffect(() => {
     if (chapterPage > chapterPageCount) setChapterPage(chapterPageCount)
   }, [chapterPage, chapterPageCount])
+
+  /**
+   * "Show in Chapters" from the chapter map: the Chapters tab, at that chapter's row. A filter or a
+   * search hiding the row is cleared for this visit (the remembered filter is kept), and a folded
+   * season or collapsed volume holding it opens. Null just opens the tab, for a chapter no source has.
+   */
+  const [revealChapter, setRevealChapter] = useState<{ id: number | null; phase: 'find' | 'scroll' } | null>(null)
+  const showChapterInTable = (chapterId: number | null) => {
+    changeTab('chapters')
+    setRevealChapter({ id: chapterId, phase: 'find' })
+  }
+  useEffect(() => {
+    if (!revealChapter || revealChapter.phase !== 'find' || tab !== 'chapters' || chapters === undefined) return
+    const id = revealChapter.id
+    if (id === null) {
+      setRevealChapter(null)
+      chapterTable?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
+      return
+    }
+    const rows = renderedRows.rows
+    const key = `chapter:${id}`
+    if (!rows.some((r) => r.key === key)) {
+      const volume = rows.find((r) => r.kind === 'volume' && r.collapsed && r.group.chapters.some((c) => c.id === id))
+      if (volume?.kind === 'volume') return toggleVolume(volume.group.key)
+      const span = rows.find((r) => r.kind === 'span' && r.rows.some((c) => c.id === id))
+      if (span?.kind === 'span') return toggleSpanFold(span.span.key)
+      if (chapterFilter !== 'all' || chapterSearch !== '') {
+        setChapterFilterPreference('all')
+        setChapterSearch('')
+        return
+      }
+      setRevealChapter(null)
+      return
+    }
+    const page = chapterPages.findIndex((rowsOnPage) => rowsOnPage.some((r) => r.key === key))
+    if (page >= 0 && page + 1 !== chapterPage) setChapterPage(page + 1)
+    setRevealChapter({ id, phase: 'scroll' })
+  }, [revealChapter, tab, chapters, renderedRows, chapterPages, chapterPage, chapterFilter, chapterSearch, toggleVolume, toggleSpanFold, chapterTable])
+  useEffect(() => {
+    if (!revealChapter || revealChapter.phase !== 'scroll' || !chapterTbody) return
+    const index = shownRows.findIndex((r) => r.key === `chapter:${revealChapter.id}`)
+    if (index < 0) return
+    setRevealChapter(null)
+    // A windowed table may not have the row mounted yet: scroll to where it will be first.
+    if (tableWindow.active) {
+      const top = chapterTbody.getBoundingClientRect().top + pageScrollTop() + tableWindow.offsetOf(index)
+      scrollPageTo(Math.max(0, top - pageViewportHeight() / 3))
+    }
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const row = chapterTbody.querySelector<HTMLElement>(`tr[data-row-idx="${index}"]`)
+        if (!row) return
+        row.scrollIntoView({ behavior: scrollBehavior(), block: 'center' })
+        row.querySelector<HTMLElement>('a[href], button')?.focus({ preventScroll: true })
+        row.setAttribute('data-found', '')
+        window.setTimeout(() => row.removeAttribute('data-found'), 1400)
+      }),
+    )
+  }, [revealChapter, shownRows, chapterTbody, tableWindow])
 
   /** One entry per displayed row; a folded span is a single step carrying every chapter it hides. */
   const rangeUnits = useMemo(
@@ -2806,6 +2871,17 @@ function SeriesDetailBody() {
         <SeriesHero
             series={series}
             bundlePending={pageBundlePending}
+            map={{ continueAt: continueAt ?? null, onShowChapter: showChapterInTable }}
+            strip={
+              lastPages.available && continueAt
+                ? {
+                    id: lastPages.stripId,
+                    open: lastPages.open,
+                    onClose: lastPages.close,
+                    content: <LastPagesPanel state={lastPages} seriesId={seriesId} next={nextChapter} />,
+                  }
+                : undefined
+            }
             onRate={submitRating}
             onSetReadingStatus={(status) => changeReadingStatus(seriesId, status)}
             onFinalize={keepRating}
@@ -2817,7 +2893,8 @@ function SeriesDetailBody() {
             }
             actions={
               <>
-                {continueAt && (
+                {continueAt && (() => {
+                  const read = (
                     <Button
                         component={Link}
                         to={`/read/${continueAt.chapterId}`}
@@ -2833,7 +2910,17 @@ function SeriesDetailBody() {
                           <Trans>Read</Trans>
                       )}
                     </Button>
-                )}
+                  )
+                  // Joined to the button it belongs to only once something has been read.
+                  return lastPages.available ? (
+                    <Button.Group className="hero-read-split">
+                      {read}
+                      <LastPagesSegment state={lastPages} />
+                    </Button.Group>
+                  ) : (
+                    read
+                  )
+                })()}
                 {bundleReady && <SeriesPausedButton seriesId={seriesId} />}
                 {canDownload ? (
                     <>
@@ -2915,6 +3002,10 @@ function SeriesDetailBody() {
                           size="md"
                           radius="md"
                           leftSection={<IconSearch size={17} />}
+                          className="hero-search-btn"
+                          aria-label={compactSearch ? t`Search releases` : undefined}
+                          data-tip={compactSearch && !archived ? t`Search releases` : undefined}
+                          data-tip-delay={300}
                           data-disabled={archived || undefined}
                           aria-disabled={archived || undefined}
                           onClick={() => {
