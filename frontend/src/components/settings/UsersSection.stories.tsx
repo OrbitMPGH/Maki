@@ -39,6 +39,20 @@ export const UserList: Story = {
   },
 }
 
+
+/** On a phone each account is a stacked row: badges whole and both actions inside the panel. */
+export const UserListOnPhone: Story = {
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByText('Disabled')).toBeVisible()
+    const edge = canvasElement.querySelector('.users-table')!.getBoundingClientRect().right
+    const actions = await canvas.findAllByRole('button', { name: /^(Edit|Delete) / })
+    for (const button of actions) await expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
+    await expect(canvas.getAllByText(/^Last sign-in/).length).toBeGreaterThan(0)
+  },
+}
+
 export const Loading: Story = {
   parameters: { msw: settingsMsw(http.get(api('/users'), () => neverResolve())) },
   play: async ({ canvas }) => {

@@ -48,6 +48,12 @@ export const Narrow: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Comick')).toBeVisible()
     await expect(await canvas.findByText('Error')).toBeVisible()
+    // Stacked rows: the switch and the row actions sit inside the screen, with nothing to scroll to.
+    const controls = [
+      ...(await canvas.findAllByRole('switch', { name: / enabled$/ })),
+      ...canvas.getAllByRole('button', { name: /^Remove mapping for / }),
+    ]
+    for (const control of controls) await expect(control.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
   },
 }
 

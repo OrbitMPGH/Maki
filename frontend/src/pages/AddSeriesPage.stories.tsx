@@ -349,8 +349,13 @@ export const ListView: Story = {
 export const Mobile: Story = {
   parameters: { viewport: { defaultViewport: 'mobile1' } },
   globals: { viewport: { value: 'mobile1', isRotated: false } },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByRole('button', { name: 'View and add Iron Petal Academy' })).toBeVisible()
+    // Two posters a row at Default density, as in the Library: the third card starts a new row.
+    const cards = [...canvasElement.querySelectorAll('.cover-card')].slice(0, 3)
+    const tops = cards.map((c) => Math.round(c.getBoundingClientRect().top))
+    await expect(tops[0]).toBe(tops[1])
+    await expect(tops[2]).toBeGreaterThan(tops[0])
   },
 }
 
