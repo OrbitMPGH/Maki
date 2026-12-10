@@ -3,6 +3,7 @@ import { Badge, Button, Checkbox, Group, Loader, Modal, Radio, ScrollArea, Stack
 import { IconTrash } from '../lib/icons'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 import { EmptyState } from './ui/EmptyState'
+import { ConfirmDialog } from './ui/ConfirmDialog'
 import { notifications } from '../lib/toast'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
@@ -151,6 +152,7 @@ export function RelinkFilesModal({
   const [excluded, setExcluded] = useState<Set<string>>(new Set())
   const [pinned, setPinned] = useState<Set<number>>(new Set())
   const [leftover, setLeftover] = useState<'keep' | 'delete'>('keep')
+  const [askDelete, setAskDelete] = useState(false)
   // An excluded file gains nothing in the next plan, so its row would vanish and could never
   // be ticked back on. Remember each row as it was when it was last offered.
   const rowMemory = useRef(new Map<string, Row>())
@@ -227,12 +229,14 @@ export function RelinkFilesModal({
   const deleting = leftover === 'delete' && emptied > 0
   const nothingToDo = plan !== undefined && rows.length === 0 && total === 0 && emptied === 0
 
+  const superseded = plan?.files.filter((f) => f.superseded) ?? []
+
   const confirm = () => {
     apply.mutate(
       {
         ...options,
         deleteSuperseded: deleting,
-        confirmedSuperseded: plan?.files.filter((f) => f.superseded).map((f) => f.relativePath) ?? [],
+        confirmedSuperseded: superseded.map((f) => f.relativePath),
       },
       {
         onSuccess: (r) => {
@@ -497,7 +501,7 @@ export function RelinkFilesModal({
             loading={apply.isPending}
             color={deleting ? 'var(--danger-fill)' : undefined}
             leftSection={deleting ? <IconTrash size={16} /> : undefined}
-            onClick={confirm}
+            onClick={deleting ? () => setAskDelete(true) : confirm}
           >
             {!plan ? (
               <Trans>Relink</Trans>
@@ -513,6 +517,38 @@ export function RelinkFilesModal({
           </Button>
         </ModalFooter>
       </Stack>
+
+      <ConfirmDialog
+        opened={askDelete && deleting}
+        onClose={() => setAskDelete(false)}
+        title={<Plural value={emptied} one="Delete # file from disk?" other="Delete # files from disk?" />}
+        confirmLabel={
+          total > 0 ? (
+            <Plural value={emptied} one="Relink and delete # file" other="Relink and delete # files" />
+          ) : (
+            <Plural value={emptied} one="Delete # file" other="Delete # files" />
+          )
+        }
+        loading={apply.isPending}
+        onConfirm={confirm}
+      >
+        <Stack gap="sm">
+          <div className="confirm-files">
+            {superseded.map((f) => (
+              <div key={f.relativePath} className="confirm-file">
+                {f.relativePath}
+              </div>
+            ))}
+          </div>
+          <Text size="sm">
+            <Plural
+              value={emptied}
+              one={`No chapter will read from it, and deleting it frees ${emptiedSize}. This can't be undone.`}
+              other={`No chapter will read from them, and deleting them frees ${emptiedSize}. This can't be undone.`}
+            />
+          </Text>
+        </Stack>
+      </ConfirmDialog>
     </Modal>
   )
 }

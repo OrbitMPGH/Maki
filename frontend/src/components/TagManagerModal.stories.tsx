@@ -135,8 +135,8 @@ export const DeleteTag: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const dialog = await dialogIn(canvasElement)
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Delete Shared with Sam' }))
-    const confirm = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Delete this tag?' })
-    await expect(await within(confirm).findByText('It is removed from 2 series. This cannot be undone.')).toBeInTheDocument()
+    const confirm = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Delete Shared with Sam?' })
+    await expect(await within(confirm).findByText("It comes off 2 series. This can't be undone.")).toBeInTheDocument()
     await userEvent.click(await within(confirm).findByRole('button', { name: 'Delete tag' }))
     await waitFor(() => expect(onDelete).toHaveBeenCalledWith('5'))
   },

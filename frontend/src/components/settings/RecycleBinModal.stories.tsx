@@ -110,7 +110,7 @@ export const DeleteAllConfirm: Story = {
     const dialog = within(
       await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Delete 24 files permanently?' }),
     )
-    await expect(await dialog.findByText('Every file from The Ninth Kitchen in the bin.')).toBeVisible()
+    await expect(await dialog.findByText("Every file from The Ninth Kitchen in the bin goes from disk. This can't be undone.")).toBeVisible()
   },
 }
 
@@ -123,7 +123,8 @@ export const EmptyConfirm: Story = {
     const dialog = within(
       await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Empty the recycle bin?' }),
     )
-    await expect(await dialog.findByText('Deletes 27 files for good.')).toBeVisible()
+    await expect(await dialog.findByText(/^Every file in the bin, 27 files and .+, goes from disk\. This can't be undone\.$/)).toBeVisible()
+    await expect(await dialog.findByRole('button', { name: 'Delete 27 files' })).toBeVisible()
   },
 }
 

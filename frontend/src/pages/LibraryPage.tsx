@@ -3348,6 +3348,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             opened
             onClose={() => setDeleteModalOpen(false)}
             title={plural(selectedCount, { one: 'Remove # series?', other: 'Remove # series?' })}
+            confirmLabel={<Plural value={selectedCount} one="Remove # series" other="Remove # series" />}
             deleteFiles={deleteFiles}
             onDeleteFilesChange={setDeleteFiles}
             onConfirm={() => {
@@ -3357,7 +3358,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               ).then(() => exitSelectMode())
             }}
           >
-            <Trans>The selected series will be removed from Maki and stop being monitored.</Trans>
+            <Trans>Their chapters go with them, and Maki stops monitoring them.</Trans>
           </LazyRemoveSeriesDialog>
         </Suspense>
       )}
@@ -3429,14 +3430,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           <LazyRemoveSeriesDialog
             opened
             onClose={() => setDeleteOne(null)}
-            title={<Trans>Remove series?</Trans>}
+            title={t`Remove ${seriesTitle}?`}
             deleteFiles={deleteOneFiles}
             onDeleteFilesChange={setDeleteOneFiles}
             loading={deleteSeries.isPending}
             onConfirm={() => deleteOneNow(false)}
             onConfirmPermanent={deleteOne?.binRefused ? () => deleteOneNow(true) : undefined}
           >
-            <Trans>This removes "{seriesTitle}" and its chapters from Maki.</Trans>
+            <Trans>Its chapters go with it, and Maki stops monitoring it.</Trans>
           </LazyRemoveSeriesDialog>
         </Suspense>
       )}

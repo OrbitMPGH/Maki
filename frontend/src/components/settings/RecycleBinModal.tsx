@@ -348,17 +348,19 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
       >
         <Stack gap="xs">
           {deleting?.entries.length === 1 ? (
-            <Text size="sm" ff="monospace" style={{ wordBreak: 'break-all' }}>
-              {deleting.entries[0].relativePath}
-            </Text>
+            <>
+              <Text size="sm" ff="monospace" style={{ wordBreak: 'break-all' }}>
+                {deleting.entries[0].relativePath}
+              </Text>
+              <Text size="sm">
+                <Trans>This can't be undone.</Trans>
+              </Text>
+            </>
           ) : (
             <Text size="sm">
-              <Trans>Every file from {deleting?.title} in the bin.</Trans>
+              <Trans>Every file from {deleting?.title} in the bin goes from disk. This can't be undone.</Trans>
             </Text>
           )}
-          <Text size="sm" c="var(--danger)">
-            <Trans>This action cannot be undone.</Trans>
-          </Text>
         </Stack>
       </ConfirmDialog>
 
@@ -366,7 +368,7 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
         opened={emptying}
         onClose={() => setEmptying(false)}
         title={<Trans>Empty the recycle bin?</Trans>}
-        confirmLabel={<Trans>Empty bin</Trans>}
+        confirmLabel={<Plural value={total} one="Delete # file" other="Delete # files" />}
         loading={empty.isPending}
         onConfirm={() =>
           empty.mutate(undefined, {
@@ -385,14 +387,11 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
           })
         }
       >
-        <Stack gap="xs">
-          <Text size="sm">
-            <Plural value={entries.length} one="Deletes # file for good." other="Deletes # files for good." />
-          </Text>
-          <Text size="sm" c="var(--danger)">
-            <Trans>This action cannot be undone.</Trans>
-          </Text>
-        </Stack>
+        <Plural
+          value={total}
+          one={`The one file in the bin, ${totalSize}, goes from disk. This can't be undone.`}
+          other={`Every file in the bin, # files and ${totalSize}, goes from disk. This can't be undone.`}
+        />
       </ConfirmDialog>
     </Modal>
   )

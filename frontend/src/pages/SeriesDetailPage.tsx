@@ -4250,35 +4250,36 @@ function SeriesDetailBody() {
             <ConfirmDialog
                 opened={deleteChaptersModalOpen}
                 onClose={closeRemoveChapters}
-                title={t`Remove chapters?`}
-                confirmLabel={<Trans>Remove chapters</Trans>}
+                title={plural(selectedCount, { one: 'Remove # chapter?', other: 'Remove # chapters?' })}
+                confirmLabel={<Plural value={selectedCount} one="Remove # chapter" other="Remove # chapters" />}
                 onConfirm={() => removeChapters()}
                 loading={deleteChapters.isPending}
                 confirmDisabled={binRefused === 'chapters'}
             >
               <Stack gap="md">
-                <Text size="sm" c="var(--ink-3)">
-                  <Plural
-                    value={selectedCount}
-                    one="Permanently removes # chapter row and everyone's read history for it."
-                    other="Permanently removes # chapter rows and everyone's read history for them."
-                  />{' '}
+                <Text size="sm">
                   <Plural
                     value={binDays}
                     one="Backing files go to the recycle bin for # day."
                     other="Backing files go to the recycle bin for # days."
                   />{' '}
-                  <Trans>Fix or remove the source mapping first, or a refresh will bring them right back.</Trans>
+                  {selectedNoteCount > 0 && (
+                    <>
+                      <Plural
+                        value={selectedNoteCount}
+                        one="# note on them is deleted too."
+                        other="# notes on them are deleted too."
+                      />{' '}
+                    </>
+                  )}
+                  <Trans>Removing the rows and everyone's read history for them can't be undone.</Trans>
                 </Text>
-                {selectedNoteCount > 0 && (
-                  <Text size="sm">
-                    <Plural
-                      value={selectedNoteCount}
-                      one="# note on the selected chapters will be deleted."
-                      other="# notes on the selected chapters will be deleted."
-                    />
-                  </Text>
-                )}
+                <Text size="sm" c="var(--ink-3)">
+                  <Trans>
+                    A source that still lists them adds them back on its next refresh, without their history, so
+                    fix or remove its mapping first.
+                  </Trans>
+                </Text>
                 {binRefused === 'chapters' && (
                     <PermanentDeleteFallback loading={deleteChapters.isPending} onConfirm={() => removeChapters(true)} />
                 )}
@@ -4721,14 +4722,14 @@ function SeriesDetailBody() {
                 setDeleteSeriesModalOpen(false)
                 setBinRefused(null)
               }}
-              title={<Trans>Remove series?</Trans>}
+              title={t`Remove ${seriesTitle}?`}
               deleteFiles={deleteSeriesFiles}
               onDeleteFilesChange={setDeleteSeriesFiles}
               loading={deleteSeries.isPending}
               onConfirm={() => removeSeries()}
               onConfirmPermanent={binRefused === 'series' ? () => removeSeries(true) : undefined}
             >
-              <Trans>This removes "{seriesTitle}" and its chapters from Maki.</Trans>
+              <Trans>Its chapters go with it, and Maki stops monitoring it.</Trans>
             </LazyRemoveSeriesDialog>
           </Suspense>
         )}

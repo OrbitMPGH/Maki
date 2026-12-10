@@ -128,12 +128,37 @@ export const RemoveEverythingConfirm: Story = {
   },
 }
 
+/** A whole series asks first: Cancel keeps its chapters, the counted button removes them. */
 export const RemoveOneSeries: Story = {
   beforeEach: seed(records),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
     await userEvent.click(await canvas.findByRole('button', { name: 'Remove Lanterns Over Kasumi from this device' }))
+    const dialog = await body.findByRole('dialog', { name: 'Remove Lanterns Over Kasumi from this device?' })
+    await expect(within(dialog).getByText(/saved chapters, .+, leave this device and have to be saved again/)).toBeVisible()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Remove Lanterns Over Kasumi from this device?' })).toBeNull())
+    await expect(canvas.getByRole('link', { name: 'Lanterns Over Kasumi' })).toBeVisible()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Remove Lanterns Over Kasumi from this device' }))
+    const again = await body.findByRole('dialog', { name: 'Remove Lanterns Over Kasumi from this device?' })
+    await userEvent.click(within(again).getByRole('button', { name: /^Remove \d+ chapters?$/ }))
     await waitFor(() => expect(canvas.queryByRole('link', { name: 'Lanterns Over Kasumi' })).toBeNull())
     await expect(await canvas.findByRole('link', { name: 'Iron Petal Academy' })).toBeVisible()
+  },
+}
+
+/** One chapter goes at once and the toast offers Undo, which saves it again. */
+export const RemoveOneChapterUndo: Story = {
+  beforeEach: seed(records),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const removeButton = await canvas.findByRole('button', { name: /^Remove Ch\.? ?130 from this device$/ })
+    await userEvent.click(removeButton)
+    await waitFor(() => expect(canvas.queryByRole('button', { name: /^Remove Ch\.? ?130 from this device$/ })).toBeNull())
+    await expect(body.queryByRole('dialog')).toBeNull()
+    await expect(await body.findByText(/^Removed Ch\.? ?130 of Lanterns Over Kasumi from this device\.$/)).toBeVisible()
+    await userEvent.click(await body.findByRole('button', { name: 'Undo' }))
+    await expect(await canvas.findByRole('button', { name: /^Remove Ch\.? ?130 from this device$/ })).toBeVisible()
   },
 }
 
