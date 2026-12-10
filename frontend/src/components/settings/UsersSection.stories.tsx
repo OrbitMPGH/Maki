@@ -54,6 +54,8 @@ export const UserListOnPhone: Story = {
     await expect(disabled.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
     const actions = await canvas.findAllByRole('button', { name: /^(Edit|Delete) / })
     for (const button of actions) await expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(edge)
+    // The header row is hidden here, so each stacked value names its column through data-label.
+    await expect(table.querySelectorAll('tbody td[data-label="Last sign-in"]').length).toBe(users.length)
   },
 }
 

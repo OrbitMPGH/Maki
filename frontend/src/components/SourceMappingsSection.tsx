@@ -783,7 +783,7 @@ export function SourceMappingsSection({
                   }}
                 >
                   <Table.Td data-stack="start">
-                    <Skeleton height={10} width={16} radius="sm" ml={20} animate={state === 'Searching'} />
+                    <Skeleton height={10} width={16} radius="sm" ml={{ base: 0, sm: 20 }} animate={state === 'Searching'} />
                   </Table.Td>
                   <Table.Td data-stack="lead">
                     <Group gap="xs" wrap="nowrap">
