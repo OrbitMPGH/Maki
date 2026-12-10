@@ -16,6 +16,8 @@ export interface ListQuery {
   isError?: boolean
   error?: unknown
   refetch?: () => unknown
+  /** Shows Retry as busy while the refetch it started runs; the query stays in error until then. */
+  isFetching?: boolean
 }
 
 /**
@@ -40,10 +42,12 @@ export function ListError({
   title,
   error,
   onRetry,
+  retrying,
 }: {
   title: string
   error?: unknown
   onRetry?: () => unknown
+  retrying?: boolean
 }) {
   return (
     <Callout
@@ -52,7 +56,7 @@ export function ListError({
       title={title}
       actions={
         onRetry && (
-          <Button size="xs" variant="default" onClick={() => void onRetry()}>
+          <Button size="xs" variant="default" loading={retrying} onClick={() => void onRetry()}>
             <Trans>Retry</Trans>
           </Button>
         )
@@ -111,26 +115,36 @@ export function ListState({
     )
   }
   if (phase === 'offline') return offline ?? <EmptyState compact framed title={t`Not available offline`} />
-  if (phase === 'error') return <ListError title={errorTitle} error={query.error} onRetry={query.refetch} />
-  if (phase === 'empty') return empty
+  if (phase === 'error') {
+    return <ListError title={errorTitle} error={query.error} onRetry={query.refetch} retrying={query.isFetching} />
+  }
   return (
     <>
-      {query.isError && !isOfflineUnavailable(query.error) && (
-        <Note
-          role="alert"
-          mb
-          action={
-            query.refetch && (
-              <Button size="xs" variant="subtle" onClick={() => void query.refetch?.()}>
-                <Trans>Retry</Trans>
-              </Button>
-            )
-          }
-        >
-          <Trans>Couldn't refresh this list. Showing what was loaded before.</Trans>
-        </Note>
-      )}
-      {children}
+      <StaleNote query={query} />
+      {phase === 'empty' ? empty : children}
     </>
+  )
+}
+
+/**
+ * The warn Note for a refetch that failed while earlier data (rows, or a cached empty result) is
+ * still on screen. Renders nothing unless the query has data and an error that is not offline.
+ */
+export function StaleNote({ query }: { query: ListQuery }) {
+  if (query.data === undefined || !query.isError || isOfflineUnavailable(query.error)) return null
+  return (
+    <Note
+      role="alert"
+      mb
+      action={
+        query.refetch && (
+          <Button size="xs" variant="subtle" loading={query.isFetching} onClick={() => void query.refetch?.()}>
+            <Trans>Retry</Trans>
+          </Button>
+        )
+      }
+    >
+      <Trans>Couldn't refresh this list. Showing what was loaded before.</Trans>
+    </Note>
   )
 }

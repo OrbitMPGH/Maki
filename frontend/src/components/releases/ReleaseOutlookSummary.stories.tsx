@@ -127,7 +127,7 @@ export const FetchFailed: StoryObj<typeof ReleaseOutlookSummary> = {
   parameters: { msw: [http.get(api('/series/:id/outlook'), () => failWith(500))] },
   render: () => <ReleaseOutlookSummary seriesId={1} />,
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText("Couldn't load the release outlook.")).toBeVisible()
+    await expect(await canvas.findByText("Couldn't load the release outlook")).toBeVisible()
     await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }

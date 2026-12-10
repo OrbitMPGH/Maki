@@ -20,7 +20,8 @@ import { buildFiltersFromProfile, hasAnyFilter } from './tasteFilters'
 import { SignalsCard } from './FeedbackLab'
 import { Callout } from '../../components/ui/Callout'
 import { EmptyState } from '../../components/ui/EmptyState'
-import { ListError } from '../../components/ui/ListState'
+import { ListError, listState } from '../../components/ui/ListState'
+import { isOfflineUnavailable } from '../../api/client'
 import { TastePortrait } from './taste/TastePortrait'
 import { SideLanes, TasteThemes } from './taste/TasteThemes'
 import { StatsLink, TasteHabits } from './taste/TasteHabits'
@@ -123,9 +124,13 @@ export function TasteTab() {
   const insightsQuery = useTasteInsights(view)
   const behaviourQuery = useReadingBehaviour()
   const profileQuery = useTasteProfile(view)
-  const { data: insights, isLoading: insightsLoading } = insightsQuery
-  const { data: behaviour, isLoading: behaviourLoading } = behaviourQuery
-  const { data: profile, isLoading: profileLoading } = profileQuery
+  // Pending, not isLoading: a query paused offline has no data and is not fetching either.
+  const { data: insights } = insightsQuery
+  const { data: behaviour } = behaviourQuery
+  const { data: profile } = profileQuery
+  const insightsLoading = listState(insightsQuery) === 'pending'
+  const behaviourLoading = listState(behaviourQuery) === 'pending'
+  const profileLoading = listState(profileQuery) === 'pending'
 
   const filters = useMemo(() => (profile ? buildFiltersFromProfile(profile) : {}), [profile])
 
@@ -148,6 +153,7 @@ export function TasteTab() {
   }
 
   if (profileQuery.isError && !profile) {
+    if (isOfflineUnavailable(profileQuery.error)) return <EmptyState compact framed title={t`Not available offline`} />
     return <ListError title={t`Couldn't read your profile`} error={profileQuery.error} onRetry={profileQuery.refetch} />
   }
 
@@ -166,6 +172,7 @@ export function TasteTab() {
   // A failed insights or reading query is not "nothing read yet": say what failed instead.
   const failed = [insightsQuery, behaviourQuery].find((q) => q.isError && !q.data)
   if (nothingAtAll && failed) {
+    if (isOfflineUnavailable(failed.error)) return <EmptyState compact framed title={t`Not available offline`} />
     return (
       <ListError
         title={t`Couldn't read your profile`}

@@ -8493,8 +8493,8 @@ msgid "Couldn't load the release groups"
 msgstr "Couldn't load the release groups"
 
 #: src/components/releases/ReleaseOutlookSummary.tsx
-msgid "Couldn't load the release outlook."
-msgstr "Couldn't load the release outlook."
+msgid "Couldn't load the release outlook"
+msgstr "Couldn't load the release outlook"
 
 #: src/components/LinkChaptersModal.tsx
 #: src/components/SeriesFilesSection.tsx
@@ -8553,6 +8553,7 @@ msgstr "Couldn't load your habits"
 msgid "Couldn't load your Home layout. Showing the default one."
 msgstr "Couldn't load your Home layout. Showing the default one."
 
+#: src/components/rails/CustomRailSection.tsx
 #: src/pages/HomePage.tsx
 msgid "Couldn't load your library"
 msgstr "Couldn't load your library"
@@ -8565,9 +8566,17 @@ msgstr "Couldn't load your notifications"
 msgid "Couldn't load your progress settings"
 msgstr "Couldn't load your progress settings"
 
+#: src/pages/stats/sections/TasteSection.tsx
+msgid "Couldn't load your ratings"
+msgstr "Couldn't load your ratings"
+
 #: src/pages/stats/sections/ReadingSection.tsx
 msgid "Couldn't load your reading"
 msgstr "Couldn't load your reading"
+
+#: src/pages/stats/sections/TasteSection.tsx
+msgid "Couldn't load your reading insights"
+msgstr "Couldn't load your reading insights"
 
 #: src/pages/HomePage.tsx
 msgid "Couldn't load your reading progress"
@@ -16655,6 +16664,7 @@ msgstr "Not available"
 #: src/components/ui/SeriesRow.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/FeedbackLab.tsx
+#: src/pages/discover/TasteTab.tsx
 #: src/pages/NotificationsPage.tsx
 #: src/pages/reader/ReaderPage.tsx
 #: src/pages/RequestsPage.tsx
@@ -21079,7 +21089,6 @@ msgstr "Retries"
 #: src/components/pageconversion/SplitPreview.tsx
 #: src/components/QueueActions.tsx
 #: src/components/RatingImportModal.tsx
-#: src/components/releases/ReleaseOutlookSummary.tsx
 #: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
 #: src/components/settings/LogViewerModal.tsx
@@ -28234,6 +28243,10 @@ msgstr "Your last request was rejected."
 #: src/api/customRails.ts
 msgid "Your library"
 msgstr "Your library"
+
+#: src/components/CommandPalette.tsx
+msgid "Your library can't be searched offline."
+msgstr "Your library can't be searched offline."
 
 #: src/pages/LibraryPage.tsx
 msgid "Your library is empty"

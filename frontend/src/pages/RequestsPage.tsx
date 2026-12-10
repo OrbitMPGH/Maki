@@ -49,7 +49,7 @@ import { RestoreArchivedButton } from '../components/discover/ArchivedRestore'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
 import { EmptyState } from '../components/ui/EmptyState'
-import { ListError, listState } from '../components/ui/ListState'
+import { ListError, StaleNote, listState } from '../components/ui/ListState'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
 import { okButtonVars } from '../components/ui/status'
@@ -247,6 +247,7 @@ export default function RequestsPage() {
       )}
 
       <div className="tab-panel-stage" {...tabFade}>
+        <StaleNote query={requestsQuery} />
         {phase === 'pending' ? (
           <Stack gap="xs" aria-hidden>
             {[0, 1, 2].map((i) => (
@@ -258,7 +259,7 @@ export default function RequestsPage() {
         ) : phase === 'offline' ? (
           <EmptyState compact framed title={t`Not available offline`} />
         ) : phase === 'error' ? (
-          <ListError title={t`Couldn't load requests`} error={error} onRetry={refetch} />
+          <ListError title={t`Couldn't load requests`} error={error} onRetry={refetch} retrying={requestsQuery.isFetching} />
         ) : phase === 'empty' ? (
           <EmptyState
             compact

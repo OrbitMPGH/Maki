@@ -141,7 +141,7 @@ export function LinkFileToChaptersModal({
   const { t, i18n } = useLingui()
   const opened = file !== null
   const chaptersQuery = useChapters(seriesId, opened)
-  const { data: chapters, isLoading, refetch } = chaptersQuery
+  const { data: chapters, refetch } = chaptersQuery
   const phase = listState(chaptersQuery)
   const link = useLinkChapters()
   const unlink = useUnlinkChapters()
@@ -287,7 +287,7 @@ export function LinkFileToChaptersModal({
             </Group>
           </Panel>
         )}
-        {isLoading ? (
+        {phase === 'pending' ? (
           <div className="modal-list" aria-busy="true" aria-label={t`Loading chapters…`}>
             {[52, 64, 40, 58].map((w) => (
               <div key={w} className="modal-list-row">

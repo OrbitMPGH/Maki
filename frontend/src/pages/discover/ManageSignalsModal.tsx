@@ -274,7 +274,7 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }: {
               value={filter}
               onChange={(value) => setFilter(value as Filter)}
               items={filters}
-              pending={titlesPhase === 'pending'}
+              pending={titlesPhase !== 'ready' && titlesPhase !== 'empty'}
             />
 
             {actionError && (
@@ -320,7 +320,7 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }: {
               <Text size="xs" c="var(--ink-3)">
                 {titlesPhase === 'ready' && <Trans>Showing {shown} of {total}</Trans>}
               </Text>
-              {titlesPhase === 'ready' && states?.nextCursor && (
+              {(titlesPhase === 'ready' || titlesPhase === 'empty') && states?.nextCursor && (
                 <Button size="xs" variant="subtle" onClick={() => setCursor(states.nextCursor!)}>
                   <Trans>Load more</Trans>
                 </Button>

@@ -127,25 +127,22 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
     )
   }
 
-  // Every panel here reads one of three queries; one that failed would leave its panels skeletons
-  // for good, so the section says so once and Retry asks again for each that failed.
-  const failed = [activityQuery, insightsQuery, standingQuery].filter((q) => {
+  // The tag panel and the section's gate read activity, so its failure replaces the section. The
+  // other panels read insights or standing; one of those failing says so in its own panels and
+  // leaves the rest.
+  const failedOf = (q: { data: unknown; isError: boolean }) => {
     const phase = listState(q)
     return phase === 'error' || phase === 'offline'
-  })
-  if (failed.length > 0) {
-    return (
-      <StatsFailed
-        title={t`Couldn't load your taste`}
-        query={{
-          data: undefined,
-          isError: true,
-          error: failed[0].error,
-          refetch: () => Promise.all(failed.map((q) => q.refetch())),
-        }}
-      />
-    )
   }
+  if (failedOf(activityQuery)) {
+    return <StatsFailed title={t`Couldn't load your taste`} query={activityQuery} />
+  }
+  const insightsFailed = failedOf(insightsQuery)
+  const standingFailed = failedOf(standingQuery)
+  const insightsError = (
+    <StatsFailed inCard title={t`Couldn't load your reading insights`} query={insightsQuery} />
+  )
+  const standingError = <StatsFailed inCard title={t`Couldn't load your ratings`} query={standingQuery} />
 
   const ratings = standing?.ratings ?? null
 
@@ -225,7 +222,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
             <Trans>Share of chapters read minus share of the library.</Trans>
           </p>
           {!taste ? (
-            <ChartSkeleton h={200} />
+            insightsFailed ? insightsError : <ChartSkeleton h={200} />
           ) : taste.lean.length === 0 ? (
             <EmptyState compact mood="asleep" title={t`Not enough genre data yet`} />
           ) : (
@@ -265,7 +262,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
             </p>
           )}
           {standing === undefined ? (
-            <ChartSkeleton h={200} />
+            standingFailed ? standingError : <ChartSkeleton h={200} />
           ) : !ratings ? (
             <EmptyState compact mood="asking" title={t`Rate a few series to compare yourself with the crowd.`} />
           ) : (
@@ -293,7 +290,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
               <>
                 <PanelTitle><Trans>Type mix</Trans></PanelTitle>
                 {!taste ? (
-                  <ChartSkeleton h={120} />
+                  insightsFailed ? insightsError : <ChartSkeleton h={120} />
                 ) : typeItems.length === 0 ? (
                   <EmptyState compact mood="asleep" title={t`No type data yet`} />
                 ) : (
@@ -313,7 +310,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
                   <PanelTitle><Trans>Demographic</Trans></PanelTitle>
                 )}
                 {!taste ? (
-                  <ChartSkeleton h={120} />
+                  insightsFailed ? insightsError : <ChartSkeleton h={120} />
                 ) : demographicItems.length === 0 ? (
                   <EmptyState compact mood="asleep" title={t`No demographic data yet`} />
                 ) : (
@@ -328,7 +325,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
           <Panel p="md">
             <PanelTitle><Trans>Era</Trans></PanelTitle>
             {!taste ? (
-              <ChartSkeleton h={140} />
+              insightsFailed ? insightsError : <ChartSkeleton h={140} />
             ) : eraTotal === 0 ? (
               <EmptyState compact mood="asleep" title={t`No release-year data yet`} />
             ) : (
@@ -348,7 +345,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
         <Panel p="md">
           <PanelTitle><Trans>Creators you return to</Trans></PanelTitle>
           {standing === undefined ? (
-            <ChartSkeleton h={140} />
+            standingFailed ? standingError : <ChartSkeleton h={140} />
           ) : (standing.creators ?? []).length === 0 ? (
             <EmptyState compact mood="asleep" title={t`No repeat creators yet`} />
           ) : (

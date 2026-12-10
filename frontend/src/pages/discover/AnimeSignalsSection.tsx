@@ -19,7 +19,7 @@ import { useLabel } from '../../i18n-context'
 import { SeriesThumb } from '../stats/SeriesLink'
 import { Callout } from '../../components/ui/Callout'
 import { EmptyState } from '../../components/ui/EmptyState'
-import { ListError, SkeletonRows, listState } from '../../components/ui/ListState'
+import { ListError, listState } from '../../components/ui/ListState'
 import { MetaList } from '../../components/ui/MetaList'
 import { Panel } from '../../components/ui/Panel'
 import { PanelTitle } from '../../components/ui/PanelTitle'
@@ -142,19 +142,18 @@ export function AnimeSignalsSection({ onOpenList }: { onOpenList: () => void }) 
   }, [data])
   const total = data?.entries.length ?? 0
 
+  // Nothing while pending: an instance with anime signals off returns no panel once loaded, so a
+  // placeholder would only flash and shift the tab.
   if (!data) {
+    if (phase === 'pending') return null
     return (
-      <Panel aria-busy={phase === 'pending' || undefined}>
+      <Panel>
         <Stack gap="sm">
           <PanelTitle icon={IconDeviceTv}><Trans>Anime you've watched</Trans></PanelTitle>
           {phase === 'error' ? (
             <ListError title={t`Couldn't load anime signals`} error={error} onRetry={refetch} />
-          ) : phase === 'offline' ? (
-            <EmptyState compact title={t`Not available offline`} />
           ) : (
-            <div className="delayed-fallback">
-              <SkeletonRows rows={3} height={54} />
-            </div>
+            <EmptyState compact title={t`Not available offline`} />
           )}
         </Stack>
       </Panel>

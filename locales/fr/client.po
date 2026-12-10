@@ -10400,7 +10400,7 @@ msgid "Couldn't load the release groups"
 msgstr "Impossible de charger les groupes"
 
 #: src/components/releases/ReleaseOutlookSummary.tsx
-msgid "Couldn't load the release outlook."
+msgid "Couldn't load the release outlook"
 msgstr ""
 
 #: src/components/LinkChaptersModal.tsx
@@ -10465,6 +10465,7 @@ msgstr ""
 msgid "Couldn't load your Home layout. Showing the default one."
 msgstr ""
 
+#: src/components/rails/CustomRailSection.tsx
 #: src/pages/HomePage.tsx
 #, fuzzy
 msgid "Couldn't load your library"
@@ -10479,8 +10480,16 @@ msgstr "Impossible de charger vos notifications"
 msgid "Couldn't load your progress settings"
 msgstr ""
 
+#: src/pages/stats/sections/TasteSection.tsx
+msgid "Couldn't load your ratings"
+msgstr ""
+
 #: src/pages/stats/sections/ReadingSection.tsx
 msgid "Couldn't load your reading"
+msgstr ""
+
+#: src/pages/stats/sections/TasteSection.tsx
+msgid "Couldn't load your reading insights"
 msgstr ""
 
 #: src/pages/HomePage.tsx
@@ -20401,6 +20410,7 @@ msgstr "Non disponible"
 #: src/components/ui/SeriesRow.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/FeedbackLab.tsx
+#: src/pages/discover/TasteTab.tsx
 #: src/pages/NotificationsPage.tsx
 #: src/pages/reader/ReaderPage.tsx
 #: src/pages/RequestsPage.tsx
@@ -25834,7 +25844,6 @@ msgstr "Nouvelles tentatives"
 #: src/components/pageconversion/SplitPreview.tsx
 #: src/components/QueueActions.tsx
 #: src/components/RatingImportModal.tsx
-#: src/components/releases/ReleaseOutlookSummary.tsx
 #: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
 #: src/components/settings/LogViewerModal.tsx
@@ -34626,6 +34635,10 @@ msgstr "Votre dernière demande a été refusée."
 #, fuzzy
 msgid "Your library"
 msgstr "Votre bibliothèque"
+
+#: src/components/CommandPalette.tsx
+msgid "Your library can't be searched offline."
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy

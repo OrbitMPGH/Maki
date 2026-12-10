@@ -144,7 +144,8 @@ export const LibraryStillLoading: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: /^Search/ }))
     const body = within(canvasElement.ownerDocument.body)
-    await body.findByRole('combobox', { name: INPUT_NAME })
+    await userEvent.type(await body.findByRole('combobox', { name: INPUT_NAME }), 'zzzqx')
+    await waitFor(() => expect(canvasElement.ownerDocument.querySelector('[aria-busy]')).not.toBeNull())
     await expect(body.queryByText('No matches')).toBeNull()
   },
 }
@@ -157,6 +158,7 @@ export const LibraryFailed: Story = {
     await userEvent.type(await body.findByRole('combobox', { name: INPUT_NAME }), 'lantern')
     await expect(await body.findByText("Couldn't search your library")).toBeVisible()
     await expect(body.getByRole('button', { name: 'Retry' })).toBeVisible()
+    await expect(body.queryByText('No matches')).toBeNull()
   },
 }
 

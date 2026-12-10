@@ -56,8 +56,10 @@ export const InstanceDisabled: Story = {
 
 export const Loading: Story = {
   parameters: { msw: discoverPage(http.get(api('/recommendations/anime-signals'), () => neverResolve())) },
+  // Nothing while pending: an instance with the panel off would otherwise flash it.
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText("Anime you've watched")).toBeVisible()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await expect(canvas.queryByText("Anime you've watched")).toBeNull()
   },
 }
 

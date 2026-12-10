@@ -51,6 +51,7 @@ export const Loading: Story = {
   parameters: { msw: settingsMsw(http.get(api('/upgrades/proposals'), () => neverResolve())) },
   play: async ({ canvasElement }) => {
     const modal = await modalOf(canvasElement)
+    await waitFor(() => expect(canvasElement.ownerDocument.querySelector('[role="dialog"] [aria-busy]')).not.toBeNull())
     await expect(modal.queryByText('No declined releases')).toBeNull()
   },
 }

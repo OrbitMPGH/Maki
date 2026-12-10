@@ -228,17 +228,27 @@ export function CustomRailSection({
 
 /** Undefined until the library has loaded, so an id list never reads as empty before then. */
 function useSeriesById() {
-  const { data: series } = useSeries()
-  return useMemo(() => (series ? new Map(activeSeries(series).map((s) => [s.id, s])) : undefined), [series])
+  const seriesQuery = useSeries()
+  const series = seriesQuery.data
+  const byId = useMemo(() => (series ? new Map(activeSeries(series).map((s) => [s.id, s])) : undefined), [series])
+  return { byId, seriesQuery }
 }
 
 const noop = () => {}
 
 /** A library rail's series, drawn with the library grid's own card. */
 function LibraryRailRow({ ids }: { ids: number[] }) {
-  const byId = useSeriesById()
+  const { t } = useLingui()
+  const { byId, seriesQuery } = useSeriesById()
   const readTracking = useReadTracking()
-  if (!byId) return <RailSkeleton flush />
+  if (!byId) {
+    const phase = listState(seriesQuery)
+    if (phase === 'offline') return <EmptyState compact framed title={t`Not available offline`} />
+    if (phase === 'error') {
+      return <ListError title={t`Couldn't load your library`} error={seriesQuery.error} onRetry={seriesQuery.refetch} />
+    }
+    return <RailSkeleton flush />
+  }
   const series = ids.map((id) => byId.get(id)).filter((s): s is SeriesDto => s != null)
   return (
     <Rail>
@@ -255,20 +265,22 @@ function LibraryRailRow({ ids }: { ids: number[] }) {
 function LibraryRailModal({ rail, onClose }: { rail: CustomRail; onClose: () => void }) {
   const { t } = useLingui()
   const query = useCustomRailItems(rail.id, 500)
-  const { data, error, refetch } = query
-  const byId = useSeriesById()
+  const { data } = query
+  const { byId, seriesQuery } = useSeriesById()
   const readTracking = useReadTracking()
   const { density, setDensity } = useDensityPref('custom-rail-expand')
   const cols = LIBRARY_POSTER_COLS_BY_DENSITY[density]
   const series = byId ? (data?.seriesIds ?? []).map((id) => byId.get(id)).filter((s): s is SeriesDto => s != null) : []
   const count = series.length
-  const phase = byId ? listState(query, count) : query.isError && !data ? listState(query) : 'pending'
+  // The rail's ids and the library both have to land; whichever failed is the one Retry asks again.
+  const failedQuery = query.isError && !data ? query : !byId && seriesQuery.isError ? seriesQuery : null
+  const phase = failedQuery ? listState(failedQuery) : byId ? listState(query, count) : 'pending'
   return (
     <Modal opened onClose={onClose} fullScreen title={<ModalHeading title={rail.name} />}>
       {phase === 'offline' ? (
         <EmptyState compact title={t`Not available offline`} />
       ) : phase === 'error' ? (
-        <ListError title={t`Couldn't load this rail`} error={error} onRetry={refetch} />
+        <ListError title={t`Couldn't load this rail`} error={failedQuery?.error} onRetry={failedQuery?.refetch} />
       ) : phase === 'pending' ? (
         <SimpleGrid cols={cols} spacing="md" aria-hidden>
           {Array.from({ length: 12 }, (_, i) => (

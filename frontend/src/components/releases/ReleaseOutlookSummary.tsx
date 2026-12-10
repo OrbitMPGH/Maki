@@ -1,4 +1,4 @@
-import { Button, Divider, Group, Skeleton, Stack, Text, Tooltip } from '@mantine/core'
+import { Divider, Group, Skeleton, Stack, Text, Tooltip } from '@mantine/core'
 import { IconCalendarEvent } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -9,7 +9,7 @@ import { PanelTitle } from '../ui/PanelTitle'
 import { LightBadge } from '../series/lightMantine'
 import { relativeTime } from '../ui/time'
 import { Note } from '../ui/Note'
-import { listState } from '../ui/ListState'
+import { ListError, listState } from '../ui/ListState'
 import { CONFIDENCE_LABEL, REFRESH_TIER_TEXT } from './outlookText'
 
 /** Why the refresh skips a series, when the page can tell: no enabled source, or finished and caught up. */
@@ -25,6 +25,7 @@ export function ReleaseOutlookSummary({
   divided?: boolean
   idleReason?: OutlookIdleReason
 }) {
+  const { t } = useLingui()
   const outlook = useSeriesOutlook(seriesId)
   const phase = listState(outlook)
   return (
@@ -47,16 +48,7 @@ export function ReleaseOutlookSummary({
               <Trans>Not available offline</Trans>
             </Note>
           ) : (
-            <Note
-              tone="warn"
-              action={
-                <Button size="xs" variant="subtle" onClick={() => void outlook.refetch()}>
-                  <Trans>Retry</Trans>
-                </Button>
-              }
-            >
-              <Trans>Couldn't load the release outlook.</Trans>
-            </Note>
+            <ListError title={t`Couldn't load the release outlook`} error={outlook.error} onRetry={outlook.refetch} />
           )}
         </Stack>
       )}

@@ -16,7 +16,7 @@ import { CREDIT_ROLE_LABELS } from '../CreditPicker'
 import { DiscoverRailRow, type OpenItem } from '../ui/DiscoverRail'
 import { sectionSource } from '../../api/shortlist'
 import { EmptyState } from '../ui/EmptyState'
-import { ListError } from '../ui/ListState'
+import { ListError, listState } from '../ui/ListState'
 import { isOfflineUnavailable } from '../../api/client'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { RailSkeleton } from '../ui/RailSkeleton'
@@ -50,11 +50,11 @@ export function FollowingRail({
   const { t } = useLingui()
   const [managing, setManaging] = useState(false)
   const followedQuery = useFollowedCreators(enabled)
-  const { data: followed, isLoading: followedLoading } = followedQuery
+  const { data: followed } = followedQuery
   const creators = followed?.creators ?? []
   const request = enabled ? followingFeedRequest(creators, limit) : null
   const feed = useDiscoverFeed(request, true)
-  const { data: items, isLoading } = feed
+  const { data: items } = feed
 
   if (!enabled) return null
 
@@ -75,7 +75,7 @@ export function FollowingRail({
 
   return (
     <>
-      {followedLoading || (request && isLoading) ? (
+      {listState(followedQuery) === 'pending' || (request && listState(feed) === 'pending') ? (
         <RailSkeleton title />
       ) : failed ? (
         <div>

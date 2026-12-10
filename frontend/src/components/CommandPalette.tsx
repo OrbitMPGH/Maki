@@ -11,12 +11,13 @@ import { useAuth } from '../auth/AuthProvider'
 import { SETTINGS_TABS, matchesSettingsQuery, settingsPath } from '../pages/settings/registry'
 import { useVisibleSettingsEntries } from '../pages/settings/useVisibleSettingsEntries'
 import { useLingui } from '@lingui/react'
-import { useLingui as useLinguiMacro } from '@lingui/react/macro'
+import { Trans, useLingui as useLinguiMacro } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
 import { useLabel } from '../i18n-context'
 import { seriesStatusVisual } from './ui/status'
 import { Thumb } from './ui/Thumb'
 import { EmptyState } from './ui/EmptyState'
+import { Note } from './ui/Note'
 import { ListError, SkeletonRows, listState } from './ui/ListState'
 import type { SettingsTabKey } from '../pages/settings/registry'
 import type { NavItem } from '../nav'
@@ -454,7 +455,7 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
             <div ref={rowsWrapRef} className="command-palette-rows-wrap">
               <div ref={highlightRef} className="command-palette-highlight" aria-hidden />
               <Stack ref={rowsRefCallback} gap={2} p="xs" id={listId} role={results.length > 0 ? 'listbox' : undefined}>
-                {results.length === 0 && seriesPhase !== 'pending' && (
+                {results.length === 0 && (seriesPhase === 'ready' || seriesPhase === 'empty') && (
                   <EmptyState compact mood="asking" title={t`No matches`} />
                 )}
                 {results.map((r, i) => (
@@ -513,6 +514,13 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
           {query.trim() && seriesPhase === 'pending' && (
             <Box px="md" pb="xs" aria-busy className="delayed-fallback">
               <SkeletonRows rows={2} height={44} gap={2} />
+            </Box>
+          )}
+          {query.trim() && seriesPhase === 'offline' && (
+            <Box px="md" pb="xs">
+              <Note>
+                <Trans>Your library can't be searched offline.</Trans>
+              </Note>
             </Box>
           )}
           {query.trim() && seriesPhase === 'error' && (

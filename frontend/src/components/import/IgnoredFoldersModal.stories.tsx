@@ -35,6 +35,7 @@ export const Loading: Story = {
   parameters: { msw: [http.get(api('/libraryimport/ignored'), () => neverResolve())] },
   play: async ({ canvasElement }) => {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Ignored folders' })
+    await waitFor(() => expect(canvasElement.ownerDocument.querySelector('[role="dialog"] [aria-busy]')).not.toBeNull())
     await expect(within(dialog).queryByText('No folders are ignored in this root folder.')).toBeNull()
     await expect(within(dialog).queryByText(/ignored$/)).toBeNull()
   },

@@ -145,7 +145,9 @@ export const Loading: Story = {
 export const LoadFailed: Story = {
   parameters: { msw: [http.get(api('/stats/insights'), () => failWith(500))] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText("Couldn't load your taste")).toBeVisible()
-    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
+    // Only the panels insights feeds fail; the tag panel, fed by activity, still draws.
+    await expect((await canvas.findAllByText("Couldn't load your reading insights"))[0]).toBeVisible()
+    await expect(canvas.getAllByRole('button', { name: 'Retry' })[0]).toBeVisible()
+    await expect(canvas.getByText('Tags that keep showing up')).toBeVisible()
   },
 }

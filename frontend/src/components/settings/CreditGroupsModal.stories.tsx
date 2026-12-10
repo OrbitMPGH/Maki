@@ -363,6 +363,7 @@ export const Loading: Story = {
   parameters: { msw: settingsMsw(http.get(api('/creditgroups'), () => neverResolve())) },
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
+    await waitFor(() => expect(canvasElement.ownerDocument.querySelector('[role="dialog"] [aria-busy]')).not.toBeNull())
     await expect(dialog.queryByText('No hidden notices yet')).toBeNull()
   },
 }

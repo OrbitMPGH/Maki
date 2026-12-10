@@ -1046,7 +1046,7 @@ function ApplyDialog({ group, title, onClose }: { group: CreditGroup | null; tit
 
 function GroupsSkeleton() {
   return (
-    <div className="credit-groups-split" aria-hidden>
+    <div className="credit-groups-split" aria-hidden aria-busy>
       <div className="credit-groups-list">
         <div className="modal-list">
           {[64, 48, 56, 40].map((width, i) => (

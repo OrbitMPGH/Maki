@@ -40,7 +40,7 @@ export const SearchFails: Story = {
   parameters: { msw: [http.get(api('/search/metadata'), () => failWith(502, 'MangaBaka did not answer'))] },
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
-    const title = await body.findByText("Couldn't search for that title", undefined, { timeout: 4000 })
+    const title = await body.findByText("Couldn't search for that title")
     await expect(title).toBeVisible()
     await expect(within(title.closest('.callout') as HTMLElement).getByText('MangaBaka did not answer')).toBeVisible()
     await expect(body.queryByText('Nothing found for that title.')).toBeNull()
