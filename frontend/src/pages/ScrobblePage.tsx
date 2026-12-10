@@ -56,14 +56,14 @@ import { Callout } from '../components/ui/Callout'
 const TRACKER_SETTINGS = '/settings?tab=integrations&s=scrobbling'
 const KAVITA_SETTINGS = '/settings?tab=integrations&s=kavita'
 
-/** "Next in 26m", with the full time on hover. */
+/** "Next in 26m", or "Due now" once the time has passed, with the full time on hover. */
 function NextSync({ at }: { at: string }) {
   const { t } = useLingui()
-  const soon = new Date(at).getTime() - Date.now() < 60_000
-  const when = soon ? t`in under a minute` : relativeTime(at, 'narrow')
+  const left = new Date(at).getTime() - Date.now()
+  const when = left < 60_000 ? t`in under a minute` : relativeTime(at, 'narrow')
   return (
     <span data-tip={formatDateTime(at)} data-tip-delay={300}>
-      <Trans>Next {when}</Trans>
+      {left <= 0 ? <Trans>Due now</Trans> : <Trans>Next {when}</Trans>}
     </span>
   )
 }
@@ -715,7 +715,8 @@ export default function ScrobblePage() {
           ) : (
             t`Not synced yet`
           ),
-          data?.nextSyncAt && <NextSync key="next" at={data.nextSyncAt} />,
+          // While a sync runs, the next one is not what anyone is waiting on.
+          !data?.running && data?.nextSyncAt && <NextSync key="next" at={data.nextSyncAt} />,
         ]}
       />
     </Text>

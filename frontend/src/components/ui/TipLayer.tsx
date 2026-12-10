@@ -102,8 +102,11 @@ export function TipLayer() {
 
     const onOver = (e: PointerEvent) => {
       const el = (e.target as HTMLElement | null)?.closest?.('[data-tip]')
-      if (target.current && (el === target.current || overBubble(e))) cancelLeave()
-      else if (el && el === waiting) return
+      if (target.current && (el === target.current || overBubble(e))) {
+        // Back on the open tip: a show still pending for a target crossed on the way is dropped.
+        cancelShow()
+        cancelLeave()
+      } else if (el && el === waiting) return
       else if (el) {
         cancelShow()
         const delay = Number(el.getAttribute('data-tip-delay'))
@@ -120,13 +123,21 @@ export function TipLayer() {
         hideSoon()
       }
     }
+    // Out of the window: no later pointerover would cancel a pending show, so drop it here.
+    const onOut = (e: PointerEvent) => {
+      if (e.relatedTarget) return
+      cancelShow()
+      if (target.current) hideSoon()
+    }
     const onMove = (e: PointerEvent) => {
       if (!target.current) return
       if (overBubble(e) || target.current.contains(e.target as Node)) cancelLeave()
       else if (leaveTimer === undefined) hideSoon()
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || !target.current) return
+      if (e.key !== 'Escape') return
+      cancelShow()
+      if (!target.current) return
       // Only the tip closes, not a modal or drawer the target sits in.
       e.stopPropagation()
       hide()
@@ -139,6 +150,7 @@ export function TipLayer() {
     }
 
     document.addEventListener('pointerover', onOver)
+    document.addEventListener('pointerout', onOut)
     document.addEventListener('pointermove', onMove, { passive: true })
     document.addEventListener('pointerdown', dismiss)
     document.addEventListener('keydown', onKey, { capture: true })
@@ -152,6 +164,7 @@ export function TipLayer() {
 
     return () => {
       document.removeEventListener('pointerover', onOver)
+      document.removeEventListener('pointerout', onOut)
       document.removeEventListener('pointermove', onMove)
       cancelLeave()
       cancelShow()
