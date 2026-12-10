@@ -14058,7 +14058,8 @@ button.import-plan-folder-head:hover {
   padding: 1px 5px;
   border-radius: 5px;
   background: rgba(13, 13, 13, 0.88);
-  color: var(--ink-2);
+  /* Fixed light ink: the pill is dark on every theme, Light and Paper included. */
+  color: #e9ecef;
   font-size: 0.6875rem;
   font-weight: var(--fw-strong);
   line-height: 1.35;

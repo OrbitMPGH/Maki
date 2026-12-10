@@ -2265,6 +2265,10 @@ msgstr "{haveCount} / {totalCount, plural, one {# isteniyor} other {# isteniyor}
 msgid "{healthIssues, plural, one {Menu, # health problem} other {Menu, # health problems}}"
 msgstr "{healthIssues, plural, one {Menü, # sağlık sorunu} other {Menü, # sağlık sorunu}}"
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{hereTitle} in progress"
+msgstr ""
+
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
 msgid "{hiddenCount, plural, one {# page and the end of the last page hidden in this chapter} other {# pages and the end of the last page hidden in this chapter}}"
@@ -2485,6 +2489,11 @@ msgstr "{label}, {source}"
 #, fuzzy
 msgid "{label}, {source}, {time}"
 msgstr "{label}, {source}, {time}"
+
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{label}, not on disk"
+msgstr ""
 
 #: src/components/series/SeriesChapterMap.tsx
 msgid "{label}, page {page}"
@@ -2953,10 +2962,6 @@ msgstr "{name}, okuduklarınızda MangaBaka kataloğundakinin {catalogueValue} k
 #, fuzzy
 msgid "{name} turns up {shelfValue} as often in what you read as on your shelf, across {series}"
 msgstr "{name}, {series} üzerinden okuduklarınızda kitaplığınızdakinin {shelfValue} katı sıklıkta geçiyor"
-
-#: src/components/home/ContinueHeroViews.tsx
-msgid "{name}, {state}"
-msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -3886,7 +3891,7 @@ msgid "{speed}/s"
 msgstr "{speed}/sn"
 
 #: src/components/series/SeriesChapterMap.tsx
-msgid "{spoken}, {state}"
+msgid "{spoken}, {spokenState}"
 msgstr ""
 
 #: src/components/SourceCompareModal.tsx
@@ -4011,6 +4016,10 @@ msgstr ""
 msgid "{tip} · page {page} of {pages}"
 msgstr ""
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{title} · {spokenState} · not on disk"
+msgstr ""
+
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "{title} is hidden from your recommendations and left your shortlist."
@@ -4020,6 +4029,10 @@ msgstr "{title} önerilerinizden gizlendi ve kısa listenizden çıktı."
 #, fuzzy
 msgid "{title} is reachable"
 msgstr "{title} erişilebilir durumda"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{title}, {spokenState}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -8560,10 +8573,6 @@ msgstr "b. {from}+"
 msgid "Ch. {from}+"
 msgstr "B. {from}+"
 
-#: src/components/home/ContinueHeroViews.tsx
-msgid "Ch. {hereLabel} next"
-msgstr ""
-
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
 msgid "Ch. {label}: {detail}"
@@ -8777,6 +8786,10 @@ msgstr "Bölüm {chapterLabel}"
 msgid "Chapter {chapterLabel} of {title} is ready to read."
 msgstr "{title}: Bölüm {chapterLabel} okunmaya hazır."
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Chapter {chapterNumber}, {spokenState}"
+msgstr ""
+
 #: src/pages/reader/ChapterEnd.tsx
 #, fuzzy
 msgid "Chapter {gapFrom} isn't downloaded, so this skips it."
@@ -8798,7 +8811,6 @@ msgstr "{number}. bölüm"
 msgid "Chapter {number}"
 msgstr "{number}. Bölüm"
 
-#: src/components/home/ContinueHeroViews.tsx
 #: src/components/series/SeriesChapterMap.tsx
 msgid "Chapter {number}, {state}"
 msgstr ""
@@ -8965,16 +8977,14 @@ msgstr "bölüm"
 msgid "Chapters"
 msgstr "Bölümler"
 
-#. placeholder {0}: shown[0].number
-#. placeholder {1}: shown[shown.length - 1].number
-#: src/components/series/SeriesChapterMap.tsx
-msgid "Chapters {0} to {1}, of {count}"
-msgstr ""
-
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Chapters {currentPageLabel} of {visibleAllCount} matching"
 msgstr "Eşleşen {visibleAllCount} bölümün {currentPageLabel}"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Chapters {firstShown} to {lastShown}, of {count}"
+msgstr ""
 
 #: src/pages/reader/ChapterEnd.tsx
 #, fuzzy
@@ -10568,6 +10578,10 @@ msgstr ""
 msgid "Couldn't load the accounts"
 msgstr ""
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Couldn't load the chapter map"
+msgstr ""
+
 #: src/components/series/CoverPicker.tsx
 #: src/pages/SeriesDetailPage.tsx
 msgid "Couldn't load the chapters"
@@ -10612,6 +10626,10 @@ msgstr ""
 
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Couldn't load the priority order"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Couldn't load the reading map"
 msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
@@ -15762,10 +15780,23 @@ msgstr "Dakika cinsinden. 0 sınır olmadığı anlamına gelir."
 msgid "in progress"
 msgstr ""
 
+#: src/components/series/SeriesChapterMap.tsx
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "In progress"
 msgstr "Devam ediyor"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "In progress, page {page}"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "In progress, page {page} of {pageCount}"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "In progress, page {page} of {pages}"
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -19664,8 +19695,9 @@ msgstr "Sonraki kontrol {next}."
 msgid "Next check at {nextAttemptTime}"
 msgstr "Sonraki kontrol: {nextAttemptTime}"
 
+#: src/components/home/ContinueHeroViews.tsx
 #: src/components/series/SeriesChapterMap.tsx
-msgid "Next is Ch. {hereNumber}"
+msgid "Next is {hereTitle}"
 msgstr ""
 
 #: src/lib/shortcuts.ts
@@ -20673,6 +20705,10 @@ msgstr "Analiz edilmedi"
 msgid "not at any source"
 msgstr ""
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Not at any source"
+msgstr ""
+
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -20923,6 +20959,10 @@ msgstr "İzlenmiyor"
 msgid "Not muted"
 msgstr "Sessize alınmamış"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "not on disk"
+msgstr ""
+
 #: src/components/series/RatingPanel.tsx
 #, fuzzy
 msgid "Not rated"
@@ -21053,6 +21093,10 @@ msgstr "Henüz doğrulanmadı. Bu dosyayı değiştirmek ya da silmek için önc
 
 #: src/components/series/SeriesChapterMap.tsx
 msgid "not wanted"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Not wanted"
 msgstr ""
 
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -22217,6 +22261,7 @@ msgstr "Aramayı aç"
 #: src/components/home/ContinueHero.tsx
 #: src/components/home/ReadingCardMenu.tsx
 #: src/components/series/AnimeResumeCallout.tsx
+#: src/components/series/ChapterMap.tsx
 #: src/components/ui/CoverCardMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/HealthPage.tsx
@@ -24233,6 +24278,11 @@ msgstr "Devam ettirmek için bugün okuyun"
 #, fuzzy
 msgid "Read within (days)"
 msgstr "Okunan (gün içinde)"
+
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Read, not on disk"
+msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -29652,7 +29702,7 @@ msgid "Start {seriesTitle}, {chapterLabel}"
 msgstr "Başlat: {seriesTitle}, {chapterLabel}"
 
 #: src/components/series/SeriesChapterMap.tsx
-msgid "Start at Ch. {hereNumber}"
+msgid "Start at {hereTitle}"
 msgstr ""
 
 #: src/pages/HealthPage.tsx
@@ -32999,6 +33049,7 @@ msgstr ""
 
 #: src/components/library/libraryColumns.ts
 #: src/components/NotificationBell.tsx
+#: src/components/series/SeriesChapterMap.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
 msgid "Unread"
@@ -33123,6 +33174,10 @@ msgstr "Yukarı"
 
 #: src/components/series/SeriesChapterMap.tsx
 msgid "up next"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Up next"
 msgstr ""
 
 #: src/components/settings/FolderBrowserModal.tsx
@@ -34127,6 +34182,7 @@ msgstr "Gitmeden önce puanlamak ister misiniz? Şimdiye kadar {soFar} vermişti
 msgid "wanted"
 msgstr ""
 
+#: src/components/series/SeriesChapterMap.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Wanted"
@@ -34773,7 +34829,7 @@ msgid "You added it from a recommendation."
 msgstr "Bunu bir öneriden eklediniz."
 
 #: src/components/series/SeriesChapterMap.tsx
-msgid "You are at Ch. {hereNumber}"
+msgid "You are at {hereTitle}"
 msgstr ""
 
 #: src/components/settings/SecuritySection.tsx

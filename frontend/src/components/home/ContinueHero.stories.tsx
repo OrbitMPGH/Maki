@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api } from '../../../.storybook/mocks/api'
+import { api, failWith } from '../../../.storybook/mocks/api'
 import { continueReading, notStarted, progressSummary } from '../../../.storybook/mocks/home'
 import { heatmapDays } from '../../../.storybook/mocks/insights/stats'
 import { ContinueHero } from './ContinueHero'
@@ -117,9 +117,15 @@ const lastPagesMsw = [
   ),
   http.get(api('/reader/series/:id/reading-map'), () =>
     HttpResponse.json({
-      chapters: Array.from({ length: 142 }, (_, i) => ({ id: 1000 + i + 1, label: `Ch.${i + 1}`, read: i + 1 < 132 })).map(
-        (c) => (c.id === 1132 ? { ...c, id: lead.chapterId } : c),
-      ),
+      chapters: Array.from({ length: 142 }, (_, i) => ({
+        id: 1000 + i + 1,
+        label: `Ch.${i + 1}`,
+        number: i + 1,
+        volume: null,
+        read: i + 1 < 132,
+        // Chapter 130 was read, then its file was removed.
+        onDisk: i + 1 !== 130,
+      })).map((c) => (c.id === 1132 ? { ...c, id: lead.chapterId } : c)),
     }),
   ),
 ]
@@ -147,6 +153,37 @@ export const ReadingMapOpen: Story = {
     // The legend counts the same chapters the pill does: 1 in progress and 10 unread make 11 left.
     await expect(canvas.getByText('1 in progress')).toBeVisible()
     await expect(canvas.getByText('10 unread')).toBeVisible()
+    await expect(canvas.getByText('Ch. 132 in progress')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: 'Close' }))
+  },
+}
+
+/** A read chapter whose file is gone keeps the read colour but sends you to its series, not the reader. */
+export const ReadingMapChapterNotOnDisk: Story = {
+  args: { items: continueReading.slice(0, 1) },
+  parameters: { msw: lastPagesMsw },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /Show reading map/ }))
+    const map = await canvas.findByRole('group', { name: 'Chapters you can read' })
+    await userEvent.click(within(map).getByRole('button', { name: 'Chapter 130, read, not on disk' }))
+    const popover = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Chapter 130, read, not on disk' })
+    await expect(within(popover).getByText('Read, not on disk')).toBeVisible()
+    await expect(within(popover).getByRole('button', { name: 'Open series' })).toBeVisible()
+  },
+}
+
+/** A failed map load says so and offers Retry, instead of a skeleton that never resolves. */
+export const ReadingMapFailed: Story = {
+  args: { items: continueReading.slice(0, 1) },
+  parameters: {
+    msw: [
+      lastPagesMsw[0],
+      http.get(api('/reader/series/:id/reading-map'), () => failWith(500, 'The database is busy')),
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /Show reading map/ }))
+    await expect(await canvas.findByText("Couldn't load the reading map")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }

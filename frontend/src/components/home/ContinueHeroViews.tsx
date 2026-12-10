@@ -7,6 +7,7 @@ import { IconLayoutGrid, IconPhotoScan, IconX } from '../../lib/icons'
 import { useLastPages, useReadingMap } from '../../api/reader'
 import type { HomeReadingItem } from '../../api/hooks'
 import { reduceMotion } from '../../lib/a11yPrefs'
+import { ListError, listState } from '../ui/ListState'
 import { serverChapterLabel } from '../../format'
 import {
   CellActionLabel,
@@ -18,7 +19,7 @@ import {
   mapGeometry,
   useBoxWidth,
 } from '../series/ChapterMap'
-import { CELL_WORDS } from '../series/SeriesChapterMap'
+import { CELL_STATES, CELL_WORDS } from '../series/SeriesChapterMap'
 import { LastPageTiles } from '../series/LastPagesStrip'
 import { type HomeHeroPanel, isMatureRating, useHomeHeroPanel } from '../series/heroViews'
 
@@ -201,7 +202,8 @@ function HomeReadingMap({ views }: { views: HomeHeroViews }) {
   const { item, closing } = views
   const navigate = useNavigate()
   const phone = useMediaQuery('(max-width: 40em)') ?? false
-  const { data } = useReadingMap(item.seriesId, true)
+  const mapQuery = useReadingMap(item.seriesId, true)
+  const data = mapQuery.data
   const started = item.page > 0
   const [boxRef, width] = useBoxWidth<HTMLDivElement>()
   const [popover, setPopover] = useState<{ cell: MapCell; el: HTMLButtonElement } | null>(null)
@@ -211,16 +213,21 @@ function HomeReadingMap({ views }: { views: HomeHeroViews }) {
     const word = (kind: CellKind) => i18n._(CELL_WORDS[kind])
     return data.chapters.map((c) => {
       const kind: CellKind = c.id === item.chapterId ? (started ? 'current' : 'next') : c.read ? 'read' : 'unread'
-      const name = serverChapterLabel(c.label, false)
-      const number = name.replace(/^\D+/, '') || name
+      const title = serverChapterLabel(c.label, false)
+      const chapterNumber = c.number
+      const number = chapterNumber !== null ? String(chapterNumber) : c.volume !== null ? `V${c.volume}` : '·'
       const page = kind === 'current' && item.pageCount > 0 ? item.page + 1 : null
       const pageCount = item.pageCount
-      const state = kind === 'current' ? t`in progress` : word(kind)
-      let tip = `${name} · ${state}`
+      const gone = c.read && !c.onDisk
+      const spokenState = kind === 'current' ? t`in progress` : word(kind)
+      let state = gone ? t`Read, not on disk` : i18n._(CELL_STATES[kind])
+      if (page !== null) state = t`In progress, page ${page} of ${pageCount}`
+      let tip = gone ? t`${title} · ${spokenState} · not on disk` : `${title} · ${spokenState}`
       if (page !== null) tip = t`${tip} · page ${page} of ${pageCount}`
-      let label = /^\d/.test(number) ? t`Chapter ${number}, ${state}` : t`${name}, ${state}`
+      let label = chapterNumber !== null ? t`Chapter ${chapterNumber}, ${spokenState}` : t`${title}, ${spokenState}`
+      if (gone) label = t`${label}, not on disk`
       if (page !== null) label = t`${label}, page ${page} of ${pageCount}`
-      return { key: String(c.id), chapterId: c.id, number, kind, tip, label }
+      return { key: String(c.id), chapterId: c.id, opens: c.onDisk ? c.id : null, number, kind, title, state, tip, label }
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, item.chapterId, item.page, item.pageCount, started, i18n.locale, t])
@@ -242,10 +249,11 @@ function HomeReadingMap({ views }: { views: HomeHeroViews }) {
 
   const readCount = cells.filter((c) => c.kind === 'read').length
   const unreadCount = cells.filter((c) => c.kind === 'unread').length
-  const hereLabel = here >= 0 ? cells[here].number : null
+  const hereTitle = here >= 0 ? cells[here].title : null
 
+  // A read chapter whose file is gone cannot open the reader; its series page can say why.
   const act = (cell: MapCell) => {
-    if (cell.chapterId !== null) navigate(`/read/${cell.chapterId}`)
+    navigate(cell.opens !== null ? `/read/${cell.opens}` : `/series/${item.seriesId}`)
   }
   const closePopover = useCallback((refocus: boolean) => {
     setPopover((current) => {
@@ -260,9 +268,9 @@ function HomeReadingMap({ views }: { views: HomeHeroViews }) {
         <span className="hhead-l">
           <IconLayoutGrid size={16} aria-hidden />
           <Trans>Reading map</Trans>
-          {hereLabel && (
+          {hereTitle && (
             <span className="hhead-sub tnum">
-              <Trans>Ch. {hereLabel} next</Trans>
+              {started ? <Trans>{hereTitle} in progress</Trans> : <Trans>Next is {hereTitle}</Trans>}
             </span>
           )}
         </span>
@@ -282,8 +290,15 @@ function HomeReadingMap({ views }: { views: HomeHeroViews }) {
               label={t`Chapters you can read`}
               onActivate={(cell, el) => (geometry.mode === 'dense' ? setPopover({ cell, el }) : act(cell))}
             />
-          ) : (
+          ) : listState(mapQuery) === 'pending' ? (
             <div className="cmap-loading" aria-hidden />
+          ) : (
+            <ListError
+              title={t`Couldn't load the reading map`}
+              error={mapQuery.error}
+              onRetry={mapQuery.refetch}
+              retrying={mapQuery.isFetching}
+            />
           )}
         </div>
         {after > 0 && (
@@ -320,17 +335,12 @@ function HomeReadingMap({ views }: { views: HomeHeroViews }) {
         <CellPopover
           anchor={popover.el}
           cell={popover.cell}
-          state={capitalise(popover.cell.tip.split(' · ').slice(1).join(' · '))}
-          primary
-          actionLabel={<CellActionLabel readable />}
+          primary={popover.cell.opens !== null}
+          actionLabel={<CellActionLabel action={popover.cell.opens !== null ? 'open' : 'series'} />}
           action={() => act(popover.cell)}
           onClose={closePopover}
         />
       )}
     </div>
   )
-}
-
-function capitalise(s: string) {
-  return s.charAt(0).toLocaleUpperCase() + s.slice(1)
 }

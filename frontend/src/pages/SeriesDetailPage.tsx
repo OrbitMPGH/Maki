@@ -1748,6 +1748,8 @@ function SeriesDetailBody() {
   }
   useEffect(() => {
     if (!revealChapter || revealChapter.phase !== 'find' || tab !== 'chapters' || chapters === undefined) return
+    // The rows follow the deferred search: a search just cleared has not reached them yet.
+    if (deferredChapterSearch !== chapterSearch) return
     const id = revealChapter.id
     if (id === null) {
       setRevealChapter(null)
@@ -1772,7 +1774,7 @@ function SeriesDetailBody() {
     const page = chapterPages.findIndex((rowsOnPage) => rowsOnPage.some((r) => r.key === key))
     if (page >= 0 && page + 1 !== chapterPage) setChapterPage(page + 1)
     setRevealChapter({ id, phase: 'scroll' })
-  }, [revealChapter, tab, chapters, renderedRows, chapterPages, chapterPage, chapterFilter, chapterSearch, toggleVolume, toggleSpanFold, chapterTable])
+  }, [revealChapter, tab, chapters, renderedRows, chapterPages, chapterPage, chapterFilter, chapterSearch, deferredChapterSearch, toggleVolume, toggleSpanFold, chapterTable])
   useEffect(() => {
     if (!revealChapter || revealChapter.phase !== 'scroll' || !chapterTbody) return
     const index = shownRows.findIndex((r) => r.key === `chapter:${revealChapter.id}`)

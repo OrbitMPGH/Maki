@@ -117,7 +117,7 @@ export function LastPagesPanel({
           <Trans>Hide</Trans>
         </button>
       </div>
-      <LastPageTiles data={state.data} rating={state.rating} scroll={false} seriesId={seriesId} />
+      <LastPageTiles data={state.data} rating={state.rating} scroll seriesId={seriesId} />
     </div>
   )
 }

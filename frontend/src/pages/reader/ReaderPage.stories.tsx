@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
+import { useLocation } from 'react-router-dom'
 import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import { chapters } from '../../../.storybook/mocks/entry/fixtures'
 import type { ReaderManifest } from '../../api/reader'
@@ -169,6 +170,62 @@ export const PagingForward: Story = {
     // The default direction is right to left, so the left arrow is "next".
     await userEvent.keyboard('{ArrowLeft}')
     await expect(await canvas.findByRole('img', { name: 'Chapter 132 - page 7' })).toBeVisible()
+  },
+}
+
+function LocationProbe() {
+  const location = useLocation()
+  return <output data-testid="location">{location.pathname + location.search}</output>
+}
+
+const peekWrites: { pageIndex: number }[] = []
+
+/**
+ * A Last pages tile opens its page, not the saved one (page 6), and drops `?page=` from the address.
+ * Looking writes nothing, not even the reading time banked by the time you leave; the first page
+ * turn does. The page is made to count as focused so the clock runs, as it would in the app.
+ */
+export const OpensAtAnAskedPageWithoutSaving: Story = {
+  parameters: {
+    router: { path: '/read/:chapterId', initialEntries: ['/read/7801?page=3'] },
+    msw: [
+      withManifest({ ...chapters[1132], chapterId: 7801 }),
+      http.put(api('/reader/chapter/:id/progress'), async ({ params, request }) => {
+        // A story before this one can still be flushing its own chapter as it unmounts.
+        if (params.id === '7801') peekWrites.push((await request.json()) as { pageIndex: number })
+        return new HttpResponse(null, { status: 204 })
+      }),
+    ],
+  },
+  decorators: [
+    (Story) => (
+      <>
+        <Story />
+        <LocationProbe />
+      </>
+    ),
+  ],
+  beforeEach: () => {
+    peekWrites.length = 0
+    setProgressDebounceForTest(100, 100)
+    const hasFocus = document.hasFocus
+    document.hasFocus = () => true
+    return () => {
+      document.hasFocus = hasFocus
+      setProgressDebounceForTest(null, null)
+    }
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByRole('img', { name: 'Chapter 132 - page 3' })).toBeVisible()
+    await waitFor(() => expect(canvas.getByTestId('location')).toHaveTextContent(/^\/read\/7801$/))
+    // Over a second of reading time banked, which the final flush would otherwise carry.
+    await new Promise((resolve) => setTimeout(resolve, 1300))
+    window.dispatchEvent(new PageTransitionEvent('pagehide'))
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    await expect(peekWrites).toHaveLength(0)
+    await userEvent.keyboard('{ArrowLeft}')
+    await expect(await canvas.findByRole('img', { name: 'Chapter 132 - page 4' })).toBeVisible()
+    await waitFor(() => expect(peekWrites.some((write) => write.pageIndex === 3)).toBe(true))
   },
 }
 

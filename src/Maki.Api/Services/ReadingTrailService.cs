@@ -25,7 +25,9 @@ public record LastPagesDto(
 
 /// <summary>A chapter on Home's reading map.</summary>
 /// <param name="Read">Finished, here or in another language's copy. Otherwise it is on disk and left to read.</param>
-public record ReadingMapCellDto(int Id, string Label, bool Read);
+/// <param name="Number">The chapter number, null for a one-shot or a volume entry; the cell shows it.</param>
+/// <param name="OnDisk">Its file is present, so the reader can open it. A read chapter can have lost its file.</param>
+public record ReadingMapCellDto(int Id, string Label, decimal? Number, int? Volume, bool Read, bool OnDisk);
 
 /// <summary>The chapters you can read in a series, in reading order: read ones and the ones on disk still to read.</summary>
 public record ReadingMapDto(IReadOnlyList<ReadingMapCellDto> Chapters);
@@ -43,9 +45,13 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
     /// The last <paramref name="count"/> pages read, newest first. Starts where Continue reading
     /// resumes (the newest part-read chapter on disk), else at the end of the newest finished chapter
     /// on disk, and walks back into earlier chapters only while they are finished, so no tile shows a
-    /// page you have not read. Null when nothing in the series has been read.
+    /// page you have not read. Rows ticked off without reading (<c>Watched</c>, <c>BulkMarked</c>)
+    /// never count as read here: their pages were never seen. Null when nothing qualifies.
     /// </summary>
-    /// <param name="sliceLength">The chapter's page count from its archive; the progress row's snapshot is the fallback.</param>
+    /// <param name="sliceLength">
+    /// The chapter's page count from its archive. Null or 0 means the archive is missing or unreadable,
+    /// so its thumbnails would 404 and the chapter is skipped.
+    /// </param>
     public async Task<LastPagesDto?> LastPagesAsync(
         int seriesId,
         int count,
@@ -65,8 +71,8 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
         var rows = await db.ChapterProgress
             .AsNoTracking()
             .OwnedByScopeUser(db)
-            .Where(p => p.SeriesId == seriesId && p.UnreadAt == null)
-            .Select(p => new { p.ChapterId, p.PageIndex, p.PageCount, p.Completed, p.UpdatedAt })
+            .Where(p => p.SeriesId == seriesId && p.UnreadAt == null && !p.Watched && !p.BulkMarked)
+            .Select(p => new { p.ChapterId, p.PageIndex, p.Completed, p.UpdatedAt })
             .ToListAsync(ct);
         if (rows.Count == 0)
         {
@@ -83,26 +89,16 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
             .GroupBy(r => r.ChapterId)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.UpdatedAt).First());
 
-        var partRead = rows
-            .Where(r => !r.Completed && r.PageIndex > 0 && onDisk.ContainsKey(r.ChapterId))
-            .MaxBy(r => r.UpdatedAt);
-        var anchor = partRead ?? rows
-            .Where(r => r.Completed && onDisk.ContainsKey(r.ChapterId))
-            .MaxBy(r => r.UpdatedAt);
-        if (anchor is null)
+        var lengths = new Dictionary<int, int?>();
+        async Task<int?> LengthOf(int chapterId)
         {
-            return null;
-        }
-
-        async Task<int> LengthOf(int chapterId)
-        {
-            var length = await sliceLength(chapterId, ct);
-            if (length is > 0)
+            if (!lengths.TryGetValue(chapterId, out var length))
             {
-                return length.Value;
+                length = await sliceLength(chapterId, ct) is > 0 and var n ? n : null;
+                lengths[chapterId] = length;
             }
 
-            return progress.TryGetValue(chapterId, out var row) ? row.PageCount : 0;
+            return length;
         }
 
         string LabelOf(int chapterId)
@@ -111,31 +107,55 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
             return ChapterLabel.For(c.Number, c.Volume, c.Title, c.IsOneShot);
         }
 
-        var finished = partRead is null;
-        var anchorLength = await LengthOf(anchor.ChapterId);
-        if (anchorLength <= 0)
+        // Where Continue reading resumes first, then the newest finished chapter; the first one whose
+        // archive can be read anchors the strip.
+        var candidates = progress.Values
+            .Where(r => !r.Completed && r.PageIndex > 0 && onDisk.ContainsKey(r.ChapterId))
+            .OrderByDescending(r => r.UpdatedAt)
+            .Select(r => (Row: r, Finished: false))
+            .Concat(progress.Values
+                .Where(r => r.Completed && onDisk.ContainsKey(r.ChapterId))
+                .OrderByDescending(r => r.UpdatedAt)
+                .Select(r => (Row: r, Finished: true)));
+        int anchorId = 0, anchorPage = 0, anchorLength = 0;
+        var finished = false;
+        var found = false;
+        foreach (var (row, done) in candidates)
+        {
+            if (await LengthOf(row.ChapterId) is not { } length)
+            {
+                continue;
+            }
+
+            (anchorId, anchorLength, finished, found) = (row.ChapterId, length, done, true);
+            anchorPage = done ? length - 1 : Math.Min(row.PageIndex, length - 1);
+            break;
+        }
+
+        if (!found)
         {
             return null;
         }
 
-        var anchorPage = finished ? anchorLength - 1 : Math.Min(anchor.PageIndex, anchorLength - 1);
         var take = Math.Clamp(count, 1, MaxPages);
         var pages = new List<LastPageDto>(take);
         for (var p = anchorPage; p >= 0 && pages.Count < take; p--)
         {
-            pages.Add(new LastPageDto(anchor.ChapterId, LabelOf(anchor.ChapterId), p, p == anchorPage));
+            pages.Add(new LastPageDto(anchorId, LabelOf(anchorId), p, p == anchorPage));
         }
 
-        // Earlier chapters in reading order, skipping another language's copy of a chapter already
-        // walked, and stopping at the first one that is not finished.
+        // Earlier chapters in reading order, one step per chapter number so other languages' copies
+        // count as one chapter. A step takes its newest finished copy that can be read and stops the
+        // walk when no copy qualifies.
         var ordered = ChapterOrder.Sort(chapters, c => c.Number, c => c.Volume, c => c.Id);
+        var anchorIndex = ordered.FindIndex(c => c.Id == anchorId);
         var walked = new HashSet<(decimal, int?)>();
-        if (ContinueReadingService.SlotOf(onDisk[anchor.ChapterId].Number, onDisk[anchor.ChapterId].Volume) is { } anchorSlot)
+        if (ContinueReadingService.SlotOf(onDisk[anchorId].Number, onDisk[anchorId].Volume) is { } anchorSlot)
         {
             walked.Add(anchorSlot);
         }
 
-        for (var i = ordered.FindIndex(c => c.Id == anchor.ChapterId) - 1; i >= 0 && pages.Count < take; i--)
+        for (var i = anchorIndex - 1; i >= 0 && pages.Count < take; i--)
         {
             var c = ordered[i];
             var slot = ContinueReadingService.SlotOf(c.Number, c.Volume);
@@ -144,21 +164,36 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
                 continue;
             }
 
-            if (!progress.TryGetValue(c.Id, out var row) || !row.Completed)
+            var copies = slot is null
+                ? [c]
+                : ordered.Take(anchorIndex).Where(o => ContinueReadingService.SlotOf(o.Number, o.Volume) == slot).ToList();
+            int? chosen = null;
+            var chosenLength = 0;
+            foreach (var copy in copies
+                         .Where(o => progress.TryGetValue(o.Id, out var r) && r.Completed)
+                         .OrderByDescending(o => progress[o.Id].UpdatedAt))
+            {
+                if (await LengthOf(copy.Id) is { } length)
+                {
+                    (chosen, chosenLength) = (copy.Id, length);
+                    break;
+                }
+            }
+
+            if (chosen is not { } id)
             {
                 break;
             }
 
-            var length = await LengthOf(c.Id);
-            for (var p = length - 1; p >= 0 && pages.Count < take; p--)
+            for (var p = chosenLength - 1; p >= 0 && pages.Count < take; p--)
             {
-                pages.Add(new LastPageDto(c.Id, LabelOf(c.Id), p, false));
+                pages.Add(new LastPageDto(id, LabelOf(id), p, false));
             }
         }
 
         return new LastPagesDto(
-            anchor.ChapterId,
-            LabelOf(anchor.ChapterId),
+            anchorId,
+            LabelOf(anchorId),
             anchorPage,
             anchorLength,
             finished,
@@ -191,21 +226,26 @@ public class ReadingTrailService(MakiDbContext db, ContinueReadingService contin
         var chapters = await db.Chapters
             .AsNoTracking()
             .Where(c => c.SeriesId == seriesId && (completed.Contains(c.Id) || unread.Contains(c.Id)))
-            .Select(c => new { c.Id, c.Number, c.Volume, c.Title, c.IsOneShot })
+            .Select(c => new { c.Id, c.Number, c.Volume, c.Title, c.IsOneShot, OnDisk = c.ChapterFileId != null })
             .ToListAsync(ct);
 
         var ordered = ChapterOrder.Sort(chapters, c => c.Number, c => c.Volume, c => c.Id);
-        var readSlots = new HashSet<(decimal, int?)>();
+
+        // One cell per read chapter number, drawn from a copy on disk when there is one so the cell opens.
+        var readCopy = ordered
+            .Where(c => completed.Contains(c.Id) && ContinueReadingService.SlotOf(c.Number, c.Volume) is not null)
+            .GroupBy(c => ContinueReadingService.SlotOf(c.Number, c.Volume)!.Value)
+            .ToDictionary(g => g.Key, g => (g.FirstOrDefault(c => c.OnDisk) ?? g.First()).Id);
         var cells = new List<ReadingMapCellDto>(ordered.Count);
         foreach (var c in ordered)
         {
             var read = completed.Contains(c.Id);
-            if (read && ContinueReadingService.SlotOf(c.Number, c.Volume) is { } slot && !readSlots.Add(slot))
+            if (read && ContinueReadingService.SlotOf(c.Number, c.Volume) is { } slot && readCopy[slot] != c.Id)
             {
                 continue;
             }
 
-            cells.Add(new ReadingMapCellDto(c.Id, ChapterLabel.For(c.Number, c.Volume, c.Title, c.IsOneShot), read));
+            cells.Add(new ReadingMapCellDto(c.Id, ChapterLabel.For(c.Number, c.Volume, c.Title, c.IsOneShot), c.Number, c.Volume, read, c.OnDisk));
         }
 
         return new ReadingMapDto(cells);

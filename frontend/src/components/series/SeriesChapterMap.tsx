@@ -11,6 +11,7 @@ import { useSeriesReadProgress } from '../../api/reader'
 import type { ChapterDto } from '../../api/types'
 import { chapterLabel as houseChapterLabel } from '../../format'
 import { reduceMotion } from '../../lib/a11yPrefs'
+import { ListError, listState } from '../ui/ListState'
 import { chapterLabel, readStateOf } from './chapterTable'
 import {
   CellActionLabel,
@@ -23,7 +24,7 @@ import {
   useBoxWidth,
 } from './ChapterMap'
 
-/** A cell's state in words, for its tooltip, its label and the popover. */
+/** A cell's state in words, mid-sentence: its tooltip and its spoken label. */
 export const CELL_WORDS: Record<CellKind, MessageDescriptor> = {
   read: msg`read`,
   current: msg`current`,
@@ -35,8 +36,21 @@ export const CELL_WORDS: Record<CellKind, MessageDescriptor> = {
   gap: msg`not at any source`,
 }
 
+/** The same states as a line of their own, for the popover. */
+export const CELL_STATES: Record<CellKind, MessageDescriptor> = {
+  read: msg`Read`,
+  current: msg`In progress`,
+  next: msg`Up next`,
+  disk: msg`On disk`,
+  unread: msg`Unread`,
+  wanted: msg`Wanted`,
+  skipped: msg`Not wanted`,
+  gap: msg`Not at any source`,
+}
+
 const RANGE = 100
-const READABLE = new Set<CellKind>(['read', 'current', 'next', 'disk', 'unread'])
+/** Above this many cells "All" goes, so a huge reported total never mounts a button per chapter. */
+const ALL_LIMIT = 1000
 
 /** The Progress card's figures, so the legend reads the same numbers as the bars it replaces. */
 export interface MapFigures {
@@ -54,10 +68,19 @@ function shortNumber(c: ChapterDto): string {
   return '·'
 }
 
+/** Language copies of one chapter share this; null for a chapter that has no number to share. */
+function slotOf(c: ChapterDto): string | null {
+  if (c.number === null) return null
+  return c.number > 0 ? `${c.number}` : `${c.number}/${c.volume ?? ''}`
+}
+
+const isOnDisk = (c: ChapterDto) => c.hasFile && !c.fileMissing
+
 /**
- * The Progress card's chapter map: one cell per chapter row in the Chapters tab's order, plus one
- * per chapter MangaBaka lists past the sources' last. It loads the same chapter list and read state
- * the Chapters tab does, only once it is open.
+ * The Progress card's chapter map: one cell per chapter in the Chapters tab's order (other
+ * languages' copies of a chapter share its cell), plus one per chapter MangaBaka lists past the
+ * sources' last. It loads the same chapter list and read state the Chapters tab does, only once it
+ * is open.
  */
 export function SeriesChapterMap({
   seriesId,
@@ -79,71 +102,122 @@ export function SeriesChapterMap({
   const { t, i18n } = useLingui()
   const navigate = useNavigate()
   const phone = useMediaQuery('(max-width: 40em)') ?? false
-  const { data: chapters } = useChapters(seriesId, open)
+  const chaptersQuery = useChapters(seriesId, open)
+  const chapters = chaptersQuery.data
   const { data: progressRows } = useSeriesReadProgress(seriesId, open)
 
-  const cells = useMemo<MapCell[]>(() => {
+  const chapterCells = useMemo<MapCell[]>(() => {
     if (!chapters) return []
     const progress = new Map((progressRows ?? []).map((p) => [p.chapterId, p]))
     const word = (kind: CellKind) => i18n._(CELL_WORDS[kind])
-    const out: MapCell[] = chapters.map((c) => {
-      const row = progress.get(c.id)
-      const read = readStateOf(row).read
-      const onDisk = c.hasFile && !c.fileMissing
+    const isRead = (c: ChapterDto) => readStateOf(progress.get(c.id)).read
+    const groups: ChapterDto[][] = []
+    const bySlot = new Map<string, ChapterDto[]>()
+    for (const c of chapters) {
+      const slot = slotOf(c)
+      const group = slot !== null ? bySlot.get(slot) : undefined
+      if (group) {
+        group.push(c)
+        continue
+      }
+      const fresh = [c]
+      groups.push(fresh)
+      if (slot !== null) bySlot.set(slot, fresh)
+    }
+    return groups.map((copies) => {
+      const read = copies.some(isRead)
+      const onDisk = copies.some(isOnDisk)
+      const here = continueAt ? copies.find((c) => c.id === continueAt.chapterId) : undefined
+      // The copy the reader opens: the chapter Read resumes, else one on disk, a read one first.
+      const openable = copies.filter(isOnDisk).sort((a, b) => Number(isRead(b)) - Number(isRead(a)))
+      const opener = here && isOnDisk(here) ? here : openable[0]
+      const c = here ?? opener ?? copies[0]
       let kind: CellKind
-      if (continueAt?.chapterId === c.id) kind = continueAt.page > 0 ? 'current' : 'next'
+      if (here && continueAt) kind = continueAt.page > 0 ? 'current' : 'next'
       else if (read) kind = 'read'
       else if (onDisk) kind = 'disk'
-      else if (c.delistedAt) kind = 'gap'
-      else if (c.wanted) kind = 'wanted'
+      else if (copies.every((x) => x.delistedAt)) kind = 'gap'
+      else if (copies.some((x) => x.wanted)) kind = 'wanted'
       else kind = 'skipped'
-      const name = chapterLabel(c)
       const number = c.number
-      const page = continueAt && continueAt.chapterId === c.id && continueAt.page > 0 ? continueAt.page + 1 : null
-      const pages = row?.pageCount ?? 0
+      // Without the volume, as Home's map and the Read button name a chapter.
+      const title = number !== null && !c.isOneShot ? houseChapterLabel(number) : chapterLabel(c)
+      const page = here && continueAt && continueAt.page > 0 ? continueAt.page + 1 : null
+      const pages = progress.get(c.id)?.pageCount ?? 0
+      const gone = kind === 'read' && !onDisk
       const where = kind === 'current' || kind === 'next' ? (onDisk ? word('disk') : null) : word(kind)
-      const parts = [name, where, kind === 'next' ? word('next') : null].filter(Boolean)
+      const missing = t`not on disk`
+      const parts = [title, where, gone ? missing : null, kind === 'next' ? word('next') : null].filter(Boolean)
       let tip = parts.join(' · ')
       if (page !== null) tip = pages > 0 ? t`${tip} · page ${page} of ${pages}` : t`${tip} · page ${page}`
-      const spoken = number !== null ? t`Chapter ${number}` : name
-      const state = word(kind)
-      let label = t`${spoken}, ${state}`
+      let state = gone ? t`Read, not on disk` : i18n._(CELL_STATES[kind])
+      if (page !== null) state = pages > 0 ? t`In progress, page ${page} of ${pages}` : t`In progress, page ${page}`
+      const spoken = number !== null ? t`Chapter ${number}` : title
+      const spokenState = word(kind)
+      let label = t`${spoken}, ${spokenState}`
+      if (gone) label = t`${label}, not on disk`
       if (page !== null) label = pages > 0 ? t`${label}, page ${page} of ${pages}` : t`${label}, page ${page}`
-      return { key: String(c.id), chapterId: c.id, number: shortNumber(c), kind, tip, label }
-    })
-    if (sourceGap) {
-      for (let i = 1; i <= sourceGap.missing; i++) {
-        const number = Math.floor(sourceGap.highest) + i
-        const name = houseChapterLabel(number)
-        const state = word('gap')
-        out.push({
-          key: `gap-${number}`,
-          chapterId: null,
-          number: String(number),
-          kind: 'gap',
-          tip: `${name} · ${state}`,
-          label: t`Chapter ${number}, ${state}`,
-        })
+      return {
+        key: String(c.id),
+        chapterId: c.id,
+        opens: opener?.id ?? null,
+        number: shortNumber(c),
+        kind,
+        title,
+        state,
+        tip,
+        label,
       }
-    }
-    return out
+    })
     // `i18n.locale` re-renders the words when the language changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chapters, progressRows, continueAt, sourceGap, i18n.locale, t])
+  }, [chapters, progressRows, continueAt, i18n.locale, t])
 
-  const count = cells.length
-  const hereIndex = cells.findIndex((c) => c.kind === 'current' || c.kind === 'next')
+  // Chapters no source has are drawn only for the range on screen: a reported total can be huge.
+  const gapMissing = sourceGap?.missing ?? 0
+  const gapBase = sourceGap ? Math.floor(sourceGap.highest) : 0
+  const count = chapterCells.length + gapMissing
+  const cellAt = useCallback(
+    (i: number): MapCell => {
+      if (i < chapterCells.length) return chapterCells[i]
+      const number = gapBase + i - chapterCells.length + 1
+      const title = houseChapterLabel(number)
+      const state = i18n._(CELL_WORDS.gap)
+      return {
+        key: `gap-${number}`,
+        chapterId: null,
+        opens: null,
+        number: String(number),
+        kind: 'gap',
+        title,
+        state: i18n._(CELL_STATES.gap),
+        tip: `${title} · ${state}`,
+        label: t`Chapter ${number}, ${state}`,
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [chapterCells, gapBase, i18n.locale, t],
+  )
+
+  const hereIndex = chapterCells.findIndex((c) => c.kind === 'current' || c.kind === 'next')
   const rangeCount = count > RANGE ? Math.ceil(count / RANGE) : 0
   const yourRange = hereIndex >= 0 ? Math.floor(hereIndex / RANGE) : 0
-  // Above 300 chapters the map opens on the range you are in; "All" stays one pill away.
+  const allowAll = count <= ALL_LIMIT
+  // Above 300 chapters the map opens on the range you are in; "All" stays one pill away up to ALL_LIMIT.
   const [range, setRange] = useState<{ seriesId: number; value: number | null; step: number } | null>(null)
-  const picked =
-    range?.seriesId === seriesId ? range.value : rangeCount > 0 && count > 300 ? yourRange : null
+  const chosen = range?.seriesId === seriesId ? range.value : rangeCount > 0 && count > 300 ? yourRange : null
+  const picked = chosen === null && !allowAll ? yourRange : chosen
   const stepAt = range?.seriesId === seriesId ? range.step : picked ?? yourRange
   const choose = (value: number | null) =>
     setRange({ seriesId, value, step: value ?? stepAt })
 
-  const shown = picked === null ? cells : cells.slice(picked * RANGE, picked * RANGE + RANGE)
+  const shown = useMemo(() => {
+    const from = picked === null ? 0 : picked * RANGE
+    const to = picked === null ? count : Math.min(count, from + RANGE)
+    const out: MapCell[] = []
+    for (let i = from; i < to; i++) out.push(cellAt(i))
+    return out
+  }, [picked, count, cellAt])
   const [boxRef, width] = useBoxWidth<HTMLDivElement>()
   const geometry = mapGeometry(width || 320, shown.length, 'series', picked !== null, phone)
   const scrolls = picked === null && count > 300 && !phone
@@ -185,7 +259,7 @@ export function SeriesChapterMap({
 
   const act = useCallback(
     (cell: MapCell) => {
-      if (READABLE.has(cell.kind) && cell.chapterId !== null) navigate(`/read/${cell.chapterId}`)
+      if (cell.opens !== null) navigate(`/read/${cell.opens}`)
       else onShowChapter(cell.chapterId)
     },
     [navigate, onShowChapter],
@@ -201,24 +275,26 @@ export function SeriesChapterMap({
     })
   }, [])
 
-  const here = hereIndex >= 0 ? cells[hereIndex] : null
-  const firstUnread = cells.length > 0 && cells.every((c) => c.kind === 'read')
-  const hereNumber = here?.number ?? ''
+  const here = hereIndex >= 0 ? chapterCells[hereIndex] : null
+  const allRead = count > 0 && gapMissing === 0 && chapterCells.every((c) => c.kind === 'read')
+  const hereTitle = here?.title ?? ''
   const herePage = continueAt && continueAt.page > 0 ? continueAt.page + 1 : null
 
   const rangeLabel = (i: number) => {
-    const first = cells[i * RANGE]?.number ?? ''
-    const last = cells[Math.min(count, i * RANGE + RANGE) - 1]?.number ?? ''
+    const first = i * RANGE < count ? cellAt(i * RANGE).number : ''
+    const last = count > 0 ? cellAt(Math.min(count, i * RANGE + RANGE) - 1).number : ''
     return `${first}–${last}`
   }
 
   let rangeControl: ReactNode = null
   if (rangeCount > 0) {
-    const pills: ReactNode[] = [
-      <button key="all" type="button" className="range-pill" aria-pressed={picked === null} onClick={() => choose(null)}>
-        <Trans>All</Trans>
-      </button>,
-    ]
+    const pills: ReactNode[] = allowAll
+      ? [
+          <button key="all" type="button" className="range-pill" aria-pressed={picked === null} onClick={() => choose(null)}>
+            <Trans>All</Trans>
+          </button>,
+        ]
+      : []
     if (rangeCount <= 8) {
       for (let i = 0; i < rangeCount; i++) {
         const yours = i === yourRange && hereIndex >= 0
@@ -277,11 +353,13 @@ export function SeriesChapterMap({
     rangeControl = <div className="cmap-ranges">{pills}</div>
   }
 
-  const gapCount = cells.filter((c) => c.kind === 'gap').length
+  const gapCount = chapterCells.filter((c) => c.kind === 'gap').length + gapMissing
   // Read counts the cells, so it agrees with the pink on the map; it can pass the bars' figure,
   // which counts only chapters still on disk.
-  const readCells = cells.filter((c) => c.kind === 'read').length
-  const chapterRows = chapters?.length ?? 0
+  const readCells = chapterCells.filter((c) => c.kind === 'read').length
+  const chapterRows = chapterCells.length
+  const firstShown = shown[0]?.number ?? ''
+  const lastShown = shown[shown.length - 1]?.number ?? ''
   const { readCount, diskHave, diskTotal, diskComplete, missingWanted, notWanted } = figures
 
   return (
@@ -299,11 +377,11 @@ export function SeriesChapterMap({
           >
             <CellSwatch kind={here.kind} />
             {here.kind === 'current' ? (
-              <Trans>You are at Ch. {hereNumber}</Trans>
+              <Trans>You are at {hereTitle}</Trans>
             ) : readCount ? (
-              <Trans>Next is Ch. {hereNumber}</Trans>
+              <Trans>Next is {hereTitle}</Trans>
             ) : (
-              <Trans>Start at Ch. {hereNumber}</Trans>
+              <Trans>Start at {hereTitle}</Trans>
             )}
             {herePage !== null && (
               <span className="you-sub tnum">
@@ -312,7 +390,7 @@ export function SeriesChapterMap({
               </span>
             )}
           </button>
-        ) : firstUnread ? (
+        ) : allRead ? (
           <span className="you-line">
             <IconCircleCheck size={16} aria-hidden />
             <Plural value={count} one="The one chapter is read" other="All # read" />
@@ -332,17 +410,20 @@ export function SeriesChapterMap({
           <ChapterMapGrid
             cells={shown}
             geometry={geometry}
-            label={
-              shown.length > 0
-                ? t`Chapters ${shown[0].number} to ${shown[shown.length - 1].number}, of ${count}`
-                : t`Chapters`
-            }
+            label={shown.length > 0 ? t`Chapters ${firstShown} to ${lastShown}, of ${count}` : t`Chapters`}
             onActivate={onActivate}
             pulseKey={pulseKey + jumpPulse}
             focusKey={focusKey}
           />
-        ) : (
+        ) : listState(chaptersQuery) === 'pending' ? (
           <div className="cmap-loading" aria-hidden />
+        ) : (
+          <ListError
+            title={t`Couldn't load the chapter map`}
+            error={chaptersQuery.error}
+            onRetry={chaptersQuery.refetch}
+            retrying={chaptersQuery.isFetching}
+          />
         )}
       </div>
       <div className="run-keys">
@@ -391,17 +472,12 @@ export function SeriesChapterMap({
         <CellPopover
           anchor={popover.el}
           cell={popover.cell}
-          state={capitalise(popover.cell.tip.split(' · ').slice(1).join(' · '))}
-          primary={READABLE.has(popover.cell.kind) && popover.cell.chapterId !== null}
-          actionLabel={<CellActionLabel readable={READABLE.has(popover.cell.kind) && popover.cell.chapterId !== null} />}
+          primary={popover.cell.opens !== null}
+          actionLabel={<CellActionLabel action={popover.cell.opens !== null ? 'open' : 'chapters'} />}
           action={() => act(popover.cell)}
           onClose={closePopover}
         />
       )}
     </div>
   )
-}
-
-function capitalise(s: string) {
-  return s.charAt(0).toLocaleUpperCase() + s.slice(1)
 }

@@ -16,9 +16,9 @@ public class ReadingTrailServiceTests : IDisposable
 
     public void Dispose() => _db.Dispose();
 
-    private ReadingTrailService Service()
+    private ReadingTrailService Service(int? userId = null)
     {
-        var context = _db.NewContext();
+        var context = userId is { } id ? _db.NewContext(id) : _db.NewContext();
         return new ReadingTrailService(context, new ContinueReadingService(context));
     }
 
@@ -50,12 +50,24 @@ public class ReadingTrailServiceTests : IDisposable
         return chapter.Id;
     }
 
-    private void SeedProgress(int seriesId, int chapterId, int pageIndex, bool completed, DateTime updatedAt, int pageCount = 20, DateTime? unreadAt = null)
+    private void SeedProgress(
+        int seriesId,
+        int chapterId,
+        int pageIndex,
+        bool completed,
+        DateTime updatedAt,
+        int pageCount = 20,
+        DateTime? unreadAt = null,
+        int userId = 1,
+        bool watched = false,
+        bool bulkMarked = false)
     {
         using var db = _db.NewContext();
         db.ChapterProgress.Add(new ChapterProgress
         {
-            UserId = 1,
+            UserId = userId,
+            Watched = watched,
+            BulkMarked = bulkMarked,
             SeriesId = seriesId,
             ChapterId = chapterId,
             PageIndex = pageIndex,
@@ -97,7 +109,7 @@ public class ReadingTrailServiceTests : IDisposable
         SeedChapter(series, 121);
         SeedProgress(series, done, 0, true, Base, pageCount: 30);
 
-        var result = await Service().LastPagesAsync(series, 3, (_, _) => Task.FromResult<int?>(null), CancellationToken.None);
+        var result = await Service().LastPagesAsync(series, 3, Lengths(30), CancellationToken.None);
 
         Assert.NotNull(result);
         Assert.True(result.Finished);
@@ -171,6 +183,121 @@ public class ReadingTrailServiceTests : IDisposable
 
         Assert.NotNull(result);
         Assert.Equal([twoEn, twoEn, oneEn, oneEn], result.Pages.Select(p => p.ChapterId));
+    }
+
+    [Fact]
+    public async Task A_chapter_whose_archive_cannot_be_read_is_never_shown()
+    {
+        var series = _db.SeedSeries("Missing archive");
+        var one = SeedChapter(series, 1);
+        var two = SeedChapter(series, 2);
+        var three = SeedChapter(series, 3);
+        SeedProgress(series, one, 0, true, Base);
+        SeedProgress(series, two, 0, true, Base.AddHours(1));
+        SeedProgress(series, three, 4, false, Base.AddHours(2), pageCount: 30);
+        Func<int, CancellationToken, Task<int?>> lengths = (id, _) => Task.FromResult<int?>(id == three ? null : 2);
+
+        // The stored page count is no fallback: the anchor moves on to the newest finished chapter.
+        var result = await Service().LastPagesAsync(series, 9, lengths, CancellationToken.None);
+        Assert.NotNull(result);
+        Assert.Equal(two, result.ChapterId);
+        Assert.True(result.Finished);
+        Assert.Equal([two, two, one, one], result.Pages.Select(p => p.ChapterId));
+
+        // The walk back stops at an unreadable chapter.
+        lengths = (id, _) => Task.FromResult<int?>(id == one ? null : 2);
+        result = await Service().LastPagesAsync(series, 9, lengths, CancellationToken.None);
+        Assert.NotNull(result);
+        Assert.Equal(three, result.ChapterId);
+        Assert.Equal([three, three, two, two], result.Pages.Select(p => p.ChapterId));
+
+        Assert.Null(await Service().LastPagesAsync(series, 9, (_, _) => Task.FromResult<int?>(null), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task The_walk_back_treats_language_copies_of_a_chapter_as_one()
+    {
+        var series = _db.SeedSeries("Copies walked");
+        var oneEn = SeedChapter(series, 1);
+        var two = SeedChapter(series, 2);
+        var oneEs = SeedChapter(series, 1, language: "es");
+        SeedProgress(series, oneEn, 0, true, Base);
+        SeedProgress(series, two, 1, false, Base.AddHours(1));
+
+        var result = await Service().LastPagesAsync(series, 4, Lengths(2), CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.True(oneEs > oneEn);
+        Assert.Equal([two, two, oneEn, oneEn], result.Pages.Select(p => p.ChapterId));
+    }
+
+    [Fact]
+    public async Task Chapters_ticked_off_without_reading_show_no_pages()
+    {
+        var series = _db.SeedSeries("Ticked off");
+        var one = SeedChapter(series, 1);
+        var two = SeedChapter(series, 2);
+        var three = SeedChapter(series, 3);
+        SeedProgress(series, one, 0, true, Base);
+        SeedProgress(series, two, 0, true, Base.AddHours(1), watched: true);
+        SeedProgress(series, three, 0, true, Base.AddHours(2), bulkMarked: true);
+
+        // Neither marked chapter anchors, and the walk back from one never needs them.
+        var result = await Service().LastPagesAsync(series, 9, Lengths(2), CancellationToken.None);
+        Assert.NotNull(result);
+        Assert.Equal(one, result.ChapterId);
+        Assert.Equal([one, one], result.Pages.Select(p => p.ChapterId));
+
+        // A real read after a watched chapter stops at the watched one.
+        var four = SeedChapter(series, 4);
+        SeedProgress(series, four, 0, true, Base.AddHours(3));
+        result = await Service().LastPagesAsync(series, 9, Lengths(2), CancellationToken.None);
+        Assert.NotNull(result);
+        Assert.Equal([four, four], result.Pages.Select(p => p.ChapterId));
+    }
+
+    [Fact]
+    public async Task Another_readers_progress_never_shows()
+    {
+        var me = _db.SeedUser("me");
+        var other = _db.SeedUser("other");
+        var series = _db.SeedSeries("Shared");
+        var one = SeedChapter(series, 1);
+        var two = SeedChapter(series, 2);
+        var three = SeedChapter(series, 3);
+        SeedProgress(series, one, 0, true, Base, userId: me);
+        SeedProgress(series, two, 0, true, Base.AddHours(1), userId: other);
+        SeedProgress(series, three, 5, false, Base.AddHours(2), userId: other);
+
+        var result = await Service(me).LastPagesAsync(series, 9, Lengths(2), CancellationToken.None);
+        Assert.NotNull(result);
+        Assert.Equal(one, result.ChapterId);
+        Assert.True(result.Finished);
+        Assert.All(result.Pages, p => Assert.Equal(one, p.ChapterId));
+
+        var map = await Service(me).ReadingMapAsync(series, CancellationToken.None);
+        Assert.NotNull(map);
+        Assert.Equal([(one, true), (two, false), (three, false)], map.Chapters.Select(c => (c.Id, c.Read)));
+    }
+
+    [Fact]
+    public async Task The_reading_map_marks_a_read_chapter_whose_file_is_gone()
+    {
+        var series = _db.SeedSeries("Gone");
+        var gone = SeedChapter(series, 1, onDisk: false);
+        var here = SeedChapter(series, 2);
+        var copyGone = SeedChapter(series, 3, onDisk: false);
+        var copyHere = SeedChapter(series, 3, language: "es");
+        SeedProgress(series, gone, 0, true, Base);
+        SeedProgress(series, copyGone, 0, true, Base);
+        SeedProgress(series, copyHere, 0, true, Base);
+
+        var map = await Service().ReadingMapAsync(series, CancellationToken.None);
+
+        Assert.NotNull(map);
+        Assert.Equal(
+            [(gone, true, false), (here, false, true), (copyHere, true, true)],
+            map.Chapters.Select(c => (c.Id, c.Read, c.OnDisk)));
     }
 
     [Fact]

@@ -465,7 +465,12 @@ export function useLastPages(seriesId: number, enabled = true) {
 export interface ReadingMapCellDto {
   id: number
   label: string
+  /** Null for a one-shot or a volume entry. */
+  number: number | null
+  volume: number | null
   read: boolean
+  /** The file is present, so the reader can open it; a read chapter can have lost it. */
+  onDisk: boolean
 }
 
 export function useReadingMap(seriesId: number, enabled = true) {

@@ -48,6 +48,11 @@ const OFFSET_EPSILON = 0.005
  * `offset` is how far down `page` the continuous strip is (0 to 1), sent with the position. Leave it
  * undefined where it has no meaning (the paged layouts), which the server stores as the page's top.
  * `liveOffset` gives the unsettled one for the final flush, which cannot wait for scrolling to stop.
+ *
+ * `holdOpening` is for a chapter opened at a page it was sent to rather than its saved place (a Last
+ * pages tile): the opening position is never written, not even by the heartbeat or the final flush
+ * carrying banked time, so looking at an earlier page never moves Continue reading back. The first
+ * move away writes as usual. `holding()` tells a caller writing on its own whether that is now.
  */
 export function useReaderProgress(
   chapterId: number | undefined,
@@ -60,6 +65,7 @@ export function useReaderProgress(
   onFlushed?: () => void,
   offset?: number,
   liveOffset?: () => number | undefined,
+  holdOpening = false,
 ) {
   const latest = useRef({ chapterId, seriesId, page, pageCount, complete, offset })
   const pending = useRef(false)
@@ -80,6 +86,8 @@ export function useReaderProgress(
   liveOffsetRef.current = liveOffset
 
   latest.current = { chapterId, seriesId, page, pageCount, complete, offset }
+  const holdRef = useRef(holdOpening)
+  holdRef.current = holdOpening
 
   if (!enabled || !chapterId) {
     opened.current = undefined
@@ -92,6 +100,20 @@ export function useReaderProgress(
   // overlap, and tracking only the last one let an older, slower request land after a newer save
   // or after the final flush and regress the persisted position. Chaining serializes them, so
   // `settle()` draining `inflight.current` waits for every send still queued, in order.
+  /** The reader is still where it was sent to and nothing has been written: the opening is held. */
+  const holding = useCallback(() => {
+    const start = opened.current
+    const now = latest.current
+    return (
+      holdRef.current &&
+      start !== undefined &&
+      !start.written &&
+      start.chapterId === now.chapterId &&
+      start.page === now.page &&
+      !now.complete
+    )
+  }, [])
+
   const send = useCallback(
     (id: number, series: number, at: number, done: boolean | undefined, within: number | undefined) => {
       // Seconds are pulled from the clock now, at the moment this send is decided, not once its
@@ -112,7 +134,8 @@ export function useReaderProgress(
     if (!enabled || !chapterId || seriesId === undefined) return
 
     const start = opened.current
-    if (start && !start.written && start.page === page && Math.abs(start.offset - (offset ?? 0)) < OFFSET_EPSILON && !complete) {
+    const unmoved = start && !start.written && start.page === page && Math.abs(start.offset - (offset ?? 0)) < OFFSET_EPSILON
+    if ((unmoved && !complete) || holding()) {
       pending.current = false
       return
     }
@@ -127,19 +150,19 @@ export function useReaderProgress(
     }, sameSpot ? offsetDebounceMs : debounceMs)
 
     return () => clearTimeout(timer.current)
-  }, [chapterId, seriesId, page, complete, offset, enabled, send])
+  }, [chapterId, seriesId, page, complete, offset, enabled, send, holding])
 
   useEffect(() => {
     if (!enabled) return
 
     const timer = setInterval(() => {
       const { chapterId: id, seriesId: series, page: at, complete: done, offset: within } = latest.current
-      if (!id || series === undefined || clock.pending() === 0) return
+      if (!id || series === undefined || clock.pending() === 0 || holding()) return
       send(id, series, at, done, within)
     }, HEARTBEAT_MS)
 
     return () => clearInterval(timer)
-  }, [enabled, clock, send])
+  }, [enabled, clock, send, holding])
 
   useEffect(() => {
     if (!enabled) return
@@ -149,7 +172,7 @@ export function useReaderProgress(
       const within = liveOffsetRef.current?.() ?? settled
       // Banked seconds are worth a write on their own: this is the last chance to report the
       // stretch since the previous one, and a hidden tab may never come back.
-      if (!id || series === undefined || (!pending.current && clock.pending() === 0)) return
+      if (!id || series === undefined || (!pending.current && clock.pending() === 0) || holding()) return
       // The flush carries the latest position, so a debounce still armed would only repeat it.
       clearTimeout(timer.current)
       pending.current = false
@@ -188,7 +211,7 @@ export function useReaderProgress(
       window.removeEventListener('pagehide', onPageHide)
       flush(false)
     }
-  }, [enabled, clock])
+  }, [enabled, clock, holding])
 
   const settle = useCallback(() => {
     clearTimeout(timer.current)
@@ -204,5 +227,5 @@ export function useReaderProgress(
     }
   }, [])
 
-  return { settle, rebase }
+  return { settle, rebase, holding }
 }

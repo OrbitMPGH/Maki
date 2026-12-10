@@ -23,9 +23,15 @@ export interface MapCell {
   key: string
   /** Null for a chapter MangaBaka lists that no source has a row for. */
   chapterId: number | null
+  /** The chapter the reader opens from this cell, or null when none of it is on disk. */
+  opens: number | null
   /** What a numbered cell shows, and the row label when a row starts on it. */
   number: string
   kind: CellKind
+  /** The chapter's own label, "Ch. 142", "Vol. 3" or a one-shot's title: the popover's heading. */
+  title: string
+  /** The state in a sentence-case line: "In progress, page 17 of 44". */
+  state: string
   /** The app tooltip: "Ch. 142 · on disk · page 17 of 44". */
   tip: string
   /** "Chapter 142, current, page 17 of 44". */
@@ -255,7 +261,6 @@ export function CellSwatch({ kind }: { kind: CellKind }) {
 export function CellPopover({
   anchor,
   cell,
-  state,
   action,
   actionLabel,
   primary,
@@ -263,7 +268,6 @@ export function CellPopover({
 }: {
   anchor: HTMLElement
   cell: MapCell
-  state: string
   action: () => void
   actionLabel: ReactNode
   /** Opens the reader (pink); otherwise a neutral button that goes to the Chapters tab. */
@@ -331,14 +335,14 @@ export function CellPopover({
       style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: 0, visibility: 'hidden' }}
     >
       <div className="cpop-t">
-        <span className="tnum">{cell.tip.split(' · ')[0]}</span>
+        <span className="tnum">{cell.title}</span>
         <button type="button" className="cpop-x" aria-label={t`Close`} onClick={() => onClose(true)}>
-          <IconX size={13} />
+          <IconX size={13} aria-hidden />
         </button>
       </div>
       <div className="cpop-s">
         <CellSwatch kind={cell.kind} />
-        <span>{state}</span>
+        <span>{cell.state}</span>
       </div>
       <button
         type="button"
@@ -356,7 +360,11 @@ export function CellPopover({
   )
 }
 
-/** "Open" for a chapter the reader can show, "Show in Chapters" for one it cannot. */
-export function CellActionLabel({ readable }: { readable: boolean }) {
-  return readable ? <Trans>Open</Trans> : <Trans>Show in Chapters</Trans>
+/**
+ * "Open" for a chapter the reader can show. One it cannot goes to the Chapters tab on the series
+ * page, and to the series page from Home.
+ */
+export function CellActionLabel({ action }: { action: 'open' | 'chapters' | 'series' }) {
+  if (action === 'open') return <Trans>Open</Trans>
+  return action === 'chapters' ? <Trans>Show in Chapters</Trans> : <Trans>Open series</Trans>
 }

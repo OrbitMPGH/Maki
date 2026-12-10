@@ -2265,6 +2265,10 @@ msgstr "{haveCount} / {totalCount, plural, one {# gewünscht} other {# gewünsch
 msgid "{healthIssues, plural, one {Menu, # health problem} other {Menu, # health problems}}"
 msgstr "{healthIssues, plural, one {Menü, # Gesundheitsproblem} other {Menü, # Gesundheitsprobleme}}"
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{hereTitle} in progress"
+msgstr ""
+
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
 msgid "{hiddenCount, plural, one {# page and the end of the last page hidden in this chapter} other {# pages and the end of the last page hidden in this chapter}}"
@@ -2485,6 +2489,11 @@ msgstr "{label}, {source}"
 #, fuzzy
 msgid "{label}, {source}, {time}"
 msgstr "{label}, {source}, {time}"
+
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{label}, not on disk"
+msgstr ""
 
 #: src/components/series/SeriesChapterMap.tsx
 msgid "{label}, page {page}"
@@ -2953,10 +2962,6 @@ msgstr "{name} kommt in deiner Lektüre {catalogueValue} so häufig vor wie im M
 #, fuzzy
 msgid "{name} turns up {shelfValue} as often in what you read as on your shelf, across {series}"
 msgstr "{name} kommt in deiner Lektüre {shelfValue} so häufig vor wie in deinem Regal, über {series} hinweg"
-
-#: src/components/home/ContinueHeroViews.tsx
-msgid "{name}, {state}"
-msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -3886,7 +3891,7 @@ msgid "{speed}/s"
 msgstr "{speed}/s"
 
 #: src/components/series/SeriesChapterMap.tsx
-msgid "{spoken}, {state}"
+msgid "{spoken}, {spokenState}"
 msgstr ""
 
 #: src/components/SourceCompareModal.tsx
@@ -4011,6 +4016,10 @@ msgstr ""
 msgid "{tip} · page {page} of {pages}"
 msgstr ""
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{title} · {spokenState} · not on disk"
+msgstr ""
+
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "{title} is hidden from your recommendations and left your shortlist."
@@ -4020,6 +4029,10 @@ msgstr "{title} ist aus deinen Empfehlungen ausgeblendet und von deiner Merklist
 #, fuzzy
 msgid "{title} is reachable"
 msgstr "{title} ist erreichbar"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{title}, {spokenState}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -8559,10 +8572,6 @@ msgstr "Kap. {from}+"
 msgid "Ch. {from}+"
 msgstr "Kap. {from}+"
 
-#: src/components/home/ContinueHeroViews.tsx
-msgid "Ch. {hereLabel} next"
-msgstr ""
-
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
 msgid "Ch. {label}: {detail}"
@@ -8776,6 +8785,10 @@ msgstr "Kapitel {chapterLabel}"
 msgid "Chapter {chapterLabel} of {title} is ready to read."
 msgstr "Kapitel {chapterLabel} von {title} ist bereit zum Lesen."
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Chapter {chapterNumber}, {spokenState}"
+msgstr ""
+
 #: src/pages/reader/ChapterEnd.tsx
 #, fuzzy
 msgid "Chapter {gapFrom} isn't downloaded, so this skips it."
@@ -8797,7 +8810,6 @@ msgstr "Kapitel {number}"
 msgid "Chapter {number}"
 msgstr "Kapitel {number}"
 
-#: src/components/home/ContinueHeroViews.tsx
 #: src/components/series/SeriesChapterMap.tsx
 msgid "Chapter {number}, {state}"
 msgstr ""
@@ -8964,16 +8976,14 @@ msgstr "Kapitel"
 msgid "Chapters"
 msgstr "Kapitel"
 
-#. placeholder {0}: shown[0].number
-#. placeholder {1}: shown[shown.length - 1].number
-#: src/components/series/SeriesChapterMap.tsx
-msgid "Chapters {0} to {1}, of {count}"
-msgstr ""
-
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Chapters {currentPageLabel} of {visibleAllCount} matching"
 msgstr "Kapitel {currentPageLabel} von {visibleAllCount} passend"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Chapters {firstShown} to {lastShown}, of {count}"
+msgstr ""
 
 #: src/pages/reader/ChapterEnd.tsx
 #, fuzzy
@@ -10567,6 +10577,10 @@ msgstr ""
 msgid "Couldn't load the accounts"
 msgstr ""
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Couldn't load the chapter map"
+msgstr ""
+
 #: src/components/series/CoverPicker.tsx
 #: src/pages/SeriesDetailPage.tsx
 msgid "Couldn't load the chapters"
@@ -10611,6 +10625,10 @@ msgstr ""
 
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Couldn't load the priority order"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Couldn't load the reading map"
 msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
@@ -15761,10 +15779,23 @@ msgstr "In Minuten. 0 bedeutet kein Limit."
 msgid "in progress"
 msgstr ""
 
+#: src/components/series/SeriesChapterMap.tsx
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "In progress"
 msgstr "In Bearbeitung"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "In progress, page {page}"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "In progress, page {page} of {pageCount}"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "In progress, page {page} of {pages}"
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -19663,8 +19694,9 @@ msgstr "Nächste Prüfung {next}."
 msgid "Next check at {nextAttemptTime}"
 msgstr "Nächste Prüfung um {nextAttemptTime}"
 
+#: src/components/home/ContinueHeroViews.tsx
 #: src/components/series/SeriesChapterMap.tsx
-msgid "Next is Ch. {hereNumber}"
+msgid "Next is {hereTitle}"
 msgstr ""
 
 #: src/lib/shortcuts.ts
@@ -20672,6 +20704,10 @@ msgstr "Nicht analysiert"
 msgid "not at any source"
 msgstr ""
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Not at any source"
+msgstr ""
+
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -20922,6 +20958,10 @@ msgstr "Nicht überwacht"
 msgid "Not muted"
 msgstr "Nicht stummgeschaltet"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "not on disk"
+msgstr ""
+
 #: src/components/series/RatingPanel.tsx
 #, fuzzy
 msgid "Not rated"
@@ -21052,6 +21092,10 @@ msgstr "Noch nicht geprüft. Zum Ersetzen oder Löschen dieser Datei ist zuerst 
 
 #: src/components/series/SeriesChapterMap.tsx
 msgid "not wanted"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Not wanted"
 msgstr ""
 
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -22216,6 +22260,7 @@ msgstr "Suche öffnen"
 #: src/components/home/ContinueHero.tsx
 #: src/components/home/ReadingCardMenu.tsx
 #: src/components/series/AnimeResumeCallout.tsx
+#: src/components/series/ChapterMap.tsx
 #: src/components/ui/CoverCardMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/HealthPage.tsx
@@ -24232,6 +24277,11 @@ msgstr "Heute lesen, damit der Streak weiterläuft"
 #, fuzzy
 msgid "Read within (days)"
 msgstr "Gelesen innerhalb (Tage)"
+
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Read, not on disk"
+msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -29651,7 +29701,7 @@ msgid "Start {seriesTitle}, {chapterLabel}"
 msgstr "Mit {seriesTitle}, {chapterLabel} starten"
 
 #: src/components/series/SeriesChapterMap.tsx
-msgid "Start at Ch. {hereNumber}"
+msgid "Start at {hereTitle}"
 msgstr ""
 
 #: src/pages/HealthPage.tsx
@@ -32998,6 +33048,7 @@ msgstr ""
 
 #: src/components/library/libraryColumns.ts
 #: src/components/NotificationBell.tsx
+#: src/components/series/SeriesChapterMap.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
 msgid "Unread"
@@ -33122,6 +33173,10 @@ msgstr "Nach oben"
 
 #: src/components/series/SeriesChapterMap.tsx
 msgid "up next"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Up next"
 msgstr ""
 
 #: src/components/settings/FolderBrowserModal.tsx
@@ -34126,6 +34181,7 @@ msgstr "Willst du sie bewerten, bevor sie geht? Du hattest sie bisher bei {soFar
 msgid "wanted"
 msgstr ""
 
+#: src/components/series/SeriesChapterMap.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Wanted"
@@ -34772,7 +34828,7 @@ msgid "You added it from a recommendation."
 msgstr "Du hast es aus einer Empfehlung hinzugefügt."
 
 #: src/components/series/SeriesChapterMap.tsx
-msgid "You are at Ch. {hereNumber}"
+msgid "You are at {hereTitle}"
 msgstr ""
 
 #: src/components/settings/SecuritySection.tsx
