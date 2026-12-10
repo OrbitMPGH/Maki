@@ -3,6 +3,8 @@ import { fuzzyFilter, titleIndex } from '../../lib/fuzzySearch'
 import { Button, Group, Modal, NumberInput, Stack, Text } from '@mantine/core'
 import { Callout } from '../ui/Callout'
 import { DelayedLoader } from '../ui/DelayedLoader'
+import { EmptyState } from '../ui/EmptyState'
+import { ListState, SkeletonRows } from '../ui/ListState'
 import { SearchInput } from '../ui/SearchInput'
 import { IconArrowLeft } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -51,6 +53,7 @@ export function ComparePicker({
         <PageStage
           file={file}
           onBack={() => setFile(null)}
+          onCancel={close}
           onPick={(sample) => {
             onPick(sample)
             close()
@@ -63,7 +66,8 @@ export function ComparePicker({
 
 function SeriesStage({ onPick }: { onPick: (series: SeriesDto) => void }) {
   const { t } = useLingui()
-  const { data: all, isLoading } = useSeries()
+  const seriesQuery = useSeries()
+  const { data: all } = seriesQuery
   const [query, setQuery] = useState('')
 
   const titlesOf = useMemo(() => titleIndex(all ?? [], (s) => [s.displayTitle, s.title]), [all])
@@ -83,21 +87,36 @@ function SeriesStage({ onPick }: { onPick: (series: SeriesDto) => void }) {
         onClear={() => setQuery('')}
         onChange={(event) => setQuery(event.currentTarget.value)}
       />
-      {isLoading && <DelayedLoader py={16} size="sm" />}
-      <div className="pc-pick-list">
-        <Stack gap={2}>
-          {rows.slice(0, MAX_SERIES_ROWS).map((s) => (
-            <Button key={s.id} variant="subtle" color="var(--neutral)" justify="flex-start" onClick={() => onPick(s)}>
-              {s.displayTitle}
-            </Button>
-          ))}
-        </Stack>
-      </div>
-      {!isLoading && rows.length === 0 && (
-        <Text size="sm" c="var(--ink-3)">
-          <Trans>No series match that search.</Trans>
-        </Text>
-      )}
+      <ListState
+        query={seriesQuery}
+        count={rows.length}
+        skeleton={<SkeletonRows rows={4} height={36} gap={2} />}
+        errorTitle={t`Couldn't load your series`}
+        empty={
+          query.trim() ? (
+            <EmptyState
+              compact
+              framed
+              mood="asking"
+              title={t`No series match that search`}
+              actionLabel={t`Clear search`}
+              onAction={() => setQuery('')}
+            />
+          ) : (
+            <EmptyState compact framed mood="asleep" title={t`No series yet`} />
+          )
+        }
+      >
+        <div className="pc-pick-list">
+          <Stack gap={2}>
+            {rows.slice(0, MAX_SERIES_ROWS).map((s) => (
+              <Button key={s.id} variant="subtle" color="var(--neutral)" justify="flex-start" onClick={() => onPick(s)}>
+                {s.displayTitle}
+              </Button>
+            ))}
+          </Stack>
+        </div>
+      </ListState>
       {rows.length > MAX_SERIES_ROWS && (
         <Text size="xs" c="var(--ink-3)">
           <Trans>Showing the first {MAX_SERIES_ROWS}. Type more of the title to narrow it down.</Trans>
@@ -116,7 +135,9 @@ function ChapterStage({
   onBack: () => void
   onPick: (file: PickedFile) => void
 }) {
-  const { data: chapters, isLoading } = useChapters(series.id)
+  const { t } = useLingui()
+  const chaptersQuery = useChapters(series.id)
+  const { data: chapters } = chaptersQuery
 
   const files = useMemo(() => {
     const byFile = new Map<number, { file: PickedFile; pages: number | null; format: string | null; number: number }>()
@@ -143,33 +164,35 @@ function ChapterStage({
           {series.displayTitle}
         </Text>
       </Group>
-      {isLoading && <DelayedLoader py={16} size="sm" />}
-      <div className="pc-pick-list">
-        <Stack gap={2}>
-          {files.map(({ file, pages, format }) => (
-            <Button
-              key={file.fileId}
-              variant="subtle"
-              color="var(--neutral)"
-              justify="space-between"
-              fullWidth
-              onClick={() => onPick(file)}
-              rightSection={
-                <Text size="xs" c="var(--ink-3)">
-                  <FileMeta pages={pages} format={format} />
-                </Text>
-              }
-            >
-              {file.label}
-            </Button>
-          ))}
-        </Stack>
-      </div>
-      {!isLoading && files.length === 0 && (
-        <Text size="sm" c="var(--ink-3)">
-          <Trans>This series has no chapter files to compare.</Trans>
-        </Text>
-      )}
+      <ListState
+        query={chaptersQuery}
+        count={files.length}
+        skeleton={<SkeletonRows rows={4} height={36} gap={2} />}
+        errorTitle={t`Couldn't load this series' chapters`}
+        empty={<EmptyState compact framed mood="asleep" title={t`This series has no chapter files to compare`} />}
+      >
+        <div className="pc-pick-list">
+          <Stack gap={2}>
+            {files.map(({ file, pages, format }) => (
+              <Button
+                key={file.fileId}
+                variant="subtle"
+                color="var(--neutral)"
+                justify="space-between"
+                fullWidth
+                onClick={() => onPick(file)}
+                rightSection={
+                  <Text size="xs" c="var(--ink-3)">
+                    <FileMeta pages={pages} format={format} />
+                  </Text>
+                }
+              >
+                {file.label}
+              </Button>
+            ))}
+          </Stack>
+        </div>
+      </ListState>
     </Stack>
   )
 }
@@ -184,10 +207,12 @@ function FileMeta({ pages, format }: { pages: number | null; format: string | nu
 function PageStage({
   file,
   onBack,
+  onCancel,
   onPick,
 }: {
   file: PickedFile
   onBack: () => void
+  onCancel: () => void
   onPick: (sample: PageConversionSample) => void
 }) {
   const { t } = useLingui()
@@ -227,6 +252,9 @@ function PageStage({
             onChange={setTyped}
           />
           <ModalFooter>
+            <Button variant="default" onClick={onCancel}>
+              <Trans>Cancel</Trans>
+            </Button>
             <Button disabled={!valid} onClick={() => onPick({ ...sample, page: pageNumber - 1, reason: 'custom' })}>
               <Trans>Compare this page</Trans>
             </Button>

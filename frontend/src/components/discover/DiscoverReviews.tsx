@@ -14,6 +14,7 @@ import { siteInfo } from '../../lib/metadataSites'
 import { MetadataSiteIcon } from '../MetadataSiteIcon'
 import { Panel } from '../ui/Panel'
 import { ListError } from '../ui/ListState'
+import { Note } from '../ui/Note'
 import { ScoreInline } from '../ui/ScoreInline'
 import { PanelTitle } from '../ui/PanelTitle'
 import { TagChip } from '../ui/TagChip'
@@ -210,8 +211,8 @@ function UnavailableNote({ site }: { site: string }) {
   const { label } = siteInfo(site)
 
   return (
-    <Text size="sm" c="var(--ink-4)" mt="sm">
+    <Note tone="warn" mt>
       <Trans>{label} didn't respond, so its reviews are missing for now.</Trans>
-    </Text>
+    </Note>
   )
 }

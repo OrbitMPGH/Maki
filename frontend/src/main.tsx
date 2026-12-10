@@ -1,3 +1,5 @@
+// First, so its Escape listener runs ahead of every modal's (see the module).
+import './components/ui/confirmEscape'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AppToaster, notifications } from './lib/toast'

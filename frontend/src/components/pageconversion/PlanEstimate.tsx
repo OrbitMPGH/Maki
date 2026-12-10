@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, Group, Progress, Stack, Text } from '@mantine/core'
+import { Button, Progress, Stack, Text } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { Callout } from '../ui/Callout'
+import { ModalFooter } from '../ui/ModalShell'
 import { IconRefresh } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import {
@@ -106,62 +107,66 @@ export function Range({ low, high, format }: { low: number; high: number; format
   return <>{from === to ? from : <Trans>{from} to {to}</Trans>}</>
 }
 
-/** What the pass passes over and what was converted earlier, with errors and a way to run it again. */
-export function EstimateDetails({ plan }: { plan: PlanEstimate }) {
+/**
+ * The details dialog's body: what the pass passes over and what was converted earlier, with errors,
+ * and a footer to run it again.
+ */
+export function EstimateDetails({ plan, onClose }: { plan: PlanEstimate; onClose: () => void }) {
   const { estimate, result, running, broken, startFailed, stale, starting, restart } = plan
 
   return (
-    <Stack gap="md">
-      <Text size="sm" c="var(--ink-3)">
-        <Trans>
-          Sizes come from encoding a sample of each row's files. Nothing is changed.
-        </Trans>
-      </Text>
-
-      {startFailed && !running && (
-        <Callout tone="danger" role="alert" title={<Trans>The estimate could not be started</Trans>}>
-          <Button variant="default" size="xs" leftSection={<IconRefresh size={16} />} onClick={restart}>
-            <Trans>Try again</Trans>
-          </Button>
-        </Callout>
-      )}
-
-      {!startFailed && broken && !running && (
-        <Callout
-          tone="danger"
-          role="alert"
-          title={
-            estimate?.state === 'cancelled' ? <Trans>The estimate was cancelled</Trans> : <Trans>The estimate failed</Trans>
-          }
-        >
-          <Stack gap="xs" align="flex-start">
-            {estimate?.state === 'failed' && (
-              <Text size="sm">
-                <Trans>The estimate failed on this server. Try again, or check the log.</Trans>
-              </Text>
-            )}
+    <>
+      <Stack gap="md">
+        {startFailed && !running && (
+          <Callout tone="danger" role="alert" title={<Trans>The estimate could not be started</Trans>}>
             <Button variant="default" size="xs" leftSection={<IconRefresh size={16} />} onClick={restart}>
               <Trans>Try again</Trans>
             </Button>
-          </Stack>
-        </Callout>
-      )}
+          </Callout>
+        )}
 
-      {running && <Sampling estimate={estimate} starting={starting} />}
+        {!startFailed && broken && !running && (
+          <Callout
+            tone="danger"
+            role="alert"
+            title={
+              estimate?.state === 'cancelled' ? <Trans>The estimate was cancelled</Trans> : <Trans>The estimate failed</Trans>
+            }
+          >
+            <Stack gap="xs" align="flex-start">
+              {estimate?.state === 'failed' && (
+                <Text size="sm">
+                  <Trans>The estimate failed on this server. Try again, or check the log.</Trans>
+                </Text>
+              )}
+              <Button variant="default" size="xs" leftSection={<IconRefresh size={16} />} onClick={restart}>
+                <Trans>Try again</Trans>
+              </Button>
+            </Stack>
+          </Callout>
+        )}
 
-      {result && (
-        <>
-          <Overrides bucket={result.overrides} stale={stale} />
-          <PassedOver passed={result.passedOver} stale={stale} />
-          <ConvertedEarlier lines={result.convertedEarlier} inTrash={result.convertedWithOriginalInTrash} stale={stale} />
-          <Group>
-            <Button variant="default" size="xs" leftSection={<IconRefresh size={16} />} disabled={running} onClick={restart}>
-              <Trans>Re-estimate</Trans>
-            </Button>
-          </Group>
-        </>
-      )}
-    </Stack>
+        {running && <Sampling estimate={estimate} starting={starting} />}
+
+        {result && (
+          <>
+            <Overrides bucket={result.overrides} stale={stale} />
+            <PassedOver passed={result.passedOver} stale={stale} />
+            <ConvertedEarlier lines={result.convertedEarlier} inTrash={result.convertedWithOriginalInTrash} stale={stale} />
+          </>
+        )}
+      </Stack>
+      <ModalFooter>
+        <Button variant="default" onClick={onClose}>
+          <Trans>Close</Trans>
+        </Button>
+        {result && (
+          <Button variant="default" leftSection={<IconRefresh size={16} />} disabled={running} onClick={restart}>
+            <Trans>Re-estimate</Trans>
+          </Button>
+        )}
+      </ModalFooter>
+    </>
   )
 }
 

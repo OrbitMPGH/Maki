@@ -548,11 +548,8 @@ function FolderImport() {
           label={t`Standardize ComicInfo.xml inside the imported files (recommended)`}
           checked={updateComicInfo}
           onChange={(e) => setUpdateComicInfo(e.currentTarget.checked)}
-          mb="xs"
+          description={t`Helps Kavita group these files with later downloads.`}
         />
-        <Text size="xs" c="var(--ink-3)" mb="lg">
-          <Trans>Helps Kavita group these files with later downloads.</Trans>
-        </Text>
         <ModalFooter>
           <Button variant="default" onClick={() => setConfirmOpen(false)}>
             <Trans>Cancel</Trans>

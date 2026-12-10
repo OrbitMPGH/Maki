@@ -80,7 +80,7 @@ function CoverCardMenuDropdown({
   const monitorMode = defaultMode && defaultMode !== 'None' ? defaultMode : 'All'
 
   return (
-    <Menu opened onChange={(opened) => !opened && onClose()} withinPortal position="bottom-start" shadow="md">
+    <Menu opened onChange={(opened) => !opened && onClose()} withinPortal position="bottom-start">
       <Menu.Target>
         <span className="cover-card-menu-anchor" aria-hidden />
       </Menu.Target>

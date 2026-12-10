@@ -56,7 +56,8 @@ export const NoChapters: Story = {
   parameters: { msw: seriesMsw(http.get(api('/chapter'), () => HttpResponse.json([]))) },
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
-    await within(dialog).findByRole('button', { name: 'Add and link' })
+    const submit = await within(dialog).findByRole('button', { name: 'Add and link' })
+    await expect(submit.closest('.modal-footer')).not.toBeNull()
   },
 }
 

@@ -1,13 +1,13 @@
 import '../../styles/reader.css'
-import { Button, Center, Group, Stack, Switch, Text, VisuallyHidden } from '@mantine/core'
+import { Center, Switch, VisuallyHidden } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { retryableLazy } from '../../lib/retryableLazy'
 import { LazyBoundary } from '../../components/LazyOverlay'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { IconCloudOff } from '../../lib/icons'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiError, isOfflineUnavailable } from '../../api/client'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { useDocumentTitle } from '../../lib/documentTitle'
 import { getConnectivity, useConnectivity } from '../../lib/connectivity'
 import { settleQueuedProgress } from '../../pwa/progressQueue'
@@ -395,6 +395,7 @@ export default function ReaderPage() {
   // A one-page chapter has no page before it, so the hold has to be sent as `completed: false`.
   const holdCompletion = heldBack && recordedTo >= pageCount - 1
 
+  // list-state: bookmarks only mark pages; a failed load leaves the marks off and the reader works on.
   const { data: bookmarks, isLoading: bookmarksLoading } = useBookmarks(chapterId)
   const toggleBookmark = useToggleBookmark(chapterId)
   // A toggle cannot be replayed safely, so bookmarks wait for the connection.
@@ -1559,39 +1560,40 @@ export default function ReaderPage() {
     return (
       <div className="reader-root">
         <Center h="100dvh" className="reader-message">
-          <Stack align="center" gap="sm">
-            {isOfflineUnavailable(error) ? (
-              <Stack align="center" gap={4}>
-                <Group gap={8} wrap="nowrap">
-                  <IconCloudOff size={18} color="var(--warn)" aria-hidden />
-                  <Text c="var(--ink-2)" fw={600}>
-                    <Trans>Not available offline</Trans>
-                  </Text>
-                </Group>
-                <Text c="var(--ink-3)" size="sm">
-                  <Trans>This chapter isn't saved on this device.</Trans>
-                </Text>
-              </Stack>
-            ) : (
-              <Text c="var(--ink-3)">
-                {unreadable ? (
-                  <Trans>This chapter has no readable file.</Trans>
-                ) : (
-                  <Trans>Could not load this chapter.</Trans>
-                )}
-              </Text>
-            )}
-            <Group gap="xs">
-              {!unreadable && (
-                <Button variant="light" loading={isFetching} onClick={() => void refetch()}>
-                  <Trans>Try again</Trans>
-                </Button>
-              )}
-              <Button component={Link} to="/library" variant="light">
-                <Trans>Back to library</Trans>
-              </Button>
-            </Group>
-          </Stack>
+          {isOfflineUnavailable(error) ? (
+            <EmptyState
+              art="offline"
+              headingOrder={1}
+              title={t`Not available offline`}
+              description={t`This chapter isn't saved on this device.`}
+              actionLabel={t`Try again`}
+              onAction={() => void refetch()}
+              actionLoading={isFetching}
+              secondaryActionLabel={t`Back to library`}
+              secondaryActionTo="/library"
+            />
+          ) : unreadable ? (
+            <EmptyState
+              art="missing"
+              code={param}
+              headingOrder={1}
+              title={t`This chapter has no readable file`}
+              actionLabel={t`Back to library`}
+              actionTo="/library"
+            />
+          ) : (
+            <EmptyState
+              art="missing"
+              code={param}
+              headingOrder={1}
+              title={t`Could not load this chapter`}
+              actionLabel={t`Try again`}
+              onAction={() => void refetch()}
+              actionLoading={isFetching}
+              secondaryActionLabel={t`Back to library`}
+              secondaryActionTo="/library"
+            />
+          )}
         </Center>
       </div>
     )

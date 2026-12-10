@@ -274,9 +274,7 @@ export function TasteTab() {
         <section className="taste-section">
           <SectionHeader icon={IconRoute} title={t`Where your taste has moved`} />
           {insights.driftUnavailable ? (
-            <Callout tone="neutral" role="alert" icon={IconAlertCircle}>
-              {insights.driftUnavailable}
-            </Callout>
+            <EmptyState compact framed mood="asleep" title={insights.driftUnavailable} />
           ) : (
             <TasteDrift drift={insights.drift} />
           )}

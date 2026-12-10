@@ -55,6 +55,14 @@ internal static class QueueItemCancellation
     /// </summary>
     /// <param name="spareImporting">Leave a row reading Importing alone while its import runs: that import writes the outcome.</param>
     public static async Task<RowCancellation> RemoveOrCancelAsync(
+        MakiDbContext db, DownloadQueueService queue, int id, CancellationToken ct, bool spareImporting = false) =>
+        (await RemoveOrCancelReadingAsync(db, queue, id, ct, spareImporting)).Outcome;
+
+    /// <summary>
+    /// <see cref="RemoveOrCancelAsync"/>, also telling which status the row was in when this call removed or
+    /// cancelled it (null when it wrote nothing), which can differ from a read made before the call.
+    /// </summary>
+    public static async Task<(RowCancellation Outcome, QueueStatus? From)> RemoveOrCancelReadingAsync(
         MakiDbContext db, DownloadQueueService queue, int id, CancellationToken ct, bool spareImporting = false)
     {
         for (var attempt = 0; attempt < 3; attempt++)
@@ -65,7 +73,7 @@ internal static class QueueItemCancellation
                 .FirstOrDefaultAsync(ct);
             if (status is null or QueueStatus.Completed or QueueStatus.Cancelled)
             {
-                return RowCancellation.Settled;
+                return (RowCancellation.Settled, null);
             }
 
             // Read as Importing before asking: an import registers itself before it claims the row. The check and
@@ -85,9 +93,14 @@ internal static class QueueItemCancellation
                         ? RowCancellation.Cancelled
                         : RowCancellation.Settled;
                 }, ct);
+                if (outcome == RowCancellation.Cancelled)
+                {
+                    return (outcome, QueueStatus.Importing);
+                }
+
                 if (outcome != RowCancellation.Settled)
                 {
-                    return outcome;
+                    return (outcome, null);
                 }
 
                 continue;
@@ -100,16 +113,16 @@ internal static class QueueItemCancellation
             {
                 if (await row.ExecuteDeleteAsync(ct) > 0)
                 {
-                    return RowCancellation.Removed;
+                    return (RowCancellation.Removed, status);
                 }
             }
             else if (await row.ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.Cancelled), ct) > 0)
             {
-                return RowCancellation.Cancelled;
+                return (RowCancellation.Cancelled, status);
             }
         }
 
-        return RowCancellation.Settled;
+        return (RowCancellation.Settled, null);
     }
 }
 

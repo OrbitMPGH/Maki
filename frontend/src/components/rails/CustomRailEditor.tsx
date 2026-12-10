@@ -340,26 +340,26 @@ export function CustomRailForm({
         )}
 
         {!fromSavedFilter && (sortOptions.length > 0 || source === 'catalogue') && (
-          <Group gap="lg" align="flex-end">
+          <Stack gap="sm">
             {sortOptions.length > 0 && (
-              <Select
-                label={t`Sort by`}
-                w={200}
-                data={sortOptions}
-                value={sort}
-                onChange={(v) => setSort((v as CustomRailSort) ?? RAIL_SORTS[source][0] ?? null)}
-                allowDeselect={false}
-              />
+              <Input.Wrapper label={t`Sort by`} labelElement="div">
+                <SegmentedControl
+                  aria-label={t`Sort by`}
+                  fullWidth
+                  data={sortOptions}
+                  value={sort ?? RAIL_SORTS[source][0]}
+                  onChange={(v) => setSort(v as CustomRailSort)}
+                />
+              </Input.Wrapper>
             )}
             {source === 'catalogue' && (
               <Switch
                 label={t`Leave out series in your library`}
                 checked={excludeOwned}
                 onChange={(e) => setExcludeOwned(e.currentTarget.checked)}
-                mb={8}
               />
             )}
-          </Group>
+          </Stack>
         )}
 
         {inModal ? (

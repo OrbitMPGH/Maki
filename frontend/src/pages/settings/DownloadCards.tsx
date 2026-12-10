@@ -1,3 +1,5 @@
+import { EmptyState } from '../../components/ui/EmptyState'
+import { Note } from '../../components/ui/Note'
 import { errorText } from '../../api/errorText'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { ApiError } from '../../api/client'
@@ -199,9 +201,9 @@ export function SourceLanguageSection() {
         </Stack>
       )}
       {noneEnabled && (
-        <Text size="sm" c="var(--danger)" mt="md">
+        <Note tone="danger" mt>
           <Trans>At least one language must stay enabled.</Trans>
-        </Text>
+        </Note>
       )}
     </SettingsSection>
   )
@@ -1482,9 +1484,9 @@ function IndexerOptionsSection({ form }: { form: ReturnType<typeof useIndexerOpt
         </Text>
       )}
       {configured && indexersErrorMessage != null && (
-        <Text size="sm" c="var(--danger)">
+        <Note tone="danger">
           <Trans>Could not load indexers from {backendName}: {indexersErrorMessage}</Trans>
-        </Text>
+        </Note>
       )}
       {configured && indexers && (
         <Stack gap="sm">
@@ -1509,9 +1511,7 @@ function IndexerOptionsSection({ form }: { form: ReturnType<typeof useIndexerOpt
               )
             })}
             {indexers.length === 0 && (
-              <Text size="sm" c="var(--ink-3)">
-                <Trans>No indexers configured in {backendName}.</Trans>
-              </Text>
+              <EmptyState compact mood="asleep" title={t`No indexers configured in ${backendName}`} />
             )}
           </Stack>
           <MultiSelect

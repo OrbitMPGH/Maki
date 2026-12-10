@@ -1,4 +1,5 @@
-import { Notification, Portal } from '@mantine/core'
+import { Button, Group, Notification, Portal, Text } from '@mantine/core'
+import { t } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import type { CSSProperties, ReactNode } from 'react'
 import { Toaster, toast } from 'sonner'
@@ -24,6 +25,16 @@ export interface ToastData {
   withCloseButton?: boolean
   /** Runs however the toast goes: its close button, a swipe, or `hide`. Not on timing out. */
   onClose?: () => void
+  /** Runs when the toast times out. */
+  onTimeout?: () => void
+}
+
+export interface UndoToastData {
+  message: ReactNode
+  onUndo: () => void
+  /** Runs once when the toast goes any other way: closed, swiped or timed out. */
+  onKeep?: () => void
+  autoClose?: number
 }
 
 const TOAST_DURATION = 6000
@@ -77,8 +88,42 @@ function show(data: ToastData): string {
         id,
         duration,
         onDismiss: data.onClose,
+        onAutoClose: data.onTimeout,
       },
   )
+  return id
+}
+
+/** A toast with an Undo button. Exactly one of `onUndo` and `onKeep` runs. */
+function showUndo({ message, onUndo, onKeep, autoClose }: UndoToastData): string {
+  let settled = false
+  const settle = (undo: boolean) => {
+    if (settled) return
+    settled = true
+    if (undo) onUndo()
+    else onKeep?.()
+  }
+  const id = show({
+    autoClose,
+    withAction: true,
+    onClose: () => settle(false),
+    onTimeout: () => settle(false),
+    message: (
+        <Group gap="xs" wrap="wrap">
+          <Text size="sm">{message}</Text>
+          <Button
+              size="xs"
+              variant="subtle"
+              onClick={() => {
+                settle(true)
+                toast.dismiss(id)
+              }}
+          >
+            {t`Undo`}
+          </Button>
+        </Group>
+    ),
+  })
   return id
 }
 
@@ -90,6 +135,7 @@ export const notifications = {
   hide: (id: string) => {
     toast.dismiss(id)
   },
+  undo: showUndo,
   /** Dismisses every toast. */
   clean: () => {
     toast.dismiss()

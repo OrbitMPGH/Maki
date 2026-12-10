@@ -133,7 +133,7 @@ export const DeleteAsksFirst: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Rail options' }))
     const body = within(canvasElement.ownerDocument.body)
     await userEvent.click(await body.findByRole('menuitem', { name: 'Delete' }))
-    await waitFor(async () => expect(await body.findByRole('dialog', { name: 'Delete rail' })).toBeVisible())
+    await waitFor(async () => expect(await body.findByRole('dialog', { name: /^Delete the rail .+\?$/ })).toBeVisible())
   },
 }
 

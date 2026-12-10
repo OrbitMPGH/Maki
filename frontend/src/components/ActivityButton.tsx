@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef } from 'react'
 import { Thumb } from './ui/Thumb'
-import { ActionIcon, Box, Button, Group, Popover, Progress, ScrollArea, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Box, Button, Group, Popover, Progress, ScrollArea, Stack, Text, Tooltip, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { IconAlertTriangle, IconCircleCheck, IconDownload } from '../lib/icons'
 import { Link, useNavigate } from 'react-router-dom'
@@ -14,6 +14,7 @@ import { useSourceLabel } from '../sourceLabels'
 import { CountIndicator } from './ui/CountIndicator'
 import { isQueueActive, needsImportReview, queueStatusVisual } from './ui/status'
 import { MetaList } from './ui/MetaList'
+import { SkeletonRows } from './ui/ListState'
 
 const WORKING = new Set(['FetchingPages', 'Downloading', 'Validating', 'Packaging', 'Importing'])
 const MAX_ROWS = 8
@@ -100,7 +101,6 @@ export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom
       width={360}
       position={position}
       withArrow
-      shadow="md"
       // Same reason as the bell: the icon sits in the fixed sidebar and header.
       floatingStrategy="fixed"
       opened={opened}
@@ -147,9 +147,12 @@ function ActivityDropdown({ active, failed, onClose }: { active: number; failed:
       </Group>
 
       {isPending ? (
-        <Text size="xs" c="var(--ink-3)" px="sm" pb="sm">
-          <Trans>Loading…</Trans>
-        </Text>
+        <Box px="sm" pb="sm" aria-busy className="delayed-fallback">
+          <VisuallyHidden>
+            <Trans>Loading…</Trans>
+          </VisuallyHidden>
+          <SkeletonRows rows={3} height={52} gap={6} />
+        </Box>
       ) : shown.length === 0 ? (
         <Stack align="center" gap={6} px="sm" py="lg" className="activity-settled">
           {failed > 0 ? (
