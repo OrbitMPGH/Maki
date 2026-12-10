@@ -4,6 +4,7 @@ using Maki.Api.Dtos;
 using Maki.Api.Jobs;
 using Maki.Core.Entities;
 using Maki.Core.Reading;
+using Maki.Core.Security;
 using Maki.Data;
 using Maki.Metadata.MangaBaka;
 using Microsoft.EntityFrameworkCore;
@@ -67,8 +68,79 @@ internal static class LibraryListRows
     public static async Task<List<SeriesDto>> BuildAsync(
         MakiDbContext db, SourceAvailability sourceAvailability, MangaBakaLocalStore mangaBakaStore,
         IAppSettings appSettings, string? titleLanguage, ILogger logger, int[]? ids, CancellationToken ct,
-        CoverAccentCache? accents = null)
+        CoverAccentCache? accents = null, IServiceScopeFactory? scopeFactory = null, ICurrentUser? currentUser = null)
     {
+        var parallelLanes = scopeFactory is not null && currentUser is not null && ids is null;
+        var disabledSourcesTask = sourceAvailability.DisabledAsync(ct);
+
+        var lane2Task = parallelLanes
+            ? ScopedBundleRunner.RunServiceAsync(
+                scopeFactory!, currentUser!, "en",
+                async s =>
+                {
+                    var laneDb = s.GetRequiredService<MakiDbContext>();
+                    var reads = await ReadChapterCountsBySeriesAsync(laneDb, null, ct);
+                    var lastReads = await laneDb.ChapterProgress.AsNoTracking()
+                        .Where(p => !p.Watched && !p.BulkMarked && p.UnreadAt == null)
+                        .Where(p => laneDb.Series.Any(sr => sr.Id == p.SeriesId && sr.Incognito != IncognitoMode.Full))
+                        .OwnedByScopeUser(laneDb)
+                        .GroupBy(p => p.SeriesId)
+                        .Select(g => new { SeriesId = g.Key, At = g.Max(p => p.UpdatedAt) })
+                        .ToDictionaryAsync(x => x.SeriesId, x => x.At, ct);
+                    var states = await laneDb.UserSeriesStates.AsNoTracking().OwnedByScopeUser(laneDb)
+                        .Select(x => new
+                        {
+                            x.SeriesId, x.Rating, x.ProvisionalRating, x.ProvisionalAtChapter, x.NotificationMode, x.Status,
+                            x.StatusAuto,
+                        })
+                        .ToDictionaryAsync(x => x.SeriesId, x => x, ct);
+                    return (reads, lastReads, states);
+                }, ct)
+            : null;
+
+        var lane3Task = parallelLanes
+            ? ScopedBundleRunner.RunServiceAsync(
+                scopeFactory!, currentUser!, "en",
+                async s =>
+                {
+                    var laneDb = s.GetRequiredService<MakiDbContext>();
+                    var rollups = await laneDb.ChapterFiles.AsNoTracking()
+                        .GroupBy(f => new { f.SeriesId, f.SourceName })
+                        .Select(g => new
+                        {
+                            g.Key.SeriesId,
+                            g.Key.SourceName,
+                            LastAdded = g.Max(f => f.DateAdded),
+                            Bytes = g.Sum(f => f.Size),
+                        })
+                        .ToListAsync(ct);
+                    var newCounts = await NewChapterCountsAsync(laneDb, null, ct);
+                    return (rollups, newCounts);
+                }, ct)
+            : null;
+
+        var lane4Task = parallelLanes
+            ? ScopedBundleRunner.RunServiceAsync(
+                scopeFactory!, currentUser!, "en",
+                async s =>
+                {
+                    var laneDb = s.GetRequiredService<MakiDbContext>();
+                    var tags = (await laneDb.SeriesTags.AsNoTracking().ToListAsync(ct))
+                        .GroupBy(x => x.SeriesId)
+                        .ToDictionary(g => g.Key, g => g.Select(x => x.TagId).ToList());
+                    var mappings = (await laneDb.SourceMappings.AsNoTracking()
+                            .Select(m => new { m.SeriesId, m.SourceName, m.Enabled })
+                            .ToListAsync(ct))
+                        .GroupBy(m => m.SeriesId)
+                        .ToDictionary(g => g.Key, g => g.ToList());
+                    var disabled = await disabledSourcesTask;
+                    var refresh = (await RefreshMonitoredSeriesJob.Refreshable(laneDb, disabled)
+                        .Select(sr => sr.Id)
+                        .ToListAsync(ct)).ToHashSet();
+                    return (tags, mappings, refresh);
+                }, ct)
+            : null;
+
         var series = await ForSeries(db.Series.AsNoTracking(), ids, s => s.Id)
             .OrderBy(s => s.SortTitle)
             .Select(s => new SeriesListRow(
@@ -130,53 +202,72 @@ internal static class LibraryListRows
             })
             .ToDictionaryAsync(x => x.SeriesId, ct);
 
-        var readCounts = await ReadChapterCountsBySeriesAsync(db, ids, ct);
-
-        // Flat join-table read; the SeriesTag query filter keeps it to series the caller can see.
-        var tagIdsBySeries = (await ForSeries(db.SeriesTags, ids, x => x.SeriesId)
-                .AsNoTracking()
-                .ToListAsync(ct))
-            .GroupBy(x => x.SeriesId)
-            .ToDictionary(g => g.Key, g => g.Select(x => x.TagId).ToList());
-
-        // One query for the caller's own per-series state — the query filter narrows it to their
-        // rows, so a shared library shows each reader their own score and their own notification
-        // mode with no per-series lookup. Unfiltered on Rating now that a row can exist for the
-        // mode alone: filtering on it would report every muted-but-unrated series as Default.
-        var userStates = await ForSeries(db.UserSeriesStates.OwnedByScopeUser(db), ids, x => x.SeriesId)
-            .Select(x => new
-            {
-                x.SeriesId, x.Rating, x.ProvisionalRating, x.ProvisionalAtChapter, x.NotificationMode, x.Status,
-                x.StatusAuto,
-            })
-            .ToDictionaryAsync(x => x.SeriesId, x => x, ct);
         var finishedIds = (await ForSeries(db.ReadingStates.OwnedByScopeUser(db), ids, r => r.SeriesId)
             .Where(r => r.Finished)
             .Select(r => r.SeriesId)
             .ToListAsync(ct)).ToHashSet();
 
-        // Which sources each series is linked to, and which of those actually run. Two flat reads
-        // grouped in memory rather than Include(s => s.SourceMappings) on the materialized list
-        // above: the same shape as the tag read, and one query instead of one per series.
-        var disabledSources = await sourceAvailability.DisabledAsync(ct);
-        var mappingsBySeries = (await ForSeries(db.SourceMappings, ids, m => m.SeriesId)
-                .Select(m => new { m.SeriesId, m.SourceName, m.Enabled })
-                .ToListAsync(ct))
-            .GroupBy(m => m.SeriesId)
-            .ToDictionary(g => g.Key, g => g.ToList());
+        var disabledSources = await disabledSourcesTask;
 
-        // One grouped scan of ChapterFiles produces both distinct source names and per-series
-        // size / newest-file totals. The query filter scopes it to visible series.
-        var fileRollups = await ForSeries(db.ChapterFiles.AsNoTracking(), ids, f => f.SeriesId)
-            .GroupBy(f => new { f.SeriesId, f.SourceName })
-            .Select(g => new
-            {
-                g.Key.SeriesId,
-                g.Key.SourceName,
-                LastAdded = g.Max(f => f.DateAdded),
-                Bytes = g.Sum(f => f.Size),
-            })
-            .ToListAsync(ct);
+        var readCounts = lane2Task is not null
+            ? (await lane2Task).reads
+            : await ReadChapterCountsBySeriesAsync(db, ids, ct);
+
+        var lastReadBySeries = lane2Task is not null
+            ? (await lane2Task).lastReads
+            : await ForSeries(db.ChapterProgress.AsNoTracking(), ids, p => p.SeriesId)
+                .Where(p => !p.Watched && !p.BulkMarked && p.UnreadAt == null)
+                .Where(p => db.Series.Any(s => s.Id == p.SeriesId && s.Incognito != IncognitoMode.Full))
+                .OwnedByScopeUser(db)
+                .GroupBy(p => p.SeriesId)
+                .Select(g => new { SeriesId = g.Key, At = g.Max(p => p.UpdatedAt) })
+                .ToDictionaryAsync(x => x.SeriesId, x => x.At, ct);
+
+        var userStates = lane2Task is not null
+            ? (await lane2Task).states
+            : await ForSeries(db.UserSeriesStates.OwnedByScopeUser(db), ids, x => x.SeriesId)
+                .Select(x => new
+                {
+                    x.SeriesId, x.Rating, x.ProvisionalRating, x.ProvisionalAtChapter, x.NotificationMode, x.Status,
+                    x.StatusAuto,
+                })
+                .ToDictionaryAsync(x => x.SeriesId, x => x, ct);
+
+        var tagIdsBySeries = lane4Task is not null
+            ? (await lane4Task).tags
+            : (await ForSeries(db.SeriesTags, ids, x => x.SeriesId)
+                    .AsNoTracking()
+                    .ToListAsync(ct))
+                .GroupBy(x => x.SeriesId)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.TagId).ToList());
+
+        var mappingsBySeries = lane4Task is not null
+            ? (await lane4Task).mappings
+            : (await ForSeries(db.SourceMappings, ids, m => m.SeriesId)
+                    .Select(m => new { m.SeriesId, m.SourceName, m.Enabled })
+                    .ToListAsync(ct))
+                .GroupBy(m => m.SeriesId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+        var refreshable = lane4Task is not null
+            ? (await lane4Task).refresh
+            : (await ForSeries(RefreshMonitoredSeriesJob.Refreshable(db, disabledSources), ids, s => s.Id)
+                .Select(s => s.Id)
+                .ToListAsync(ct)).ToHashSet();
+
+        var fileRollups = lane3Task is not null
+            ? (await lane3Task).rollups
+            : await ForSeries(db.ChapterFiles.AsNoTracking(), ids, f => f.SeriesId)
+                .GroupBy(f => new { f.SeriesId, f.SourceName })
+                .Select(g => new
+                {
+                    g.Key.SeriesId,
+                    g.Key.SourceName,
+                    LastAdded = g.Max(f => f.DateAdded),
+                    Bytes = g.Sum(f => f.Size),
+                })
+                .ToListAsync(ct);
+
         var fileSourcesBySeries = new Dictionary<int, List<string>>();
         var fileStatsBySeries = new Dictionary<int, (DateTime LastAdded, long Bytes)>();
         foreach (var row in fileRollups)
@@ -209,25 +300,9 @@ internal static class LibraryListRows
             list.Sort();
         }
 
-        // One grouped read. Only genuine reads date a series: watched ticks, bulk mark-reads
-        // and Kavita syncs say nothing about when anyone read, mark-unread tombstones are the
-        // opposite of a read, and a fully incognito series keeps no reading history. The series
-        // join also keeps the aggregate to series the caller can see.
-        var lastReadBySeries = await ForSeries(db.ChapterProgress.AsNoTracking(), ids, p => p.SeriesId)
-            .Where(p => !p.Watched && !p.BulkMarked && p.UnreadAt == null)
-            .Where(p => db.Series.Any(s => s.Id == p.SeriesId && s.Incognito != IncognitoMode.Full))
-            .OwnedByScopeUser(db)
-            .GroupBy(p => p.SeriesId)
-            .Select(g => new { SeriesId = g.Key, At = g.Max(p => p.UpdatedAt) })
-            .ToDictionaryAsync(x => x.SeriesId, x => x.At, ct);
-
-        // The same set the monitored refresh picks from, so the table's "Next check" never names a
-        // time for a series the job will pass over.
-        var refreshable = (await ForSeries(RefreshMonitoredSeriesJob.Refreshable(db, disabledSources), ids, s => s.Id)
-            .Select(s => s.Id)
-            .ToListAsync(ct)).ToHashSet();
-
-        var newChapterCounts = await NewChapterCountsAsync(db, ids, ct);
+        var newChapterCounts = lane3Task is not null
+            ? (await lane3Task).newCounts
+            : await NewChapterCountsAsync(db, ids, ct);
 
         var communityRatings = await communityRatingsTask;
 

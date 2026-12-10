@@ -214,7 +214,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         // Resolved a chunk at a time, in the same newest-first order, so the chapter lists of the
         // later candidates are only read when the list is still short of `limit`.
         var items = new List<HomeReadingItem>();
-        foreach (var chunk in candidates.Chunk(limit * 2))
+        foreach (var chunk in candidates.Chunk(Math.Min(candidates.Count, limit + 24)))
         {
             var next = await continueReading.NextForAsync(chunk.Select(c => c.SeriesId).ToList(), ct);
             foreach (var latest in chunk)

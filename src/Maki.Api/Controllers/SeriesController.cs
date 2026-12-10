@@ -405,7 +405,8 @@ public class SeriesController(
     /// <param name="ids">The series to build, or null for every series the caller can see.</param>
     private async Task<List<SeriesDto>> ListRowsAsync(int[]? ids, CancellationToken ct) =>
         await LibraryListRows.BuildAsync(
-            db, sourceAvailability, mangaBakaStore, appSettings, await TitleLanguageAsync(ct), logger, ids, ct, coverAccents);
+            db, sourceAvailability, mangaBakaStore, appSettings, await TitleLanguageAsync(ct), logger, ids, ct,
+            coverAccents, HttpContext?.RequestServices.GetService<IServiceScopeFactory>(), currentUser);
 
     /// <summary>
     /// The caller's own per-series state: their score, and their notification mode. Needed by every
