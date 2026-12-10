@@ -379,3 +379,17 @@ button.credit-notice-image {
     max-height: 17rem;
   }
 }
+
+/* --- release notes modal (Settings > System > Updates) --- */
+
+.release-notes-media {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-surface);
+  box-shadow: 0 0 0 1px var(--hairline);
+  background: var(--surface-2);
+}
+.release-notes-list li + li {
+  margin-top: 4px;
+}

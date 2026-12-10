@@ -9719,6 +9719,7 @@ msgstr "Don't want"
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/NamingTokenModal.tsx
 #: src/components/pageconversion/TargetSheet.tsx
+#: src/components/ReleaseNotesModal.tsx
 #: src/components/SeriesFilesSection.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/KeyboardShortcutsSection.tsx
@@ -18011,6 +18012,10 @@ msgstr "Open on {label}"
 #: src/components/MetadataLinks.tsx
 msgid "Open on {label}, rated {score}"
 msgstr "Open on {label}, rated {score}"
+
+#: src/components/ReleaseNotesModal.tsx
+msgid "Open on GitHub"
+msgstr "Open on GitHub"
 
 #: src/pages/discover/ShortlistTab.tsx
 msgid "Open on MangaBaka"
@@ -27889,8 +27894,12 @@ msgid "What you've read"
 msgstr "What you've read"
 
 #: src/pages/settings/SystemCards.tsx
-msgid "What's new"
-msgstr "What's new"
+msgid "What's new in {version}"
+msgstr "What's new in {version}"
+
+#: src/components/ReleaseNotesModal.tsx
+msgid "What's new in Maki {version}"
+msgstr "What's new in Maki {version}"
 
 #: src/components/layout/SidebarFooter.tsx
 msgid "What's new in v{version}"

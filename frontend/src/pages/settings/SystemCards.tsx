@@ -7,13 +7,11 @@ import {
   ActionIcon,
   Button,
   Code,
-  Collapse,
   Divider,
   FileButton,
   Group,
   Modal,
   Progress,
-  ScrollArea,
   Stack,
   Switch,
   Table,
@@ -21,17 +19,15 @@ import {
   TextInput,
   UnstyledButton,
   VisuallyHidden,
-  Box,
 } from '@mantine/core'
 import {
   IconArchive,
-  IconChevronDown,
-  IconChevronRight,
   IconClock,
   IconDatabase,
   IconDownload,
   IconGauge,
   IconHistory,
+  IconMegaphone,
   IconRestore,
   IconTrash,
   IconUpload,
@@ -69,6 +65,7 @@ import { DrillBack, DrillRow, useDrillPages } from '../../components/ui/DrillPan
 import { useHealthAction, useHealthData, type HealthOptions } from '../../api/health'
 import { TimeAgo } from '../../components/ui/TimeAgo'
 import { Callout } from '../../components/ui/Callout'
+import { ReleaseNotesModal } from '../../components/ReleaseNotesModal'
 
 type RestoreTarget = { kind: 'existing'; name: string } | { kind: 'upload'; file: File }
 
@@ -369,61 +366,23 @@ export function BackupSection() {
 }
 
 
-/**
- * GitHub release bodies are markdown and the project ships no renderer, so this handles the three
- * shapes release notes actually use (headings, bullets, plain lines) and shows everything else
- * as written. Always text nodes, never HTML.
- */
-function ReleaseNotes({ notes }: { notes: string }) {
+function ReleaseNotesButton({ version, notes, releaseUrl }: { version: string; notes: string; releaseUrl?: string | null }) {
   const [open, setOpen] = useState(false)
-  const lines = notes.replace(/\r\n?/g, '\n').trim().split('\n')
-
   return (
-    <Stack gap={6}>
-      <UnstyledButton
-        fz="sm"
-        c="var(--brand-fg)"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <Group gap={4} wrap="nowrap">
-          {open ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
-          <Trans>What's new</Trans>
-        </Group>
-      </UnstyledButton>
-      <Collapse expanded={open}>
-        <ScrollArea.Autosize mah={280} type="auto" offsetScrollbars>
-          <Stack gap={4}>
-            {lines.map((line, i) => {
-              const heading = /^\s*#{1,6}\s+(.*)$/.exec(line)
-              if (heading) {
-                return (
-                  <Text key={i} size="sm" fw={600} mt={i === 0 ? 0 : 6}>
-                    {heading[1]}
-                  </Text>
-                )
-              }
-              const bullet = /^\s*[-*]\s+(.*)$/.exec(line)
-              if (bullet) {
-                return (
-                  <Box key={i} component="ul" m={0} pl="lg">
-                    <Text component="li" size="sm" c="var(--ink-3)" style={{ whiteSpace: 'pre-wrap', minWidth: 0 }}>
-                      {bullet[1]}
-                    </Text>
-                  </Box>
-                )
-              }
-              if (!line.trim()) return null
-              return (
-                <Text key={i} size="sm" c="var(--ink-3)" style={{ whiteSpace: 'pre-wrap' }}>
-                  {line}
-                </Text>
-              )
-            })}
-          </Stack>
-        </ScrollArea.Autosize>
-      </Collapse>
-    </Stack>
+    <>
+      <Group>
+        <Button variant="default" size="xs" leftSection={<IconMegaphone size={16} />} onClick={() => setOpen(true)}>
+          <Trans>What's new in {version}</Trans>
+        </Button>
+      </Group>
+      <ReleaseNotesModal
+        opened={open}
+        onClose={() => setOpen(false)}
+        version={version}
+        notes={notes}
+        releaseUrl={releaseUrl}
+      />
+    </>
   )
 }
 
@@ -522,8 +481,8 @@ export function UpdatesSection() {
             </Button>
           </Group>
         )}
-        {status?.updateAvailable && !status.isDevBuild && status.releaseNotes?.trim() && (
-          <ReleaseNotes notes={status.releaseNotes} />
+        {status?.updateAvailable && !status.isDevBuild && latestVersion && status.releaseNotes?.trim() && (
+          <ReleaseNotesButton version={latestVersion} notes={status.releaseNotes} releaseUrl={status.releaseUrl} />
         )}
         {isSkipped && (
           <Group gap={6}>

@@ -11829,6 +11829,7 @@ msgstr "Не хочу"
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/NamingTokenModal.tsx
 #: src/components/pageconversion/TargetSheet.tsx
+#: src/components/ReleaseNotesModal.tsx
 #: src/components/SeriesFilesSection.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/KeyboardShortcutsSection.tsx
@@ -21996,6 +21997,10 @@ msgstr "Открыть на {label}"
 #, fuzzy
 msgid "Open on {label}, rated {score}"
 msgstr "Открыть на {label}, оценка {score}"
+
+#: src/components/ReleaseNotesModal.tsx
+msgid "Open on GitHub"
+msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -34099,9 +34104,12 @@ msgid "What you've read"
 msgstr "Что вы прочитали"
 
 #: src/pages/settings/SystemCards.tsx
-#, fuzzy
-msgid "What's new"
-msgstr "Что нового"
+msgid "What's new in {version}"
+msgstr ""
+
+#: src/components/ReleaseNotesModal.tsx
+msgid "What's new in Maki {version}"
+msgstr ""
 
 #: src/components/layout/SidebarFooter.tsx
 #, fuzzy

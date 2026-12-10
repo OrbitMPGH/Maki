@@ -149,12 +149,12 @@ export const UpdateAvailableWithNotes: Story = {
   parameters: { msw: settingsMsw(http.get(api('/system/update'), () => HttpResponse.json(updateStatusAvailable))) },
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText('Update available: 0.33.0')).toBeVisible()
-    const notes = await canvas.findByRole('button', { name: /What's new/ })
-    await waitFor(() => expect(notes).toHaveAttribute('aria-expanded', 'false'))
-    await userEvent.click(notes)
-    await waitFor(() => expect(notes).toHaveAttribute('aria-expanded', 'true'))
-    const bullet = await canvas.findByText('Offline reading keeps your place')
+    await userEvent.click(await canvas.findByRole('button', { name: /What's new in 0.33.0/ }))
+    const dialog = await within(document.body).findByRole('dialog', { name: /What's new in Maki 0.33.0/ })
+    const bullet = await within(dialog).findByText('Offline reading keeps your place')
     await waitFor(() => expect(bullet).toBeVisible())
+    await expect(within(dialog).getByText('Faster')).toBeVisible()
+    await expect(within(dialog).getByRole('link', { name: '#42' })).toHaveAttribute('href', expect.stringContaining('/issues/42'))
   },
 }
 
