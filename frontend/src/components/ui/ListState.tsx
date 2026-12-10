@@ -6,7 +6,7 @@ import { errorText } from '../../api/errorText'
 import { Callout } from './Callout'
 import { EmptyState } from './EmptyState'
 import { Note } from './Note'
-import { markShownInline } from '../../lib/inlineErrors'
+import { useShownInline } from '../../lib/inlineErrors'
 
 /** What a list can show, in the order it is checked. */
 export type ListPhase = 'pending' | 'offline' | 'error' | 'empty' | 'ready'
@@ -50,7 +50,7 @@ export function ListError({
   onRetry?: () => unknown
   retrying?: boolean
 }) {
-  markShownInline(error)
+  useShownInline(error)
   return (
     <Callout
       tone="danger"

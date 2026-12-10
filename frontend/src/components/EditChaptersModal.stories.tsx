@@ -139,6 +139,9 @@ export const NumberTaken: Story = {
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Save' }))
     // Said in the dialog beside the fields to change, not in a toast.
     await expect(await within(dialog).findByText('Ch. 41 is already a chapter of this series')).toBeVisible()
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    const toasts = [...document.querySelectorAll('.maki-toast')]
+    await expect(toasts.filter((toast) => toast.textContent?.includes('Ch. 41 is already'))).toHaveLength(0)
     const save = await within(dialog).findByRole('button', { name: 'Save' })
     await waitFor(() => {
       expect(save).toBeEnabled()
