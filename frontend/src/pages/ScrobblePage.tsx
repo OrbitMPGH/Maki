@@ -56,8 +56,16 @@ import { Callout } from '../components/ui/Callout'
 const TRACKER_SETTINGS = '/settings?tab=integrations&s=scrobbling'
 const KAVITA_SETTINGS = '/settings?tab=integrations&s=kavita'
 
-function fmtTime(iso: string | null | undefined): string {
-  return iso ? formatDateTime(iso) : '-'
+/** "Next in 26m", with the full time on hover. */
+function NextSync({ at }: { at: string }) {
+  const { t } = useLingui()
+  const soon = new Date(at).getTime() - Date.now() < 60_000
+  const when = soon ? t`in under a minute` : relativeTime(at, 'narrow')
+  return (
+    <span data-tip={formatDateTime(at)} data-tip-delay={300}>
+      <Trans>Next {when}</Trans>
+    </span>
+  )
 }
 
 /** Appends a counter only to keys that collide, so a unique key never carries a positional suffix. */
@@ -499,7 +507,7 @@ function ActivityLog({ data }: { data: ScrobbleStatus | undefined }) {
             const l = data.log[i]
             return (
               <li key={key} className="scrobble-log-line" data-level={l.level}>
-                <span className="scrobble-log-time tnum">{fmtTime(l.timestamp)}</span>
+                <TimeAgo value={l.timestamp} className="scrobble-log-time tnum" />
                 <span className="scrobble-log-service">
                   {l.service && <TrackerMarks services={[l.service]} connections={data.connections} />}
                 </span>
@@ -635,8 +643,6 @@ export default function ScrobblePage() {
   const noTrackerHintId = useId()
   const showNoTrackerHint = !!data && !anyTrackerConnected
   const intervalMinutes = data?.intervalMinutes ?? 30
-  const lastSync = fmtTime(data?.lastSyncAt)
-  const nextSync = fmtTime(data?.nextSyncAt)
 
   const header = (
     <PageHeader
@@ -697,7 +703,21 @@ export default function ScrobblePage() {
 
   const syncTimes = (
     <Text component="div" size="xs" c="var(--ink-3)" className="section-header-status">
-      <MetaList items={[data?.running && t`Syncing now`, t`Last ${lastSync}`, t`Next ${nextSync}`]} />
+      <MetaList
+        items={[
+          data?.running && t`Syncing now`,
+          data?.lastSyncAt ? (
+            <span key="last">
+              <Trans>
+                Last <TimeAgo value={data.lastSyncAt} />
+              </Trans>
+            </span>
+          ) : (
+            t`Not synced yet`
+          ),
+          data?.nextSyncAt && <NextSync key="next" at={data.nextSyncAt} />,
+        ]}
+      />
     </Text>
   )
 

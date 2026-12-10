@@ -1,11 +1,4 @@
 /* --- Health workspace ------------------------------------------------------ */
-/* Three short facts side by side rather than a label column. */
-.health-facts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--mantine-spacing-md);
-}
-
 /* Background work in progress: a live dot, what it is with its counts underneath, a link out. */
 .health-running-list {
   margin-top: var(--mantine-spacing-md);

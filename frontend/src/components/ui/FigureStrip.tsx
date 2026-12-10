@@ -91,7 +91,8 @@ export function FigureStrip({
             ) : (
               <span className="figure-strip-l">{f.label}</span>
             )}
-            {f.hint && !loading && <span className="figure-strip-hint">{f.hint}</span>}
+            {/* While loading, a hint keeps its line so the cell is already its loaded height. */}
+            {f.hint && <span className="figure-strip-hint">{loading ? '\u00a0' : f.hint}</span>}
           </div>
         )
       })}

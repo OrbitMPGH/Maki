@@ -80,6 +80,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from './ui/EmptyState'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
+import { Note } from './ui/Note'
 import { Panel } from './ui/Panel'
 import { SearchInput } from './ui/SearchInput'
 import { StatusDot } from './ui/StatusDot'
@@ -651,9 +652,9 @@ export function SourceMappingsSection({
                         )}
                         {m.lastError && (
                           <HoverTooltip label={m.lastError} withArrow multiline w={280}>
-                            <Text size="xs" c="var(--danger)" fw={600} style={{ flexShrink: 0 }}>
+                            <LightBadge color="var(--danger)" style={{ flexShrink: 0 }}>
                               <Trans>Error</Trans>
-                            </Text>
+                            </LightBadge>
                           </HoverTooltip>
                         )}
                     </Group>
@@ -1137,11 +1138,7 @@ export function SourceMappingsSection({
                 </Group>
               </Panel>
             )}
-            {pastedUrl && resolveError && (
-              <Text c="var(--danger)" size="sm">
-                {errorText(resolveError)}
-              </Text>
-            )}
+            {pastedUrl && resolveError && <Note tone="danger" role="alert">{errorText(resolveError)}</Note>}
             {pastedUrl && unrecognised && can('Admin') && (
               <Group>
                 {ownerOfHost?.custom ? (
@@ -1260,11 +1257,7 @@ function SourceMappingDetails({ mapping }: { mapping: SourceMappingDto }) {
       >
         {checked ? <Trans>Chapters last checked {checked}</Trans> : <Trans>Chapters never checked</Trans>}
       </Text>
-      {mapping.lastError && (
-        <Text size="xs" c="var(--danger)">
-          {mapping.lastError}
-        </Text>
-      )}
+      {mapping.lastError && <Note tone="danger">{mapping.lastError}</Note>}
     </Stack>
   )
 }

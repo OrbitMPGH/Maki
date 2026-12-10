@@ -144,6 +144,10 @@ a:focus-visible > .taste-cover {
 .taste-portrait-figures .taste-portrait-thumb[data-tone='down'] {
   color: var(--danger);
 }
+/* A zero is not good or bad news, so it drops its tone like a FigureStrip zero. */
+.taste-portrait-figures b.tnum[data-zero] {
+  color: var(--ink-4);
+}
 .taste-portrait-collage {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

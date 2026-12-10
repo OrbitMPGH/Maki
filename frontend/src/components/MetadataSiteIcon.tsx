@@ -1,3 +1,5 @@
+import { useState } from 'react'
+
 /** Each site's own favicon, embedded so the marks keep their colours and work offline. MangaBaka's
  * is drawn round, the rest are already shaped in the image. */
 const SITE_ICONS: Record<string, string> = {
@@ -20,10 +22,13 @@ export function MetadataSiteIcon({
   size?: number
 }) {
   const icon = SITE_ICONS[site]
-  if (icon) {
+  // A favicon that fails to load falls back to the monogram rather than leaving an empty chip.
+  const [broken, setBroken] = useState(false)
+  if (icon && !broken) {
     return (
       <img
         src={icon}
+        onError={() => setBroken(true)}
         alt=""
         width={size}
         height={size}

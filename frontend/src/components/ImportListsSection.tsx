@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import {
   Anchor,
-  Badge,
   Button,
   Group,
   Modal,
@@ -17,13 +16,14 @@ import { MODAL_SIZE } from './ui/modalSizes'
 import { formatList } from '../format'
 import { notifications } from '../lib/toast'
 import { msg } from '@lingui/core/macro'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { Link, useNavigate } from 'react-router-dom'
 import { SettingsRow, SettingsRows, SettingsRowsBlock } from './settings/SettingsRow'
 import { TagChip, TagChips } from './ui/TagChip'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import { Note } from './ui/Note'
+import { Callout } from './ui/Callout'
 import { relativeTime } from './ui/time'
 import { useLabel } from '../i18n-context'
 import { useAuth } from '../auth/AuthProvider'
@@ -388,19 +388,21 @@ export function ImportListsSection() {
 
       {review.length > 0 && (
         <SettingsRowsBlock>
-          <Group justify="space-between" wrap="nowrap" gap="sm">
-            <Group gap="xs">
-              <Text fw={600} size="sm">
-                <Trans>Not matched or ignored</Trans>
-              </Text>
-              <Badge variant="light" color="var(--warn)">
-                {review.length}
-              </Badge>
-            </Group>
-            <Button size="xs" variant="default" onClick={() => setReviewing(true)}>
-              <Trans>Review</Trans>
-            </Button>
-          </Group>
+          <Callout
+            tone="warn"
+            title={<Trans>Not matched or ignored</Trans>}
+            actions={
+              <Button size="xs" variant="default" onClick={() => setReviewing(true)}>
+                <Trans>Review</Trans>
+              </Button>
+            }
+          >
+            <Plural
+              value={review.length}
+              one="# list entry was not added to the library."
+              other="# list entries were not added to the library."
+            />
+          </Callout>
         </SettingsRowsBlock>
       )}
       <Modal

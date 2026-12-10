@@ -49,6 +49,9 @@ import { Panel } from '../components/ui/Panel'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { MODAL_SIZE } from '../components/ui/modalSizes'
 import { ModalHeading } from '../components/ui/ModalShell'
+import { Callout } from '../components/ui/Callout'
+import { markShownInline } from '../lib/inlineErrors'
+import { Note } from '../components/ui/Note'
 
 const SETTINGS_URL = '/settings?tab=library&s=page-conversion'
 
@@ -63,7 +66,14 @@ export default function PageConversionWizardPage() {
   const navigate = useNavigate()
   const { data: status } = usePageConversion()
   const [edits, setEdits] = useState<Partial<PageConversionSettings>>({})
-  const { data: savedRules, isError: rulesFailed } = usePageConversionRules()
+  const {
+    data: savedRules,
+    isError: rulesFailed,
+    error: rulesError,
+    refetch: refetchRules,
+    isRefetching: rulesRetrying,
+  } = usePageConversionRules()
+  if (rulesFailed) markShownInline(rulesError)
   const [ruleEdits, setRuleEdits] = useState<RuleDraft[] | null>(null)
   const loadedRules = useMemo(() => (savedRules?.rules ?? []).map(toRuleDraft), [savedRules])
   const rulesReady = savedRules !== undefined || rulesFailed
@@ -100,6 +110,8 @@ export default function PageConversionWizardPage() {
           savedRules={savedRules?.rules ?? []}
           onRulesChange={setRuleEdits}
           rulesFailed={rulesFailed}
+          rulesRetrying={rulesRetrying}
+          onRetryRules={() => void refetchRules()}
           status={status}
           onDone={() => navigate(SETTINGS_URL)}
         />
@@ -115,6 +127,8 @@ function Plan({
   savedRules,
   onRulesChange,
   rulesFailed,
+  rulesRetrying,
+  onRetryRules,
   status,
   onDone,
 }: {
@@ -124,6 +138,8 @@ function Plan({
   savedRules: PageConversionRule[]
   onRulesChange: (rules: RuleDraft[]) => void
   rulesFailed: boolean
+  rulesRetrying: boolean
+  onRetryRules: () => void
   status: PageConversionStatus
   onDone: () => void
 }) {
@@ -168,6 +184,8 @@ function Plan({
   )
   const scope = counts.data
   const countsStale = settledRules !== rules || counts.isFetching
+  const countsFailed = counts.isError && !counts.isFetching
+  if (countsFailed) markShownInline(counts.error)
   const ruleBucket = (rule: RuleDraft): ScopeBucket | undefined => {
     const at = scope?.ruleKeys.indexOf(rule.key) ?? -1
     return at >= 0 ? scope?.rules[at] : undefined
@@ -215,9 +233,17 @@ function Plan({
           </Group>
 
           {rulesFailed && (
-            <Text size="sm" c="var(--warn)" role="alert">
+            <Callout
+              tone="warn"
+              role="alert"
+              actions={
+                <Button size="xs" variant="default" loading={rulesRetrying} onClick={onRetryRules}>
+                  <Trans>Retry</Trans>
+                </Button>
+              }
+            >
               <Trans>Saved rules could not be loaded; saving will replace them.</Trans>
-            </Text>
+            </Callout>
           )}
 
           {format && scopeRequest && (
@@ -293,10 +319,18 @@ function Plan({
               </Group>
 
               <ScopeNotes scope={scope} />
-              {counts.isError && (
-                <Text size="sm" c="var(--danger-fg)">
+              {countsFailed && (
+                <Note
+                  tone="danger"
+                  role="alert"
+                  action={
+                    <Button size="compact-xs" variant="default" onClick={() => void counts.refetch()}>
+                      <Trans>Retry</Trans>
+                    </Button>
+                  }
+                >
                   <Trans>The counts could not be loaded. The rules still save as you wrote them.</Trans>
-                </Text>
+                </Note>
               )}
             </>
           )}

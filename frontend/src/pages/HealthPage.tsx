@@ -1768,7 +1768,7 @@ function CheckGroup({
       <Text component="div" size="xs" c="var(--ink-3)" mt={2}>
         <MetaList
           items={[
-            formatDateTime(latest),
+            <TimeAgo key="latest" value={latest} />,
             acknowledged > 0 && <Plural key="acknowledged" value={acknowledged} one="# acknowledged" other="# acknowledged" />,
           ]}
         />
@@ -1893,7 +1893,7 @@ function CheckRow({
         <MetaList
           items={[
             card && category,
-            formatDateTime(check.checkedAt),
+            <TimeAgo key="checked" value={check.checkedAt} />,
             check.acknowledged && <Trans key="acknowledged">Acknowledged, hidden from the header badge</Trans>,
           ]}
         />
@@ -3731,8 +3731,14 @@ function RunningRow({ item }: { item: RunningItem }) {
     }
   }
   if (item.startedAtUtc) {
-    const time = formatTime(item.startedAtUtc)
-    facts.push(<Trans key="started">Started {time}</Trans>)
+    // One span, so the MetaList item's flex layout keeps the space before the time.
+    facts.push(
+      <span key="started">
+        <Trans>
+          Started <TimeAgo value={item.startedAtUtc} />
+        </Trans>
+      </span>,
+    )
   }
   const link = RUNNING_LINK[item.kind]
 
@@ -3877,41 +3883,27 @@ function RunningPanel() {
   const items = running.data?.items ?? []
   const process = running.data?.process
   const cores = process?.cores ?? 0
-  const facts: [string, ReactNode, ReactNode][] = [
-    [
-      t`Processor`,
-      process && formatPercent(process.cpuPercent / 100),
-      process && <Plural key="cores" value={cores} one="of # core" other="of # cores" />,
-    ],
-    [t`Memory`, process && formatBytes(process.memoryBytes), null],
-    [t`Tasks`, process && formatNumber(items.length), null],
-  ]
 
   return (
     <Stack gap="sm">
       <SectionHeader icon={IconActivity} title={t`Running now`} count={items.length > 0 ? items.length : undefined} />
       <Panel p="lg">
-        <div className="health-facts">
-          {facts.map(([label, fact, hint]) => (
-            <div key={label}>
-              <Text size="xs" c="var(--ink-4)">
-                {label}
-              </Text>
-              {fact ? (
-                <Text size="sm" c="var(--ink-2)" fw={600} className="tnum" mt={2}>
-                  {fact}
-                  {hint && (
-                    <Text span size="xs" c="var(--ink-4)" fw={400} ml={6}>
-                      {hint}
-                    </Text>
-                  )}
-                </Text>
-              ) : (
-                <Skeleton h={20} w={64} mt={2} />
-              )}
-            </div>
-          ))}
-        </div>
+        {(process || !running.error) && (
+          <FigureStrip
+            flush
+            loading={!process}
+            figures={[
+              {
+                label: t`Processor`,
+                value: process ? formatPercent(process.cpuPercent / 100) : '',
+                zero: process?.cpuPercent === 0,
+                hint: <Plural value={cores} one="of # core" other="of # cores" />,
+              },
+              { label: t`Memory`, value: process ? formatBytes(process.memoryBytes) : '' },
+              { label: t`Tasks`, value: items.length },
+            ]}
+          />
+        )}
         {running.error ? (
           <Note tone="danger" role="alert" mt>
             {running.error.message}
@@ -4114,16 +4106,10 @@ function ScheduledPanel() {
                       <Table.Td data-label={t`Last run`}>
                         <Text size="sm" c={job.lastFailed ? 'var(--danger)' : 'var(--ink-3)'} truncate>
                           {job.lastRunUtc ? (
-                            <Tooltip
-                              label={
-                                job.lastFailed
-                                  ? t`Failed at ${formatDateTime(job.lastRunUtc)}`
-                                  : formatDateTime(job.lastRunUtc)
-                              }
-                              withArrow
-                            >
-                              <span>{relativeTime(job.lastRunUtc, 'narrow')}</span>
-                            </Tooltip>
+                            <TimeAgo
+                              value={job.lastRunUtc}
+                              tip={job.lastFailed ? t`Failed at ${formatDateTime(job.lastRunUtc)}` : undefined}
+                            />
                           ) : (
                             <Trans>Not yet</Trans>
                           )}
@@ -4176,28 +4162,26 @@ function CachePanel() {
     <Stack gap="sm">
       <SectionHeader icon={IconPhotoScan} title={t`Image cache and backups`} />
       <Panel p="lg">
-      <Group justify="space-between" align="center" gap="lg">
-        {cache.data && (
-          <div className="health-facts">
-            {(
-              [
-                [t`Posters`, bytes(cache.data.usage.coverBytes, t`Missing`)],
-                [t`Thumbnails`, bytes(cache.data.usage.thumbnailBytes, t`Missing`)],
-                [t`Missing posters`, cache.data.usage.coversMissing],
-              ] as const
-            ).map(([label, fact]) => (
-              <div key={label}>
-                <Text size="xs" c="var(--ink-4)">
-                  {label}
-                </Text>
-                <Text size="sm" c="var(--ink-2)" fw={600} className="tnum" mt={2}>
-                  {fact}
-                </Text>
-              </div>
-            ))}
-          </div>
+        {!cache.error && (
+          <FigureStrip
+            flush
+            loading={!cache.data}
+            figures={[
+              {
+                label: t`Posters`,
+                value: cache.data ? bytes(cache.data.usage.coverBytes, t`Missing`) : '',
+                zero: cache.data?.usage.coverBytes === 0,
+              },
+              {
+                label: t`Thumbnails`,
+                value: cache.data ? bytes(cache.data.usage.thumbnailBytes, t`Missing`) : '',
+                zero: cache.data?.usage.thumbnailBytes === 0,
+              },
+              { label: t`Missing posters`, value: cache.data?.usage.coversMissing ?? 0, tone: 'warn' },
+            ]}
+          />
         )}
-        <Group gap="xs">
+        <Group gap="xs" mt="md">
           <Button
             variant="default"
             loading={rebuild.isPending || cache.data?.status.running}
@@ -4209,7 +4193,6 @@ function CachePanel() {
             <Trans>Backup and cache tools</Trans>
           </Button>
         </Group>
-      </Group>
       {(cache.error ?? rebuild.error) && (
         <Note tone="danger" role="alert" mt>
           {(cache.error ?? rebuild.error)?.message}

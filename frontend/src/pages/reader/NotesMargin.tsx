@@ -14,6 +14,8 @@ import { useAuthorLabel } from '../../components/notes/useAuthorLabel'
 import { useNotesWorkspace, type NotesWorkspace } from '../../components/notes/useNotesWorkspace'
 import { IconChevronRight, IconLock, IconMessages, IconPlus, IconUsers } from '../../lib/icons'
 import { OVERLAY_Z } from './overlayZ'
+import { Note } from '../../components/ui/Note'
+import { markShownInline } from '../../lib/inlineErrors'
 
 const LazyNotesPanelBody = retryableLazy(() =>
   import('../../components/notes/NotesPanel').then((m) => ({ default: m.NotesPanelBody })),
@@ -548,7 +550,33 @@ export default function NotesMargin({
     return () => resize.disconnect()
   })
 
-  if (workspace.notes.data === undefined) return null
+  if (workspace.notes.data === undefined) {
+    // Pending stays empty: the margin has no fixed shape to hold. A failure says so where the tabs sit.
+    if (!workspace.notes.isError || workspace.unavailable) return null
+    markShownInline(workspace.notes.error)
+    return (
+      <div className="notes-page-tabs notes-surface">
+        <div className="notes-load-failed">
+          <Note
+            tone="danger"
+            role="alert"
+            action={
+              <Button
+                size="compact-xs"
+                variant="default"
+                loading={workspace.notes.isFetching}
+                onClick={() => void workspace.notes.refetch()}
+              >
+                <Trans>Retry</Trans>
+              </Button>
+            }
+          >
+            <Trans>Couldn't load the notes on this chapter.</Trans>
+          </Note>
+        </div>
+      </div>
+    )
+  }
 
   if (!roomy) {
     const tabbed = (vertical ? [page] : shownPages).filter((p) => (byPage.get(p)?.length ?? 0) > 0)

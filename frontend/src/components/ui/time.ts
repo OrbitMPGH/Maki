@@ -30,6 +30,11 @@ function formatter(style: Intl.RelativeTimeFormatStyle): Intl.RelativeTimeFormat
   return format
 }
 
+/** "yesterday" in the interface language. */
+export function yesterday(): string {
+  return formatter('long').format(-1, 'day')
+}
+
 /**
  * "3 minutes ago", "yesterday", "2 months ago" - for feeds where the exact timestamp is noise.
  *

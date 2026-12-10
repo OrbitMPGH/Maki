@@ -51,6 +51,22 @@ export const Default: Story = {
   },
 }
 
+/** The summary polls apart from the list; a stale one never makes the strip say fewer than the rows. */
+export const StripNeverUndercountsTheRows: Story = {
+  parameters: {
+    msw: [http.get(api('/queue/summary'), () => HttpResponse.json({ active: 0, awaitingImport: 0, failed: 0 }))],
+  },
+  play: async ({ canvasElement }) => {
+    const figure = (label: string) =>
+      [...canvasElement.querySelectorAll('.figure-strip-item')].find((cell) => cell.querySelector('.figure-strip-l')?.textContent === label)
+        ?.querySelector('.figure-strip-n')?.textContent
+    const failed = String(queueItems.filter((q) => q.status === 'Failed').length)
+    const review = String(queueItems.filter((q) => q.status === 'AwaitingImport').length)
+    await waitFor(() => expect(figure('Failed')).toBe(failed))
+    await expect(figure('Needs review')).toBe(review)
+  },
+}
+
 export const EmptyQueue: Story = {
   parameters: {
     msw: [

@@ -5372,13 +5372,6 @@ button.site-chip:hover {
     padding: 12px 20px;
   }
 }
-.auth-error {
-  padding: 9px 12px;
-  border-radius: var(--radius-control);
-  background: var(--danger-soft);
-  color: var(--danger);
-  font-size: var(--type-body);
-}
 @keyframes auth-panel-in {
   from {
     opacity: 0;
@@ -8229,10 +8222,6 @@ a.empty-shelf-slot:hover .empty-shelf-cover {
 .series-reading-figures {
   margin-top: var(--mantine-spacing-sm);
   border-bottom: 1px solid var(--hairline);
-}
-.series-reading-figures > .figure-strip-item {
-  padding-inline: 0 1.1rem;
-  box-shadow: none;
 }
 .series-reading-timeline {
   margin-top: var(--mantine-spacing-md);
@@ -11670,10 +11659,6 @@ tr:hover .mono-value-copy {
   color: var(--ok);
   background: var(--ok-soft);
 }
-.figure-strip-delta[data-tone='down'] {
-  color: var(--danger-fg);
-  background: var(--danger-soft);
-}
 /* A graphic in its own column, beside both the value and the label. */
 .figure-strip-item[data-mark] {
   grid-template-columns: auto minmax(0, 1fr);
@@ -15053,7 +15038,7 @@ button.import-plan-folder-head:hover {
 }
 .scrobble-log-line {
   display: grid;
-  grid-template-columns: 10.5rem 22px minmax(0, 1fr);
+  grid-template-columns: 6.5rem 22px minmax(0, 1fr);
   align-items: center;
   gap: 2px 12px;
   padding: 5px var(--mantine-spacing-md);

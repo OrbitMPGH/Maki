@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import { Text, Title } from '@mantine/core'
 import { getInitialize } from '../../api/client'
 import { IconBrandMark, type BrandMood } from '../IconBrandMark'
+import { Callout } from '../ui/Callout'
 
 /** Accent strength of each shape in the band: fixed, so the art is the same on every visit. */
 const SHAPES = Array.from({ length: 50 }, (_, i) => 10 + ((i * 37) % 62))
@@ -212,11 +213,11 @@ function MoodMark({ mood }: { mood: BrandMood }) {
   )
 }
 
-/** The one error shape both auth screens use: a slab, not a Mantine Alert with its own palette. */
+/** A failed sign-in or setup, in the app's one error shape. */
 export function AuthError({ children }: { children: ReactNode }) {
   return (
-    <Text role="alert" className="auth-error">
+    <Callout tone="danger" role="alert">
       {children}
-    </Text>
+    </Callout>
   )
 }

@@ -268,12 +268,12 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
                     zero: summary.liked + summary.disliked === 0,
                     value: (
                       <>
-                        <Text span inherit c="var(--ok)" className="taste-thumb">
+                        <Text span inherit c={summary.liked > 0 ? 'var(--ok)' : 'var(--ink-4)'} className="taste-thumb">
                           <IconThumbUp size="0.85em" aria-hidden />
                           {summary.liked}
                         </Text>
                         <Text span inherit c="var(--ink-3)" mx={8}>/</Text>
-                        <Text span inherit c="var(--danger)" className="taste-thumb">
+                        <Text span inherit c={summary.disliked > 0 ? 'var(--danger)' : 'var(--ink-4)'} className="taste-thumb">
                           <IconThumbDown size="0.85em" aria-hidden />
                           {summary.disliked}
                         </Text>
