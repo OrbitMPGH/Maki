@@ -9,10 +9,6 @@ import {
 } from 'react'
 import { MantineThemeProvider, type MantineThemeOverride, type PortalProps } from '@mantine/core'
 import { matchPath, Route, Routes, useLocation, type Location } from 'react-router-dom'
-// Home and Library stay eagerly imported: "/" resolves to one of the two on every cold load
-// (StartPageRedirect), so splitting them would only add a round trip to the first paint.
-import HomePage from '../../pages/HomePage'
-import LibraryPage from '../../pages/LibraryPage'
 
 type Key = 'home' | 'library' | 'discover'
 
@@ -104,28 +100,55 @@ function KeptSlot({
  * portals while the page is away, and `patches/@mantine+core+*.patch` settles any interrupted
  * transition before paint when the page shows again.
  */
-export function KeptPages({ homeEnabled, Discover }: { homeEnabled: boolean; Discover: ComponentType }) {
+const EmptyRoute = () => null
+
+const MAX_KEPT_PAGES = 2
+
+export function KeptPages({
+  homeEnabled,
+  Home = EmptyRoute,
+  Library = EmptyRoute,
+  Discover,
+}: {
+  homeEnabled: boolean
+  Home?: ComponentType
+  Library?: ComponentType<{ scope?: 'archived' }>
+  Discover: ComponentType
+}) {
   const location = useLocation()
   const [kept, setKept] = useState<Partial<Record<Key, Location>>>({})
+  const [order, setOrder] = useState<Key[]>([])
   const pages = useMemo<Record<Key, Kept>>(
     () => ({
-      home: { paths: ['/home'], routes: <Route path="/home" element={<HomePage />} /> },
+      home: { paths: ['/home'], routes: <Route path="/home" element={<Home />} /> },
       library: {
         paths: ['/library', '/library/archived'],
         routes: (
           <>
-            <Route path="/library" element={<LibraryPage />} />
-            <Route path="/library/archived" element={<LibraryPage scope="archived" />} />
+            <Route path="/library" element={<Library />} />
+            <Route path="/library/archived" element={<Library scope="archived" />} />
           </>
         ),
       },
       discover: { paths: ['/discover/:tab?'], routes: <Route path="/discover/:tab?" element={<Discover />} /> },
     }),
-    [Discover],
+    [Home, Library, Discover],
   )
   const current = KEYS.find((key) => matches(pages[key], location.pathname) && (key !== 'home' || homeEnabled))
-  if (current && kept[current] !== location) setKept({ ...kept, [current]: location })
-  else if (!homeEnabled && kept.home) setKept({ ...kept, home: undefined })
+  if (current) {
+    const nextOrder = order[order.length - 1] === current ? order : [...order.filter((k) => k !== current), current].slice(-MAX_KEPT_PAGES)
+    if (kept[current] !== location || nextOrder !== order) {
+      const nextKept: Partial<Record<Key, Location>> = {}
+      for (const k of nextOrder) {
+        nextKept[k] = k === current ? location : kept[k]
+      }
+      setKept(nextKept)
+      if (nextOrder !== order) setOrder(nextOrder)
+    }
+  } else if (!homeEnabled && kept.home) {
+    setKept({ ...kept, home: undefined })
+    setOrder(order.filter((k) => k !== 'home'))
+  }
 
   return KEYS.map((key) => {
     const at = key === current ? location : kept[key]

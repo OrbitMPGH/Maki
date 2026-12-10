@@ -31,7 +31,7 @@ export const appHistory = UNSAFE_createBrowserHistory({ v5Compat: true })
 
 // A lazy route can hold the commit back while its chunk loads, and the series poster waits on its
 // data. Past this the transition gives up waiting and the new page arrives whenever it is ready.
-const COMMIT_TIMEOUT_MS = 180
+const COMMIT_TIMEOUT_MS = 120
 
 const disabled = () => !motionEnabled('pageTransitions') || prefersReducedMotion()
 
@@ -422,7 +422,8 @@ async function reveal(
   leaving: string | null,
   release: ((fade: boolean) => void) | null,
 ) {
-  const settled = settleLayout()
+  const needsCoverLayout = Boolean(from && release)
+  const settled = needsCoverLayout ? settleLayout() : 0
   // ScrollMemory's restore runs in the commit's passive effects, and the landing spot depends on it.
   await tick()
   if (from && release) {
@@ -444,7 +445,7 @@ async function reveal(
       flight.start()
     } else release(true)
   }
-  requestAnimationFrame(() => requestAnimationFrame(() => unsettleLayout(settled)))
+  if (settled) requestAnimationFrame(() => requestAnimationFrame(() => unsettleLayout(settled)))
 }
 
 /**
@@ -578,7 +579,8 @@ appHistory.listen = (listener) =>
           skipped = true
           return
         }
-        settled = settleLayout()
+        const needsCoverLayout = Boolean(outgoing && (opening || leaving))
+        if (needsCoverLayout) settled = settleLayout()
         // Lets the commit's passive effects run first, ScrollMemory's restore among them, so the
         // new page is captured where it will sit.
         await tick()
@@ -631,7 +633,7 @@ appHistory.listen = (listener) =>
       if (activeTransition === transition) activeTransition = null
       releaseTint()
       // A couple of frames past the capture, so every rail has been laid out once and remembers it.
-      requestAnimationFrame(() => requestAnimationFrame(() => unsettleLayout(settled)))
+      if (settled) requestAnimationFrame(() => requestAnimationFrame(() => unsettleLayout(settled)))
     }
     transition.finished.then(finishTransition, finishTransition)
   })
