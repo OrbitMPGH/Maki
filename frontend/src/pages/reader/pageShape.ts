@@ -154,15 +154,26 @@ const PROBE_DEADLINE_MS = 2500
 
 const guesses = new Map<string, boolean>()
 
+function probeKey(urls: string[], from: number): { sample: string[]; key: string } {
+  const start = Math.max(0, Math.min(from, urls.length - PROBE_PAGES))
+  const sample = urls.slice(start, start + PROBE_PAGES)
+  return { sample, key: sample.join('|') }
+}
+
+/** Synchronous cache lookup for `probeWebtoon`, so revisits never flash a skeleton. */
+export function peekWebtoonGuess(urls: string[], from: number): boolean | undefined {
+  const { sample, key } = probeKey(urls, from)
+  if (sample.length === 0) return false
+  return guesses.get(key)
+}
+
 /**
  * Whether a chapter looks like a webtoon: most of a few sampled pages are very tall. Sets `src`
  * directly so browsers report `naturalWidth` as soon as image headers arrive (without waiting for
  * full body downloads on slow connections), checking headers on animation frames and load/error.
  */
 export function probeWebtoon(urls: string[], from: number, signal: AbortSignal): Promise<boolean> {
-  const start = Math.max(0, Math.min(from, urls.length - PROBE_PAGES))
-  const sample = urls.slice(start, start + PROBE_PAGES)
-  const key = sample.join('|')
+  const { sample, key } = probeKey(urls, from)
   const known = guesses.get(key)
   if (known !== undefined) return Promise.resolve(known)
   if (sample.length === 0) return Promise.resolve(false)
@@ -200,10 +211,20 @@ export function probeWebtoon(urls: string[], from: number, signal: AbortSignal):
     const check = () => {
       if (done) return
       frame = 0
+      let sized = 0
+      let tall = 0
       for (const image of images) {
         if (image.naturalWidth > 0 || image.complete) settled.add(image)
+        if (image.naturalWidth > 0) {
+          sized++
+          if (image.naturalHeight / image.naturalWidth >= TALL_RATIO) tall++
+        }
       }
-      if (settled.size >= images.length) {
+      // Resolve early once the remaining unsettled images cannot flip the majority verdict.
+      const remaining = images.length - settled.size
+      const guaranteedTall = tall * 2 > images.length
+      const guaranteedNotTall = sized > 0 && (tall + remaining) * 2 <= images.length
+      if (settled.size >= images.length || guaranteedTall || guaranteedNotTall) {
         computeAndFinish(true)
         return
       }

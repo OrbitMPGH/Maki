@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { useLingui } from '@lingui/react/macro'
-import { useStripPlace, type StripTracker } from './stripPosition'
+import type { StripTracker } from './stripPosition'
 
 export interface ProgressRailProps {
   tracker: StripTracker
@@ -26,16 +26,49 @@ function clamp01(value: number): number {
  * hidden it is a hairline that takes no touches (a mouse can still hover it open); with them up it
  * can be dragged, and the strip follows the drag.
  */
-export default function ProgressRail({ tracker, count, first = 0, active, strip, onHold }: ProgressRailProps) {
+export default memo(function ProgressRail({ tracker, count, first = 0, active, strip, onHold }: ProgressRailProps) {
   const { t } = useLingui()
-  const place = useStripPlace(tracker)
+  const railRef = useRef<HTMLDivElement>(null)
   const track = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<number | null>(null)
   const [hover, setHover] = useState(false)
+  const [trackedPage, setTrackedPage] = useState(() => {
+    const p = tracker.get()
+    return p ? p.page - first : 0
+  })
+  const progressRef = useRef(tracker.get()?.progress ?? 0)
+  const needsPageState = active || hover || drag !== null
+  const needsPageRef = useRef(needsPageState)
+  needsPageRef.current = needsPageState
 
-  const progress = drag ?? place?.progress ?? 0
-  const page = place ? place.page - first : 0
-  const shownPage = drag !== null ? Math.min(count - 1, Math.floor(drag * count)) : page
+  // Update `--rail-progress` directly on the DOM node during scroll so scrolling never triggers
+  // React re-renders of the rail; only sync `trackedPage` when ARIA or the bubble is visible.
+  useEffect(() => {
+    const sync = () => {
+      const place = tracker.get()
+      const nextProgress = place?.progress ?? 0
+      progressRef.current = nextProgress
+      if (drag === null && railRef.current) {
+        railRef.current.style.setProperty('--rail-progress', `${nextProgress * 100}%`)
+      }
+      if (needsPageRef.current) {
+        const nextPage = place ? place.page - first : 0
+        setTrackedPage((prev) => (prev === nextPage ? prev : nextPage))
+      }
+    }
+    sync()
+    return tracker.subscribe(sync)
+  }, [tracker, first, drag])
+
+  useEffect(() => {
+    if (!needsPageState) return
+    const place = tracker.get()
+    const nextPage = place ? place.page - first : 0
+    setTrackedPage((prev) => (prev === nextPage ? prev : nextPage))
+  }, [needsPageState, tracker, first])
+
+  const progress = drag ?? progressRef.current
+  const shownPage = drag !== null ? Math.min(count - 1, Math.floor(drag * count)) : trackedPage
 
   const at = (clientY: number) => {
     const rect = track.current?.getBoundingClientRect()
@@ -65,6 +98,7 @@ export default function ProgressRail({ tracker, count, first = 0, active, strip,
 
   return (
     <div
+      ref={railRef}
       className="reader-rail"
       data-active={active || undefined}
       data-dragging={drag !== null || undefined}
@@ -125,4 +159,4 @@ export default function ProgressRail({ tracker, count, first = 0, active, strip,
       </div>
     </div>
   )
-}
+})

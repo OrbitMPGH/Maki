@@ -49,7 +49,7 @@ import PagedView from './PagedView'
 import PageStrip from './PageStrip'
 import ReaderToolbar from './ReaderToolbar'
 import { OVERLAY_Z } from './overlayZ'
-import { probeWebtoon } from './pageShape'
+import { peekWebtoonGuess, probeWebtoon } from './pageShape'
 import { BACKGROUNDS, enhanceFor, toneFilter, useReaderPrefs, type ReaderPrefs } from './prefs'
 import { effectiveEnhanceMethod } from './enhanceMethods'
 import { usePageUrls, usePreload, useWarmChapter } from './usePageUrls'
@@ -131,16 +131,18 @@ const MAX_STRIP_HISTORY = 64
  * False whenever detection does not apply, so nothing waits on it.
  */
 function useWebtoonGuess(urls: string[], active: boolean, from: number): boolean | undefined {
+  const cached = active && urls.length > 0 ? peekWebtoonGuess(urls, from) : undefined
   const [guess, setGuess] = useState<{ urls: string[]; webtoon: boolean } | null>(null)
   useEffect(() => {
-    if (!active || urls.length === 0) return
+    if (!active || urls.length === 0 || cached !== undefined) return
     const controller = new AbortController()
     void probeWebtoon(urls, from, controller.signal).then((webtoon) => {
       if (!controller.signal.aborted) setGuess({ urls, webtoon })
     })
     return () => controller.abort()
-  }, [urls, active, from])
+  }, [urls, active, from, cached])
   if (!active) return false
+  if (cached !== undefined) return cached
   return guess?.urls === urls ? guess.webtoon : undefined
 }
 
