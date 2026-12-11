@@ -20,7 +20,8 @@ public sealed class CoreIdleCleanup(
     Func<bool>? clearSqlitePools = null,
     Func<bool>? isBackgroundBusy = null,
     Func<long?>? readTrimmableBytes = null,
-    Action? resetUpscalePools = null)
+    Action? resetUpscalePools = null,
+    Func<long>? readManagedHeapBytes = null)
 {
     /// <summary>Minimum interval between background-triggered SQLite pool clears or lightweight trims.</summary>
     internal static readonly TimeSpan BackgroundTrimCooldown = TimeSpan.FromMinutes(2);
@@ -47,8 +48,9 @@ public sealed class CoreIdleCleanup(
         var artifactOrQueryCollect = collectRequested
             || (coreEnabled && !backgroundBusy && httpQuiet && designTimeEvicted);
 
+        var readHeap = readManagedHeapBytes ?? (() => GC.GetTotalMemory(forceFullCollection: false));
         var lastHeap = Volatile.Read(ref _lastCollectedHeapBytes);
-        var currentHeap = GC.GetTotalMemory(forceFullCollection: false);
+        var currentHeap = readHeap();
         var backgroundHeapGrew = coreEnabled && !backgroundBusy && httpQuiet
             && lastHeap > 0
             && currentHeap - lastHeap >= IdleManagedGrowthThresholdBytes;
@@ -59,11 +61,11 @@ public sealed class CoreIdleCleanup(
         if (canTouchSqlitePool)
         {
             var clearPools = clearSqlitePools ?? SqlitePragmaInterceptor.ClearIdlePools;
-            if (coreCleanupCandidate || artifactOrQueryCollect)
+            if (coreCleanupCandidate || artifactOrQueryCollect || backgroundHeapGrew)
             {
                 sqlitePoolsCleared = clearPools();
             }
-            else if ((SqlitePragmaInterceptor.HandlesConfiguredSinceClear > 1 || backgroundHeapGrew)
+            else if (SqlitePragmaInterceptor.HandlesConfiguredSinceClear > 1
                 && (activity is null || activity.TryClaimBackgroundTrim(BackgroundTrimCooldown)))
             {
                 sqlitePoolsCleared = clearPools();
@@ -80,8 +82,7 @@ public sealed class CoreIdleCleanup(
             (resetUpscalePools ?? UpscaleDetector.ResetPools)();
         }
 
-        var backgroundIdleCollect = backgroundHeapGrew
-            && (backgroundTrimClaimed || activity is null || activity.TryClaimBackgroundTrim(BackgroundTrimCooldown));
+        var backgroundIdleCollect = backgroundHeapGrew;
 
         if (artifactOrQueryCollect || coreIdleCollect || backgroundIdleCollect)
         {
@@ -106,11 +107,11 @@ public sealed class CoreIdleCleanup(
                 (collect ?? NativeHeap.CollectAndTrim)();
             }
 
-            Volatile.Write(ref _lastCollectedHeapBytes, GC.GetTotalMemory(forceFullCollection: false));
+            Volatile.Write(ref _lastCollectedHeapBytes, readHeap());
             return (true, sqlitePoolsCleared);
         }
 
-        if (lastHeap == 0)
+        if (lastHeap == 0 || currentHeap < lastHeap)
         {
             Volatile.Write(ref _lastCollectedHeapBytes, currentHeap);
         }
