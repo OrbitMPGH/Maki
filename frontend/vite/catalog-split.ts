@@ -12,7 +12,18 @@ import {
   getCatalogs,
 } from '@lingui/cli/api'
 
-export type CatalogSlice = 'core' | 'settings' | 'stats' | 'health' | 'ops' | 'discover' | 'glossary'
+export type CatalogSlice =
+  | 'core'
+  | 'settings'
+  | 'stats'
+  | 'health'
+  | 'ops'
+  | 'discover'
+  | 'glossary'
+  | 'series'
+  | 'reader'
+  | 'activity'
+  | 'setup'
 
 const VALID_SLICES = new Set<CatalogSlice>([
   'core',
@@ -22,6 +33,10 @@ const VALID_SLICES = new Set<CatalogSlice>([
   'ops',
   'discover',
   'glossary',
+  'series',
+  'reader',
+  'activity',
+  'setup',
 ])
 
 // Maps a PO `#: src/...` source path to a lazy catalog slice, or `core` if it can render during boot
@@ -77,6 +92,40 @@ function sliceForOrigin(file: string): CatalogSlice {
     (norm.startsWith('src/pages/discover/') && norm !== 'src/pages/discover/SignalStatus.tsx')
   ) {
     return 'discover'
+  }
+  if (
+    norm === 'src/pages/SeriesDetailPage.tsx' ||
+    norm === 'src/components/SourceMappingsSection.tsx' ||
+    norm === 'src/components/SourceCompareModal.tsx' ||
+    norm === 'src/components/RelinkFilesModal.tsx' ||
+    norm === 'src/components/ManageSourcesModal.tsx' ||
+    norm === 'src/components/SeriesFilesSection.tsx'
+  ) {
+    return 'series'
+  }
+  if (
+    (norm.startsWith('src/pages/reader/') &&
+      norm !== 'src/pages/reader/TapZoneSettings.tsx' &&
+      norm !== 'src/pages/reader/prefs.ts') ||
+    norm.startsWith('src/components/reader/')
+  ) {
+    return 'reader'
+  }
+  if (
+    norm === 'src/pages/ActivityPage.tsx' ||
+    norm === 'src/components/ImportReviewModal.tsx'
+  ) {
+    return 'activity'
+  }
+  if (
+    norm === 'src/components/SetupWizard.tsx' ||
+    norm === 'src/pages/SetupAccountPage.tsx' ||
+    norm === 'src/pages/LoginPage.tsx' ||
+    norm === 'src/auth/OfflineStartPage.tsx' ||
+    norm === 'src/pages/MetadataGatePage.tsx' ||
+    norm === 'src/components/auth/AuthFrame.tsx'
+  ) {
+    return 'setup'
   }
 
   return 'core'

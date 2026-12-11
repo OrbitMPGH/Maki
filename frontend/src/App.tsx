@@ -17,6 +17,7 @@ import {
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
+  useAnnouncements,
   useHealth,
   useMetadataSettings,
   useSetupStatus,
@@ -26,12 +27,8 @@ import { usePrefetchRoutesDataOnHover } from './api/bundles'
 import { usePendingRequestCount } from './api/requests'
 import { useLiveEvents } from './api/signalr'
 import { AuthProvider, useAuth } from './auth/AuthProvider'
-import { LoginPage } from './pages/LoginPage'
-import { OfflineStartPage } from './auth/OfflineStartPage'
 import { OfflineBanner } from './components/OfflineBanner'
 import { OfflineSync } from './pwa/OfflineSync'
-import { SetupAccountPage } from './pages/SetupAccountPage'
-import MetadataGatePage from './pages/MetadataGatePage'
 import { CommandPaletteTrigger } from './components/CommandPaletteTrigger'
 import { loadCommandPalette } from './components/commandPaletteChunk'
 import { LazyBoundary, LazyOverlay } from './components/LazyOverlay'
@@ -41,8 +38,6 @@ import { NotificationBell } from './components/NotificationBell'
 import { ActivityButton } from './components/ActivityButton'
 import MetadataDumpProgress from './components/MetadataDumpProgress'
 import SidebarFooter from './components/layout/SidebarFooter'
-import LanguageAnnouncementModal from './components/LanguageAnnouncementModal'
-import AppearanceAnnouncementModal from './components/AppearanceAnnouncementModal'
 import { NavHistoryProvider, ScrollMemory } from './lib/navHistory'
 import { TipLayer } from './components/ui/TipLayer'
 import { EmptyState } from './components/ui/EmptyState'
@@ -71,10 +66,49 @@ import { useShortcut } from './lib/shortcuts'
 // Discover are the two largest pages in the app, and none of which someone landing on Home needs.
 // Each chunk loads when a link to it is hovered, focused or touched; the series page and the reader,
 // opened from covers all over the app and often by script, also load once the app is idle.
+const loadHomePage = () =>
+  Promise.all([import('./pages/HomePage'), import('./styles/home.css'), import('./styles/hero-views.css')]).then(([m]) => m)
+if (
+  typeof window !== 'undefined' &&
+  (window.location.pathname === '/' ||
+    window.location.pathname === '/home' ||
+    window.location.pathname === '/home/')
+) {
+  void loadHomePage().catch(() => {})
+}
+const HomePage = lazyRoute(loadHomePage, '/home')
+const LibraryPage = lazyRoute(
+  () => Promise.all([import('./pages/LibraryPage'), import('./styles/library.css')]).then(([m]) => m),
+  '/library',
+)
+const LoginPage = retryableLazy(() =>
+  Promise.all([import('./pages/LoginPage'), ensureCatalogGroup('setup').catch(() => {})]).then(([m]) => ({
+    default: m.LoginPage,
+  })),
+)
+const OfflineStartPage = retryableLazy(() =>
+  Promise.all([import('./auth/OfflineStartPage'), ensureCatalogGroup('setup').catch(() => {})]).then(([m]) => ({
+    default: m.OfflineStartPage,
+  })),
+)
+const SetupAccountPage = retryableLazy(() =>
+  Promise.all([import('./pages/SetupAccountPage'), ensureCatalogGroup('setup').catch(() => {})]).then(([m]) => ({
+    default: m.SetupAccountPage,
+  })),
+)
+const MetadataGatePage = retryableLazy(() =>
+  Promise.all([import('./pages/MetadataGatePage'), ensureCatalogGroup('setup').catch(() => {})]).then(([m]) => m),
+)
+const LanguageAnnouncementModal = retryableLazy(() => import('./components/LanguageAnnouncementModal'))
+const AppearanceAnnouncementModal = retryableLazy(() => import('./components/AppearanceAnnouncementModal'))
+
 const SeriesDetailPage = lazyRoute(
   () =>
     Promise.all([
       import('./pages/SeriesDetailPage'),
+      import('./styles/series.css'),
+      import('./styles/hero-views.css'),
+      ensureCatalogGroup('series').catch(() => {}),
       ensureCatalogGroup('glossary').catch(() => {}),
       ensureCatalogGroup('ops').catch(() => {}),
     ]).then(([m]) => m),
@@ -89,7 +123,16 @@ const CreatorPage = lazyRoute(
   () => Promise.all([import('./pages/CreatorPage'), ensureCatalogGroup('glossary').catch(() => {})]).then(([m]) => m),
   '/creator/',
 )
-const ActivityPage = lazyRoute(() => import('./pages/ActivityPage'), '/activity', { idle: 'later' })
+const ActivityPage = lazyRoute(
+  () =>
+    Promise.all([
+      import('./pages/ActivityPage'),
+      import('./styles/activity.css'),
+      ensureCatalogGroup('activity').catch(() => {}),
+    ]).then(([m]) => m),
+  '/activity',
+  { idle: 'later' },
+)
 const RequestsPage = lazyRoute(() => import('./pages/RequestsPage'), '/requests')
 const DiscoverPage = lazyRoute(
   () =>
@@ -106,7 +149,7 @@ const ImportPage = lazyRoute(
   '/import',
 )
 const ScrobblePage = lazyRoute(
-  () => Promise.all([import('./pages/ScrobblePage'), ensureCatalogGroup('ops')]).then(([m]) => m),
+  () => Promise.all([import('./pages/ScrobblePage'), import('./styles/scrobble.css'), ensureCatalogGroup('ops')]).then(([m]) => m),
   '/scrobble',
 )
 const StatsPage = lazyRoute(
@@ -130,11 +173,23 @@ const PageConversionWizardPage = lazyRoute(
     Promise.all([import('./pages/PageConversionWizardPage'), ensureCatalogGroup('settings')]).then(([m]) => m),
   '/settings/page-conversion',
 )
-const ReaderPage = lazyRoute(() => import('./pages/reader/ReaderPage'), '/read/', { idle: true })
+const ReaderPage = lazyRoute(
+  () =>
+    Promise.all([
+      import('./pages/reader/ReaderPage'),
+      ensureCatalogGroup('reader').catch(() => {}),
+    ]).then(([m]) => m),
+  '/read/',
+  { idle: true },
+)
 
 const CommandPaletteModal = retryableLazy(() => loadCommandPalette().then((m) => ({ default: m.CommandPaletteModal })))
 const SetupWizard = retryableLazy(() =>
-  Promise.all([import('./components/SetupWizard'), ensureCatalogGroup('settings').catch(() => {})]).then(([m]) => m),
+  Promise.all([
+    import('./components/SetupWizard'),
+    ensureCatalogGroup('settings').catch(() => {}),
+    ensureCatalogGroup('setup').catch(() => {}),
+  ]).then(([m]) => m),
 )
 
 const NAV_COLLAPSED_KEY = 'sidebar-collapsed'
@@ -266,11 +321,19 @@ function AuthGate() {
   }
 
   if (setupNeeded) {
-    return <SetupAccountPage />
+    return (
+      <Suspense fallback={<RouteFallback />}>
+        <SetupAccountPage />
+      </Suspense>
+    )
   }
 
   if (!me) {
-    return offline ? <OfflineStartPage /> : <LoginPage />
+    return (
+      <Suspense fallback={<RouteFallback />}>
+        {offline ? <OfflineStartPage /> : <LoginPage />}
+      </Suspense>
+    )
   }
 
   // The reader owns the whole viewport, so it renders outside the AppShell rather than inside
@@ -327,7 +390,11 @@ function MetadataGate({ children }: { children: ReactNode }) {
   if (pathname.startsWith('/read/')) return children
   if (isAdmin && setup === undefined) return <RouteFallback />
   if (isAdmin && (!setup?.completed || openToAdminsWithoutDump(pathname))) return children
-  return <MetadataGatePage />
+  return (
+    <Suspense fallback={<RouteFallback />}>
+      <MetadataGatePage />
+    </Suspense>
+  )
 }
 
 function LiveEvents() {
@@ -471,6 +538,11 @@ function AppShellRoutes() {
   const burgerRef = useRef<HTMLButtonElement>(null)
   const { viewportRef: navViewportRef, more: navMore, update: updateNavMore } = useScrollMore()
   const { data: setup } = useSetupStatus()
+  const { data: announcements } = useAnnouncements()
+  const [langAnnounced, setLangAnnounced] = useState(false)
+  const [appearanceAnnounced, setAppearanceAnnounced] = useState(false)
+  if (announcements?.language && !langAnnounced) setLangAnnounced(true)
+  if (announcements?.appearance && !appearanceAnnounced) setAppearanceAnnounced(true)
   const { data: metadata, isError: metadataFailed } = useMetadataSettings()
   const { data: ui } = useUiSettings()
   const { can, singleUser } = useAuth()
@@ -762,7 +834,7 @@ function AppShellRoutes() {
             nav and header standing. */}
         <RouteErrorBoundary>
         <Suspense fallback={<RouteFallback />}>
-          <KeptPages homeEnabled={homeEnabled} Discover={DiscoverPage} />
+          <KeptPages homeEnabled={homeEnabled} Home={HomePage} Library={LibraryPage} Discover={DiscoverPage} />
           <Routes>
             <Route
               path="/"
@@ -834,8 +906,16 @@ function AppShellRoutes() {
       )}
       {/* Only once the instance is past first-run: the wizard owns the screen while it is up, and
           nobody being handed a brand-new Maki needs to be told what changed in it. */}
-      {setup?.completed && <LanguageAnnouncementModal />}
-      {setup?.completed && <AppearanceAnnouncementModal />}
+      {setup?.completed && langAnnounced && (
+        <Suspense fallback={null}>
+          <LanguageAnnouncementModal />
+        </Suspense>
+      )}
+      {setup?.completed && appearanceAnnounced && (
+        <Suspense fallback={null}>
+          <AppearanceAnnouncementModal />
+        </Suspense>
+      )}
       {/* Owns a toast, not a piece of the page, so it sits outside Main and renders nothing. */}
       {isAdmin && <MetadataDumpProgress quiet={!setup?.completed} />}
       <TipLayer />

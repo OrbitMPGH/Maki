@@ -203,7 +203,7 @@ public class OnnxPageUpscalerTests : OnnxPageUpscalerTestBase
         var span = _catalog.Get(UpscaleModelId.SpanS);
         var maki = _catalog.Get(UpscaleModelId.Maki2x);
 
-        Assert.Equal(6, OnnxPageUpscaler.MaxWorkers(tile, span));
+        Assert.Equal(2, OnnxPageUpscaler.MaxWorkers(tile, span));
         Assert.Equal(20, OnnxPageUpscaler.MaxWorkers(tile, maki));
         Assert.Equal(18, OnnxPageUpscaler.MaxWorkers(tile, maki, openVino: true));
         Assert.Equal(1, OnnxPageUpscaler.MaxWorkers(tile with { ContextWidth = 4000, ContextHeight = 4000 }, span));
@@ -220,10 +220,10 @@ public class OnnxPageUpscalerTests : OnnxPageUpscalerTestBase
         Assert.Equal(1, maki10.IntraOpThreads);
 
         var esrgan6 = OnnxPageUpscaler.TuneOnnxCpuChoice(EngineChoice.OnnxRuntime, esrgan, threads: 6);
-        Assert.Equal(1, esrgan6.IntraOpThreads);
+        Assert.Equal(3, esrgan6.IntraOpThreads);
 
         var esrgan8 = OnnxPageUpscaler.TuneOnnxCpuChoice(EngineChoice.OnnxRuntime, esrgan, threads: 8);
-        Assert.Equal(3, esrgan8.IntraOpThreads);
+        Assert.Equal(4, esrgan8.IntraOpThreads);
 
         var esrgan10 = OnnxPageUpscaler.TuneOnnxCpuChoice(EngineChoice.OnnxRuntime, esrgan, threads: 10);
         Assert.Equal(5, esrgan10.IntraOpThreads);
@@ -948,7 +948,7 @@ public sealed class OnnxPageUpscalerJxlStreamTests : OnnxPageUpscalerTestBase
         var tuned = multi.Run(source, info, threads: 8, luma: false, CancellationToken.None);
 
         var model = Assert.IsType<OnnxTileModel>(multi.LoadedModelOf(UpscaleModelId.RealEsrganAv3, UpscaleEngineKind.OnnxCpu));
-        Assert.Equal(3, model.IntraOpThreads);
+        Assert.Equal(4, model.IntraOpThreads);
         Assert.Equal(baseline.Pixels, tuned.Pixels);
     }
 
@@ -964,7 +964,7 @@ public sealed class OnnxPageUpscalerJxlStreamTests : OnnxPageUpscalerTestBase
 
         upscaler.Run(thin, info, threads: 8, luma: false, CancellationToken.None);
         var model = Assert.IsType<OnnxTileModel>(upscaler.LoadedModelOf(UpscaleModelId.RealEsrganAv3, UpscaleEngineKind.OnnxCpu));
-        Assert.Equal(3, model.IntraOpThreads);
+        Assert.Equal(4, model.IntraOpThreads);
         Assert.True(fullWorkers + (model.IntraOpThreads - 1) <= 8,
             $"Full thin run used {fullWorkers} workers + {model.IntraOpThreads - 1} intra-op pool threads (> 8).");
 
@@ -1573,5 +1573,72 @@ public sealed class OnnxPageUpscalerJxlStreamTests : OnnxPageUpscalerTestBase
         upscaler.ReleaseModel(UpscaleModelId.SpanS);
         Assert.False(upscaler.IsLoaded(UpscaleModelId.SpanS));
         File.Delete(Path.Combine(_configDir, "models", "upscale", "span-s-2x.onnx"));
+    }
+
+    [Fact]
+    public async Task Narrow_background_upscale_acquires_and_disposes_background_memory_lease()
+    {
+        using var upscaler = NewUpscaler();
+        var png = Pattern(40, 40).EncodePng(compression: 1);
+        var acquiredMegabytes = 0;
+        var activeLeases = 0;
+        var disposed = 0;
+        var sawActiveDuringTile = false;
+
+        upscaler.AcquireBackgroundMemory = (mb, _) =>
+        {
+            acquiredMegabytes = mb;
+            Interlocked.Increment(ref activeLeases);
+            return Task.FromResult<IDisposable>(new Lease(() =>
+            {
+                Interlocked.Decrement(ref activeLeases);
+                Interlocked.Increment(ref disposed);
+            }));
+        };
+        upscaler.TileCompleted = _ =>
+        {
+            if (Volatile.Read(ref activeLeases) == 1)
+            {
+                sawActiveDuringTile = true;
+            }
+        };
+
+        var pending = await upscaler.StartAsync(
+            png,
+            UpscaleModelId.SpanS,
+            new UpscaleRun { Narrow = true },
+            CancellationToken.None);
+
+        Assert.Equal(OnnxPageUpscaler.BackgroundMemoryMegabytes, acquiredMegabytes);
+        Assert.True(sawActiveDuringTile);
+        Assert.Equal(0, Volatile.Read(ref activeLeases));
+        Assert.Equal(1, Volatile.Read(ref disposed));
+
+        var result = await pending.FinishAsync(CancellationToken.None);
+        Assert.Equal(UpscaleOutcome.Ready, result.Outcome);
+    }
+
+    [Fact]
+    public async Task Foreground_upscale_does_not_acquire_background_memory_lease()
+    {
+        using var upscaler = NewUpscaler();
+        var png = Pattern(40, 40).EncodePng(compression: 1);
+        var acquired = 0;
+
+        upscaler.AcquireBackgroundMemory = (_, _) =>
+        {
+            Interlocked.Increment(ref acquired);
+            return Task.FromResult<IDisposable>(new Lease(static () => { }));
+        };
+
+        var result = await upscaler.UpscaleAsync(png, UpscaleModelId.SpanS, UpscaleRun.Default, CancellationToken.None);
+
+        Assert.Equal(UpscaleOutcome.Ready, result.Outcome);
+        Assert.Equal(0, Volatile.Read(ref acquired));
+    }
+
+    private sealed class Lease(Action onDispose) : IDisposable
+    {
+        public void Dispose() => onDispose();
     }
 }

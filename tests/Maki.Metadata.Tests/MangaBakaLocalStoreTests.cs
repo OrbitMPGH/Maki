@@ -1557,4 +1557,21 @@ public class MangaBakaLocalStoreTests : IDisposable
             }
         }
     }
+
+    [Fact]
+    public async Task ReleaseDetailCacheIfIdle_respects_idle_window_and_clears_cached_details()
+    {
+        _db.AddSeries(1, "Berserk").BuildSearchIndex();
+        var store = Catalogued();
+
+        Assert.NotNull(await store.GetDetailAsync(1));
+        Assert.Equal(1, store.DetailCacheCount);
+
+        Assert.False(store.ReleaseDetailCacheIfIdle(TimeSpan.FromMinutes(2)));
+        Assert.Equal(1, store.DetailCacheCount);
+
+        Assert.True(store.ReleaseDetailCacheIfIdle(TimeSpan.Zero));
+        Assert.Equal(0, store.DetailCacheCount);
+        Assert.False(store.ReleaseDetailCacheIfIdle(TimeSpan.Zero));
+    }
 }

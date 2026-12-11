@@ -9,7 +9,6 @@ import EnhancedPage from './EnhancedPage'
 import { heldPageUrl, holdPage } from './pageBlobs'
 import { isSoftPage } from '../../lib/enhance/softness'
 import { useCompareKey } from './compareHold'
-import { useLinger } from './useLinger'
 import {
   EnhanceScope,
   enhanceKey,
@@ -254,7 +253,6 @@ function PagedPage({
     return () => cancelAnimationFrame(frame)
   }, [loading])
   const showSkeleton = loading && skeletonArmed
-  const skeletonMounted = useLinger(showSkeleton, reduceMotion() ? 0 : pacedMs(DUR.medium))
 
   const ready = state === 'ready' && image !== null
   const natural = ready ? { width: image.naturalWidth, height: image.naturalHeight } : null
@@ -268,8 +266,8 @@ function PagedPage({
   const reveal = !standby && shouldReveal && state === 'ready'
   return (
     <>
-      {skeletonMounted && !standby && (
-        <div className="reader-page-skeleton" data-leaving={!showSkeleton || undefined} aria-hidden />
+      {showSkeleton && !standby && (
+        <div className="reader-page-skeleton" aria-hidden />
       )}
       {state === 'failed' && !standby && (
         <Stack align="center" gap="xs" onClick={(event) => event.stopPropagation()}>

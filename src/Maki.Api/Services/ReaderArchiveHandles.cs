@@ -29,7 +29,7 @@ namespace Maki.Api.Services;
 /// </summary>
 public sealed class ReaderArchiveHandles(TimeProvider? time = null)
 {
-    public const int Capacity = 8;
+    public const int Capacity = 32;
 
     /// <summary>How many stored pages of one archive are read at once.</summary>
     public const int StoredReadsAtOnce = 4;
@@ -62,7 +62,7 @@ public sealed class ReaderArchiveHandles(TimeProvider? time = null)
             await handle.StoredGate.WaitAsync(ct);
             try
             {
-                page = await ReadStoredAsync(path, index, stored, ct);
+                page = ReadStored(path, index, stored, ct);
             }
             catch (IOException)
             {
@@ -88,7 +88,7 @@ public sealed class ReaderArchiveHandles(TimeProvider? time = null)
     /// A stored entry read straight off the file, or null when the file is no longer the one the index
     /// came from (or the entry is not where it said), so the caller goes through the archive instead.
     /// </summary>
-    private static async Task<MemoryStream?> ReadStoredAsync(string path, StoredIndex index, StoredEntry entry,
+    private static MemoryStream? ReadStored(string path, StoredIndex index, StoredEntry entry,
         CancellationToken ct)
     {
         if (entry.Length > CbzReader.MaxEntryBytes)
@@ -100,7 +100,7 @@ public sealed class ReaderArchiveHandles(TimeProvider? time = null)
         try
         {
             file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
-                FileOptions.Asynchronous);
+                FileOptions.SequentialScan);
         }
         catch (IOException)
         {
@@ -117,7 +117,7 @@ public sealed class ReaderArchiveHandles(TimeProvider? time = null)
             var offset = Volatile.Read(ref entry.DataOffset);
             if (offset < 0)
             {
-                offset = await DataOffsetAsync(file, entry, index.Length, ct);
+                offset = DataOffset(file, entry, index.Length);
                 if (offset < 0)
                 {
                     return null;
@@ -133,8 +133,9 @@ public sealed class ReaderArchiveHandles(TimeProvider? time = null)
                 var done = 0L;
                 while (done < entry.Length)
                 {
+                    ct.ThrowIfCancellationRequested();
                     var want = (int)Math.Min(chunk.Length, entry.Length - done);
-                    var read = await RandomAccess.ReadAsync(file, chunk.AsMemory(0, want), offset + done, ct);
+                    var read = RandomAccess.Read(file, chunk.AsSpan(0, want), offset + done);
                     if (read <= 0)
                     {
                         copy.Dispose();
@@ -161,20 +162,20 @@ public sealed class ReaderArchiveHandles(TimeProvider? time = null)
     }
 
     /// <summary>Where the entry's bytes start: past its local header, whose name and extra field lengths only it records.</summary>
-    private static async Task<long> DataOffsetAsync(SafeFileHandle file, StoredEntry entry, long length, CancellationToken ct)
+    private static long DataOffset(SafeFileHandle file, StoredEntry entry, long length)
     {
-        var header = new byte[30];
+        Span<byte> header = stackalloc byte[30];
         if (entry.HeaderOffset + header.Length > length ||
-            await RandomAccess.ReadAsync(file, header, entry.HeaderOffset, ct) != header.Length ||
+            RandomAccess.Read(file, header, entry.HeaderOffset) != header.Length ||
             BinaryPrimitives.ReadUInt32LittleEndian(header) != 0x04034b50 ||
-            BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(8)) != 0 ||
-            (BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(6)) & 1) != 0)
+            BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(8, 2)) != 0 ||
+            (BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(6, 2)) & 1) != 0)
         {
             return -1;
         }
 
-        var data = entry.HeaderOffset + 30 + BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(26)) +
-                   BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(28));
+        var data = entry.HeaderOffset + 30 + BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(26, 2)) +
+                   BinaryPrimitives.ReadUInt16LittleEndian(header.Slice(28, 2));
         return data + entry.Length <= length ? data : -1;
     }
 

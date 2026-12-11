@@ -1,10 +1,7 @@
 import '../styles/stats.css'
-import { useMemo, useState, type ComponentType } from 'react'
-import { Button, Select } from '@mantine/core'
+import { Suspense, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { Button, Select, Skeleton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-// Imported here rather than in main.tsx so the chart stylesheet travels with this route's chunk,
-// and here in the shell rather than in a section so it loads once.
-import '@mantine/charts/styles.css'
 import { IconPlayerPlay, IconUser } from '../lib/icons'
 import { useActivityStats, useActivityYears } from '../api/hooks'
 import { errorText } from '../api/errorText'
@@ -28,13 +25,14 @@ import {
   type RangePreset,
 } from './stats/StatsRange'
 import { STATS_SECTIONS, type StatsSectionKey } from './stats/sectionList'
-import HabitsSection from './stats/sections/HabitsSection'
-import LibrarySection from './stats/sections/LibrarySection'
-import ProgressSection from './stats/sections/ProgressSection'
 import ReadingSection from './stats/sections/ReadingSection'
-import RhythmSection from './stats/sections/RhythmSection'
-import TasteSection from './stats/sections/TasteSection'
 import type { StatsSectionProps } from './stats/sections/types'
+
+const RhythmSection = retryableLazy(() => import('./stats/sections/RhythmSection'))
+const TasteSection = retryableLazy(() => import('./stats/sections/TasteSection'))
+const HabitsSection = retryableLazy(() => import('./stats/sections/HabitsSection'))
+const LibrarySection = retryableLazy(() => import('./stats/sections/LibrarySection'))
+const ProgressSection = retryableLazy(() => import('./stats/sections/ProgressSection'))
 
 const LazyRewindIntro = retryableLazy(() =>
   import('./rewind/RewindIntro').then((m) => ({ default: m.RewindIntro })),
@@ -47,6 +45,54 @@ const SECTION_COMPONENTS: Record<StatsSectionKey, ComponentType<StatsSectionProp
   habits: HabitsSection,
   library: LibrarySection,
   progress: ProgressSection,
+}
+
+/**
+ * Defers mounting below-the-fold Stats sections until they near the viewport or idle slices
+ * catch up, so opening Stats only pays for the visible Reading section on the first frame.
+ */
+function DeferredStatsSection({
+  index,
+  children,
+}: {
+  index: number
+  children: ReactNode
+}) {
+  const [ready, setReady] = useState(index === 0)
+  const hostRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (ready) return
+    const el = hostRef.current
+    let observer: IntersectionObserver | null = null
+    if (el && typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            setReady(true)
+            observer?.disconnect()
+          }
+        },
+        { rootMargin: '300px 0px' },
+      )
+      observer.observe(el)
+    }
+    const timer = window.setTimeout(() => setReady(true), 1200 + index * 250)
+    return () => {
+      observer?.disconnect()
+      window.clearTimeout(timer)
+    }
+  }, [index, ready])
+
+  if (!ready) {
+    return (
+      <div ref={hostRef} style={{ minHeight: 280 }}>
+        <Skeleton h={260} radius="md" />
+      </div>
+    )
+  }
+
+  return <Suspense fallback={<Skeleton h={260} radius="md" />}>{children}</Suspense>
 }
 
 /**
@@ -215,7 +261,7 @@ export default function StatsPage() {
       />
 
       <div className="stats-layout">
-        {STATS_SECTIONS.map((s) => {
+        {STATS_SECTIONS.map((s, idx) => {
           const Section = SECTION_COMPONENTS[s.key]
           return (
             <StatsSection
@@ -226,7 +272,13 @@ export default function StatsPage() {
               scope={scopes[s.key]}
               stale={rangeStale && windowedSections.has(s.key)}
             >
-              <Section {...sectionProps} />
+              {s.key === 'reading' ? (
+                <Section {...sectionProps} />
+              ) : (
+                <DeferredStatsSection index={idx}>
+                  <Section {...sectionProps} />
+                </DeferredStatsSection>
+              )}
             </StatsSection>
           )
         })}

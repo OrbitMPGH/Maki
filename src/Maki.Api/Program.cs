@@ -1860,6 +1860,7 @@ try
     builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
     builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
 
+    builder.Services.Configure<HostOptions>(o => o.ServicesStartConcurrently = true);
     var app = builder.Build();
     DataDiagnostics.Logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Maki.Data");
     app.Lifetime.ApplicationStopped.Register(() => SqliteStartup.Release(paths));

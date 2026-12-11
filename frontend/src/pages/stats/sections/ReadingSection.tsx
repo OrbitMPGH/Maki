@@ -1,6 +1,6 @@
+import { useState } from 'react'
 import { Skeleton, SegmentedControl, SimpleGrid, Stack, Group } from '@mantine/core'
-import { BarChart } from '@mantine/charts'
-import { statsChartProps, statsGridProps, statsSeriesColor, statsXAxisProps } from '../chartTheme'
+import ReadingTimelineChart from '../ReadingTimelineChart'
 import {
   IconBook2,
   IconBookmark,
@@ -12,7 +12,6 @@ import {
 } from '../../../lib/icons'
 import { Trans, Plural, Select, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
-import { useState } from 'react'
 import { useActivityStats, type ActivityTotals } from '../../../api/hooks'
 import { useStatsInsights, useStatsStanding } from '../../../api/stats'
 import { EmptyState } from '../../../components/ui/EmptyState'
@@ -374,19 +373,12 @@ export default function ReadingSection({ userId, range, previous, windowLabel }:
                 }
               />
             ) : (
-              <BarChart
-                h={240}
+              <ReadingTimelineChart
                 data={timelineData}
-                dataKey="bucket"
-                {...statsChartProps}
-                gridProps={statsGridProps}
-                xAxisProps={statsXAxisProps(timelineData.length)}
+                bucketCount={timelineData.length}
+                metric={metric}
                 unit={metric === 'time' ? t`h` : undefined}
-                series={
-                  metric === 'chapters'
-                    ? [{ name: 'Chapters', label: t`Chapters`, color: statsSeriesColor.you }]
-                    : [{ name: 'Hours', label: t`Hours`, color: statsSeriesColor.you }]
-                }
+                label={metric === 'chapters' ? t`Chapters` : t`Hours`}
               />
             )}
           </Panel>

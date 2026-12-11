@@ -477,6 +477,36 @@ public static class ImageWorkGate
         }
     }
 
+    /// <summary>
+    /// Reserves <paramref name="megabytes"/> from <see cref="BackgroundConversionMemory"/> while another
+    /// heavy background job (such as server upscaling) is active, so mixed loads stay bounded.
+    /// </summary>
+    public static async Task<IDisposable> AcquireBackgroundMemoryAsync(int megabytes, CancellationToken ct = default)
+    {
+        if (ShouldBypass)
+        {
+            ct.ThrowIfCancellationRequested();
+            return NoopHandle;
+        }
+
+        var reserve = Math.Clamp(megabytes, 1, Math.Max(1, BackgroundConversionBudgetMegabytes - 64));
+        await BackgroundConversionMemory.WaitAsync(reserve, ct);
+        return new BackgroundMemoryLease(reserve);
+    }
+
+    private sealed class BackgroundMemoryLease(int megabytes) : IDisposable
+    {
+        private int _released;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) == 0)
+            {
+                BackgroundConversionMemory.Release(megabytes);
+            }
+        }
+    }
+
     private static async Task EnterAsync(int megapixels, CancellationToken ct)
     {
         await Pixels.WaitAsync(megapixels, ct);

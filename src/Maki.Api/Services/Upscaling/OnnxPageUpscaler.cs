@@ -38,7 +38,7 @@ public sealed class OnnxPageUpscaler(
     /// and never exceeding <see cref="UpscaleRun.NarrowWorkers"/>) to <c>IntraOpNumThreads</c> with
     /// <c>EnableCpuMemArena = false</c> and <c>EnableMemoryPattern = true</c>.
     /// </summary>
-    internal const long HeavyOnnxWorkerBudgetBytes = 140L << 20;
+    internal const long HeavyOnnxWorkerBudgetBytes = 48L << 20;
 
     /// <summary>Upper bound on <c>IntraOpNumThreads</c> for tuned heavy ONNX CPU sessions.</summary>
     internal const int MaxHeavyIntraOpThreads = 8;
@@ -114,8 +114,18 @@ public sealed class OnnxPageUpscaler(
     /// <summary>Called with each streamed JPEG/WebP page before its encode starts. Tests only.</summary>
     internal Action<StreamedVipsPage>? VipsStreamStarted { get; set; }
 
+    /// <summary>
+    /// Memory reserved from <see cref="ImageWorkGate.BackgroundConversionBudgetMegabytes"/> while a
+    /// narrow (background prepare-ahead) upscale runs its tiles, throttling concurrent background
+    /// conversions without blocking foreground reader/preview upscales or starving conversions.
+    /// </summary>
+    internal const int BackgroundMemoryMegabytes = 192;
+
     /// <summary>How a streamed page takes its <see cref="ImageWorkGate"/> share. Tests replace it to count or hold it.</summary>
     internal Func<int, CancellationToken, Task<IDisposable>> HoldGate { get; set; } = ImageWorkGate.HoldAsync;
+
+    /// <summary>How a narrow background upscale reserves <see cref="ImageWorkGate"/> conversion memory. Tests replace it to observe or hold the lease.</summary>
+    internal Func<int, CancellationToken, Task<IDisposable>> AcquireBackgroundMemory { get; set; } = ImageWorkGate.AcquireBackgroundMemoryAsync;
 
     /// <summary>Which engine a model runs on, over <see cref="UpscaleEngines"/>. Tests only.</summary>
     internal Func<UpscaleModelInfo, EngineChoice>? ChooseEngine { get; set; }
@@ -269,6 +279,9 @@ public sealed class OnnxPageUpscaler(
 
             // A page someone waits for: a calibration running now stops, and none starts while this one runs.
             using var foreground = run.Narrow || run.Quiet ? null : engines?.ForegroundPage();
+            using var backgroundMemory = run.Narrow
+                ? await AcquireBackgroundMemory(BackgroundMemoryMegabytes, ct)
+                : null;
 
             var decoded = run.Decoded ?? await Decode(page, ct);
             UpscaleSource source;

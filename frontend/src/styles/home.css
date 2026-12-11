@@ -1,0 +1,382 @@
+/* --- home page (ported from redesignv2) --- */
+
+/* ── Home: Continue reading hero ──────────────────────────────────────────────
+   One contained hero card for the series in focus, with a Next up strip of posters under it. The card's
+   backdrop is the series-hero recipe (`HeroBackdrop`), inside a rounded card rather than bleeding
+   to the page edges: Home's hero leads a section, not the page. */
+
+.continue-hero {
+  position: relative;
+  overflow: clip;
+  /* The backdrop's layers are absolutely positioned; without a stacking context of its own the
+     art escapes the card's rounded corners. */
+  isolation: isolate;
+  display: flex;
+  /* The poster and the glance column both end just under this; the rest was dead art. */
+  min-height: 380px;
+  align-items: flex-end;
+  border-radius: var(--radius-overlay);
+  /* Its own surface, a trace of the cover's colour over the card colour. The scrims fade to it, so
+     the fade never lands on a step. */
+  --hero-card: color-mix(in oklab, var(--hero-tint, var(--surface)) 9%, var(--surface));
+  --hero-scrim: var(--hero-card);
+  background: var(--hero-card);
+}
+/* The band's art is 70% of the band wide, which in a card this wide blew the poster up past 6x and
+   left its left edge as a seam mid-card. Here it is zoomed in across the space after the copy and
+   fades in from its left edge, with more blur to hide the upscale. With the glance in the card it
+   stops before the glance and fades out at that end too (the container queries below). */
+.continue-hero .series-hero-art {
+  inset: -4%;
+  left: 30%;
+  background-size: cover;
+  background-position: 50% 24%;
+  filter: saturate(1.1) contrast(1.05) brightness(0.82) blur(7px);
+  mask-image:
+    linear-gradient(to right, transparent 0%, black 38%),
+    linear-gradient(to top, transparent 0%, black 25%);
+  mask-composite: intersect;
+}
+.continue-hero .series-hero-scrim-y {
+  background: linear-gradient(
+          180deg,
+          color-mix(in oklab, var(--hero-tint, var(--surface)) 22%, var(--surface)) 0%,
+          transparent 38%,
+          color-mix(in srgb, var(--hero-card) 55%, transparent) 78%,
+          var(--hero-card) 100%
+  );
+}
+.continue-hero-body {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  width: 100%;
+  align-items: end;
+  column-gap: clamp(18px, 2.4vw, 30px);
+  padding: clamp(20px, 2.6vw, 36px);
+}
+/* The glance has two homes (`ContinueHero` renders it in both and one is always `display: none`):
+   in the hero as a column on its right when wide, or as a row under the actions on a phone, and
+   otherwise as its own raised card under the whole lead (`.continue-glance-below`). */
+.continue-hero-body > .home-glance {
+  display: none;
+  grid-column: 1 / -1;
+  margin-top: 22px;
+}
+.continue-glance-below {
+  margin-top: var(--mantine-spacing-md);
+}
+.continue-hero-poster {
+  position: relative;
+  display: block;
+  flex: none;
+  overflow: hidden;
+  width: clamp(132px, 14vw, 204px);
+  aspect-ratio: 2 / 3;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--radius-hero);
+  background: var(--surface-sunken);
+  box-shadow: 0 26px 58px -16px rgba(0, 0, 0, 0.9);
+  transition: transform var(--dur-medium) var(--ease);
+}
+.continue-hero-poster:hover {
+  transform: translateY(-2px);
+}
+.continue-hero-poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.continue-hero-poster-prev {
+  position: absolute;
+  inset: 0;
+}
+.continue-hero-poster-entering {
+  position: relative;
+  z-index: 1;
+  animation: hero-backdrop-in var(--dur-slow) var(--ease) both;
+}
+.continue-hero-placeholder {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  padding: 0.5rem;
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+  text-align: center;
+}
+.continue-hero-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+}
+/* A cover that lends a colour (`--series-accent`, set inline by ContinueHero) tints the bar and
+   the unread count; Resume stays on the brand so the primary action reads the same everywhere. */
+.continue-hero {
+  --tile-accent: var(--brand);
+  --tile-accent-fg: var(--brand-fg);
+}
+.continue-hero.has-accent {
+  --hero-tint: var(--series-accent);
+  --tile-accent: var(--series-accent);
+  --tile-accent-fg: color-mix(in oklab, var(--series-accent) 68%, white);
+}
+:root[data-theme='light'] .continue-hero.has-accent {
+  --tile-accent-fg: color-mix(in oklab, var(--series-accent) 60%, black);
+}
+/* Says which of the two cards this is: part-way through a chapter, or the next one not started. */
+.continue-hero-label {
+  margin-bottom: 8px;
+  color: var(--tile-accent-fg);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+}
+.continue-hero-when {
+  margin: 8px 0 2px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-medium);
+}
+.continue-hero-title {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: var(--ink-hi);
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 3.6vw, 3.5rem);
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.025em;
+  line-height: 0.96;
+  overflow-wrap: anywhere;
+}
+.continue-hero-title a {
+  color: inherit;
+  text-decoration: none;
+  transition: color var(--dur-base) var(--ease);
+}
+.continue-hero-title a:hover {
+  color: var(--brand-fg);
+}
+.continue-hero-chapter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-top: 14px;
+  color: var(--ink-hi);
+  font-size: var(--type-subhead);
+  font-weight: var(--fw-strong);
+}
+.continue-hero-pages {
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-medium);
+}
+.continue-hero-bar {
+  overflow: hidden;
+  width: min(440px, 100%);
+  height: 6px;
+  margin-top: 10px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ink-3) 48%, transparent);
+}
+.continue-hero-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tile-accent);
+  transition:
+    width var(--dur-slow) var(--ease),
+    background-color var(--dur-base) var(--ease);
+}
+.continue-hero-chapter-unread {
+  display: none;
+}
+.continue-hero-unread {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  margin-top: 14px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  color: var(--tile-accent-fg);
+  background: color-mix(in srgb, var(--tile-accent) 15%, transparent);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+}
+.continue-hero-skeleton-slot {
+  padding: 0;
+  background: transparent;
+}
+.continue-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-xs);
+  margin-top: 20px;
+}
+/* A phone fits all three on one row once the buttons share the width; wrapping left the menu
+   alone on a second row. */
+@media (max-width: 30em) {
+  .continue-hero-actions {
+    flex-wrap: nowrap;
+  }
+  .continue-hero-actions > .mantine-Button-root {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-inline: 12px;
+  }
+  .continue-hero-actions .mantine-Button-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .continue-hero-actions > .continue-hero-menu {
+    flex: none;
+  }
+}
+
+/* Wide: the glance is a card in a column of its own on the right. With Next up beside it the hero
+   is narrower than its container, so the glance stays under the lead until the wider query below. */
+@container continue-lead (min-width: 62rem) {
+  .continue-lead:not([data-queue='beside']) .continue-hero-body {
+    grid-template-columns: auto minmax(0, 1fr) var(--glance-w);
+  }
+  .continue-lead:not([data-queue='beside']) .continue-hero-body > .home-glance {
+    display: block;
+    grid-column: 3;
+    grid-row: 1;
+    margin-top: 0;
+  }
+  .continue-section:not([data-queue='beside']) > .continue-glance-below {
+    display: none;
+  }
+  .continue-lead:not([data-queue='beside']) .continue-hero[data-glance] .series-hero-art {
+    right: calc(var(--glance-w) - 3rem);
+    mask-image:
+      linear-gradient(to right, transparent 0%, black 38%, black 78%, transparent 100%),
+      linear-gradient(to top, transparent 0%, black 25%);
+  }
+}
+/* Laptop with the sidebar open: a narrower glance column, so the hero's right half isn't bare art.
+   Narrower than this (a tablet held upright) the column squeezed the copy and the figures, so the
+   glance goes under the lead. */
+@container continue-lead (min-width: 54rem) and (max-width: 61.99rem) {
+  .continue-lead:not([data-queue='beside']) {
+    --glance-w: 15.5rem;
+  }
+  .continue-lead:not([data-queue='beside']) .continue-hero-body {
+    grid-template-columns: auto minmax(0, 1fr) var(--glance-w);
+  }
+  .continue-lead:not([data-queue='beside']) .continue-hero-body > .home-glance {
+    display: block;
+    grid-column: 3;
+    grid-row: 1;
+    margin-top: 0;
+  }
+  .continue-section:not([data-queue='beside']) > .continue-glance-below {
+    display: none;
+  }
+  .continue-lead:not([data-queue='beside']) .continue-hero[data-glance] .series-hero-art {
+    right: calc(var(--glance-w) - 3rem);
+    mask-image:
+      linear-gradient(to right, transparent 0%, black 38%, black 78%, transparent 100%),
+      linear-gradient(to top, transparent 0%, black 25%);
+  }
+}
+/* A tablet held upright: the copy has the hero's width to itself, and a bigger poster fills the
+   height the copy takes, where the vw clamp left it a thumbnail under bare art. */
+@container continue-lead (min-width: 36rem) and (max-width: 53.99rem) {
+  .continue-hero-poster {
+    width: 168px;
+  }
+}
+@container continue-lead (min-width: 84rem) {
+  .continue-section[data-queue='beside'] > .continue-glance-below {
+    display: none;
+  }
+  .continue-lead[data-queue='beside'] .continue-hero-body > .home-glance {
+    display: block;
+  }
+  .continue-lead[data-queue='beside'] .continue-hero-body {
+    grid-template-columns: auto minmax(0, 1fr) var(--glance-w);
+  }
+  .continue-lead[data-queue='beside'] .continue-hero-body > .home-glance {
+    grid-column: 3;
+    grid-row: 1;
+    margin-top: 0;
+  }
+  .continue-lead[data-queue='beside'] .continue-hero[data-glance] .series-hero-art {
+    right: calc(var(--glance-w) - 3rem);
+    mask-image:
+      linear-gradient(to right, transparent 0%, black 38%, black 78%, transparent 100%),
+      linear-gradient(to top, transparent 0%, black 25%);
+  }
+}
+/* Phone: the poster beside the title and the action row under both. The copy's children join the
+   body's grid, with the buttons spanning it. Stacking the poster above cost a screen of phone. */
+@container continue-lead (max-width: 35.99rem) {
+  .continue-hero {
+    min-height: 0;
+  }
+  .continue-hero-body {
+    grid-template-columns: 96px minmax(0, 1fr);
+    column-gap: 14px;
+  }
+  .continue-hero-body > .home-glance {
+    display: block;
+    margin-top: 16px;
+  }
+  .continue-glance-below {
+    display: none;
+  }
+  .continue-hero-poster {
+    width: 96px;
+    grid-row: 1 / span 6;
+    align-self: start;
+  }
+  .continue-hero-when,
+  .continue-hero-copy > .continue-hero-unread {
+    display: none;
+  }
+  .continue-hero-chapter {
+    align-items: center;
+    gap: 4px 8px;
+    margin-top: 10px;
+  }
+  .continue-hero-chapter-unread {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: var(--radius-control);
+    color: var(--tile-accent-fg);
+    background: color-mix(in srgb, var(--tile-accent) 15%, transparent);
+    font-size: var(--type-badge);
+    font-weight: var(--fw-semibold);
+  }
+  .continue-hero-copy {
+    display: contents;
+  }
+  .continue-hero-title {
+    font-size: 1.75rem;
+  }
+  .continue-hero-actions {
+    grid-column: 1 / -1;
+  }
+}
+
+:root[data-reduce-motion] .continue-hero-body,
+:root[data-reduce-motion] .continue-hero-poster-entering {
+  animation: none;
+}
+:root[data-reduce-motion] .continue-hero-poster:hover {
+  transform: none;
+}
+:root[data-reduce-motion] .next-up-menu {
+  transition: none;
+}
+

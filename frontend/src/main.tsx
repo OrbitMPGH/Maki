@@ -102,6 +102,9 @@ const queryClient = new QueryClient({
       // refetch everything on the page. Mutations and live events invalidate what they change, and
       // invalidation ignores staleTime; a query that must refetch on every mount says so itself.
       staleTime: 60_000,
+      // Release inactive route caches sooner than TanStack Query's 5-minute default to cap heap
+      // growth across multi-page sessions.
+      gcTime: 90_000,
       ...(withWorker && { networkMode: 'offlineFirst' as const }),
     },
     mutations: withWorker ? { networkMode: 'always' } : {},

@@ -353,17 +353,7 @@ public sealed class CreditIndex
             var fallbackScratch = new List<string>(16);
             var rows = 0;
 
-            using (var pragma = conn.CreateCommand())
-            {
-                pragma.CommandText = "PRAGMA temp_store = MEMORY";
-                pragma.ExecuteNonQuery();
-            }
-
             var source = MangaBakaDumpService.BrowseSource(conn);
-            // This build needs every eligible row's credit JSON. A title-index walk turns that
-            // into random reads across the multi-GB dump; scan the table in storage order instead.
-            // Sort the projected rows afterward to retain title order, which breaks ties between
-            // equally common display spellings and assigns name ids used by autocomplete.
             var sql = $"""
                 SELECT id, authors, artists, publishers, popularity_global_current
                 FROM {source} NOT INDEXED

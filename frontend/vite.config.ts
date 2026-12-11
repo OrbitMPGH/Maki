@@ -164,6 +164,15 @@ function routeMap(): Plugin {
             result.push(`${base}${file}`)
             const item = bundle[file]
             if (item && item.type === 'chunk') {
+              const css = (item as { viteMetadata?: { importedCss?: Set<string> } }).viteMetadata?.importedCss
+              if (css) {
+                for (const c of css) {
+                  if (!seen.has(c) && !skip.has(c)) {
+                    seen.add(c)
+                    result.push(`${base}${c}`)
+                  }
+                }
+              }
               for (const dep of item.imports) visit(dep)
             }
           }
@@ -190,7 +199,9 @@ function routeMap(): Plugin {
 
         const files: Record<string, string[]> = {}
         for (const file of Object.keys(bundle)) {
-          if (/^assets\/DiscoverPage-[\w-]+\.js$/.test(file)) files.discover = collectImports(file, entrySkip)
+          if (/^assets\/HomePage-[\w-]+\.js$/.test(file)) files.home = collectImports(file, entrySkip)
+          else if (/^assets\/LibraryPage-[\w-]+\.js$/.test(file)) files.library = collectImports(file, entrySkip)
+          else if (/^assets\/DiscoverPage-[\w-]+\.js$/.test(file)) files.discover = collectImports(file, entrySkip)
           else if (/^assets\/SeriesDetailPage-[\w-]+\.js$/.test(file)) files.series = collectImports(file, entrySkip)
           else if (/^assets\/ReaderPage-[\w-]+\.js$/.test(file)) files.reader = collectImports(file, entrySkip)
         }
@@ -252,11 +263,10 @@ export default defineConfig(({ mode }) => {
             return 'assets/[name]-[hash].js'
           },
           codeSplitting: {
-            minSize: 20_000,
+            minSize: 30_000,
             groups: [
               // Coalesce icons shared across multiple chunks into one cached chunk while letting
-              // single-route icons stay inlined in their own lazy route chunk. Priority stays
-              // below vendor-react so React runtime stays in vendor-react rather than icons-shared.
+              // single-route icons stay inlined in their own lazy route chunk.
               { name: 'icons-shared', test: /^\0maki-icon:/, minShareCount: 2, minSize: 0, priority: 15 },
               {
                 name: 'vendor-react',
@@ -273,11 +283,11 @@ export default defineConfig(({ mode }) => {
                 test: /[\\/]node_modules[\\/]@microsoft[\\/]signalr[\\/]/,
                 priority: 25,
               },
-              // Keep widely shared app modules in one cached chunk without dragging heavy
-              // two-page-only components (DrillPanes, ManageSourcesModal, Reader helpers) into boot.
+              // Keep boot-shared app modules in one cached chunk without dragging heavy
+              // lazy-page-only code (Settings, Stats, Activity, Series, Discover, Reader) into boot.
               {
                 name: 'app-core',
-                test: /[\\/]src[\\/](?!pages[\\/](?:stats|reader)[\\/]|lib[\\/]enhance[\\/]|components[\\/]discover[\\/]DiscoverDetailModal|components[\\/]notes[\\/]|styles[\\/])/,
+                test: /[\\/]src[\\/](?!pages[\\/](?:stats|settings|reader|ActivityPage|SeriesDetailPage|DiscoverPage|HealthPage|ImportPage|ScrobblePage)|components[\\/](?:settings|upgrades|ImportReviewModal|discover|series|notes|NotificationsSection|ImportListsSection|ConnectionSettingsCard|SeriesFilesSection|ManageSourcesModal|SourceMappingsSection|SourceCompareModal|RelinkFilesModal|SetupWizard|pageconversion)|api[\\/](?:stats|upgrades|sources|pageConversion|recommendations|importLists|requests|inbox|push|scrobble|health|backup|logs|reader|following|shortlist|customRails|releases|animeResume|ratings|seriesReadingStats)|lib[\\/](?:enhance|glossary)|styles[\\/])/,
                 minShareCount: 3,
                 priority: 10,
               },

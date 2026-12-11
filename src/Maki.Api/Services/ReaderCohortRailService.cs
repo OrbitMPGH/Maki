@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Maki.Core.Security;
 using Maki.Data;
 using Maki.Metadata.Embedding;
@@ -46,13 +47,6 @@ public class ReaderCohortRailService(
     public const string RailKey = "reader-cohorts";
 
     private const int RailSize = 40;
-
-    /// <summary>
-    /// The rail, or null when there is nothing to show: the artifact is absent or off, the reader
-    /// has no library, or they finished too little for any cohort to claim them. Null rather than
-    /// an empty rail, so the client leaves the row out entirely instead of rendering a heading over
-    /// nothing.
-    /// </summary>
     public async Task<DiscoverRail?> GetAsync(
         ICurrentUser scope, RecommendationFilters? filters, int limit, CancellationToken ct = default,
         int? onlyCohort = null)
@@ -96,7 +90,7 @@ public class ReaderCohortRailService(
             "Reader-cohort rail for user {User}: {Ids} candidates, {Items} hydrated",
             scope.UserId, ids.Count, items.Count);
 
-        return new DiscoverRail(
+        var rail = new DiscoverRail(
             RailKey,
             "discover.rail.readerCohorts",
             RailFeed,
@@ -105,6 +99,7 @@ public class ReaderCohortRailService(
         {
             Groups = GroupsOf(draw, items, owned),
         };
+        return rail;
     }
 
     /// <summary>

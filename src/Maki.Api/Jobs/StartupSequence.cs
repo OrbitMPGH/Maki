@@ -113,6 +113,7 @@ public sealed class StartupSequence(ArtifactBuildGate gate, ILogger<StartupSeque
             await PullForwardAsync(scheduler, new TriggerKey(follower.Trigger), done + follower.After, ct);
         }
 
+        Maki.Core.Io.NativeHeap.Trim();
         logger.LogInformation("Startup artifact jobs finished in {Seconds:0} s", (done - started).TotalSeconds);
     }
 

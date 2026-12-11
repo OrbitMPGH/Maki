@@ -1,0 +1,175 @@
+/* Equal columns, the state under the name: six across on a wide screen, three or two below, so a
+   free wrap never leaves one tracker alone on a second line. */
+.scrobble-connections {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: var(--mantine-spacing-xs);
+}
+@media (min-width: 80em) {
+  .scrobble-connections {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+.scrobble-connection {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'icon name dot'
+    'state state state';
+  align-items: center;
+  justify-items: start;
+  gap: 2px 6px;
+  padding-block: 7px;
+  text-align: start;
+  white-space: normal;
+}
+.scrobble-connection > :first-child {
+  grid-area: icon;
+}
+.scrobble-connection > :nth-child(2) {
+  grid-area: name;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scrobble-connection > .scrobble-connection-dot {
+  grid-area: dot;
+}
+.scrobble-connection > .scrobble-connection-state {
+  grid-area: state;
+  font-size: var(--type-label);
+}
+.scrobble-connection-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+.scrobble-connection-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-3);
+}
+@media (pointer: coarse) {
+  .scrobble-connection {
+    min-height: 44px;
+  }
+}
+/* Six trackers stacked one per row took two phone screens before the review list. */
+@media (max-width: 30em) {
+  .scrobble-connections {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.scrobble-log {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+.scrobble-log-scroll[data-fade-end] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
+}
+.scrobble-log-line {
+  display: grid;
+  grid-template-columns: 6.5rem 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 12px;
+  padding: 5px var(--mantine-spacing-md);
+  font-size: var(--type-meta);
+  box-shadow: inset 2px 0 transparent;
+}
+.scrobble-log-line + .scrobble-log-line {
+  border-top: 1px solid var(--hairline);
+}
+.scrobble-log-line[data-level='warning'] {
+  box-shadow: inset 2px 0 var(--warn);
+}
+.scrobble-log-line[data-level='error'] {
+  box-shadow: inset 2px 0 var(--danger);
+}
+.scrobble-log-time {
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.scrobble-log-service {
+  display: inline-flex;
+}
+.scrobble-log-text {
+  min-width: 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.scrobble-log-title {
+  margin-right: 6px;
+  font-weight: var(--fw-semibold);
+  color: var(--ink-hi);
+}
+
+@media (max-width: 47.9375em) {
+  .scrobble-table thead th {
+    width: auto;
+  }
+  /* The scroll container's inner wrapper carries the `minWidth` prop, not the
+     table, so the table itself cannot relax it. */
+  .mantine-TableScrollContainer-scrollContainerInner:has(> .scrobble-table),
+  .mantine-TableScrollContainer-scrollContainerInner:has(> .scrobble-recent-table) {
+    min-width: 0;
+  }
+  .scrobble-review-input {
+    width: 100%;
+  }
+  /* Two columns left the title a word wide ("Solo / Leveling"). Each sync becomes a block instead:
+     the series on its own line, the result under it. */
+  .scrobble-recent-table,
+  .scrobble-recent-table tbody {
+    display: block;
+    width: 100%;
+  }
+  .scrobble-recent-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .scrobble-recent-table tbody tr {
+    display: grid;
+    gap: 8px;
+    padding: 12px var(--mantine-spacing-md);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .scrobble-recent-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .panel-table.scrobble-recent-table tbody td:not([data-priority='low']) {
+    display: block;
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+  /* Service and timestamp are recoverable from the row itself; series, progress
+     and status are what the table is read for. The time moves under the result. */
+  .scrobble-recent-table [data-priority='low'] {
+    display: none;
+  }
+  .scrobble-recent-table .scrobble-recent-when {
+    display: block;
+  }
+  /* The candidates and the input need the width more than the card needs its cover. */
+  .scrobble-review .cover-panel .thumb {
+    display: none;
+  }
+  .scrobble-log-line {
+    grid-template-columns: 22px minmax(0, 1fr);
+  }
+  .scrobble-log-time {
+    grid-column: 1 / -1;
+    font-size: var(--type-micro);
+  }
+}

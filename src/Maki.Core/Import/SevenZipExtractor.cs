@@ -445,7 +445,10 @@ public static class SevenZipExtractor
             // The 7-Zip child has already exited and returned its dictionary RAM to the OS, so
             // pack the extracted pages into the target CBZ while deleting each temp file as we go.
             native.ReleaseNativeGate();
-            using (var zip = ZipFile.Open(partialZipPath, ZipArchiveMode.Create))
+            using (var zipStream = new FileStream(
+                       partialZipPath, FileMode.Create, FileAccess.Write, FileShare.None,
+                       bufferSize: CopyBufferBytes, FileOptions.SequentialScan))
+            using (var zip = new ZipArchive(zipStream, ZipArchiveMode.Create))
             {
                 for (var i = 0; i < selected.Count; i++)
                 {
@@ -457,6 +460,7 @@ public static class SevenZipExtractor
                         // A filename that 7-Zip skipped or mangled (for example unexpected encoding):
                         // discard partial output and let SharpCompress stream the archive instead.
                         zip.Dispose();
+                        zipStream.Dispose();
                         TryDeleteFile(partialZipPath);
                         return false;
                     }
@@ -464,13 +468,11 @@ public static class SevenZipExtractor
                     var zipKey = WithoutSlice(entry.NormalizedPath, slice);
                     using (var dest = zip.CreateEntry(zipKey, CompressionLevel.NoCompression).Open())
                     using (var src = new FileStream(
-                               extractedPath, FileMode.Open, FileAccess.Read, FileShare.Read,
-                               bufferSize: CopyBufferBytes, FileOptions.SequentialScan))
+                               extractedPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
+                               bufferSize: CopyBufferBytes, FileOptions.SequentialScan | FileOptions.DeleteOnClose))
                     {
                         src.CopyTo(dest, CopyBufferBytes);
                     }
-
-                    TryDeleteFile(extractedPath);
                 }
             }
 

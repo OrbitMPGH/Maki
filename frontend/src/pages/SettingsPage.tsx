@@ -1,11 +1,11 @@
 import '../styles/settings.css'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { SETTINGS_TARGET_EVENT } from '../components/settings/SettingsDrill'
 import { Link, useSearchParams } from 'react-router-dom'
 import { msg } from '@lingui/core/macro'
 import { useLabel } from '../i18n-context'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
-import { Button, Stack, Tabs } from '@mantine/core'
+import { Button, Skeleton, Stack, Tabs } from '@mantine/core'
 import { PageHeader } from '../components/ui/PageHeader'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { useAuth } from '../auth/AuthProvider'
@@ -15,165 +15,45 @@ import {
   SETTINGS_TABS,
   settingsPath,
   type SettingsEntry,
+  type SettingsTabKey,
 } from './settings/registry'
 import { NewSettingsContext, SettingsFocusContext, useNewSettingIds } from './settings/newSettings'
 import { IconArrowRight } from '../lib/icons'
 import { useVisibleSettingsEntries } from './settings/useVisibleSettingsEntries'
-import { ApiKeysSection, SignInSection } from '../components/settings/AccountSection'
-import { NotificationPrefsSection } from '../components/settings/NotificationPrefsSection'
-import { PushNotificationsSection } from '../components/settings/PushNotificationsSection'
-import { OfflineReadingSection } from '../components/settings/OfflineReadingSection'
-import { NetworkSection, OidcSection, SecuritySection, SignInPageSection } from '../components/settings/SecuritySection'
-import { UsersSection } from '../components/settings/UsersSection'
-import { ReadingProfilesSection } from '../components/settings/ReadingProfilesSection'
-import { ProgressSection } from '../components/settings/ProgressSection'
-import { RatingPromptsSection } from '../components/settings/RatingPromptsSection'
-import { KeyboardShortcutsSection } from '../components/settings/KeyboardShortcutsSection'
-import { RatingsSection } from '../components/settings/RatingsSection'
-import { ReadingStatusSection } from '../components/settings/ReadingStatusSection'
-import { QualityFormatsSection, UpgradeProfilesSection } from '../components/settings/UpgradeProfilesSection'
 import { useCompleteSetup } from '../api/hooks'
 import { useReaderUsed } from '../api/reader'
 import { UnsavedSettingsContext } from '../components/settings/SaveButton'
 import { useLeaveGuard, type LeaveTarget } from '../lib/useLeaveGuard'
 import { useTabSwitched } from '../lib/useTabSwitch'
 import { SettingsIndex, SettingsJump } from '../components/settings/SettingsIndex'
-import { NotificationsSection } from '../components/NotificationsSection'
-import {
-  AppearanceSection,
-  SeriesCardsSection,
-  DiscoverSection,
-  HomeSectionsSection,
-  LanguageSection,
-  SeriesPageSection,
-  TitleLanguageSection,
-} from './settings/PreferenceCards'
-import { KavitaSyncSection, KoreaderSyncSection, OpdsSection } from './settings/ReadingCards'
-import {
-  LibraryFilesSection,
-  CreditScanSection,
-  WatermarkSection,
-  MetadataSection,
-  NameParsingSection,
-  NamingSection,
-  NewSeriesDefaultsSection,
-  RecommendationIndexSection,
-  RecycleBinSection,
-  RootFoldersSection,
-  RootFolderRulesSection,
-  AutoTagRulesSection,
-} from './settings/LibraryCards'
-import { DropFolderSection } from './settings/DropFolderSection'
-import { PageConversionSection } from './settings/PageConversionSection'
-import { UpscalingSection } from './settings/UpscalingSection'
-import {
-  DownloadQueueSection,
-  FlareSolverrCard,
-  SourceProxyCard,
-  IndexerSection,
-  DownloadClientCard,
-  ReadFileCleanupSection,
-  SourceLanguageSection,
-  SourcePrioritySection,
-  UpgradeScanSection,
-  VolumeReleasesSection,
-} from './settings/DownloadCards'
-import { ImportListSettingsSection, KavitaCard, ScrobbleSection } from './settings/IntegrationCards'
-import { SuwayomiCard } from './settings/SuwayomiCards'
-import { BackupSection, HealthSettingsSection, ImageCacheSection, UpdatesSection } from './settings/SystemCards'
-import { AccessibilitySection } from './settings/AccessibilitySection'
-import { LogsSection } from './settings/LogsSection'
 import { onPageScroll, pageScroller } from '../lib/pageScroll'
 import { scrollBehavior } from '../lib/scrollBehavior'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
+import { retryableLazy } from '../lib/retryableLazy'
+import AccountTabSection from './settings/tabs/AccountTabSection'
 
-/**
- * Every card, keyed by its registry id. The registry decides order, tab and who may see it; this
- * only says how each id is built, so adding a setting is one entry there plus one line here.
- */
-function useSectionNodes(): Record<string, ReactNode> {
-  const { i18n } = useLingui()
-
-  // Memoized so the elements keep their identity between renders. Without it every section subtree
-  // re-renders whenever anything on this page changes. Keyed on the locale so a language switch
-  // rebuilds them.
-  return useMemo<Record<string, ReactNode>>(
-    () => ({
-      'sign-in': <SignInSection />,
-      'api-keys': <ApiKeysSection />,
-
-      appearance: <AppearanceSection />,
-      accessibility: <AccessibilitySection />,
-      'series-cards': <SeriesCardsSection />,
-      language: <LanguageSection />,
-      'title-language': <TitleLanguageSection />,
-      'discover-rating': <DiscoverSection />,
-      'home-screen': <HomeSectionsSection />,
-      'series-page': <SeriesPageSection />,
-      'notification-prefs': <NotificationPrefsSection />,
-      'push-notifications': <PushNotificationsSection />,
-
-      reader: <ReadingProfilesSection />,
-      'keyboard-shortcuts': <KeyboardShortcutsSection />,
-      progress: <ProgressSection />,
-      'rating-prompts': <RatingPromptsSection />,
-      ratings: <RatingsSection />,
-      'reading-status': <ReadingStatusSection />,
-      opds: <OpdsSection />,
-      'koreader-sync': <KoreaderSyncSection />,
-      'offline-reading': <OfflineReadingSection />,
-      'kavita-sync': <KavitaSyncSection />,
-
-      'root-folders': <RootFoldersSection />,
-      'root-folder-rules': <RootFolderRulesSection />,
-      naming: <NamingSection />,
-      'name-parsing': <NameParsingSection />,
-      'drop-folder': <DropFolderSection />,
-      'library-files': <LibraryFilesSection />,
-      'page-conversion': <PageConversionSection />,
-      upscaling: <UpscalingSection />,
-      'credit-scan': <CreditScanSection />,
-      watermarks: <WatermarkSection />,
-      'recycle-bin': <RecycleBinSection />,
-      'auto-tag-rules': <AutoTagRulesSection />,
-      monitoring: <NewSeriesDefaultsSection />,
-      metadata: <MetadataSection />,
-      recommendations: <RecommendationIndexSection />,
-
-      downloads: <DownloadQueueSection />,
-      'read-cleanup': <ReadFileCleanupSection />,
-      languages: <SourceLanguageSection />,
-      sources: <SourcePrioritySection />,
-      flaresolverr: <FlareSolverrCard />,
-      'source-proxy': <SourceProxyCard />,
-      indexer: <IndexerSection />,
-      downloadclient: <DownloadClientCard />,
-      profiles: <UpgradeProfilesSection />,
-      formats: <QualityFormatsSection />,
-      upgrades: <UpgradeScanSection />,
-      'volume-releases': <VolumeReleasesSection />,
-
-      kavita: <KavitaCard />,
-      suwayomi: <SuwayomiCard />,
-      scrobbling: <ScrobbleSection />,
-      'import-lists': <ImportListSettingsSection />,
-      notifications: <NotificationsSection />,
-
-      users: <UsersSection />,
-      security: <SecuritySection />,
-      'signin-page': <SignInPageSection />,
-      oidc: <OidcSection />,
-
-      network: <NetworkSection />,
-      backup: <BackupSection />,
-      'image-cache': <ImageCacheSection />,
-      health: <HealthSettingsSection />,
-      logs: <LogsSection />,
-      updates: <UpdatesSection />,
-    }),
-    [i18n.locale],
-  )
+const TAB_SECTIONS: Record<SettingsTabKey, ComponentType<{ id: string }>> = {
+  account: AccountTabSection,
+  preferences: retryableLazy(() => import('./settings/tabs/PreferencesTabSection')),
+  reading: retryableLazy(() => import('./settings/tabs/ReadingTabSection')),
+  library: retryableLazy(() => import('./settings/tabs/LibraryTabSection')),
+  downloads: retryableLazy(() => import('./settings/tabs/DownloadsTabSection')),
+  integrations: retryableLazy(() => import('./settings/tabs/IntegrationsTabSection')),
+  users: retryableLazy(() => import('./settings/tabs/UsersTabSection')),
+  system: retryableLazy(() => import('./settings/tabs/SystemTabSection')),
 }
+
+const SettingsEntrySection = memo(function SettingsEntrySection({ entry }: { entry: SettingsEntry }) {
+  const TabSection = TAB_SECTIONS[entry.tab]
+  if (entry.tab === 'account') {
+    return <TabSection id={entry.id} />
+  }
+  return (
+    <Suspense fallback={<Skeleton h={140} radius="md" />}>
+      <TabSection id={entry.id} />
+    </Suspense>
+  )
+})
 
 const NEW_TAB = 'new'
 const NEW_TAB_LABEL = msg({ message: 'New', context: 'recently added setting' })
@@ -245,7 +125,6 @@ export default function SettingsPage() {
   const { me } = useAuth()
   const isAdmin = me?.isAdmin ?? false
   const [searchParams, setSearchParams] = useSearchParams()
-  const sectionNodes = useSectionNodes()
   const completeSetup = useCompleteSetup()
   const readerUsedPending = useReaderUsed().isPending
   const visible = useVisibleSettingsEntries()
@@ -481,9 +360,11 @@ export default function SettingsPage() {
                       <div key={entry.id} id={`setting-${entry.id}`} className="settings-entry">
                         {tab.key === NEW_TAB && <NewSettingHome card={entry} jumpTo={newCards.get(entry.id)?.jumpTo ?? entry} />}
                         {tab.key === NEW_TAB && !newIds.has(entry.id) ? (
-                          <NewSettingFocus nested={newCards.get(entry.id)?.nested ?? []}>{sectionNodes[entry.id]}</NewSettingFocus>
+                          <NewSettingFocus nested={newCards.get(entry.id)?.nested ?? []}>
+                            <SettingsEntrySection entry={entry} />
+                          </NewSettingFocus>
                         ) : (
-                          sectionNodes[entry.id]
+                          <SettingsEntrySection entry={entry} />
                         )}
                       </div>
                     ))}

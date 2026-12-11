@@ -6,6 +6,12 @@ import { reloadA11yPrefs } from '../src/lib/a11yPrefs'
 import { resetSeriesPageWidths } from '../src/pages/reader/pageWidth'
 import '@mantine/core/styles.css'
 import '../src/theme.css'
+import '../src/styles/activity.css'
+import '../src/styles/hero-views.css'
+import '../src/styles/home.css'
+import '../src/styles/library.css'
+import '../src/styles/scrobble.css'
+import '../src/styles/series.css'
 import '../src/lib/tabIndicator'
 const isVitestBrowser = Boolean((globalThis as { __vitest_browser__?: boolean }).__vitest_browser__)
 if (!isVitestBrowser) {

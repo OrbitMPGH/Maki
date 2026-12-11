@@ -268,6 +268,49 @@ public sealed class CoreIdleCleanupTests
     }
 
     [Fact]
+    public void CoreIdleCleanup_tracks_heap_drops_and_collects_idle_growth_even_within_trim_cooldown()
+    {
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero));
+        var activity = new AppIdleActivity(clock);
+        long heap = 90L * 1024 * 1024;
+        var idleCollects = 0;
+        var trims = 0;
+
+        var cleanup = new CoreIdleCleanup(
+            NullLogger<CoreIdleCleanup>.Instance,
+            activity: activity,
+            collect: () => { },
+            collectIdle: () =>
+            {
+                idleCollects++;
+                heap = 57L * 1024 * 1024;
+            },
+            trim: () => trims++,
+            clearSqlitePools: () => false,
+            isBackgroundBusy: () => false,
+            readTrimmableBytes: () => 4L * 1024 * 1024,
+            resetUpscalePools: () => { },
+            readManagedHeapBytes: () => heap);
+
+        // Tick 1 establishes baseline at 90 MiB and claims the native trim cooldown.
+        cleanup.Run(coreEnabled: true, TimeSpan.FromMinutes(2), collectRequested: false, designTimeEvicted: false);
+        Assert.Equal(0, idleCollects);
+        Assert.Equal(1, trims);
+
+        // A natural GC drops the heap to 57 MiB; the baseline must lower too instead of staying pinned at 90 MiB.
+        heap = 57L * 1024 * 1024;
+        clock.Advance(TimeSpan.FromMinutes(1));
+        cleanup.Run(coreEnabled: true, TimeSpan.FromMinutes(2), collectRequested: false, designTimeEvicted: false);
+        Assert.Equal(0, idleCollects);
+
+        // Background growth of +32.5 MiB within the trim cooldown must still trigger idle collection immediately.
+        heap = (long)(89.5 * 1024 * 1024);
+        var (collected, _) = cleanup.Run(coreEnabled: true, TimeSpan.FromMinutes(2), collectRequested: false, designTimeEvicted: false);
+        Assert.True(collected);
+        Assert.Equal(1, idleCollects);
+    }
+
+    [Fact]
     public async Task Idle_job_skips_core_cleanup_when_disabled()
     {
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero));

@@ -493,6 +493,165 @@ public sealed class Raster
         return converted.Format == Enums.BandFormat.Uchar ? converted.Copy() : converted.Cast(Enums.BandFormat.Uchar);
     }
 
+    /// <summary>
+    /// Removes <paramref name="hits"/> from <paramref name="page"/> by materializing only the horizontal
+    /// bands covering the matched stamps and splicing them back into the libvips stream for encoding,
+    /// avoiding a full-page native raster allocation on tall strips.
+    /// </summary>
+    public static (byte[] Bytes, string ContentType)? CleanWatermarksEncoded(
+        byte[] page,
+        IReadOnlyList<(Watermarks.WatermarkTemplate Template, int X, int Y)> hits,
+        int quality,
+        int webpEffort = 2)
+    {
+        if (ImageCodec.TryShape(page) is { } shape && Math.Max(shape.Width, shape.Height) <= ImageCodec.MaxWebpEdge)
+        {
+            using var raster = DecodeNative(page, out _);
+            var changed = false;
+            foreach (var (t, hx, hy) in hits)
+            {
+                if (raster.Width == t.PageWidth)
+                {
+                    changed |= Watermarks.WatermarkRemover.Remove(raster.WritableSpan, raster.Width, raster.Height, t, hx, hy);
+                }
+            }
+
+            return changed ? (EncodeWebp(raster, quality, webpEffort), "image/webp") : null;
+        }
+
+        // Random access allows materializing stamp bands first before Join streams untouched regions for >16k JPEG.
+        using var loaded = ImageCodec.Load(page, access: Enums.Access.Random);
+        using var srgb = ToSrgb(loaded);
+        using var rgb = srgb.HasAlpha() ? srgb.ExtractBand(0, n: 3) : srgb.Copy();
+        int width = rgb.Width, height = rgb.Height;
+
+        var applicable = new List<(Watermarks.WatermarkTemplate Template, int X, int Y, int Y0, int Y1)>();
+        foreach (var (t, hx, hy) in hits)
+        {
+            if (width != t.PageWidth)
+            {
+                continue;
+            }
+
+            int cx = Math.Max(0, -hx), cy = Math.Max(0, -hy);
+            var cw = Math.Min(t.Width, width - hx) - cx;
+            var ch = Math.Min(t.Height, height - hy) - cy;
+            if (cw < 8 || ch < 8)
+            {
+                continue;
+            }
+
+            // Align band bounds to even rows so WatermarkRemover's 2x2 chroma grid parity and Shifted(+1) stay in-bounds.
+            var y0 = Math.Max(0, hy + cy) & ~1;
+            var y1 = Math.Min(height, hy + cy + ch + 1);
+            if (y1 > y0)
+            {
+                applicable.Add((t, hx, hy, y0, y1));
+            }
+        }
+
+        if (applicable.Count == 0)
+        {
+            return null;
+        }
+
+        applicable.Sort((a, b) => a.Y0.CompareTo(b.Y0));
+        var bands = new List<(int Y0, int Y1, List<(Watermarks.WatermarkTemplate Template, int X, int Y)> Hits)>();
+        foreach (var item in applicable)
+        {
+            if (bands.Count > 0 && item.Y0 <= bands[^1].Y1)
+            {
+                var last = bands[^1];
+                last.Hits.Add((item.Template, item.X, item.Y));
+                bands[^1] = (last.Y0, Math.Max(last.Y1, item.Y1), last.Hits);
+            }
+            else
+            {
+                bands.Add((item.Y0, item.Y1, [(item.Template, item.X, item.Y)]));
+            }
+        }
+
+        var rasters = new List<NativeRaster>(bands.Count);
+        var parts = new List<VipsImage>(bands.Count * 2 + 1);
+        try
+        {
+            var anyChanged = false;
+            var cursor = 0;
+            foreach (var (y0, y1, bandHits) in bands)
+            {
+                if (y0 > cursor)
+                {
+                    parts.Add(rgb.Crop(0, cursor, width, y0 - cursor));
+                }
+
+                using var bandCrop = rgb.Crop(0, y0, width, y1 - y0);
+                var ptr = bandCrop.WriteToMemory(out var size);
+                var bandRaster = NativeRaster.FromVipsMemory(ptr, size, width, y1 - y0, 3);
+                rasters.Add(bandRaster);
+
+                var changed = false;
+                foreach (var (t, hx, hy) in bandHits)
+                {
+                    changed |= Watermarks.WatermarkRemover.Remove(bandRaster.WritableSpan, width, bandRaster.Height, t, hx, hy - y0);
+                }
+
+                anyChanged |= changed;
+                if (!changed)
+                {
+                    parts.Add(rgb.Crop(0, y0, width, y1 - y0));
+                }
+                else
+                {
+                    using var rawBand = VipsImage.NewFromMemory(bandRaster.Pointer, (ulong)bandRaster.ByteLength, width, bandRaster.Height, 3, Enums.BandFormat.Uchar);
+                    parts.Add(rawBand.Copy(interpretation: Enums.Interpretation.Srgb));
+                }
+
+                cursor = y1;
+            }
+
+            if (!anyChanged)
+            {
+                return null;
+            }
+
+            if (cursor < height)
+            {
+                parts.Add(rgb.Crop(0, cursor, width, height - cursor));
+            }
+
+            var joined = parts[0].Copy();
+            try
+            {
+                for (var i = 1; i < parts.Count; i++)
+                {
+                    var next = joined.Join(parts[i], Enums.Direction.Vertical);
+                    joined.Dispose();
+                    joined = next;
+                }
+
+                return Math.Max(width, height) > ImageCodec.MaxWebpEdge
+                    ? (joined.JpegsaveBuffer(q: quality, subsampleMode: Enums.ForeignSubsample.On, keep: Enums.ForeignKeep.None), "image/jpeg")
+                    : (joined.WebpsaveBuffer(q: quality, effort: webpEffort, smartSubsample: false, keep: Enums.ForeignKeep.None), "image/webp");
+            }
+            finally
+            {
+                joined.Dispose();
+            }
+        }
+        finally
+        {
+            foreach (var part in parts)
+            {
+                part.Dispose();
+            }
+
+            foreach (var r in rasters)
+            {
+                r.Dispose();
+            }
+        }
+    }
+
     private int Offset(int x, int y)
     {
         if ((uint)x >= (uint)Width || (uint)y >= (uint)Height) throw new ArgumentOutOfRangeException(nameof(x), $"({x}, {y}) outside {Width}x{Height}");

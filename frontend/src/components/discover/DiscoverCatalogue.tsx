@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { Button, Group, SimpleGrid, Text } from '@mantine/core'
 import { IconChevronRight } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -19,7 +19,7 @@ import { EmptyState } from '../ui/EmptyState'
  * component adds no request of its own.
  * </p>
  */
-export function DiscoverCatalogue({
+export const DiscoverCatalogue = memo(function DiscoverCatalogue({
   rails,
   cols,
   seriesIdFor,
@@ -105,4 +105,4 @@ export function DiscoverCatalogue({
       )}
     </>
   )
-}
+})

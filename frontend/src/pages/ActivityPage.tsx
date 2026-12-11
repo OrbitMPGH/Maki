@@ -1,5 +1,6 @@
 import { SearchInput } from '../components/ui/SearchInput'
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { retryableLazy } from '../lib/retryableLazy'
 import {
   ActionIcon,
   Anchor,
@@ -86,7 +87,10 @@ import type { QueueHistoryStatusFilter, QueueItemDto } from '../api/types'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { QueueActions } from '../components/QueueActions'
-import { ImportReviewModal } from '../components/ImportReviewModal'
+
+const ImportReviewModal = retryableLazy(() =>
+  import('../components/ImportReviewModal').then((m) => ({ default: m.ImportReviewModal })),
+)
 import { QueuePauseBanner, QueuePauseButton } from '../components/QueuePause'
 import { FileQualityBadge } from '../components/series/FileQualityBadge'
 import { TorrentProposalCard } from '../components/upgrades/TorrentProposalCard'
@@ -1314,7 +1318,11 @@ export default function ActivityPage() {
         </Text>
       )}
 
-      <ImportReviewModal queueItemId={reviewing} onClose={() => setReviewing(null)} />
+      {reviewing !== null && (
+        <Suspense fallback={null}>
+          <ImportReviewModal queueItemId={reviewing} onClose={() => setReviewing(null)} />
+        </Suspense>
+      )}
 
       <ConfirmDialog
         opened={removingRelease !== null}

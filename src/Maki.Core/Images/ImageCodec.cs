@@ -160,6 +160,11 @@ public static class ImageCodec
                 return JpegXlHeader(bytes);
             }
 
+            if (TryFastHeaderShape(bytes, out var fw, out var fh, out var fb, out _))
+            {
+                return (fw, fh, fb);
+            }
+
             if (bytes.Length > HeaderPrefixBytes)
             {
                 try
@@ -195,6 +200,11 @@ public static class ImageCodec
             if (JpegXl.HasSignature(bytes))
             {
                 return JpegXlHeader(bytes);
+            }
+
+            if (TryFastHeaderShape(bytes, out var fw, out var fh, out var fb, out var fRotated))
+            {
+                return fRotated ? (fh, fw, fb) : (fw, fh, fb);
             }
 
             // WebP stores EXIF metadata after the image bitstream, so only non-WebP formats can trust a 64 KB
@@ -269,8 +279,14 @@ public static class ImageCodec
                 return Colourful(small);
             }
 
-            using (var headerLoad = OpenFromSource(span, openStream, access: Enums.Access.Sequential, failOn: null))
+            if (TryFastHeaderShape(span, out var fw, out var fh, out var fb, out _))
             {
+                if (fb < 3) return false;
+                if ((long)fw * fh > Reading.ArchiveHealthAnalyzer.MaxPixels) return null;
+            }
+            else
+            {
+                using var headerLoad = OpenFromSource(span, openStream, access: Enums.Access.Sequential, failOn: null);
                 var header = headerLoad.Image;
                 if (header.Bands < 3 || header.Interpretation is Enums.Interpretation.Bw or Enums.Interpretation.Grey16)
                 {
@@ -286,7 +302,7 @@ public static class ImageCodec
             if (exactArray is not null)
             {
                 using var thumb = VipsImage.ThumbnailBuffer(exactArray, ColourThumbWidth, height: ColourThumbMaxHeight, size: Enums.Size.Down);
-                return Colourful(thumb);
+                return thumb.Bands >= 3 && thumb.Interpretation is not (Enums.Interpretation.Bw or Enums.Interpretation.Grey16) && Colourful(thumb);
             }
 
             if (openStream is not null)
@@ -294,11 +310,11 @@ public static class ImageCodec
                 using var stream = openStream();
                 using var source = CreateStreamSource(stream);
                 using var streamedThumb = VipsImage.ThumbnailSource(source, ColourThumbWidth, height: ColourThumbMaxHeight, size: Enums.Size.Down);
-                return Colourful(streamedThumb);
+                return streamedThumb.Bands >= 3 && streamedThumb.Interpretation is not (Enums.Interpretation.Bw or Enums.Interpretation.Grey16) && Colourful(streamedThumb);
             }
 
             using var copyThumb = VipsImage.ThumbnailBuffer(span.ToArray(), ColourThumbWidth, height: ColourThumbMaxHeight, size: Enums.Size.Down);
-            return Colourful(copyThumb);
+            return copyThumb.Bands >= 3 && copyThumb.Interpretation is not (Enums.Interpretation.Bw or Enums.Interpretation.Grey16) && Colourful(copyThumb);
         }
         catch (VipsException)
         {
@@ -813,9 +829,10 @@ public static class ImageCodec
         }
 
         using var rotated = loaded.Autorot();
-        using var image = rotated.Interpretation == Enums.Interpretation.Cmyk
+        using var srgb = rotated.Interpretation == Enums.Interpretation.Cmyk
             ? rotated.Colourspace(Enums.Interpretation.Srgb)
-            : rotated.Copy();
+            : null;
+        var image = srgb ?? rotated;
         return target switch
         {
             PageEncoding.LosslessWebp => image.WebpsaveBuffer(lossless: true, effort: 4, keep: Enums.ForeignKeep.Icc),
@@ -1002,12 +1019,14 @@ public static class ImageCodec
         }
     }
 
-    /// <summary>Parses PNG, WebP, and GIF dimensions from the leading 64 bytes without invoking libvips.</summary>
-    private static bool TryFastHeaderDimensions(ReadOnlySpan<byte> bytes, out int width, out int height)
+    /// <summary>Parses PNG, JPEG (SOF + EXIF orientation), WebP, and GIF dimensions and bands without invoking libvips.</summary>
+    private static bool TryFastHeaderShape(ReadOnlySpan<byte> bytes, out int width, out int height, out int bands, out bool rotated90)
     {
         width = 0;
         height = 0;
-        if (bytes.Length >= 24 &&
+        bands = 3;
+        rotated90 = false;
+        if (bytes.Length >= 26 &&
             bytes[0] == 0x89 && bytes[1] == (byte)'P' && bytes[2] == (byte)'N' && bytes[3] == (byte)'G' &&
             bytes[12] == (byte)'I' && bytes[13] == (byte)'H' && bytes[14] == (byte)'D' && bytes[15] == (byte)'R')
         {
@@ -1017,8 +1036,19 @@ public static class ImageCodec
             {
                 width = (int)w;
                 height = (int)h;
+                bands = bytes[25] switch
+                {
+                    0 => 1,
+                    4 => 2,
+                    6 => 4,
+                    _ => 3
+                };
                 return true;
             }
+        }
+        else if (bytes.Length >= 4 && bytes[0] == 0xFF && bytes[1] == 0xD8)
+        {
+            return TryJpegHeaderShape(bytes, out width, out height, out bands, out rotated90);
         }
         else if (bytes.Length >= 30 &&
                  bytes.Slice(0, 4).SequenceEqual("RIFF"u8) &&
@@ -1027,8 +1057,15 @@ public static class ImageCodec
             var chunk = bytes.Slice(12, 4);
             if (chunk.SequenceEqual("VP8X"u8))
             {
+                // VP8X byte 20 bit 3 (0x08) is the EXIF flag; if set, let libvips read trailing EXIF orientation.
+                if ((bytes[20] & 0x08) != 0)
+                {
+                    return false;
+                }
+
                 width = 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16));
                 height = 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16));
+                bands = (bytes[20] & 0x10) != 0 ? 4 : 3;
                 return width > 0 && height > 0;
             }
 
@@ -1037,6 +1074,7 @@ public static class ImageCodec
                 var bits = BinaryPrimitives.ReadUInt32LittleEndian(bytes.Slice(21, 4));
                 width = (int)(bits & 0x3FFF) + 1;
                 height = (int)((bits >> 14) & 0x3FFF) + 1;
+                bands = (bits & (1u << 28)) != 0 ? 4 : 3;
                 return width > 0 && height > 0;
             }
 
@@ -1057,6 +1095,109 @@ public static class ImageCodec
 
         return false;
     }
+
+    private static bool TryJpegHeaderShape(ReadOnlySpan<byte> bytes, out int width, out int height, out int bands, out bool rotated90)
+    {
+        width = 0;
+        height = 0;
+        bands = 3;
+        rotated90 = false;
+        var pos = 2;
+        while (pos + 4 <= bytes.Length)
+        {
+            if (bytes[pos] != 0xFF)
+            {
+                return false;
+            }
+
+            while (pos < bytes.Length && bytes[pos] == 0xFF)
+            {
+                pos++;
+            }
+
+            if (pos >= bytes.Length)
+            {
+                return false;
+            }
+
+            var marker = bytes[pos++];
+            if (marker is 0xD8 or 0xD9 or 0x01 || (marker >= 0xD0 && marker <= 0xD7))
+            {
+                if (marker == 0xD9) return false;
+                continue;
+            }
+
+            if (marker == 0xDA || pos + 2 > bytes.Length)
+            {
+                return false;
+            }
+
+            var segLen = BinaryPrimitives.ReadUInt16BigEndian(bytes.Slice(pos, 2));
+            if (segLen < 2 || pos + segLen > bytes.Length)
+            {
+                return false;
+            }
+
+            var seg = bytes.Slice(pos + 2, segLen - 2);
+            if (marker == 0xE1 && seg.Length >= 14 && seg.Slice(0, 6).SequenceEqual("Exif\0\0"u8))
+            {
+                if (TryReadExifOrientation(seg[6..]) is int o and >= 5 and <= 8)
+                {
+                    rotated90 = true;
+                }
+            }
+            else if (marker is (>= 0xC0 and <= 0xC3) or (>= 0xC5 and <= 0xC7) or (>= 0xC9 and <= 0xCB) or (>= 0xCD and <= 0xCF))
+            {
+                if (seg.Length < 6)
+                {
+                    return false;
+                }
+
+                height = BinaryPrimitives.ReadUInt16BigEndian(seg.Slice(1, 2));
+                width = BinaryPrimitives.ReadUInt16BigEndian(seg.Slice(3, 2));
+                bands = seg[5];
+                return width > 0 && height > 0 && bands > 0;
+            }
+
+            pos += segLen;
+        }
+
+        return false;
+    }
+
+    private static int TryReadExifOrientation(ReadOnlySpan<byte> tiff)
+    {
+        if (tiff.Length < 8) return 1;
+        bool little;
+        if (tiff[0] == (byte)'I' && tiff[1] == (byte)'I') little = true;
+        else if (tiff[0] == (byte)'M' && tiff[1] == (byte)'M') little = false;
+        else return 1;
+
+        static ushort U16(ReadOnlySpan<byte> t, bool l, int off) => l
+            ? BinaryPrimitives.ReadUInt16LittleEndian(t.Slice(off, 2))
+            : BinaryPrimitives.ReadUInt16BigEndian(t.Slice(off, 2));
+        static uint U32(ReadOnlySpan<byte> t, bool l, int off) => l
+            ? BinaryPrimitives.ReadUInt32LittleEndian(t.Slice(off, 4))
+            : BinaryPrimitives.ReadUInt32BigEndian(t.Slice(off, 4));
+
+        if (U16(tiff, little, 2) != 42) return 1;
+        var ifdOffset = (int)Math.Min(U32(tiff, little, 4), int.MaxValue);
+        if (ifdOffset < 8 || ifdOffset + 2 > tiff.Length) return 1;
+        var count = U16(tiff, little, ifdOffset);
+        var entryPos = ifdOffset + 2;
+        for (var i = 0; i < count && entryPos + 12 <= tiff.Length; i++, entryPos += 12)
+        {
+            if (U16(tiff, little, entryPos) == 0x0112)
+            {
+                return U16(tiff, little, entryPos + 8);
+            }
+        }
+
+        return 1;
+    }
+
+    private static bool TryFastHeaderDimensions(ReadOnlySpan<byte> bytes, out int width, out int height) =>
+        TryFastHeaderShape(bytes, out width, out height, out _, out _);
 
     /// <summary>
     /// Opens an image from <paramref name="openStream"/> via an explicitly owned <see cref="SourceCustom"/> so a
@@ -1735,9 +1876,10 @@ public static class ImageCodec
     private static VipsImage RotatedInMemory(VipsImage loaded)
     {
         using var rotated = loaded.Autorot();
-        using var image = rotated.Interpretation == Enums.Interpretation.Cmyk
+        using var srgb = rotated.Interpretation == Enums.Interpretation.Cmyk
             ? rotated.Colourspace(Enums.Interpretation.Srgb)
-            : rotated.Copy();
+            : null;
+        var image = srgb ?? rotated;
         var copy = image.CopyMemory();
         if (!copy.Contains("vips-sequential"))
         {
@@ -1879,6 +2021,28 @@ public static class ImageCodec
                 ownedCopy?.Dispose();
                 ownedCopy = null;
                 return ThumbnailJpegXlZeroCopy(raw.Span, width, height, size, outputProfile);
+            }
+
+            if (input is FileStream fs && startPos == 0
+                && !string.IsNullOrEmpty(fs.Name)
+                && !fs.Name.Contains('[', StringComparison.Ordinal))
+            {
+                try
+                {
+                    var thumb = VipsImage.Thumbnail(fs.Name, width, height: height, size: size, outputProfile: outputProfile);
+                    return new LoadedImage(thumb, null, null);
+                }
+                catch (VipsException)
+                {
+                    input.Position = startPos;
+                }
+            }
+
+            if (input is MemoryStream ms && startPos == 0 && ms.TryGetBuffer(out var seg) &&
+                seg.Offset == 0 && seg.Array is { } exact && seg.Count == exact.Length)
+            {
+                var thumb = VipsImage.ThumbnailBuffer(exact, width, height: height, size: size, outputProfile: outputProfile);
+                return new LoadedImage(thumb, null, null);
             }
 
             var vipsSource = CreateStreamSource(input, out var readError);

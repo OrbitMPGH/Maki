@@ -1,0 +1,90 @@
+/* Archived library list: hairline rows in one panel. */
+.archived-list {
+  overflow: hidden;
+}
+.archived-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px var(--mantine-spacing-lg);
+}
+.archived-row + .archived-row {
+  border-top: 1px solid var(--hairline);
+}
+/* The library table's selection, fill only: no coloured row edge. */
+.archived-row[data-selected] {
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+}
+/* The table's round row check, as a real control in the row's flow. */
+.archived-row-check {
+  position: relative;
+  top: auto;
+  left: auto;
+  padding: 0;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.archived-row-main {
+  flex: 1;
+  min-width: 0;
+}
+.archived-row-title {
+  min-width: 0;
+}
+.archived-row-meta {
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+.archived-row-rating {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 150px;
+  flex-shrink: 0;
+}
+.archived-row-date {
+  width: 150px;
+  flex-shrink: 0;
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+}
+.archived-row-files {
+  width: 150px;
+  flex-shrink: 0;
+}
+.archived-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  width: 290px;
+  flex-shrink: 0;
+}
+@media (max-width: 64em) {
+  .archived-row {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+  .archived-row-main {
+    flex-basis: calc(100% - 36px - 12px);
+  }
+  .archived-row-rating,
+  .archived-row-date,
+  .archived-row-files {
+    width: auto;
+  }
+  .archived-row-actions {
+    flex-basis: 100%;
+    width: auto;
+    flex-wrap: wrap;
+  }
+}
+
+
+:root[data-reduce-motion] .library-selection-bar,
+:root[data-reduce-motion] .library-table-check {
+  animation: none;
+}
+:root[data-reduce-motion] :is(.cover-check, .cover-check::after, .cover-corner-left, .row-check, .row-check::after, .library-saved-filters) {
+  transition: none;
+}

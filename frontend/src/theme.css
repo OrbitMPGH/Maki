@@ -8584,719 +8584,6 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
   overflow: hidden;
 }
 
-/* --- Chapter table read state -------------------------------------------- */
-/* Left accent stripe + tinted row so read/in-progress chapters are scannable
-   down the table without reading each Status badge. The stripe lives on the
-   first cell because a border on <tr> doesn't render with border-collapse. */
-.chapter-table tbody tr:not(.chapter-volume-row) {
-  transition: background-color var(--dur-base) var(--ease);
-}
-.chapter-table tbody tr:not(.chapter-volume-row) > td:first-child {
-  transition: box-shadow var(--dur-base) var(--ease);
-}
-.chapter-row-read,
-.chapter-row-reading {
-  --chapter-accent: var(--brand);
-}
-/* Half strength while still going, the way the read ring is a partial arc. */
-.chapter-row-reading {
-  --chapter-accent: color-mix(in srgb, var(--brand) 55%, transparent);
-}
-.chapter-row-read td:first-child,
-.chapter-row-reading td:first-child {
-  box-shadow: inset 3px 0 0 var(--chapter-accent);
-}
-.chapter-row-read,
-.chapter-row-reading {
-  background: color-mix(in srgb, var(--chapter-accent) 7%, transparent);
-}
-/* The same mix reads far heavier over white, and a long run of read rows floods the table. */
-[data-theme='light'] .chapter-row-read,
-[data-theme='light'] .chapter-row-reading {
-  background: color-mix(in srgb, var(--chapter-accent) 4%, transparent);
-}
-
-/* Read by everyone and on course for read file cleanup: same stripe and tint as a read row, in the
-   warning colour, so the files about to go stand out from the ones that stay. */
-.chapter-row-read.chapter-row-removing {
-  --chapter-accent: var(--warn);
-}
-
-/* A watched chapter is read for every count the UI shows, but it was ticked off
-   rather than opened, so it gets its own desaturated accent: a run of watched
-   rows has to be distinguishable at a glance from a run actually read. */
-.chapter-row-watched {
-  --chapter-accent: var(--anime);
-}
-.chapter-row-watched td:first-child {
-  box-shadow: inset 3px 0 0 var(--chapter-accent);
-}
-.chapter-row-watched {
-  background: color-mix(in srgb, var(--chapter-accent) 6%, transparent);
-}
-[data-theme='light'] .chapter-row-watched {
-  background: color-mix(in srgb, var(--chapter-accent) 4%, transparent);
-}
-
-/* --- Chapter table anime spans ------------------------------------------- */
-/* A season's run is drawn as an overlay ON TOP of the table, measured in
-   SeriesDetailPage from the start and end badges' own DOM rects. Nothing about
-   it participates in table layout, which is the point: earlier attempts that
-   did, a merged <td rowSpan>, per-cell borders, inset box-shadows, each
-   distorted the rows they crossed (broken row heights, the read-state tint
-   clipped at span boundaries) and could only ever draw per-row segments rather
-   than one continuous line.
-
-   The layer is click-through so rows underneath stay selectable; only the
-   lines take pointer events back. */
-.chapter-span-overlay {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 2;
-}
-.chapter-span-line {
-  position: absolute;
-  /* A 2px line is far too thin to hit, so the button is a wider invisible
-     column centred on the anchor and the visible rule is drawn inside it. */
-  width: 14px;
-  transform: translateX(-50%);
-  display: flex;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  pointer-events: auto;
-}
-.chapter-span-line::before {
-  content: '';
-  width: 2px;
-  height: 100%;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--anime) 60%, transparent);
-  transition: background var(--dur-fast) var(--ease), width var(--dur-fast) var(--ease);
-}
-.chapter-span-line[data-static] {
-  pointer-events: none;
-}
-.chapter-span-line:hover::before {
-  width: 3px;
-  background: var(--anime);
-}
-.chapter-span-line:focus-visible,
-.chapter-span-badge:focus-visible,
-.chapter-row-selectable:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-  border-radius: var(--radius-2xs);
-}
-/* Missing anchors can be off-page or filtered out. Fade each
-   clipped edge independently, including both edges on a continuation page. */
-.chapter-span-line[data-open-start]::before {
-  mask-image: linear-gradient(to bottom, transparent, #000 15%);
-}
-.chapter-span-line[data-open-ended]::before {
-  mask-image: linear-gradient(to bottom, #000 85%, transparent);
-}
-.chapter-span-line[data-open-start][data-open-ended]::before {
-  mask-image: linear-gradient(to bottom, transparent, #000 15%, #000 85%, transparent);
-}
-
-/* The marker badges sit in a fixed slot at the right of the Chapter cell, and
-   EVERY Chapter cell reserves that slot as padding, not just the handful that
-   carry a badge. The width is measured in SeriesDetailPage (the labels are free
-   text from MangaBaka, so "S1" and "Film + OVA" differ wildly) and fed in as
-   --chapter-marker-slot. Reserving it only where a badge exists is what let the
-   chapter labels on every other row grow out under the line. */
-.chapter-cell {
-  position: relative;
-  padding-inline-end: calc(var(--chapter-marker-slot, 0px) + 18px) !important;
-}
-/* Neither the volume pill nor the chapter number may shrink or wrap, so the
-   Chapter column can't be squeezed narrower than "Vol. 11 Ch. 102". Release
-   dates likewise stay on one line. */
-.chapter-table .chapter-label,
-.chapter-table .chapter-span-badge {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-/* The pill before the number ("S1", "Vol. 10") gets a slot of one width, so "Ch." starts at the
-   same x on season rows and volume rows. */
-.chapter-lead-slot {
-  display: inline-flex;
-  flex-shrink: 0;
-  min-width: 3.75rem;
-}
-/* The list reads as a table of contents: the number in the display face, the date beside it. */
-.chapter-table .chapter-number {
-  font-family: var(--font-display);
-  font-variant-numeric: tabular-nums;
-}
-.chapter-table thead th {
-  position: relative;
-}
-
-/* Drag handle on a header cell's trailing edge (lib/useColumnWidths.ts). The
-   hit area straddles the border; the visible rule only shows on hover, focus
-   or while dragging. */
-.column-resize-handle {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: -5px;
-  width: 10px;
-  z-index: 1;
-  cursor: col-resize;
-  touch-action: none;
-}
-.column-resize-handle[data-edge='start'] {
-  inset-inline-end: auto;
-  inset-inline-start: -5px;
-}
-.column-resize-handle::after {
-  content: '';
-  position: absolute;
-  inset-block: 20%;
-  inset-inline-start: 4px;
-  width: 2px;
-  border-radius: 1px;
-  background: var(--border);
-  opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
-}
-thead th:hover > .column-resize-handle::after,
-.column-resize-handle:focus-visible::after {
-  opacity: 1;
-}
-.column-resize-handle:hover::after,
-.column-resize-handle:focus-visible::after,
-.column-resize-handle[data-resizing]::after {
-  opacity: 1;
-  background: var(--brand);
-}
-.column-resize-handle:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: -2px;
-  border-radius: var(--radius-2xs);
-}
-body.column-resizing,
-body.column-resizing * {
-  cursor: col-resize !important;
-  user-select: none;
-}
-/* Every marker sits in a slot as wide as the widest one in the series and is
-   centred in it, so "S1" and "Film + OVA" share a centre line rather than only
-   a right edge. That shared centre is where the season lines run.
-
-   `min-width` rather than `width`: the slot is measured from these very boxes,
-   and pinning their width to the value they produce would feed the measurement
-   its own output, on the first pass, before the variable is set, every box
-   would measure 0 and the slot would never grow past it. With min-width the
-   first pass still measures intrinsic content, and the second settles. */
-.chapter-span-markers {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: 8px;
-  min-width: var(--chapter-marker-slot, 0px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-}
-.chapter-span-marker {
-  flex: 0 0 auto;
-}
-.chapter-span-badge {
-  cursor: pointer;
-}
-
-/* The row a folded span collapses to. Reads as a header for the run it stands
-   in for rather than as another chapter. */
-.chapter-span-row {
-  background: color-mix(in srgb, var(--anime) 8%, transparent);
-}
-[data-theme='light'] .chapter-span-row {
-  background: color-mix(in srgb, var(--anime) 5%, transparent);
-}
-
-/* The heading over a volume's chapters. Taller than a chapter row, tinted with the volume pill's
-   colour and set apart by a gap, so it never reads as another chapter. Opaque, because it sticks under
-   the toolbar while its chapters scroll beneath it. Sticky on the row: a sticky cell can't leave its
-   row. The row sticks for the whole table, so each heading slides over the one before it. */
-.chapter-table {
-  --chapter-band: color-mix(in srgb, var(--volume) 18%, var(--surface-2));
-  --chapter-band-hover: color-mix(in srgb, var(--volume) 23%, var(--surface-2));
-}
-[data-theme='light'] .chapter-table {
-  --chapter-band: color-mix(in srgb, var(--volume) 16%, var(--surface-2));
-  --chapter-band-hover: color-mix(in srgb, var(--volume) 21%, var(--surface-2));
-}
-.chapter-table tbody tr.chapter-volume-row {
-  position: sticky;
-  top: var(--chapter-sticky-top, 0px);
-  /* Over the anime season lines' overlay, which is z-index 2. */
-  z-index: 3;
-  background-color: var(--chapter-band);
-}
-.chapter-table tbody tr.chapter-volume-row[data-covered] {
-  visibility: hidden;
-}
-/* The toolbar's fade would wash over the top of a stuck heading, which already marks the edge. */
-.series-detail-chapter-head[data-grouped]::after {
-  display: none;
-}
-.chapter-table tbody tr.chapter-volume-row:hover {
-  background-color: var(--chapter-band-hover);
-}
-.chapter-table tbody tr.chapter-volume-row > td {
-  height: 56px;
-  border-bottom: 0;
-  box-shadow: inset 0 1px 0 var(--border-strong), inset 0 -1px 0 var(--border-strong);
-}
-.chapter-table tbody tr.chapter-volume-gap,
-.chapter-table tbody tr.chapter-volume-gap:hover {
-  background-color: var(--app-bg);
-}
-.chapter-table tbody tr.chapter-volume-gap > td {
-  height: 10px;
-  padding: 0;
-  border-bottom: 0;
-}
-.chapter-table tbody tr.chapter-virtual-spacer,
-.chapter-table tbody tr.chapter-virtual-spacer:hover {
-  background-color: transparent !important;
-  pointer-events: none;
-  transition: none;
-}
-.chapter-table tbody tr.chapter-virtual-spacer > td {
-  height: auto;
-  padding: 0 !important;
-  border-bottom: 0 !important;
-}
-.chapter-volume-name-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 8px;
-  min-width: 0;
-}
-/* A season the volume's chapters belong to, in the anime's colour like the badges on its rows. */
-.chapter-volume-season {
-  flex: none;
-}
-.chapter-volume-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  width: fit-content;
-  max-width: 100%;
-  padding-inline-end: 8px;
-  border-radius: var(--radius-control);
-  cursor: pointer;
-}
-.chapter-volume-toggle > svg {
-  flex: none;
-  color: var(--ink-3);
-}
-.chapter-volume-chevron {
-  transition: transform var(--dur-base) var(--ease);
-}
-.chapter-volume-toggle[aria-expanded='true'] .chapter-volume-chevron {
-  transform: rotate(90deg);
-}
-.chapter-volume-title {
-  font-size: var(--type-subhead);
-  font-weight: var(--fw-semibold);
-  color: var(--ink-hi);
-  white-space: nowrap;
-}
-.chapter-volume-range {
-  min-width: 0;
-  margin-inline-start: 4px;
-  overflow: hidden;
-  font-size: var(--type-meta);
-  color: var(--ink-3);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.chapter-volume-progress-inner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 14px;
-  min-width: 0;
-}
-.chapter-volume-counts {
-  font-size: var(--type-meta);
-  color: var(--ink-3);
-}
-.chapter-volume-counts strong {
-  font-weight: var(--fw-medium);
-  color: var(--ink-hi);
-}
-.chapter-volume-count-warn {
-  color: var(--warn);
-}
-.chapter-volume-count-danger {
-  color: var(--danger-fg);
-}
-.chapter-volume-download {
-  font-variant-numeric: tabular-nums;
-}
-
-/* One mark per chapter, coloured like its status pill. Read marks stand taller, so read and
-   downloaded never rely on hue alone (an emerald accent sits right next to the green). */
-.volume-strip {
-  display: flex;
-  align-items: flex-end;
-  gap: 2px;
-  /* Shrinks in a narrow column rather than pushing the actions out of the panel, which doesn't scroll. */
-  flex: 0 1 150px;
-  min-width: 48px;
-  height: 10px;
-}
-.volume-strip > i {
-  flex: 1 1 0;
-  min-width: 2px;
-  height: 6px;
-  border-radius: var(--radius-2xs);
-  background: var(--neutral);
-}
-.volume-strip > i[data-kind='read'] {
-  height: 10px;
-  background: var(--brand);
-}
-.volume-strip > i[data-kind='watched'] {
-  height: 10px;
-  background: var(--anime);
-}
-.volume-strip > i[data-kind='downloaded'] {
-  background: var(--ok);
-}
-.volume-strip > i[data-kind='active'] {
-  background: var(--info);
-}
-.volume-strip > i[data-kind='missing'] {
-  background: var(--warn);
-}
-.volume-strip > i[data-kind='failed'] {
-  background: var(--danger);
-}
-.volume-strip > i[data-kind='removed'],
-.volume-strip > i[data-kind='unwanted'] {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--neutral);
-}
-
-/* A folded span's Wanted switch when the chapters under it disagree. There is no
-   ARIA mixed state for role="switch", so the difference has to be carried visually
-   (half-filled track, dash in the thumb) and in the switch's own label text. */
-.chapter-span-wanted-mixed {
-  background: color-mix(in srgb, var(--brand) 45%, transparent);
-  border-color: color-mix(in srgb, var(--brand) 55%, transparent);
-}
-
-/* --- Chapter table select mode ------------------------------------------- */
-/* Rows are the selection control (no checkbox column), so they have to look
-   clickable, and shift-click must not leave the spanned labels highlighted. */
-.chapter-row-selectable {
-  cursor: pointer;
-  user-select: none;
-}
-/* Wins over the read/reading tint above: which rows are selected is what the
-   toolbar's buttons act on, so it has to be the louder of the two. */
-.chapter-row-selected {
-  background: color-mix(in srgb, var(--brand) 20%, transparent);
-}
-[data-theme='light'] .chapter-row-selected {
-  background: color-mix(in srgb, var(--brand) 12%, transparent);
-}
-.chapter-row-selected td:first-child {
-  box-shadow: inset 3px 0 0 var(--brand);
-}
-
-/* A panel a little narrower than the default columns (a laptop with the sidebar open) drops the
-   Released column before it falls back to list rows. By position, so folded span rows lose their
-   matching empty cell. */
-.chapter-rows-compact .chapter-table :is(th, tr:not(.chapter-volume-row) > td):nth-child(3) {
-  display: none;
-}
-
-/* Columns the reader hid from the table's view menu. By position like the shed above, so span rows
-   lose their matching cell, and in every layout including the list rows. Volume headings span
-   columns instead, sized to what shows. */
-.chapter-hide-released .chapter-table :is(th, tr:not(.chapter-volume-row) > td):nth-child(3),
-.chapter-hide-title .chapter-table :is(th, tr:not(.chapter-volume-row) > td):nth-child(4),
-.chapter-hide-source .chapter-table :is(th, tr:not(.chapter-volume-row) > td):nth-child(5),
-.chapter-hide-status .chapter-table :is(th, tr:not(.chapter-volume-row) > td):nth-child(6) {
-  display: none !important;
-}
-
-/* When the panel is narrower than the columns need even without Released (a phone, the 800px
-   pane, a small laptop with the sidebar open), each chapter becomes a two-line list row instead of a table that scrolls the title
-   down to a few characters: switch, number, title and actions on top, then date, source and status
-   wrapping underneath. SeriesDetailPage measures the panel and sets the class. The cells stay the
-   same so every action survives; `order` plus a full-width ::before is what forces the line break. */
-.chapter-rows-list .chapter-table,
-.chapter-rows-list .chapter-table tbody {
-  display: block;
-  width: 100%;
-}
-/* Visually hidden rather than display:none, so the column names stay with the table for screen
-   readers. The page drops the resize handles in this mode, so nothing in it takes focus. */
-.chapter-rows-list .chapter-table thead {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.chapter-rows-list .chapter-table tbody tr {
-  --chapter-lead: 34px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  /* The switch hangs out into this padding, so every wrapped line lines up under the number. */
-  padding: 8px 6px 8px calc(10px + var(--chapter-lead) + 8px);
-  border-bottom: 1px solid var(--hairline);
-  box-shadow: inset 3px 0 0 var(--chapter-accent, transparent);
-}
-[data-mantine-color-scheme='dark'] .chapter-rows-list .chapter-table tbody tr:hover {
-  background-image: linear-gradient(color-mix(in srgb, white 2%, transparent), color-mix(in srgb, white 2%, transparent));
-}
-[data-mantine-color-scheme='dark'] .chapter-rows-list .chapter-table tbody tr:hover > td {
-  background-color: transparent;
-}
-.chapter-rows-list .chapter-table tbody tr:last-child {
-  border-bottom: 0;
-}
-.chapter-rows-list .chapter-table tbody tr::before {
-  content: '';
-  order: 2;
-  flex-basis: 100%;
-  height: 0;
-}
-.chapter-rows-list .chapter-table tbody tr.chapter-row-selected {
-  --chapter-accent: var(--brand);
-}
-.chapter-rows-list .chapter-table tbody td {
-  display: block;
-  width: auto !important;
-  height: auto;
-  min-width: 0;
-  padding: 0 !important;
-  border: 0 !important;
-  box-shadow: none !important;
-}
-.chapter-rows-list .chapter-table tbody td:nth-child(1) {
-  order: 1;
-  flex: 0 0 var(--chapter-lead);
-  margin-inline-start: calc(-1 * (var(--chapter-lead) + 8px));
-}
-.chapter-rows-list .chapter-table tbody td:nth-child(2) {
-  order: 1;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-/* The title gets a line of its own under the number: beside the switch, number and row actions it
-   had about 70px on a phone and every title cut to its first word. */
-.chapter-rows-list .chapter-table tbody td:nth-child(4) {
-  order: 2;
-  flex: 1 1 100%;
-}
-.chapter-rows-list .chapter-table tbody td:nth-child(4):not(:has(*:not(:empty))) {
-  display: none;
-}
-.chapter-rows-list .chapter-table tbody td:nth-child(4) .mantine-Text-root {
-  --text-line-clamp: 2 !important;
-}
-.chapter-rows-list .chapter-table tbody td:nth-child(7) {
-  order: 1;
-  margin-inline-start: auto;
-}
-.chapter-rows-list .chapter-table tbody td:nth-child(3),
-.chapter-rows-list .chapter-table tbody td:nth-child(5),
-.chapter-rows-list .chapter-table tbody td:nth-child(6) {
-  order: 3;
-}
-.chapter-rows-list .chapter-table .chapter-source-empty {
-  display: none;
-}
-.chapter-rows-list .chapter-table tbody td:nth-child(5) > div {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-}
-/* A folded span's summary and progress bar need the full second line, and its two empty
-   cells would otherwise add gaps to it. */
-.chapter-rows-list .chapter-table tbody tr.chapter-span-row td:empty {
-  display: none;
-}
-.chapter-rows-list .chapter-table tbody tr.chapter-span-row td:nth-child(4),
-.chapter-rows-list .chapter-table tbody tr.chapter-span-row td:nth-child(6) {
-  order: 3;
-  flex: 1 1 100%;
-}
-/* A volume heading in list rows: name and actions on top, the strip and counts underneath. */
-.chapter-rows-list .chapter-table tbody tr.chapter-volume-row {
-  padding-block: 4px 10px;
-}
-.chapter-rows-list .chapter-table tbody tr.chapter-volume-row > td {
-  height: auto;
-}
-.chapter-rows-list .chapter-table tbody tr.chapter-volume-row > td.chapter-volume-name {
-  order: 1;
-  flex: 0 1 auto;
-  min-width: 0;
-}
-.chapter-rows-list .chapter-table tbody tr.chapter-volume-row > td.chapter-volume-progress {
-  order: 3;
-  flex: 1 1 100%;
-  padding-inline-start: 24px !important;
-}
-.chapter-rows-list .chapter-table tbody tr.chapter-volume-row > td.chapter-volume-actions {
-  order: 1;
-  flex: none;
-  margin-inline-start: auto;
-}
-.chapter-rows-list .chapter-table tbody tr.chapter-volume-gap {
-  display: block;
-  height: 10px;
-  padding: 0;
-  border-bottom: 0;
-  box-shadow: none;
-}
-.chapter-rows-list .chapter-table tbody tr.chapter-volume-gap::before,
-.chapter-rows-list .chapter-table tbody tr.chapter-volume-gap > td {
-  display: none;
-}
-.chapter-rows-list .chapter-table tbody tr.chapter-virtual-spacer {
-  display: block;
-  padding: 0;
-  border-bottom: 0;
-  box-shadow: none;
-}
-.chapter-rows-list .chapter-table tbody tr.chapter-virtual-spacer::before,
-.chapter-rows-list .chapter-table tbody tr.chapter-virtual-spacer > td {
-  display: none;
-}
-.chapter-rows-list .chapter-table .chapter-cell {
-  padding-inline-end: 0 !important;
-}
-.chapter-rows-list .chapter-table .chapter-span-markers {
-  position: static;
-  min-width: 0;
-}
-.chapter-rows-list .chapter-span-overlay {
-  display: none;
-}
-
-/* --- Series files on a phone ---------------------------------------------- */
-/* Eight columns at a 880px minimum scrolled sideways inside a 350px panel, clipping the file name
-   to "Call... 0.." and the status to "Missing from di". Below the tablet width each file becomes a
-   row: the name across the full width, then the parsed label, status, mapping, size and quality
-   wrapping under it with the actions at the end. */
-@media (max-width: 47.9375em) {
-  .series-files-panel .mantine-TableScrollContainer-scrollContainer .mantine-ScrollArea-viewport {
-    overflow-x: visible;
-  }
-  .series-files-panel .mantine-TableScrollContainer-scrollContainerInner {
-    min-width: 0 !important;
-  }
-  .series-files-table,
-  .series-files-table tbody {
-    display: block;
-    width: 100%;
-  }
-  .series-files-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .series-files-table tbody tr {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 10px;
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--hairline);
-  }
-  .series-files-table tbody tr:last-child {
-    border-bottom: 0;
-  }
-  .series-files-table tbody tr::before {
-    content: '';
-    order: 2;
-    flex-basis: 100%;
-    height: 0;
-  }
-  .series-files-table tbody td {
-    display: block;
-    width: auto !important;
-    height: auto !important;
-    min-width: 0;
-    padding: 0 !important;
-    border: 0 !important;
-  }
-  .series-files-table .files-cell-select {
-    order: 1;
-    flex: none;
-  }
-  .series-files-table .files-cell-name {
-    order: 1;
-    flex: 1 1 0;
-  }
-  .series-files-table .files-cell-actions {
-    order: 4;
-    flex: none;
-    margin-inline-start: auto;
-  }
-  .series-files-table :is(.files-cell-parsed, .files-cell-status, .files-cell-mapped, .files-cell-size, .files-cell-quality) {
-    order: 3;
-  }
-  .series-files-table .files-cell-mapped {
-    flex: 1 1 8rem;
-    max-width: 100%;
-  }
-  /* The name, its copy button and the mapping are single-line and lose their middle or end inside
-     the row; without a floor of 0 their nowrap width pushed the row actions off the panel. */
-  .series-files-table :is(.files-cell-name, .files-cell-mapped) * {
-    min-width: 0;
-  }
-  .series-files-table .files-cell-name > .mantine-Group-root {
-    overflow: hidden;
-  }
-  .series-files-table .files-cell-mapped:not(:has(*:not(:empty))) {
-    display: none;
-  }
-  /* Cut to one line, every name in a series read "Call of th... 0n) (f2).cbz". The name wraps
-     instead (anywhere: release names are one long token) and shows in full. */
-  .series-files-table .files-cell-name > .mantine-Group-root {
-    align-items: flex-start;
-  }
-  .series-files-table .files-cell-name .mono-value {
-    flex: 1 1 auto;
-    align-items: flex-start;
-  }
-  .series-files-table .files-cell-name .mono-value-text {
-    display: block;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    line-height: 1.4;
-  }
-  .series-files-table .files-cell-name :is(.mono-value-head, .mono-value-tail) {
-    display: inline;
-    max-width: none;
-    overflow: visible;
-  }
-}
 
 /* The Taste tab's "3 / 1": the glyph says which side is which, not only green against red. */
 .taste-thumb {
@@ -13463,1671 +12750,6 @@ button.import-plan-folder-head:hover {
 }
 
 
-/* --- home page (ported from redesignv2) --- */
-
-/* ── Home: Continue reading hero ──────────────────────────────────────────────
-   One contained hero card for the series in focus, with a Next up strip of posters under it. The card's
-   backdrop is the series-hero recipe (`HeroBackdrop`), inside a rounded card rather than bleeding
-   to the page edges: Home's hero leads a section, not the page. */
-
-.continue-hero {
-  position: relative;
-  overflow: clip;
-  /* The backdrop's layers are absolutely positioned; without a stacking context of its own the
-     art escapes the card's rounded corners. */
-  isolation: isolate;
-  display: flex;
-  /* The poster and the glance column both end just under this; the rest was dead art. */
-  min-height: 380px;
-  align-items: flex-end;
-  border-radius: var(--radius-overlay);
-  /* Its own surface, a trace of the cover's colour over the card colour. The scrims fade to it, so
-     the fade never lands on a step. */
-  --hero-card: color-mix(in oklab, var(--hero-tint, var(--surface)) 9%, var(--surface));
-  --hero-scrim: var(--hero-card);
-  background: var(--hero-card);
-}
-/* The band's art is 70% of the band wide, which in a card this wide blew the poster up past 6x and
-   left its left edge as a seam mid-card. Here it is zoomed in across the space after the copy and
-   fades in from its left edge, with more blur to hide the upscale. With the glance in the card it
-   stops before the glance and fades out at that end too (the container queries below). */
-.continue-hero .series-hero-art {
-  inset: -4%;
-  left: 30%;
-  background-size: cover;
-  background-position: 50% 24%;
-  filter: saturate(1.1) contrast(1.05) brightness(0.82) blur(7px);
-  mask-image:
-    linear-gradient(to right, transparent 0%, black 38%),
-    linear-gradient(to top, transparent 0%, black 25%);
-  mask-composite: intersect;
-}
-.continue-hero .series-hero-scrim-y {
-  background: linear-gradient(
-          180deg,
-          color-mix(in oklab, var(--hero-tint, var(--surface)) 22%, var(--surface)) 0%,
-          transparent 38%,
-          color-mix(in srgb, var(--hero-card) 55%, transparent) 78%,
-          var(--hero-card) 100%
-  );
-}
-.continue-hero-body {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  width: 100%;
-  align-items: end;
-  column-gap: clamp(18px, 2.4vw, 30px);
-  padding: clamp(20px, 2.6vw, 36px);
-}
-/* The glance has two homes (`ContinueHero` renders it in both and one is always `display: none`):
-   in the hero as a column on its right when wide, or as a row under the actions on a phone, and
-   otherwise as its own raised card under the whole lead (`.continue-glance-below`). */
-.continue-hero-body > .home-glance {
-  display: none;
-  grid-column: 1 / -1;
-  margin-top: 22px;
-}
-.continue-glance-below {
-  margin-top: var(--mantine-spacing-md);
-}
-.continue-hero-poster {
-  position: relative;
-  display: block;
-  flex: none;
-  overflow: hidden;
-  width: clamp(132px, 14vw, 204px);
-  aspect-ratio: 2 / 3;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: var(--radius-hero);
-  background: var(--surface-sunken);
-  box-shadow: 0 26px 58px -16px rgba(0, 0, 0, 0.9);
-  transition: transform var(--dur-medium) var(--ease);
-}
-.continue-hero-poster:hover {
-  transform: translateY(-2px);
-}
-.continue-hero-poster img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.continue-hero-poster-prev {
-  position: absolute;
-  inset: 0;
-}
-.continue-hero-poster-entering {
-  position: relative;
-  z-index: 1;
-  animation: hero-backdrop-in var(--dur-slow) var(--ease) both;
-}
-.continue-hero-placeholder {
-  display: grid;
-  height: 100%;
-  place-items: center;
-  padding: 0.5rem;
-  color: var(--ink-3);
-  font-size: var(--type-micro);
-  text-align: center;
-}
-.continue-hero-copy {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 auto;
-  flex-direction: column;
-  align-items: flex-start;
-}
-/* A cover that lends a colour (`--series-accent`, set inline by ContinueHero) tints the bar and
-   the unread count; Resume stays on the brand so the primary action reads the same everywhere. */
-.continue-hero {
-  --tile-accent: var(--brand);
-  --tile-accent-fg: var(--brand-fg);
-}
-.continue-hero.has-accent {
-  --hero-tint: var(--series-accent);
-  --tile-accent: var(--series-accent);
-  --tile-accent-fg: color-mix(in oklab, var(--series-accent) 68%, white);
-}
-:root[data-theme='light'] .continue-hero.has-accent {
-  --tile-accent-fg: color-mix(in oklab, var(--series-accent) 60%, black);
-}
-/* Says which of the two cards this is: part-way through a chapter, or the next one not started. */
-.continue-hero-label {
-  margin-bottom: 8px;
-  color: var(--tile-accent-fg);
-  font-size: var(--type-meta);
-  font-weight: var(--fw-semibold);
-}
-.continue-hero-when {
-  margin: 8px 0 2px;
-  color: var(--ink-3);
-  font-size: var(--type-meta);
-  font-weight: var(--fw-medium);
-}
-.continue-hero-title {
-  display: -webkit-box;
-  overflow: hidden;
-  margin: 0;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  color: var(--ink-hi);
-  font-family: var(--font-display);
-  font-size: clamp(2rem, 3.6vw, 3.5rem);
-  font-weight: var(--fw-bold);
-  letter-spacing: -0.025em;
-  line-height: 0.96;
-  overflow-wrap: anywhere;
-}
-.continue-hero-title a {
-  color: inherit;
-  text-decoration: none;
-  transition: color var(--dur-base) var(--ease);
-}
-.continue-hero-title a:hover {
-  color: var(--brand-fg);
-}
-.continue-hero-chapter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-  margin-top: 14px;
-  color: var(--ink-hi);
-  font-size: var(--type-subhead);
-  font-weight: var(--fw-strong);
-}
-.continue-hero-pages {
-  color: var(--ink-3);
-  font-size: var(--type-meta);
-  font-weight: var(--fw-medium);
-}
-.continue-hero-bar {
-  overflow: hidden;
-  width: min(440px, 100%);
-  height: 6px;
-  margin-top: 10px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--ink-3) 48%, transparent);
-}
-.continue-hero-fill {
-  height: 100%;
-  border-radius: inherit;
-  background: var(--tile-accent);
-  transition:
-    width var(--dur-slow) var(--ease),
-    background-color var(--dur-base) var(--ease);
-}
-.continue-hero-chapter-unread {
-  display: none;
-}
-.continue-hero-unread {
-  display: inline-flex;
-  align-items: center;
-  height: 26px;
-  margin-top: 14px;
-  padding: 0 10px;
-  border-radius: var(--radius-control);
-  color: var(--tile-accent-fg);
-  background: color-mix(in srgb, var(--tile-accent) 15%, transparent);
-  font-size: var(--type-meta);
-  font-weight: var(--fw-semibold);
-}
-.continue-hero-skeleton-slot {
-  padding: 0;
-  background: transparent;
-}
-.continue-hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mantine-spacing-xs);
-  margin-top: 20px;
-}
-/* A phone fits all three on one row once the buttons share the width; wrapping left the menu
-   alone on a second row. */
-@media (max-width: 30em) {
-  .continue-hero-actions {
-    flex-wrap: nowrap;
-  }
-  .continue-hero-actions > .mantine-Button-root {
-    flex: 1 1 auto;
-    min-width: 0;
-    padding-inline: 12px;
-  }
-  .continue-hero-actions .mantine-Button-label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .continue-hero-actions > .continue-hero-menu {
-    flex: none;
-  }
-}
-
-/* Wide: the glance is a card in a column of its own on the right. With Next up beside it the hero
-   is narrower than its container, so the glance stays under the lead until the wider query below. */
-@container continue-lead (min-width: 62rem) {
-  .continue-lead:not([data-queue='beside']) .continue-hero-body {
-    grid-template-columns: auto minmax(0, 1fr) var(--glance-w);
-  }
-  .continue-lead:not([data-queue='beside']) .continue-hero-body > .home-glance {
-    display: block;
-    grid-column: 3;
-    grid-row: 1;
-    margin-top: 0;
-  }
-  .continue-section:not([data-queue='beside']) > .continue-glance-below {
-    display: none;
-  }
-  .continue-lead:not([data-queue='beside']) .continue-hero[data-glance] .series-hero-art {
-    right: calc(var(--glance-w) - 3rem);
-    mask-image:
-      linear-gradient(to right, transparent 0%, black 38%, black 78%, transparent 100%),
-      linear-gradient(to top, transparent 0%, black 25%);
-  }
-}
-/* Laptop with the sidebar open: a narrower glance column, so the hero's right half isn't bare art.
-   Narrower than this (a tablet held upright) the column squeezed the copy and the figures, so the
-   glance goes under the lead. */
-@container continue-lead (min-width: 54rem) and (max-width: 61.99rem) {
-  .continue-lead:not([data-queue='beside']) {
-    --glance-w: 15.5rem;
-  }
-  .continue-lead:not([data-queue='beside']) .continue-hero-body {
-    grid-template-columns: auto minmax(0, 1fr) var(--glance-w);
-  }
-  .continue-lead:not([data-queue='beside']) .continue-hero-body > .home-glance {
-    display: block;
-    grid-column: 3;
-    grid-row: 1;
-    margin-top: 0;
-  }
-  .continue-section:not([data-queue='beside']) > .continue-glance-below {
-    display: none;
-  }
-  .continue-lead:not([data-queue='beside']) .continue-hero[data-glance] .series-hero-art {
-    right: calc(var(--glance-w) - 3rem);
-    mask-image:
-      linear-gradient(to right, transparent 0%, black 38%, black 78%, transparent 100%),
-      linear-gradient(to top, transparent 0%, black 25%);
-  }
-}
-/* A tablet held upright: the copy has the hero's width to itself, and a bigger poster fills the
-   height the copy takes, where the vw clamp left it a thumbnail under bare art. */
-@container continue-lead (min-width: 36rem) and (max-width: 53.99rem) {
-  .continue-hero-poster {
-    width: 168px;
-  }
-}
-@container continue-lead (min-width: 84rem) {
-  .continue-section[data-queue='beside'] > .continue-glance-below {
-    display: none;
-  }
-  .continue-lead[data-queue='beside'] .continue-hero-body > .home-glance {
-    display: block;
-  }
-  .continue-lead[data-queue='beside'] .continue-hero-body {
-    grid-template-columns: auto minmax(0, 1fr) var(--glance-w);
-  }
-  .continue-lead[data-queue='beside'] .continue-hero-body > .home-glance {
-    grid-column: 3;
-    grid-row: 1;
-    margin-top: 0;
-  }
-  .continue-lead[data-queue='beside'] .continue-hero[data-glance] .series-hero-art {
-    right: calc(var(--glance-w) - 3rem);
-    mask-image:
-      linear-gradient(to right, transparent 0%, black 38%, black 78%, transparent 100%),
-      linear-gradient(to top, transparent 0%, black 25%);
-  }
-}
-/* Phone: the poster beside the title and the action row under both. The copy's children join the
-   body's grid, with the buttons spanning it. Stacking the poster above cost a screen of phone. */
-@container continue-lead (max-width: 35.99rem) {
-  .continue-hero {
-    min-height: 0;
-  }
-  .continue-hero-body {
-    grid-template-columns: 96px minmax(0, 1fr);
-    column-gap: 14px;
-  }
-  .continue-hero-body > .home-glance {
-    display: block;
-    margin-top: 16px;
-  }
-  .continue-glance-below {
-    display: none;
-  }
-  .continue-hero-poster {
-    width: 96px;
-    grid-row: 1 / span 6;
-    align-self: start;
-  }
-  .continue-hero-when,
-  .continue-hero-copy > .continue-hero-unread {
-    display: none;
-  }
-  .continue-hero-chapter {
-    align-items: center;
-    gap: 4px 8px;
-    margin-top: 10px;
-  }
-  .continue-hero-chapter-unread {
-    display: inline-flex;
-    align-items: center;
-    height: 20px;
-    padding: 0 7px;
-    border-radius: var(--radius-control);
-    color: var(--tile-accent-fg);
-    background: color-mix(in srgb, var(--tile-accent) 15%, transparent);
-    font-size: var(--type-badge);
-    font-weight: var(--fw-semibold);
-  }
-  .continue-hero-copy {
-    display: contents;
-  }
-  .continue-hero-title {
-    font-size: 1.75rem;
-  }
-  .continue-hero-actions {
-    grid-column: 1 / -1;
-  }
-}
-
-:root[data-reduce-motion] .continue-hero-body,
-:root[data-reduce-motion] .continue-hero-poster-entering,
-:root[data-reduce-motion] .library-selection-bar,
-:root[data-reduce-motion] .library-table-check {
-  animation: none;
-}
-:root[data-reduce-motion] .continue-hero-poster:hover {
-  transform: none;
-}
-:root[data-reduce-motion] :is(.cover-check, .cover-check::after, .cover-corner-left, .row-check, .row-check::after, .library-saved-filters, .next-up-menu) {
-  transition: none;
-}
-
-/* --- Hero views: the chapter map and Last pages ---------------------------------------------- */
-/* Two opt-in views on the series page band and Home's Continue reading card: a map with one cell
-   per chapter, and the last pages read. Pink is you (read, where you are), green done, amber
-   wanted; nothing here adds a colour meaning. The cover art behind both surfaces stays as it is
-   whatever is open. Motion is opacity and height; page tiles and cells may lift, covers never do. */
-
-/* One focus ring for every control in them. */
-:where(.m-chip, .range-pill, .stepper button, .you-btn, .home-pill, .pg, .pg-gate, .run-c, .cpop button, .hero-pages-seg):focus-visible {
-  outline: 2px solid var(--brand-fg);
-  outline-offset: 2px;
-}
-
-/* The small neutral chip: Map/Bars in the Progress card, Hide and Close on the panels. */
-.m-chip {
-  all: unset;
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control);
-  background: var(--surface-2);
-  color: var(--ink-2);
-  font-family: inherit;
-  font-size: var(--type-meta);
-  font-weight: var(--fw-semibold);
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
-}
-.m-chip:hover {
-  background: var(--surface-hover);
-  color: var(--ink-hi);
-}
-.m-chip svg {
-  color: var(--ink-3);
-}
-.m-chip.quiet {
-  height: 24px;
-  padding: 0 8px;
-  gap: 4px;
-  border-color: var(--border);
-  background: transparent;
-  color: var(--ink-3);
-}
-.m-chip.quiet:hover {
-  background: var(--surface-hover);
-  color: var(--ink-hi);
-}
-.series-progress[data-map] .m-chip[data-toggle-map] {
-  border-color: color-mix(in srgb, var(--brand) 50%, var(--border-strong));
-  background: color-mix(in srgb, var(--brand) 14%, var(--surface-2));
-  color: var(--ink-hi);
-}
-.series-progress[data-map] .m-chip[data-toggle-map] svg {
-  color: var(--brand-fg);
-}
-.series-progress-tools {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-/* --- Series page: the Read button's joined pages segment ---------------------------------------- */
-.hero-read-split {
-  flex-wrap: nowrap;
-}
-.mantine-Button-root.hero-pages-seg {
-  position: relative;
-  overflow: visible;
-  width: 44px;
-  padding-inline: 0;
-  box-shadow: inset 1px 0 0 color-mix(in srgb, var(--brand-on) 30%, transparent);
-}
-.mantine-Button-root.hero-pages-seg[aria-expanded='true'] {
-  background: color-mix(in srgb, var(--brand) 20%, var(--surface));
-  color: var(--brand-fg);
-  box-shadow: inset 0 0 0 1px var(--brand);
-}
-.seg-dot {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--brand-fg);
-  box-shadow: 0 0 0 2px var(--app-bg);
-}
-
-/* --- Series page: the strip under the title column ---------------------------------------------- */
-.dstrip-wrap {
-  display: grid;
-  grid-template-rows: 0fr;
-  min-width: 0;
-  margin-top: 0;
-  opacity: 0;
-  transition:
-    grid-template-rows var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
-    margin-top var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 140ms ease;
-}
-.dstrip-wrap[data-open] {
-  grid-template-rows: 1fr;
-  margin-top: 12px;
-  opacity: 1;
-  transition:
-    grid-template-rows 260ms var(--ease),
-    margin-top 260ms var(--ease),
-    opacity 120ms ease;
-}
-/* Side room, so the ring on the page you stopped on is not clipped by the height animation. */
-.dstrip-clip {
-  overflow: hidden;
-  min-height: 0;
-  margin: 0 -12px;
-  padding: 0 12px;
-}
-.dstrip {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-  padding-top: 10px;
-  border-top: 1px solid color-mix(in srgb, var(--border-strong) 70%, transparent);
-}
-.dstrip-head,
-.hhead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  height: 24px;
-  min-width: 0;
-}
-.dstrip-title,
-.hhead-l {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  color: var(--ink-hi);
-  font-size: var(--type-meta);
-  font-weight: var(--fw-semibold);
-  white-space: nowrap;
-}
-.dstrip-title svg,
-.hhead-l svg {
-  flex: none;
-  color: var(--brand-fg);
-}
-.dstrip-sub,
-.hhead-sub {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--ink-3);
-  font-weight: var(--fw-medium);
-}
-.dstrip-sub::before,
-.hhead-sub::before {
-  content: '\00b7';
-  margin: 0 6px 0 1px;
-  color: var(--ink-4);
-}
-.series-hero[data-pages] .series-hero-tabs {
-  margin-top: calc(var(--mantine-spacing-xl) - 10px);
-}
-
-/* --- Page tiles, on both surfaces ----------------------------------------------------------------- */
-.lp-row {
-  position: relative;
-  min-width: 0;
-}
-.lp-tiles {
-  --pg-veil: var(--hero-scrim, var(--app-bg));
-  --pg-w: 124px;
-  display: flex;
-  gap: 10px;
-  margin: -3px;
-  padding: 3px;
-  overflow: hidden;
-}
-.lp-tiles[data-scroll] {
-  --fade-l: 0px;
-  --fade-r: 0px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x mandatory;
-  scroll-padding: 3px;
-  scrollbar-width: none;
-  mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
-}
-.lp-tiles[data-scroll]::-webkit-scrollbar {
-  display: none;
-}
-.lp-tiles[data-more-r] {
-  --fade-r: 48px;
-}
-.lp-tiles[data-more-l] {
-  --fade-l: 48px;
-}
-.pg {
-  position: relative;
-  display: block;
-  flex: none;
-  width: var(--pg-w);
-  aspect-ratio: 2 / 3;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: var(--radius-surface);
-  background: var(--surface-sunken);
-  box-shadow: 0 12px 26px -14px rgba(0, 0, 0, 0.9);
-  scroll-snap-align: start;
-  text-decoration: none;
-  transition:
-    translate 180ms var(--ease),
-    border-color var(--dur-fast) var(--ease);
-}
-.pg:hover {
-  translate: 0 -2px;
-  border-color: rgba(255, 255, 255, 0.36);
-}
-.pg img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-/* Older pages sit back a little, at most a quarter. */
-.pg::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: var(--pg-veil, var(--surface));
-  opacity: min(0.25, calc(var(--i) * 0.04));
-  pointer-events: none;
-  transition: opacity 150ms ease;
-}
-.pg:hover::after,
-.pg:focus-visible::after {
-  opacity: 0;
-}
-.pg[data-here] {
-  border-color: transparent;
-  box-shadow:
-    0 0 0 2px var(--brand-fg),
-    0 12px 26px -14px rgba(0, 0, 0, 0.9);
-}
-.pg-n {
-  position: absolute;
-  z-index: 1;
-  bottom: 4px;
-  left: 4px;
-  overflow: hidden;
-  max-width: calc(100% - 8px);
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: rgba(13, 13, 13, 0.88);
-  /* Fixed light ink: the pill is dark on every theme, Light and Paper included. */
-  color: #e9ecef;
-  font-size: 0.6875rem;
-  font-weight: var(--fw-strong);
-  line-height: 1.35;
-  letter-spacing: -0.01em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pg[data-here] .pg-n {
-  background: var(--brand);
-  color: var(--brand-on);
-}
-/* A mature series: blurred like a hidden cover until shown for this visit. */
-.lp-row[data-mature] .pg img {
-  filter: blur(12px) brightness(0.7) saturate(0.8);
-}
-.lp-row[data-mature] .pg-n {
-  visibility: hidden;
-}
-.lp-row[data-mature] .pg {
-  pointer-events: none;
-}
-.pg-gate {
-  all: unset;
-  box-sizing: border-box;
-  position: absolute;
-  z-index: 3;
-  top: 50%;
-  left: 12px;
-  translate: 0 -50%;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 30px;
-  padding: 0 6px 0 10px;
-  border: 1px solid color-mix(in srgb, var(--cr-erotica) 45%, var(--border-strong));
-  border-radius: var(--radius-control);
-  background: var(--surface-raised);
-  color: var(--ink-2);
-  font-family: inherit;
-  font-size: var(--type-meta);
-  font-weight: var(--fw-semibold);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.pg-gate svg {
-  color: var(--cr-erotica);
-}
-.pg-gate b {
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: var(--surface-hover);
-  color: var(--ink-hi);
-  font-weight: var(--fw-semibold);
-}
-/* --- A strip's window: the slices joined at full width, Here near the bottom ------------------------ */
-/* Portrait, so it reads top to bottom and holds more than one slice. */
-.lp-win-row {
-  --win-w: 280px;
-  --win-h: 360px;
-  width: min(100%, var(--win-w));
-}
-.lp-win {
-  --fade-t: 0px;
-  position: relative;
-  width: 100%;
-  height: var(--win-h);
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-  scrollbar-width: none;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: var(--radius-surface);
-  /* Paper white under the slices: most strips are drawn on white, so a slow slice is not a hole. */
-  background: #fff;
-  box-shadow: 0 12px 26px -14px rgba(0, 0, 0, 0.9);
-  cursor: pointer;
-  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-t), #000 100%);
-}
-.lp-win::-webkit-scrollbar {
-  display: none;
-}
-.lp-win[data-more-t] {
-  --fade-t: 28px;
-}
-/* The mask would hide an outline, so the ring is drawn on the row around it. */
-.lp-win:focus-visible {
-  outline: none;
-}
-.lp-win-row:has(> .lp-win:focus-visible)::after {
-  content: '';
-  position: absolute;
-  inset: -4px;
-  border: 2px solid var(--brand-fg);
-  border-radius: calc(var(--radius-surface) + 4px);
-  pointer-events: none;
-}
-.lp-clip {
-  overflow: hidden;
-}
-.lp-slice {
-  position: relative;
-}
-.lp-slice:not([data-loaded]) {
-  min-height: 120px;
-  background: var(--surface-sunken);
-}
-.lp-slice img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-/* A credit banner fused into the slice is clipped off. Margin percentages follow the width, and --r
-   (set once the image loads) is its height over its width, so these are shares of its height. */
-.lp-slice[data-clip] {
-  overflow: hidden;
-}
-.lp-slice[data-clip] img {
-  margin-top: calc(var(--r, 0) * var(--ct) * -100%);
-  margin-bottom: calc(var(--r, 0) * var(--cb) * -100%);
-}
-.lp-cut {
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  border-top: 2px dashed #fff;
-  /* A halo that follows the dashes, so the line reads on white art and on black. */
-  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
-  pointer-events: none;
-}
-.lp-cut i,
-.lp-here b {
-  position: absolute;
-  padding: 1px 6px;
-  border-radius: 5px;
-  font-size: 0.6875rem;
-  font-style: normal;
-  font-weight: var(--fw-strong);
-  line-height: 1.35;
-  white-space: nowrap;
-}
-.lp-cut i {
-  top: 4px;
-  left: 6px;
-  background: rgba(13, 13, 13, 0.88);
-  /* Fixed light ink: the label is dark on every theme, as the tile labels are. */
-  color: #e9ecef;
-}
-.lp-here {
-  position: absolute;
-  right: 0;
-  left: 0;
-  border-top: 2px solid var(--brand);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
-  pointer-events: none;
-}
-.lp-here b {
-  top: -11px;
-  right: 6px;
-  background: var(--brand);
-  color: var(--brand-on);
-}
-.lp-row[data-mature] .lp-slice img {
-  filter: blur(12px) brightness(0.7) saturate(0.8);
-}
-.lp-row[data-mature] :is(.lp-cut, .lp-here) {
-  visibility: hidden;
-}
-.lp-row[data-mature] .lp-win {
-  pointer-events: none;
-}
-.dstrip-wrap[data-open] .lp-win,
-.hstage[data-anim][data-open] .lp-win {
-  animation: pg-in 220ms var(--ease) both;
-}
-.dstrip-wrap[data-open] .pg {
-  animation: pg-in 220ms var(--ease) both;
-  animation-delay: min(140ms, calc(var(--i) * 20ms));
-}
-@keyframes pg-in {
-  from {
-    opacity: 0;
-    translate: 0 6px;
-  }
-}
-
-/* --- Series page: the Progress card's two views ---------------------------------------------------- */
-/* Bars and map are stacked height wrappers (`grid-template-rows: 0fr` to `1fr`). The 12px of side
-   room keeps the current cell's outside ring and hover outlines from being clipped. */
-.pv {
-  display: grid;
-  min-width: 0;
-}
-.pv-in {
-  overflow: hidden;
-  min-height: 0;
-  margin: 0 -12px;
-  padding: 0 12px;
-}
-.pv-bars {
-  grid-template-rows: 1fr;
-  opacity: 1;
-  transition:
-    grid-template-rows var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 100ms ease 70ms;
-}
-.pv-map {
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition:
-    grid-template-rows var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 110ms ease;
-}
-.series-progress[data-map] .pv-bars {
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transition:
-    opacity 120ms ease,
-    grid-template-rows 280ms var(--ease);
-}
-.series-progress[data-map] .pv-map {
-  grid-template-rows: 1fr;
-  opacity: 1;
-  transition:
-    grid-template-rows 280ms var(--ease),
-    opacity 0ms;
-}
-/* The bars are a mouse shortcut to the map; the Map chip is the keyboard's way in. */
-.hero-bars[data-bars-click] {
-  position: relative;
-  /* The hover wash's padding comes out of the margin, so the bars sit where they always did. */
-  margin: 10px -8px 0;
-  padding: 8px 8px 6px;
-  border-radius: var(--radius-surface);
-  cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease);
-}
-.hero-bars[data-bars-click]:hover {
-  background: color-mix(in srgb, var(--ink-3) 8%, transparent);
-}
-.bars-cue {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: -6px;
-  color: var(--ink-4);
-  font-size: var(--type-micro);
-  font-weight: var(--fw-semibold);
-  opacity: 0;
-  transition:
-    opacity var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
-}
-.hero-bars[data-bars-click]:hover .bars-cue {
-  opacity: 1;
-  color: var(--brand-fg);
-}
-
-.cmap-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 12px;
-}
-.cmap-top:empty {
-  display: none;
-}
-.you-btn {
-  all: unset;
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-  margin-left: -8px;
-  padding: 0 8px;
-  border-radius: var(--radius-control);
-  color: var(--ink-hi);
-  font-family: inherit;
-  font-size: var(--type-meta);
-  font-weight: var(--fw-semibold);
-  cursor: pointer;
-}
-.you-btn:hover {
-  background: var(--surface-hover);
-}
-.you-btn .run-c {
-  --cell: 12px;
-  outline-width: 1.5px;
-}
-.you-sub {
-  color: var(--ink-3);
-  font-weight: var(--fw-medium);
-}
-.you-line {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 28px;
-  color: var(--ink-hi);
-  font-size: var(--type-meta);
-  font-weight: var(--fw-semibold);
-}
-.you-line svg {
-  color: var(--ok);
-}
-.cmap-ranges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin: 8px 0 2px;
-}
-.range-pill,
-.stepper button {
-  all: unset;
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 26px;
-  padding: 0 9px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface-2);
-  color: var(--ink-3);
-  font-family: inherit;
-  font-size: var(--type-badge);
-  font-weight: var(--fw-semibold);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
-}
-.range-pill:hover,
-.stepper button:hover {
-  background: var(--surface-hover);
-  color: var(--ink-hi);
-}
-.range-pill[aria-pressed='true'],
-.stepper .stepper-label[aria-pressed='true'] {
-  border-color: color-mix(in srgb, var(--brand) 55%, var(--border-strong));
-  background: color-mix(in srgb, var(--brand) 16%, var(--surface-2));
-  color: var(--ink-hi);
-}
-.yours-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--brand-fg);
-}
-.stepper {
-  display: inline-flex;
-}
-.stepper button {
-  margin-left: -1px;
-  border-radius: 0;
-}
-.stepper button:first-child {
-  margin-left: 0;
-  padding: 0 6px;
-  border-radius: var(--radius-control) 0 0 var(--radius-control);
-}
-.stepper button:last-child {
-  padding: 0 6px;
-  border-radius: 0 var(--radius-control) var(--radius-control) 0;
-}
-.stepper button:disabled {
-  color: var(--ink-4);
-  opacity: 0.5;
-  cursor: default;
-}
-.stepper .stepper-label {
-  position: relative;
-  z-index: 1;
-  justify-content: center;
-  min-width: 7.5rem;
-}
-.yours-tag {
-  color: var(--brand-fg);
-  font-weight: var(--fw-semibold);
-}
-.cmap-box {
-  margin-top: 10px;
-}
-.cmap-box[data-anim] {
-  overflow: hidden;
-  transition: height 220ms var(--ease);
-}
-.cmap-box[data-scroll] {
-  max-height: 22rem;
-  overflow: auto;
-  padding-right: 4px;
-  scrollbar-width: thin;
-}
-.cmap-loading {
-  height: 96px;
-  border-radius: var(--radius-surface);
-  background: color-mix(in srgb, var(--ink-3) 10%, transparent);
-}
-
-/* --- The map's cells ---------------------------------------------------------------------------------- */
-.cmap {
-  --cell: 12px;
-  --gi: 2.5px;
-  --gg: 7px;
-  display: grid;
-  gap: var(--rg, 3px);
-}
-.cmap-row {
-  display: flex;
-  align-items: center;
-  gap: var(--gg);
-}
-.cmap-rl {
-  flex: none;
-  width: 32px;
-  overflow: hidden;
-  margin-right: calc(6px - var(--gg));
-  color: var(--ink-4);
-  font-size: 0.6875rem;
-  font-weight: var(--fw-semibold);
-  line-height: 1;
-  text-align: right;
-}
-.cmap[data-mode='picked'] .cmap-rl {
-  font-size: var(--type-micro);
-}
-.cmap-g {
-  display: grid;
-  grid-template-columns: repeat(10, var(--cell));
-  gap: var(--gi);
-}
-.run-c {
-  all: unset;
-  box-sizing: border-box;
-  display: grid;
-  place-items: center;
-  width: var(--cell, 12px);
-  height: var(--cell, 12px);
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--ink-3) 34%, transparent);
-  color: var(--ink-2);
-  font-family: inherit;
-  font-size: var(--type-meta);
-  font-weight: 700;
-  line-height: 1;
-  transition: scale 120ms var(--ease);
-}
-button.run-c {
-  cursor: pointer;
-}
-.cmap[data-mode='big'] .run-c {
-  border-radius: 7px;
-}
-.cmap:is([data-mode='picked'], [data-mode='mid']) .run-c {
-  border-radius: 4px;
-  font-size: 0.6875rem;
-}
-.run-c[data-k='read'] {
-  background: var(--brand);
-  color: var(--brand-on);
-}
-/* Where you are: a full pink-tinted fill and an outside ring, so it is found at a glance. */
-.run-c:is([data-k='current'], [data-k='next']) {
-  outline: 2px solid var(--ink-hi);
-  outline-offset: 1px;
-  background: color-mix(in srgb, var(--brand) 42%, var(--surface));
-  color: var(--ink-hi);
-}
-.run-c[data-k='next'] {
-  background: color-mix(in srgb, var(--brand) 26%, var(--surface));
-}
-.run-c[data-k='unread'] {
-  background: color-mix(in srgb, var(--ink-3) 30%, transparent);
-}
-.run-c[data-k='wanted'] {
-  background: color-mix(in srgb, var(--warn) 12%, transparent);
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 80%, transparent);
-  color: var(--warn);
-}
-.run-c[data-k='skipped'] {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-  color: var(--ink-4);
-}
-.run-c[data-k='gap'] {
-  background: transparent;
-  background-image: repeating-linear-gradient(135deg, transparent 0 2px, color-mix(in srgb, var(--ink-4) 40%, transparent) 2px 3px);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-  color: var(--ink-4);
-}
-.cmap .run-c:hover {
-  position: relative;
-  z-index: 2;
-  scale: 1.16;
-}
-.cmap:is([data-mode='big'], [data-mode='mid']) .run-c:hover {
-  scale: 1.06;
-}
-.cmap .run-c:not([data-k='current'], [data-k='next']):hover {
-  outline: 2px solid var(--ink-hi);
-  outline-offset: 1px;
-}
-.cmap .run-c:focus-visible {
-  position: relative;
-  z-index: 3;
-}
-/* Opening the map: the bars fade out, then the rows fade in 12ms apart, capped at 160ms. */
-.series-progress[data-map-entering] .cmap-row {
-  animation: cell-in 200ms var(--ease) both;
-  animation-delay: calc(120ms + min(160ms, var(--ri) * 12ms));
-}
-@keyframes cell-in {
-  from {
-    opacity: 0;
-  }
-}
-.run-keys {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 16px;
-  margin-top: 12px;
-  color: var(--ink-2);
-  font-size: var(--type-meta);
-  font-weight: var(--fw-semibold);
-}
-.run-key {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.run-key b {
-  color: var(--ink-hi);
-}
-.run-key-quiet {
-  color: var(--ink-3);
-}
-.run-key .run-c,
-.cpop-s .run-c {
-  --cell: 11px;
-  outline: none;
-}
-.run-key .run-c:is([data-k='current'], [data-k='next']),
-.cpop-s .run-c:is([data-k='current'], [data-k='next']) {
-  box-shadow: inset 0 0 0 1.5px var(--ink-hi);
-}
-
-/* A dense map's popover: names the chapter before anything opens. */
-.cpop {
-  position: fixed;
-  z-index: var(--z-popover, 300);
-  display: grid;
-  gap: 8px;
-  min-width: 13rem;
-  padding: 12px;
-  border: 1px solid var(--border-raised);
-  border-radius: var(--radius-surface);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-raised), 0 18px 44px -12px rgba(0, 0, 0, 0.6);
-  font-size: var(--type-meta);
-}
-.cpop-t {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--ink-hi);
-  font-size: var(--type-body);
-  font-weight: 700;
-}
-.cpop-s {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--ink-3);
-}
-.cpop-b {
-  all: unset;
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 14px;
-  border-radius: var(--radius-control);
-  background: var(--brand);
-  color: var(--brand-on);
-  font-family: inherit;
-  font-weight: var(--fw-semibold);
-  cursor: pointer;
-}
-.cpop-b:hover {
-  background: var(--brand-hover, var(--brand));
-}
-.cpop-b[data-variant='default'] {
-  border: 1px solid var(--border-strong);
-  background: var(--surface-2);
-  color: var(--ink-hi);
-}
-.cpop-b[data-variant='default']:hover {
-  background: var(--surface-hover);
-}
-.cpop-x {
-  all: unset;
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  margin: -4px -4px -4px 0;
-  border-radius: 5px;
-  color: var(--ink-3);
-  cursor: pointer;
-}
-.cpop-x:hover {
-  background: var(--surface-hover);
-  color: var(--ink-hi);
-}
-
-/* The band's layout with the strip in it, from where the card sits beside the title. The card keeps
-   its 0.6fr column, and the map widens that column (to 23rem below 1440px, 440px from there and
-   520px from 1680px), never so far that the action row wraps. The map's box takes its open width
-   at once, so its cells lay out once rather than on every frame of the widening. */
-@media (min-width: 68.8125em) {
-  .series-page .series-hero:not([data-compact]) .series-hero-content {
-    --open-w: 0px;
-    grid-template-rows: auto auto auto 1fr;
-    transition: grid-template-columns var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  .series-page .series-hero:not([data-compact]) .series-hero-content:has(> .series-progress[data-map]) {
-    grid-template-columns: minmax(0, 2fr) minmax(max(18rem, var(--open-w)), 0.6fr);
-    transition: grid-template-columns 300ms var(--ease);
-  }
-  .series-page .series-hero:not([data-compact]) .series-progress[data-map] .cmap-host {
-    min-width: calc(var(--open-w) - 42px);
-  }
-  .series-page .series-hero:not([data-compact]) .dstrip-wrap {
-    grid-column: 1;
-    grid-row: 2;
-  }
-  .series-page .series-hero:not([data-compact]) .series-hero-tabs {
-    grid-row: 3;
-  }
-}
-/* A narrow desktop gives the action row more room with a smaller poster; `useRowFold` folds its
-   labels for whatever is still too long. */
-@media (min-width: 68.8125em) and (max-width: 89.99em) {
-  .series-page .series-hero:not([data-compact]) .series-hero-content {
-    --open-w: 23rem;
-  }
-  .series-page .series-hero:not([data-compact]) .series-hero-poster {
-    width: 200px;
-    height: 300px;
-  }
-  .series-page .series-hero:not([data-compact]) .series-hero-row {
-    gap: 26px;
-  }
-  .series-page .series-hero:not([data-compact]) .hero-actions {
-    gap: 6px;
-  }
-}
-/* Folded by `useRowFold` when the action row would wrap: Search releases as its icon, its name in a tooltip. */
-.series-page .mantine-Button-root.hero-search-btn[data-folded] {
-  width: 42px;
-  padding-inline: 0;
-}
-.series-page .hero-search-btn[data-folded] .mantine-Button-label {
-  display: none;
-}
-.series-page .hero-search-btn[data-folded] .mantine-Button-section {
-  margin: 0;
-}
-@media (min-width: 90em) {
-  .series-page .series-hero:not([data-compact]) .series-hero-content {
-    --open-w: 440px;
-  }
-}
-@media (min-width: 105em) {
-  .series-page .series-hero:not([data-compact]) .series-hero-content {
-    --open-w: 520px;
-  }
-}
-@container series-page (min-width: 98.5rem) {
-  .series-page .series-hero:not([data-compact]) .series-hero-tabs {
-    grid-row: 5;
-  }
-}
-
-/* A row reached from the map's "Show in Chapters" lights up once, so the eye lands on it. */
-.chapter-table tr[data-found] > td {
-  animation: chapter-row-found var(--dur-highlight, 1.2s) var(--ease) 1;
-}
-@keyframes chapter-row-found {
-  0%,
-  30% {
-    background: color-mix(in srgb, var(--ink-3) 18%, transparent);
-  }
-  100% {
-    background: transparent;
-  }
-}
-
-/* --- Home: pills, and the stage between the copy and the five-week grid ------------------------------ */
-.continue-hero {
-  container: continue-card / inline-size;
-}
-.home-pills {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 14px;
-}
-.home-pill {
-  all: unset;
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control);
-  background: var(--surface-2);
-  color: var(--ink-2);
-  font-family: inherit;
-  font-size: var(--type-meta);
-  font-weight: var(--fw-semibold);
-  cursor: pointer;
-  transition:
-    background-color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
-}
-.home-pill svg {
-  color: var(--ink-3);
-}
-.home-pill:hover {
-  background: var(--surface-hover);
-  color: var(--ink-hi);
-}
-.home-pill[aria-expanded='true'] {
-  border-color: color-mix(in srgb, var(--brand) 60%, var(--border-strong));
-  background: color-mix(in srgb, var(--brand) 18%, var(--surface-2));
-  color: var(--ink-hi);
-}
-.home-pill[aria-expanded='true'] svg {
-  color: var(--brand-fg);
-}
-
-/* Stacked by default: under the text at the card's full width, its height animated. */
-.hstage {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-row: 2;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 0fr;
-  min-width: 0;
-  margin-top: 0;
-  transition:
-    grid-template-rows var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
-    margin-top var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1);
-}
-.hstage[data-open] {
-  grid-template-rows: 1fr;
-  margin-top: 24px;
-  transition:
-    grid-template-rows 240ms var(--ease),
-    margin-top 240ms var(--ease);
-}
-.hstage-in {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  margin: -3px -12px;
-  padding: 3px 12px;
-}
-.hpanel {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  justify-self: start;
-  width: max-content;
-  max-width: 100%;
-  min-width: 0;
-  opacity: 0;
-  transition: opacity 180ms ease;
-}
-.hstage[data-open] .hpanel {
-  opacity: 1;
-  transition: opacity 90ms ease;
-}
-@starting-style {
-  .hstage[data-open] .hpanel {
-    opacity: 0;
-  }
-}
-.hpanel .lp-tiles {
-  --pg-veil: var(--hero-card, var(--surface));
-  --pg-w: 146px;
-}
-.hpanel .lp-win-row {
-  --win-h: 300px;
-}
-.hpanel-map {
-  width: min(100%, 760px);
-}
-.hpanel-map .cmap-box {
-  margin-top: 0;
-}
-.hpanel-map .run-keys {
-  margin-top: 4px;
-}
-.hmap-end {
-  color: var(--ink-4);
-  font-size: 0.75rem;
-  font-weight: var(--fw-semibold);
-  line-height: 1;
-}
-.hmap-end[data-end='before'] {
-  margin-bottom: 6px;
-}
-.hmap-end[data-end='after'] {
-  margin-top: 6px;
-  text-align: right;
-}
-/* Entrances: the current page and the current cell first, all within about 250ms. */
-.hstage[data-anim][data-open] .pg {
-  animation: pg-in 170ms var(--ease) both;
-  animation-delay: min(80ms, calc(var(--i) * 14ms));
-}
-.hstage[data-anim][data-open] .cmap .run-c {
-  animation: cell-in 150ms var(--ease) both;
-  animation-delay: calc(40ms + min(60ms, var(--ri, 0) * 20ms));
-}
-.hstage[data-anim][data-open] .cmap .run-c:is([data-k='current'], [data-k='next']) {
-  animation-delay: 0ms;
-}
-
-/* Beside the text when there is room for it (22rem at least), between the copy and the grid. */
-@container continue-card (min-width: 95rem) {
-  .continue-lead .continue-hero[data-glance] .continue-hero-body {
-    grid-template-columns: auto minmax(0, 27rem) minmax(22rem, 1fr) var(--glance-w);
-  }
-  .continue-lead .continue-hero[data-glance] .continue-hero-body > .home-glance {
-    grid-column: 4;
-  }
-  .continue-lead .continue-hero[data-glance] .hstage {
-    grid-column: 3;
-    grid-row: 1;
-    align-self: end;
-    grid-template-rows: 1fr;
-    margin-top: 0;
-  }
-}
-@container continue-card (min-width: 71rem) {
-  .continue-lead .continue-hero:not([data-glance]) .continue-hero-body {
-    grid-template-columns: auto minmax(0, 27rem) minmax(22rem, 1fr);
-  }
-  .continue-lead .continue-hero:not([data-glance]) .hstage {
-    grid-column: 3;
-    grid-row: 1;
-    align-self: end;
-    grid-template-rows: 1fr;
-    margin-top: 0;
-  }
-}
-/* Beside the text, a strip's window takes the height the poster and copy already give the card (up
-   to the series page's 360px), so opening it never makes the card taller. Its own height counts for
-   nothing while the row is sized (`height: 0`), and `min-height` then fills what the row became. */
-@container continue-card (min-width: 95rem) {
-  .continue-lead .continue-hero[data-glance] .hstage:has(.lp-win) {
-    align-self: stretch;
-  }
-  .continue-lead .continue-hero[data-glance] .hstage:has(.lp-win) .hstage-in {
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .continue-lead .continue-hero[data-glance] .hstage:has(.lp-win) .hpanel {
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .continue-lead .continue-hero[data-glance] .hstage:has(.lp-win) .lp-win {
-    height: 0;
-    min-height: min(100%, 360px);
-  }
-}
-@container continue-card (min-width: 71rem) {
-  .continue-lead .continue-hero:not([data-glance]) .hstage:has(.lp-win) {
-    align-self: stretch;
-  }
-  .continue-lead .continue-hero:not([data-glance]) .hstage:has(.lp-win) .hstage-in {
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .continue-lead .continue-hero:not([data-glance]) .hstage:has(.lp-win) .hpanel {
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .continue-lead .continue-hero:not([data-glance]) .hstage:has(.lp-win) .lp-win {
-    height: 0;
-    min-height: min(100%, 360px);
-  }
-}
-/* Phone: the pills stay under the chapter line, and the panel opens under the buttons. */
-@container continue-lead (max-width: 35.99rem) {
-  .home-pills {
-    grid-column: 1 / -1;
-    margin-top: 12px;
-  }
-  .home-pill {
-    height: 44px;
-    padding: 0 14px;
-  }
-  .hstage {
-    grid-row: auto;
-  }
-  .hhead {
-    height: 44px;
-  }
-  .hpanel .m-chip.quiet {
-    height: 44px;
-    padding: 0 12px;
-  }
-  .hpanel:has(.lp-win) {
-    width: 100%;
-  }
-  .hpanel .lp-win-row {
-    --win-w: 100%;
-    --win-h: 300px;
-  }
-  .hpanel .lp-tiles {
-    --pg-w: 104px;
-    margin: -3px -16px;
-    padding: 3px 16px;
-    scroll-padding: 16px;
-  }
-}
-
-/* --- Phone, on the series page ---------------------------------------------------------------------- */
-@media (max-width: 40em) {
-  .hero-read-split .mantine-Button-root {
-    height: 44px;
-  }
-  .mantine-Button-root.hero-pages-seg {
-    width: 48px;
-  }
-  .series-progress .m-chip {
-    height: 44px;
-    padding: 0 14px;
-  }
-  .dstrip-head {
-    height: 44px;
-  }
-  .dstrip .m-chip.quiet {
-    height: 44px;
-    margin-right: -8px;
-    border-color: transparent;
-  }
-  .you-btn {
-    height: 44px;
-  }
-  .cmap-ranges {
-    flex-wrap: nowrap;
-    margin: 4px -20px 0;
-    padding: 2px 20px;
-    overflow-x: auto;
-    scroll-padding: 20px;
-    scrollbar-width: none;
-  }
-  .cmap-ranges::-webkit-scrollbar {
-    display: none;
-  }
-  .range-pill,
-  .stepper button {
-    height: 44px;
-    padding: 0 14px;
-    font-size: var(--type-meta);
-  }
-  .stepper button:first-child,
-  .stepper button:last-child {
-    padding: 0 12px;
-  }
-  .bars-cue {
-    display: none;
-  }
-  .dstrip .lp-tiles {
-    --pg-w: 88px;
-    margin: -3px -16px;
-    padding: 3px 16px;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    scroll-padding: 16px;
-    scrollbar-width: none;
-  }
-  .dstrip .lp-tiles::-webkit-scrollbar {
-    display: none;
-  }
-  .dstrip .lp-win-row {
-    --win-w: 100%;
-    --win-h: 300px;
-  }
-}
-
-/* Reduced motion: nothing lifts or scales, and the height and entrance animations go too. */
-:root[data-reduce-motion] :is(.pg:hover) {
-  translate: none;
-}
-:root[data-reduce-motion] .cmap .run-c:hover {
-  scale: none;
-}
-:root[data-reduce-motion] :is(.pg, .lp-win, .cmap-row, .run-c) {
-  animation: none;
-}
-
 /* --- Utility modal tier --------------------------------------------------- */
 /* The middle tier between the immersive Discover band and stock Mantine chrome. The theme's
    Modal defaults hang these classes on every dialog, so an ordinary one needs no styling of its
@@ -16452,554 +14074,7 @@ button.run-c {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-/* Equal columns, the state under the name: six across on a wide screen, three or two below, so a
-   free wrap never leaves one tracker alone on a second line. */
-.scrobble-connections {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: var(--mantine-spacing-xs);
-}
-@media (min-width: 80em) {
-  .scrobble-connections {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-}
-.scrobble-connection {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    'icon name dot'
-    'state state state';
-  align-items: center;
-  justify-items: start;
-  gap: 2px 6px;
-  padding-block: 7px;
-  text-align: start;
-  white-space: normal;
-}
-.scrobble-connection > :first-child {
-  grid-area: icon;
-}
-.scrobble-connection > :nth-child(2) {
-  grid-area: name;
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.scrobble-connection > .scrobble-connection-dot {
-  grid-area: dot;
-}
-.scrobble-connection > .scrobble-connection-state {
-  grid-area: state;
-  font-size: var(--type-label);
-}
-.scrobble-connection-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex: none;
-}
-.scrobble-connection-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--ink-3);
-}
-@media (pointer: coarse) {
-  .scrobble-connection {
-    min-height: 44px;
-  }
-}
-/* Six trackers stacked one per row took two phone screens before the review list. */
-@media (max-width: 30em) {
-  .scrobble-connections {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-.scrobble-log {
-  margin: 0;
-  padding: 4px 0;
-  list-style: none;
-}
-.scrobble-log-scroll[data-fade-end] {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
-}
-.scrobble-log-line {
-  display: grid;
-  grid-template-columns: 6.5rem 22px minmax(0, 1fr);
-  align-items: center;
-  gap: 2px 12px;
-  padding: 5px var(--mantine-spacing-md);
-  font-size: var(--type-meta);
-  box-shadow: inset 2px 0 transparent;
-}
-.scrobble-log-line + .scrobble-log-line {
-  border-top: 1px solid var(--hairline);
-}
-.scrobble-log-line[data-level='warning'] {
-  box-shadow: inset 2px 0 var(--warn);
-}
-.scrobble-log-line[data-level='error'] {
-  box-shadow: inset 2px 0 var(--danger);
-}
-.scrobble-log-time {
-  color: var(--ink-3);
-  white-space: nowrap;
-}
-.scrobble-log-service {
-  display: inline-flex;
-}
-.scrobble-log-text {
-  min-width: 0;
-  color: var(--ink-2);
-  overflow-wrap: anywhere;
-}
-.scrobble-log-title {
-  margin-right: 6px;
-  font-weight: var(--fw-semibold);
-  color: var(--ink-hi);
-}
 
-@media (max-width: 47.9375em) {
-  .scrobble-table thead th {
-    width: auto;
-  }
-  /* The scroll container's inner wrapper carries the `minWidth` prop, not the
-     table, so the table itself cannot relax it. */
-  .mantine-TableScrollContainer-scrollContainerInner:has(> .scrobble-table),
-  .mantine-TableScrollContainer-scrollContainerInner:has(> .scrobble-recent-table) {
-    min-width: 0;
-  }
-  .scrobble-review-input {
-    width: 100%;
-  }
-  /* Two columns left the title a word wide ("Solo / Leveling"). Each sync becomes a block instead:
-     the series on its own line, the result under it. */
-  .scrobble-recent-table,
-  .scrobble-recent-table tbody {
-    display: block;
-    width: 100%;
-  }
-  .scrobble-recent-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .scrobble-recent-table tbody tr {
-    display: grid;
-    gap: 8px;
-    padding: 12px var(--mantine-spacing-md);
-    border-bottom: 1px solid var(--hairline);
-  }
-  .scrobble-recent-table tbody tr:last-child {
-    border-bottom: 0;
-  }
-  .panel-table.scrobble-recent-table tbody td:not([data-priority='low']) {
-    display: block;
-    height: auto;
-    padding: 0;
-    border: 0;
-  }
-  /* Service and timestamp are recoverable from the row itself; series, progress
-     and status are what the table is read for. The time moves under the result. */
-  .scrobble-recent-table [data-priority='low'] {
-    display: none;
-  }
-  .scrobble-recent-table .scrobble-recent-when {
-    display: block;
-  }
-  /* The candidates and the input need the width more than the card needs its cover. */
-  .scrobble-review .cover-panel .thumb {
-    display: none;
-  }
-  .scrobble-log-line {
-    grid-template-columns: 22px minmax(0, 1fr);
-  }
-  .scrobble-log-time {
-    grid-column: 1 / -1;
-    font-size: var(--type-micro);
-  }
-}
-
-/* Activity. Same idea: column widths in CSS so the queue can collapse to the
-   three columns that matter. The series column takes what is left. */
-.activity-queue-table thead th:nth-child(2) {
-  width: 240px;
-}
-.activity-queue-table thead th:nth-child(3) {
-  width: 200px;
-}
-.activity-queue-table thead th:nth-child(4) {
-  width: 270px;
-}
-.activity-queue-table thead th:nth-child(5) {
-  width: 140px;
-}
-.activity-history-table thead th:nth-child(3) {
-  width: 160px;
-}
-.activity-history-table thead th:nth-child(4) {
-  width: 190px;
-}
-
-/* A series' burst of downloads folds into one row; opened, its chapters sit under it as chips, one
-   cluster per volume. A dashed chip came from a source other than the run's main one. */
-.history-run-head {
-  cursor: pointer;
-}
-.history-run-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  padding-block: 2px 6px;
-}
-.history-run-segment {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.history-run-volume {
-  font-size: var(--type-micro);
-  font-weight: var(--fw-semibold);
-  color: var(--ink-3);
-  margin-inline-end: 2px;
-}
-.tag-chip.history-chip {
-  font-variant-numeric: tabular-nums;
-  min-width: 2.25rem;
-  justify-content: center;
-}
-.tag-chip.history-chip-alt {
-  border-style: dashed;
-}
-
-/* An upgrade's rejection reason is a sentence. On one line it widened the status column until the
-   series column was left a few words wide. */
-.activity-queue-table .status-dot {
-  white-space: normal;
-  align-items: flex-start;
-}
-.activity-queue-table .status-dot::before {
-  margin-top: 0.45em;
-}
-
-/* A table row's series (Activity, Scrobble): the cover beside the title, the chapter, release or
-   file under it. */
-.series-cell {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 220px;
-}
-.series-cell-link {
-  display: flex;
-  flex-shrink: 0;
-}
-/* The small cover for rows, lists and tables (components/ui/Thumb.tsx). Without a cover it is the
-   brand tile, the same one lib/coverFallback.ts swaps in for a broken URL. */
-.thumb {
-  --thumb-w: 36px;
-  --thumb-r: var(--radius-control);
-  display: inline-block;
-  position: relative;
-  flex-shrink: 0;
-  width: var(--thumb-w);
-  aspect-ratio: 2 / 3;
-  overflow: hidden;
-  vertical-align: middle;
-  border-radius: var(--thumb-r);
-  background: linear-gradient(
-    163deg,
-    color-mix(in srgb, var(--brand) 30%, var(--app-bg)),
-    color-mix(in srgb, var(--brand) 10%, var(--app-bg))
-  );
-}
-.thumb[data-size='sm'] {
-  --thumb-w: 28px;
-  --thumb-r: var(--mantine-radius-xs);
-}
-.thumb[data-size='lg'] {
-  --thumb-w: 56px;
-  --thumb-r: var(--radius-thumb);
-}
-.thumb img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: opacity var(--dur-base) var(--ease);
-}
-.thumb::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px var(--cover-rim);
-  pointer-events: none;
-}
-/* A panel led by its series' cover: a volume release on Activity > Upgrades, a Scrobble review. */
-.cover-panel {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--mantine-spacing-md);
-}
-.cover-panel-body {
-  flex: 1;
-  min-width: 0;
-}
-
-/* A replaced file under its volume row, lined up with the row's text rather than its cover. */
-.panel-table td.series-cell-indent {
-  padding-inline-start: calc(var(--table-horizontal-spacing, var(--mantine-spacing-xs)) + 44px);
-}
-.series-cell-text {
-  min-width: 0;
-}
-/* Titles that lead a card, next to the large thumbnail, sit one step up from a table row. */
-.requests-row,
-.archived-row,
-.cover-panel {
-  --series-title-size: var(--type-body);
-}
-.series-title {
-  min-width: 0;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  color: var(--ink-hi);
-  font-size: var(--series-title-size, var(--type-meta));
-  font-weight: var(--fw-semibold);
-  line-height: 1.3;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-.series-title[data-lines='1'] {
-  display: block;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow-wrap: normal;
-}
-a.series-title:hover,
-button.series-title:hover {
-  color: var(--brand-fg);
-}
-
-/* Activity > Upcoming. A day grid, one row per series; the bar is a likely span, never a date.
-   Opacity carries the confidence so a guess never looks as solid as an announcement. */
-.upcoming-panel {
-  overflow-x: auto;
-}
-.upcoming-timeline {
-  --upcoming-name: minmax(180px, 240px);
-  min-width: 760px;
-}
-.upcoming-head,
-.upcoming-row {
-  display: grid;
-  grid-template-columns: var(--upcoming-name) 1fr;
-  align-items: center;
-}
-.upcoming-head {
-  position: sticky;
-  top: 0;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-  z-index: 1;
-}
-.upcoming-row + .upcoming-row {
-  border-top: 1px solid var(--line-soft);
-}
-.upcoming-days,
-.upcoming-track {
-  display: grid;
-  grid-template-columns: repeat(var(--upcoming-days), minmax(0, 1fr));
-}
-.upcoming-week {
-  grid-row: 1;
-  padding: 8px 6px 2px;
-  font-size: var(--type-micro);
-  font-weight: var(--fw-semibold);
-  color: var(--ink-3);
-  border-left: 1px solid var(--line-soft);
-  white-space: nowrap;
-  overflow: hidden;
-}
-.upcoming-day {
-  grid-row: 2;
-  padding: 2px 0 8px;
-  text-align: center;
-  font-size: var(--type-micro);
-  color: var(--ink-3);
-}
-.upcoming-day[data-weekend] {
-  color: var(--ink-4);
-}
-.upcoming-day[data-today] {
-  color: var(--brand-fg);
-  font-weight: var(--fw-bold);
-}
-.upcoming-track {
-  position: relative;
-  height: 100%;
-  min-height: 52px;
-  align-items: center;
-  /* Today's column, so a bar that is already open reads as open. */
-  background: linear-gradient(
-    to right,
-    color-mix(in srgb, var(--brand) 10%, transparent) 0,
-    color-mix(in srgb, var(--brand) 10%, transparent) calc(100% / var(--upcoming-days)),
-    transparent calc(100% / var(--upcoming-days))
-  );
-}
-.upcoming-bar {
-  grid-row: 1;
-  height: 14px;
-  border-radius: var(--radius-pill);
-  background: var(--brand);
-  min-width: 10px;
-}
-.upcoming-bar[data-level='medium'] {
-  background: color-mix(in srgb, var(--brand) 45%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 70%, transparent);
-}
-.upcoming-bar[data-open-start] {
-  border-start-start-radius: 0;
-  border-end-start-radius: 0;
-}
-.upcoming-bar[data-open-end] {
-  border-start-end-radius: 0;
-  border-end-end-radius: 0;
-}
-.upcoming-announced {
-  grid-row: 1;
-  justify-self: center;
-  width: 14px;
-  height: 14px;
-  transform: rotate(45deg);
-  border-radius: 3px;
-  background: var(--info);
-  box-shadow: 0 0 0 2px var(--surface);
-  z-index: 1;
-}
-.upcoming-bar:focus-visible,
-.upcoming-announced:focus-visible {
-  outline: 2px solid var(--brand-fg);
-  outline-offset: 2px;
-}
-.upcoming-name {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 8px 12px;
-  color: inherit;
-  text-decoration: none;
-}
-.upcoming-name:hover .upcoming-title {
-  color: var(--brand-fg);
-}
-.upcoming-title {
-  flex: 1;
-}
-.upcoming-confidence {
-  flex: none;
-  font-size: var(--type-micro);
-  font-weight: var(--fw-semibold);
-  color: var(--brand-fg);
-}
-.upcoming-confidence[data-level='medium'] {
-  color: var(--ink-3);
-}
-.upcoming-line {
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-overlay);
-  background: var(--surface);
-}
-.upcoming-line .upcoming-name {
-  flex: 0 0 240px;
-}
-.upcoming-line-text {
-  flex: 1;
-  min-width: 0;
-  padding: 8px 8px 8px 0;
-}
-.upcoming-legend {
-  font-size: var(--type-micro);
-  color: var(--ink-3);
-}
-.upcoming-legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.upcoming-legend-item .upcoming-bar {
-  display: inline-block;
-  width: 28px;
-  height: 10px;
-}
-.upcoming-legend-item .upcoming-announced {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-}
-@media (max-width: 47.9375em) {
-  .upcoming-line {
-    flex-direction: column;
-  }
-  .upcoming-line .upcoming-name {
-    flex: none;
-    width: 100%;
-  }
-  .upcoming-line-text {
-    padding: 0 12px 10px;
-  }
-}
-
-/* Series page: the confidence badge under "Next chapter" follows the timeline's two levels. */
-.release-announced {
-  color: var(--info);
-}
-
-@media (max-width: 47.9375em) {
-  .activity-queue-table thead th:nth-child(n),
-  .activity-history-table thead th:nth-child(n) {
-    width: auto;
-  }
-  .mantine-TableScrollContainer-scrollContainerInner:has(> .activity-queue-table),
-  .mantine-TableScrollContainer-scrollContainerInner:has(> .activity-history-table) {
-    min-width: 0;
-  }
-  .activity-queue-table [data-priority='low'],
-  .activity-history-table [data-priority='low'] {
-    display: none;
-  }
-  .activity-queue-table tbody td,
-  .activity-history-table tbody td {
-    padding-inline: 0.4rem;
-  }
-  .series-cell {
-    min-width: 0;
-    gap: 8px;
-  }
-  .series-cell .thumb {
-    --thumb-w: 28px;
-    --thumb-r: var(--mantine-radius-xs);
-  }
-}
 
 /* Requests. The row is a flex row rather than a Mantine Group because the wrap
    has to change at a breakpoint, and Group writes its own flex-wrap inline. */
@@ -17020,740 +14095,6 @@ button.series-title:hover {
 }
 .requests-form-field {
   width: 120px;
-}
-/* Archived library list: hairline rows in one panel. */
-.archived-list {
-  overflow: hidden;
-}
-.archived-row {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 12px var(--mantine-spacing-lg);
-}
-.archived-row + .archived-row {
-  border-top: 1px solid var(--hairline);
-}
-/* The library table's selection, fill only: no coloured row edge. */
-.archived-row[data-selected] {
-  background: color-mix(in srgb, var(--brand) 10%, transparent);
-}
-/* The table's round row check, as a real control in the row's flow. */
-.archived-row-check {
-  position: relative;
-  top: auto;
-  left: auto;
-  padding: 0;
-  cursor: pointer;
-  pointer-events: auto;
-}
-.archived-row-main {
-  flex: 1;
-  min-width: 0;
-}
-.archived-row-title {
-  min-width: 0;
-}
-.archived-row-meta {
-  color: var(--ink-3);
-  font-size: var(--type-meta);
-}
-.archived-row-rating {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  width: 150px;
-  flex-shrink: 0;
-}
-.archived-row-date {
-  width: 150px;
-  flex-shrink: 0;
-  color: var(--ink-2);
-  font-size: var(--type-meta);
-}
-.archived-row-files {
-  width: 150px;
-  flex-shrink: 0;
-}
-.archived-row-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  width: 290px;
-  flex-shrink: 0;
-}
-@media (max-width: 64em) {
-  .archived-row {
-    flex-wrap: wrap;
-    gap: 8px 12px;
-  }
-  .archived-row-main {
-    flex-basis: calc(100% - 36px - 12px);
-  }
-  .archived-row-rating,
-  .archived-row-date,
-  .archived-row-files {
-    width: auto;
-  }
-  .archived-row-actions {
-    flex-basis: 100%;
-    width: auto;
-    flex-wrap: wrap;
-  }
-}
-
-@media (max-width: 47.9375em) {
-  .requests-row {
-    flex-wrap: wrap;
-    gap: 0.75rem;
-  }
-  /* Cover and text share the first line; approve/reject get the second, where
-     they are wide enough to hit. */
-  .requests-row-main {
-    flex-basis: calc(100% - 48px - 0.75rem);
-  }
-  .requests-row-actions {
-    flex-basis: 100%;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-  .requests-form-field {
-    width: 100%;
-  }
-}
-
-/* Signal rows. Four fixed columns (120 + 80 + 110 + 140 plus gaps) sit beside a
-   thumbnail and a title, which is about 120px wider than a phone on its own. */
-.signals-row {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--mantine-spacing-sm);
-  padding-block: 9px;
-}
-.signals-row-main {
-  flex: 1;
-  min-width: 0;
-}
-.signals-col {
-  flex: none;
-}
-.signals-col-services {
-  width: 120px;
-}
-.signals-col-score {
-  width: 80px;
-}
-.signals-col-role {
-  width: 110px;
-}
-.signals-col-state {
-  width: 300px;
-}
-.signals-col-action {
-  width: 140px;
-  text-align: right;
-}
-.signals-col-menu {
-  width: 28px;
-  display: flex;
-  justify-content: flex-end;
-}
-
-@media (max-width: 47.9375em) {
-  .signals-row {
-    flex-wrap: wrap;
-  }
-  /* Forces every column onto its own line under the title instead of letting
-     them ration what is left of the first one. */
-  /* 40px is the medium `.thumb`. */
-  .signals-row-main {
-    flex-basis: calc(100% - 36px - var(--mantine-spacing-sm));
-  }
-  .signals-col {
-    width: auto;
-    flex: 1 1 auto;
-    text-align: left;
-  }
-  .signals-col-state {
-    flex-basis: 100%;
-  }
-  .signals-col-action {
-    text-align: right;
-  }
-  /* The row menu stays beside the title; the statuses take the next line. */
-  .signals-row-title .signals-row-main {
-    flex-basis: calc(100% - 34px - 28px - 2 * var(--mantine-spacing-sm));
-  }
-  .signals-row-title .signals-col-menu {
-    order: 1;
-    flex: none;
-    width: 28px;
-  }
-  .signals-row-title .signals-col-state {
-    order: 2;
-  }
-}
-
-/* Coverage bar. The "you" marker is a second label between the two domain
-   endpoints; at 360px the three collide, so on a phone the reader's chapter
-   leads the legend instead, beside a swatch of the tick. */
-.anime-coverage-swatch-you {
-  width: 2px;
-  height: 12px;
-  border-radius: var(--radius-pill);
-  background: var(--ink-hi);
-}
-@media (min-width: 48em) {
-  .anime-coverage-legend-you {
-    display: none;
-  }
-}
-@media (max-width: 47.9375em) {
-  .anime-coverage-axis-you {
-    display: none;
-  }
-  .anime-coverage-span {
-    padding-inline: 5px;
-  }
-}
-
-/* Page layout editing (Home, Discover): the page stays, every section shrinks a little and is cut
-   shorter, each sits in a frame with a title strip, and a section is dragged as itself
-   (components/layout/LayoutEditSurface). --el lays the edit chrome out (0 or 1), --e is its
-   opacity, --sc the sections' scale and --w the width they are laid out at. Script sets them; the
-   shrink between views is a set of transform and clip animations, never a layout per frame. */
-.layout-edit-bar {
-  position: sticky;
-  top: calc(var(--app-shell-header-offset, 0px) + var(--mantine-spacing-sm));
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--mantine-spacing-sm);
-  margin-block: var(--mantine-spacing-md);
-  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--mantine-radius-md);
-  background: var(--surface-2);
-}
-/* Outside edit mode the frames are plain blocks, so the sections' margins collapse as they would on
-   a page without them. data-boxed, set by the shrink once it has measured the page, makes each
-   frame its own box for edit mode. */
-.layout-frames {
-  --el: 0;
-  --e: 0;
-  --sc: 1;
-  --w: 1;
-  position: relative;
-}
-.layout-frames[data-boxed] {
-  display: flex;
-  flex-direction: column;
-}
-.layout-frames[data-editing] {
-  overflow-anchor: none;
-}
-/* Out of the flow until the frames are boxed: in flow, the empty strip would stop the margins
-   either side of it collapsing. */
-.layout-frames:not([data-boxed]) .layout-frame-head,
-.layout-frames:not([data-boxed]) .layout-insert {
-  position: absolute;
-  inset-inline: 0;
-  top: 0;
-}
-.layout-frame {
-  position: relative;
-  padding: 0 calc(12px * var(--el)) calc(12px * var(--el));
-  border-radius: var(--radius-hero);
-  scroll-margin-block: 96px;
-}
-.layout-frame::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border: 1px solid var(--border-strong);
-  border-radius: inherit;
-  opacity: var(--e);
-  pointer-events: none;
-  transition:
-    border-color var(--dur-base) var(--ease),
-    box-shadow var(--dur-base) var(--ease);
-}
-@media (hover: hover) {
-  .layout-frames[data-editing] .layout-frame {
-    cursor: grab;
-  }
-  html:not([data-layout-carry]) .layout-frames[data-editing] .layout-frame:hover::before {
-    border-color: color-mix(in srgb, var(--brand) 65%, transparent);
-  }
-}
-.layout-frame[data-selected]::before,
-.layout-frame.is-moved::before {
-  border-color: var(--brand);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent);
-}
-.layout-frame[data-hidden] {
-  padding-bottom: 0;
-}
-.layout-frame[data-hidden]::before {
-  border-style: dashed;
-}
-.layout-frame-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: calc(48px * var(--el));
-  overflow: hidden;
-  opacity: var(--e);
-}
-.layout-frame-grip {
-  display: grid;
-  flex: 0 0 auto;
-  place-items: center;
-  width: 28px;
-  height: 36px;
-  margin-inline-start: -6px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--ink-3);
-  cursor: grab;
-  touch-action: none;
-}
-.layout-frame-grip:hover {
-  background: var(--surface-hover);
-  color: var(--ink);
-}
-.layout-frame-grip:focus-visible,
-.layout-edit-add:focus-visible,
-.layout-insert-button:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-.layout-frame-icon {
-  display: grid;
-  flex: 0 0 auto;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--brand) 16%, transparent);
-  color: var(--brand-fg);
-}
-.layout-frame-name {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--ink-hi);
-  font-family: var(--font-display);
-  font-size: 1rem;
-  font-weight: 650;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.layout-frame[data-hidden] .layout-frame-name {
-  color: var(--ink-3);
-}
-.layout-frame[data-hidden] .layout-frame-icon {
-  opacity: 0.55;
-}
-.layout-frame-summary {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--ink-3);
-  font-size: var(--type-meta);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.layout-frame-end {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-  margin-inline-start: auto;
-}
-/* The section itself, inert, laid out wider and scaled down so it still fills the frame, then cut
-   at the row height with a fade. Its height is set from script. */
-/* The clip waits for the boxes too: Chrome keeps a clipped box's margins from collapsing. */
-.layout-frames[data-boxed] .layout-frame-body {
-  overflow: clip;
-  contain: layout style;
-}
-.layout-frames[data-editing] .layout-frame-body {
-  position: relative;
-  pointer-events: none;
-  user-select: none;
-}
-.layout-frames[data-editing] .layout-frame-inner {
-  width: calc(100% / var(--w));
-  transform: scale(var(--sc));
-  transform-origin: 0 0;
-}
-.layout-frame-body[data-capped]::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: 72px;
-  background: linear-gradient(transparent, var(--app-bg));
-}
-.layout-frames[data-boxed] .layout-frame-inner:empty::after {
-  content: attr(data-empty);
-  display: block;
-  padding: 0 2px 4px;
-  color: var(--ink-3);
-  font-size: var(--type-meta);
-}
-/* The frame's title strip names the section, so the section's own heading would say it twice.
-   data-trim is set by the shrink at the moment the strip takes over. */
-.layout-frames[data-trim] .layout-frame[data-own-heading] .layout-frame-inner > .section-header:first-child,
-.layout-frames[data-trim] .layout-frame[data-own-heading] .layout-frame-inner > :first-child > .section-header:first-child,
-.layout-frames[data-trim]
-  .layout-frame[data-own-heading]
-  .layout-frame-inner
-  > :first-child:not(.section-header)
-  + .section-header {
-  display: none;
-}
-/* While the views change, sections draw past their boxes and the animation clips them instead. */
-.layout-frame[data-shrinking] > .layout-frame-body,
-.layout-frame[data-shrinking] > .layout-frame-head {
-  overflow: visible;
-}
-.layout-frame[data-shrinking],
-.layout-frame[data-shrinking] > .layout-frame-body,
-.layout-frame[data-shrinking] > .layout-frame-body > .layout-frame-inner {
-  will-change: transform;
-}
-/* A section's width is laid out on every step of the shrink; its fixed height keeps that inside it.
-   Only while boxed, so a section's top margin sits in the same place when the shrink measures it as
-   while it runs. */
-.layout-frames[data-boxed] .layout-frame[data-shrinking] > .layout-frame-body {
-  contain: size layout style;
-}
-.layout-frame-anchor {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  pointer-events: none;
-}
-.layout-edit-badge {
-  flex: 0 0 auto;
-  padding: 3px 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--surface-2);
-  color: var(--ink-3);
-  font-size: var(--type-badge);
-  line-height: 1;
-  white-space: nowrap;
-}
-.layout-edit-badge[data-tone='brand'] {
-  border-color: color-mix(in srgb, var(--brand) 40%, transparent);
-  color: var(--brand-fg);
-}
-.layout-edit-badge[data-tone='warn'] {
-  border-color: color-mix(in srgb, var(--warn) 40%, transparent);
-  color: var(--warn);
-}
-.layout-covers {
-  display: flex;
-  flex: 0 1 auto;
-  gap: 4px;
-  overflow: hidden;
-  opacity: 0.4;
-}
-.layout-covers img {
-  flex: 0 0 auto;
-  width: 24px;
-  height: 36px;
-  object-fit: cover;
-  border-radius: var(--mantine-radius-xs);
-}
-@media (max-width: 36em) {
-  .layout-covers,
-  .layout-frame-summary {
-    display: none;
-  }
-}
-/* The gap between two frames. "Add a rail here" shows while the pointer is in it. */
-.layout-insert {
-  position: relative;
-  display: grid;
-  place-items: center;
-  height: calc(14px * var(--el));
-}
-.layout-insert-button {
-  display: none;
-}
-@media (hover: hover) {
-  html:not([data-layout-carry]) .layout-insert-button {
-    position: relative;
-    z-index: 1;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 1px 10px;
-    border: 1px solid color-mix(in srgb, var(--brand) 55%, transparent);
-    border-radius: var(--radius-pill);
-    background: var(--surface);
-    color: var(--brand-fg);
-    font: inherit;
-    font-size: var(--type-meta);
-    font-weight: 600;
-    cursor: pointer;
-    opacity: 0;
-    transition: opacity var(--dur-base) var(--ease);
-  }
-  html:not([data-layout-carry]) .layout-insert::before {
-    content: '';
-    position: absolute;
-    inset-inline: 0;
-    top: 50%;
-    border-top: 1px solid color-mix(in srgb, var(--brand) 50%, transparent);
-    opacity: 0;
-    transition: opacity var(--dur-base) var(--ease);
-  }
-  .layout-insert:hover .layout-insert-button,
-  .layout-insert:hover::before,
-  .layout-insert:focus-within .layout-insert-button,
-  .layout-insert:focus-within::before {
-    opacity: 1;
-  }
-}
-.layout-edit-add {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 100%;
-  margin-top: 14px;
-  padding: var(--mantine-spacing-sm);
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-hero);
-  background: transparent;
-  color: var(--ink-3);
-  font: inherit;
-  font-size: var(--mantine-font-size-sm);
-  cursor: pointer;
-}
-.layout-edit-add:hover {
-  border-color: var(--brand);
-  color: var(--brand-fg);
-}
-/* Moving: the section itself lifts and follows the pointer, the others slide out of its way, and a
-   dashed slot shows where it will land. */
-html[data-layout-carry],
-html[data-layout-carry] * {
-  cursor: grabbing !important;
-  user-select: none;
-}
-html[data-layout-carry] .layout-frame {
-  will-change: transform;
-}
-html[data-layout-carry] .layout-frame:not(.is-lifted):not(.is-dropping) {
-  transition: transform var(--dur-slide) var(--ease);
-}
-.layout-frame.is-lifted,
-.layout-frame.is-dropping,
-.layout-frame.is-moved {
-  z-index: 30;
-  background: var(--app-bg);
-}
-.layout-frame.is-lifted {
-  scale: 1.012;
-  box-shadow:
-    0 10px 24px rgba(0, 0, 0, 0.45),
-    0 44px 80px -24px rgba(0, 0, 0, 0.9);
-  transition:
-    scale var(--dur-medium) var(--ease),
-    box-shadow var(--dur-medium) var(--ease);
-}
-.layout-frame.is-lifted::before,
-.layout-frame.is-dropping::before {
-  border-color: var(--brand);
-}
-.layout-frame.is-dropping {
-  transition:
-    transform var(--drop, 200ms) var(--ease),
-    scale var(--drop, 200ms) var(--ease),
-    box-shadow var(--drop, 200ms) var(--ease);
-}
-html[data-layout-no-anim] .layout-frame,
-html[data-layout-no-anim] .layout-drop-slot {
-  transition: none !important;
-}
-.layout-drop-slot {
-  position: absolute;
-  inset-inline: 0;
-  top: 0;
-  pointer-events: none;
-  border: 1.5px dashed var(--brand);
-  border-radius: var(--radius-hero);
-  background: color-mix(in srgb, var(--brand) 10%, transparent);
-  transition: transform var(--dur-slide) var(--ease);
-}
-.layout-drop-slot[hidden] {
-  display: none;
-}
-/* A section's settings: a drill panel where the pointer was, or a bottom sheet on a phone. */
-.layout-settings-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
-  padding: 4px 4px 8px 6px;
-  border-bottom: 1px solid var(--border);
-}
-.layout-settings-title {
-  outline: none;
-  flex: 1;
-  min-width: 0;
-  color: var(--ink-hi);
-  font-family: var(--font-display);
-  font-size: var(--type-body);
-  font-weight: 650;
-}
-.layout-settings-about {
-  padding: 4px 10px 6px;
-  color: var(--ink-3);
-  font-size: var(--type-meta);
-  line-height: 1.45;
-}
-.layout-settings-heading {
-  padding: 8px 10px 2px;
-  color: var(--ink-3);
-  font-size: var(--type-meta);
-  font-weight: var(--fw-semibold);
-}
-.layout-settings-divider {
-  height: 1px;
-  margin: 4px 0;
-  background: var(--border);
-}
-.layout-settings-moves {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  padding: 10px 0 max(4px, env(safe-area-inset-bottom));
-}
-.layout-settings-sheet {
-  border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
-}
-
-/* ==========================================================================
-   Feeling lucky
-   ========================================================================== */
-
-.lucky-dice {
-  display: inline-flex;
-}
-.lucky-roll-cover {
-  width: 96px;
-  height: 136px;
-  overflow: hidden;
-  border-radius: var(--radius-thumb);
-  background: var(--surface-sunken);
-  border: 1px solid var(--border);
-}
-.lucky-roll-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.lucky-roll-title {
-  width: 96px;
-  margin-top: 6px;
-  color: var(--ink-hi);
-  text-align: center;
-  opacity: 0;
-  transition: opacity var(--dur-base) var(--ease);
-}
-.lucky-roll-title[data-shown] {
-  opacity: 1;
-}
-
-/* Centred on the content column, not the viewport: the desktop navbar offsets the page. */
-.lucky-pill {
-  position: fixed;
-  z-index: var(--z-float);
-  left: calc(
-    50% +
-      (
-        var(--app-shell-navbar-offset, 0px) + var(--page-gutter-start, 0px) -
-          var(--page-gutter-end, 0px)
-      ) /
-      2
-  );
-  bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px));
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px 6px 4px 4px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-raised);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-chip);
-}
-.lucky-pill-roll {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-radius: var(--radius-pill);
-  color: var(--ink-hi);
-  font-size: var(--mantine-font-size-sm);
-  font-weight: 600;
-  transition: background-color var(--dur-base) var(--ease);
-}
-.lucky-pill-roll:hover {
-  background: var(--surface-hover);
-}
-.lucky-pill-roll .lucky-dice {
-  color: var(--brand);
-}
-
-.discover-modal-reroll {
-  position: absolute;
-  top: 14px;
-  right: 56px;
-  z-index: 3;
-  color: var(--ink-2);
-  background: color-mix(in srgb, var(--app-bg) 55%, transparent);
-  border: 1px solid var(--border-strong);
-}
-.discover-modal-reroll:hover {
-  color: var(--ink-hi);
-  background: var(--surface-hover);
-}
-
-/* The preview button doubles as its own progress bar while the chapter downloads behind the card. */
-.preview-chapter-button[data-working] {
-  position: relative;
-  overflow: hidden;
-  cursor: progress;
-}
-.preview-chapter-button[data-working]::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: var(--preview-progress, 0%);
-  background: color-mix(in srgb, var(--brand) 18%, transparent);
-  transition: width var(--dur-base) var(--ease);
-}
-.preview-chapter-button[data-indeterminate]::before {
-  width: 40%;
-  animation: preview-chapter-sweep var(--dur-loop) var(--ease-loop) infinite;
-}
-.preview-chapter-button[data-working] .mantine-Button-inner {
-  position: relative;
-}
-@keyframes preview-chapter-sweep {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(250%); }
 }
 
 /* --- Sources: icon tiles, the Settings summary and the Manage sources modal --- */
@@ -18825,4 +15166,662 @@ html[data-layout-no-anim] .layout-drop-slot {
   .cover-bar[data-finished] .cover-bar-read {
     background: Highlight;
   }
+}
+
+.requests-row,
+.archived-row {
+  --series-title-size: var(--type-body);
+}
+
+@media (max-width: 47.9375em) {
+  .requests-row {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  /* Cover and text share the first line; approve/reject get the second, where
+     they are wide enough to hit. */
+  .requests-row-main {
+    flex-basis: calc(100% - 48px - 0.75rem);
+  }
+  .requests-row-actions {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .requests-form-field {
+    width: 100%;
+  }
+}
+
+/* Signal rows. Four fixed columns (120 + 80 + 110 + 140 plus gaps) sit beside a
+   thumbnail and a title, which is about 120px wider than a phone on its own. */
+.signals-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-sm);
+  padding-block: 9px;
+}
+.signals-row-main {
+  flex: 1;
+  min-width: 0;
+}
+.signals-col {
+  flex: none;
+}
+.signals-col-services {
+  width: 120px;
+}
+.signals-col-score {
+  width: 80px;
+}
+.signals-col-role {
+  width: 110px;
+}
+.signals-col-state {
+  width: 300px;
+}
+.signals-col-action {
+  width: 140px;
+  text-align: right;
+}
+.signals-col-menu {
+  width: 28px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 47.9375em) {
+  .signals-row {
+    flex-wrap: wrap;
+  }
+  /* Forces every column onto its own line under the title instead of letting
+     them ration what is left of the first one. */
+  /* 40px is the medium `.thumb`. */
+  .signals-row-main {
+    flex-basis: calc(100% - 36px - var(--mantine-spacing-sm));
+  }
+  .signals-col {
+    width: auto;
+    flex: 1 1 auto;
+    text-align: left;
+  }
+  .signals-col-state {
+    flex-basis: 100%;
+  }
+  .signals-col-action {
+    text-align: right;
+  }
+  /* The row menu stays beside the title; the statuses take the next line. */
+  .signals-row-title .signals-row-main {
+    flex-basis: calc(100% - 34px - 28px - 2 * var(--mantine-spacing-sm));
+  }
+  .signals-row-title .signals-col-menu {
+    order: 1;
+    flex: none;
+    width: 28px;
+  }
+  .signals-row-title .signals-col-state {
+    order: 2;
+  }
+}
+
+/* Coverage bar. The "you" marker is a second label between the two domain
+   endpoints; at 360px the three collide, so on a phone the reader's chapter
+   leads the legend instead, beside a swatch of the tick. */
+.anime-coverage-swatch-you {
+  width: 2px;
+  height: 12px;
+  border-radius: var(--radius-pill);
+  background: var(--ink-hi);
+}
+@media (min-width: 48em) {
+  .anime-coverage-legend-you {
+    display: none;
+  }
+}
+@media (max-width: 47.9375em) {
+  .anime-coverage-axis-you {
+    display: none;
+  }
+  .anime-coverage-span {
+    padding-inline: 5px;
+  }
+}
+
+/* Page layout editing (Home, Discover): the page stays, every section shrinks a little and is cut
+   shorter, each sits in a frame with a title strip, and a section is dragged as itself
+   (components/layout/LayoutEditSurface). --el lays the edit chrome out (0 or 1), --e is its
+   opacity, --sc the sections' scale and --w the width they are laid out at. Script sets them; the
+   shrink between views is a set of transform and clip animations, never a layout per frame. */
+.layout-edit-bar {
+  position: sticky;
+  top: calc(var(--app-shell-header-offset, 0px) + var(--mantine-spacing-sm));
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-sm);
+  margin-block: var(--mantine-spacing-md);
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--mantine-radius-md);
+  background: var(--surface-2);
+}
+/* Outside edit mode the frames are plain blocks, so the sections' margins collapse as they would on
+   a page without them. data-boxed, set by the shrink once it has measured the page, makes each
+   frame its own box for edit mode. */
+.layout-frames {
+  --el: 0;
+  --e: 0;
+  --sc: 1;
+  --w: 1;
+  position: relative;
+}
+.layout-frames[data-boxed] {
+  display: flex;
+  flex-direction: column;
+}
+.layout-frames[data-editing] {
+  overflow-anchor: none;
+}
+/* Out of the flow until the frames are boxed: in flow, the empty strip would stop the margins
+   either side of it collapsing. */
+.layout-frames:not([data-boxed]) .layout-frame-head,
+.layout-frames:not([data-boxed]) .layout-insert {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+}
+.layout-frame {
+  position: relative;
+  padding: 0 calc(12px * var(--el)) calc(12px * var(--el));
+  border-radius: var(--radius-hero);
+  scroll-margin-block: 96px;
+}
+.layout-frame::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: inherit;
+  opacity: var(--e);
+  pointer-events: none;
+  transition:
+    border-color var(--dur-base) var(--ease),
+    box-shadow var(--dur-base) var(--ease);
+}
+@media (hover: hover) {
+  .layout-frames[data-editing] .layout-frame {
+    cursor: grab;
+  }
+  html:not([data-layout-carry]) .layout-frames[data-editing] .layout-frame:hover::before {
+    border-color: color-mix(in srgb, var(--brand) 65%, transparent);
+  }
+}
+.layout-frame[data-selected]::before,
+.layout-frame.is-moved::before {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent);
+}
+.layout-frame[data-hidden] {
+  padding-bottom: 0;
+}
+.layout-frame[data-hidden]::before {
+  border-style: dashed;
+}
+.layout-frame-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: calc(48px * var(--el));
+  overflow: hidden;
+  opacity: var(--e);
+}
+.layout-frame-grip {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 28px;
+  height: 36px;
+  margin-inline-start: -6px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: grab;
+  touch-action: none;
+}
+.layout-frame-grip:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+.layout-frame-grip:focus-visible,
+.layout-edit-add:focus-visible,
+.layout-insert-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.layout-frame-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+  color: var(--brand-fg);
+}
+.layout-frame-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-hi);
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 650;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.layout-frame[data-hidden] .layout-frame-name {
+  color: var(--ink-3);
+}
+.layout-frame[data-hidden] .layout-frame-icon {
+  opacity: 0.55;
+}
+.layout-frame-summary {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.layout-frame-end {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+/* The section itself, inert, laid out wider and scaled down so it still fills the frame, then cut
+   at the row height with a fade. Its height is set from script. */
+/* The clip waits for the boxes too: Chrome keeps a clipped box's margins from collapsing. */
+.layout-frames[data-boxed] .layout-frame-body {
+  overflow: clip;
+  contain: layout style;
+}
+.layout-frames[data-editing] .layout-frame-body {
+  position: relative;
+  pointer-events: none;
+  user-select: none;
+}
+.layout-frames[data-editing] .layout-frame-inner {
+  width: calc(100% / var(--w));
+  transform: scale(var(--sc));
+  transform-origin: 0 0;
+}
+.layout-frame-body[data-capped]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 72px;
+  background: linear-gradient(transparent, var(--app-bg));
+}
+.layout-frames[data-boxed] .layout-frame-inner:empty::after {
+  content: attr(data-empty);
+  display: block;
+  padding: 0 2px 4px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+/* The frame's title strip names the section, so the section's own heading would say it twice.
+   data-trim is set by the shrink at the moment the strip takes over. */
+.layout-frames[data-trim] .layout-frame[data-own-heading] .layout-frame-inner > .section-header:first-child,
+.layout-frames[data-trim] .layout-frame[data-own-heading] .layout-frame-inner > :first-child > .section-header:first-child,
+.layout-frames[data-trim]
+  .layout-frame[data-own-heading]
+  .layout-frame-inner
+  > :first-child:not(.section-header)
+  + .section-header {
+  display: none;
+}
+/* While the views change, sections draw past their boxes and the animation clips them instead. */
+.layout-frame[data-shrinking] > .layout-frame-body,
+.layout-frame[data-shrinking] > .layout-frame-head {
+  overflow: visible;
+}
+.layout-frame[data-shrinking],
+.layout-frame[data-shrinking] > .layout-frame-body,
+.layout-frame[data-shrinking] > .layout-frame-body > .layout-frame-inner {
+  will-change: transform;
+}
+/* A section's width is laid out on every step of the shrink; its fixed height keeps that inside it.
+   Only while boxed, so a section's top margin sits in the same place when the shrink measures it as
+   while it runs. */
+.layout-frames[data-boxed] .layout-frame[data-shrinking] > .layout-frame-body {
+  contain: size layout style;
+}
+.layout-frame-anchor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.layout-edit-badge {
+  flex: 0 0 auto;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-size: var(--type-badge);
+  line-height: 1;
+  white-space: nowrap;
+}
+.layout-edit-badge[data-tone='brand'] {
+  border-color: color-mix(in srgb, var(--brand) 40%, transparent);
+  color: var(--brand-fg);
+}
+.layout-edit-badge[data-tone='warn'] {
+  border-color: color-mix(in srgb, var(--warn) 40%, transparent);
+  color: var(--warn);
+}
+.layout-covers {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 4px;
+  overflow: hidden;
+  opacity: 0.4;
+}
+.layout-covers img {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: var(--mantine-radius-xs);
+}
+@media (max-width: 36em) {
+  .layout-covers,
+  .layout-frame-summary {
+    display: none;
+  }
+}
+/* The gap between two frames. "Add a rail here" shows while the pointer is in it. */
+.layout-insert {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: calc(14px * var(--el));
+}
+.layout-insert-button {
+  display: none;
+}
+@media (hover: hover) {
+  html:not([data-layout-carry]) .layout-insert-button {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 1px 10px;
+    border: 1px solid color-mix(in srgb, var(--brand) 55%, transparent);
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    color: var(--brand-fg);
+    font: inherit;
+    font-size: var(--type-meta);
+    font-weight: 600;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity var(--dur-base) var(--ease);
+  }
+  html:not([data-layout-carry]) .layout-insert::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    top: 50%;
+    border-top: 1px solid color-mix(in srgb, var(--brand) 50%, transparent);
+    opacity: 0;
+    transition: opacity var(--dur-base) var(--ease);
+  }
+  .layout-insert:hover .layout-insert-button,
+  .layout-insert:hover::before,
+  .layout-insert:focus-within .layout-insert-button,
+  .layout-insert:focus-within::before {
+    opacity: 1;
+  }
+}
+.layout-edit-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 14px;
+  padding: var(--mantine-spacing-sm);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-hero);
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--mantine-font-size-sm);
+  cursor: pointer;
+}
+.layout-edit-add:hover {
+  border-color: var(--brand);
+  color: var(--brand-fg);
+}
+/* Moving: the section itself lifts and follows the pointer, the others slide out of its way, and a
+   dashed slot shows where it will land. */
+html[data-layout-carry],
+html[data-layout-carry] * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+html[data-layout-carry] .layout-frame {
+  will-change: transform;
+}
+html[data-layout-carry] .layout-frame:not(.is-lifted):not(.is-dropping) {
+  transition: transform var(--dur-slide) var(--ease);
+}
+.layout-frame.is-lifted,
+.layout-frame.is-dropping,
+.layout-frame.is-moved {
+  z-index: 30;
+  background: var(--app-bg);
+}
+.layout-frame.is-lifted {
+  scale: 1.012;
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.45),
+    0 44px 80px -24px rgba(0, 0, 0, 0.9);
+  transition:
+    scale var(--dur-medium) var(--ease),
+    box-shadow var(--dur-medium) var(--ease);
+}
+.layout-frame.is-lifted::before,
+.layout-frame.is-dropping::before {
+  border-color: var(--brand);
+}
+.layout-frame.is-dropping {
+  transition:
+    transform var(--drop, 200ms) var(--ease),
+    scale var(--drop, 200ms) var(--ease),
+    box-shadow var(--drop, 200ms) var(--ease);
+}
+html[data-layout-no-anim] .layout-frame,
+html[data-layout-no-anim] .layout-drop-slot {
+  transition: none !important;
+}
+.layout-drop-slot {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  pointer-events: none;
+  border: 1.5px dashed var(--brand);
+  border-radius: var(--radius-hero);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+  transition: transform var(--dur-slide) var(--ease);
+}
+.layout-drop-slot[hidden] {
+  display: none;
+}
+/* A section's settings: a drill panel where the pointer was, or a bottom sheet on a phone. */
+.layout-settings-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  padding: 4px 4px 8px 6px;
+  border-bottom: 1px solid var(--border);
+}
+.layout-settings-title {
+  outline: none;
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-hi);
+  font-family: var(--font-display);
+  font-size: var(--type-body);
+  font-weight: 650;
+}
+.layout-settings-about {
+  padding: 4px 10px 6px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  line-height: 1.45;
+}
+.layout-settings-heading {
+  padding: 8px 10px 2px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+}
+.layout-settings-divider {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--border);
+}
+.layout-settings-moves {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 10px 0 max(4px, env(safe-area-inset-bottom));
+}
+.layout-settings-sheet {
+  border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
+}
+
+/* ==========================================================================
+   Feeling lucky
+   ========================================================================== */
+
+.lucky-dice {
+  display: inline-flex;
+}
+.lucky-roll-cover {
+  width: 96px;
+  height: 136px;
+  overflow: hidden;
+  border-radius: var(--radius-thumb);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+}
+.lucky-roll-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.lucky-roll-title {
+  width: 96px;
+  margin-top: 6px;
+  color: var(--ink-hi);
+  text-align: center;
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease);
+}
+.lucky-roll-title[data-shown] {
+  opacity: 1;
+}
+
+/* Centred on the content column, not the viewport: the desktop navbar offsets the page. */
+.lucky-pill {
+  position: fixed;
+  z-index: var(--z-float);
+  left: calc(
+    50% +
+      (
+        var(--app-shell-navbar-offset, 0px) + var(--page-gutter-start, 0px) -
+          var(--page-gutter-end, 0px)
+      ) /
+      2
+  );
+  bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px 4px 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-chip);
+}
+.lucky-pill-roll {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  color: var(--ink-hi);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  transition: background-color var(--dur-base) var(--ease);
+}
+.lucky-pill-roll:hover {
+  background: var(--surface-hover);
+}
+.lucky-pill-roll .lucky-dice {
+  color: var(--brand);
+}
+
+.discover-modal-reroll {
+  position: absolute;
+  top: 14px;
+  right: 56px;
+  z-index: 3;
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--app-bg) 55%, transparent);
+  border: 1px solid var(--border-strong);
+}
+.discover-modal-reroll:hover {
+  color: var(--ink-hi);
+  background: var(--surface-hover);
+}
+
+/* The preview button doubles as its own progress bar while the chapter downloads behind the card. */
+.preview-chapter-button[data-working] {
+  position: relative;
+  overflow: hidden;
+  cursor: progress;
+}
+.preview-chapter-button[data-working]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: var(--preview-progress, 0%);
+  background: color-mix(in srgb, var(--brand) 18%, transparent);
+  transition: width var(--dur-base) var(--ease);
+}
+.preview-chapter-button[data-indeterminate]::before {
+  width: 40%;
+  animation: preview-chapter-sweep var(--dur-loop) var(--ease-loop) infinite;
+}
+.preview-chapter-button[data-working] .mantine-Button-inner {
+  position: relative;
+}
+@keyframes preview-chapter-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
 }

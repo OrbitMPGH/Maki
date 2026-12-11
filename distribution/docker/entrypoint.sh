@@ -70,7 +70,7 @@ case "${allocator,,}" in
       fi
       alloc_env+=(
         "LD_PRELOAD=$preload"
-        "MALLOC_CONF=${MALLOC_CONF:-narenas:4,dirty_decay_ms:50,muzzy_decay_ms:0,tcache_max:4096}"
+        "MALLOC_CONF=${MALLOC_CONF:-narenas:2,dirty_decay_ms:50,muzzy_decay_ms:0,tcache_max:1024}"
       )
     else
       echo "Warning: libjemalloc.so.2 not found; falling back to glibc allocator" >&2
