@@ -370,15 +370,13 @@
 }
 
 :root[data-reduce-motion] .continue-hero-body,
-:root[data-reduce-motion] .continue-hero-poster-entering,
-:root[data-reduce-motion] .library-selection-bar,
-:root[data-reduce-motion] .library-table-check {
+:root[data-reduce-motion] .continue-hero-poster-entering {
   animation: none;
 }
 :root[data-reduce-motion] .continue-hero-poster:hover {
   transform: none;
 }
-:root[data-reduce-motion] :is(.cover-check, .cover-check::after, .cover-corner-left, .row-check, .row-check::after, .library-saved-filters, .next-up-menu) {
+:root[data-reduce-motion] .next-up-menu {
   transition: none;
 }
 

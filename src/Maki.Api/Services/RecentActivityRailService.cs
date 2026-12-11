@@ -217,7 +217,10 @@ public class RecentActivityRailService(
             return [];
         }
 
-        var key = $"{scope.MaxContentRating}|{(scope.AllRootFolders ? 1 : 0)}";
+        var folders = scope.AllRootFolders
+            ? "all"
+            : string.Join(',', scope.RootFolderIds.Order());
+        var key = $"{scope.MaxContentRating}|{folders}";
         if (!refresh
             && _seedsCache.TryGetValue(scope.UserId, out var cached)
             && string.Equals(cached.Key, key, StringComparison.Ordinal)

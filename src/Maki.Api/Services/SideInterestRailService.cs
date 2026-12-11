@@ -167,7 +167,10 @@ public class SideInterestRailService(
     {
         if (await vectorIndex.GetAsync(ct) is not { } index) return [];
 
-        var cacheKey = $"{scope.MaxContentRating}|{vectorIndex.Generation}|{embeddings.VocabVersion}";
+        var folders = scope.AllRootFolders
+            ? "all"
+            : string.Join(',', scope.RootFolderIds.Order());
+        var cacheKey = $"{scope.MaxContentRating}|{folders}|{vectorIndex.Generation}|{embeddings.VocabVersion}";
         IReadOnlyList<(Interest Interest, RecommendationFilters Filters, FilterPlan Plan)> planned;
         if (!refresh
             && scope.UserId > 0

@@ -272,7 +272,7 @@ export default function StatsPage() {
               scope={scopes[s.key]}
               stale={rangeStale && windowedSections.has(s.key)}
             >
-              {idx === 0 ? (
+              {s.key === 'reading' ? (
                 <Section {...sectionProps} />
               ) : (
                 <DeferredStatsSection index={idx}>

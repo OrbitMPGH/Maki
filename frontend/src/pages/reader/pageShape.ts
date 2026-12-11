@@ -223,7 +223,7 @@ export function probeWebtoon(urls: string[], from: number, signal: AbortSignal):
       // Resolve early once the remaining unsettled images cannot flip the majority verdict.
       const remaining = images.length - settled.size
       const guaranteedTall = tall * 2 > images.length
-      const guaranteedNotTall = sized > 0 && (tall + remaining) * 2 <= images.length
+      const guaranteedNotTall = sized > 0 && (tall + remaining) * 2 <= sized + remaining
       if (settled.size >= images.length || guaranteedTall || guaranteedNotTall) {
         computeAndFinish(true)
         return

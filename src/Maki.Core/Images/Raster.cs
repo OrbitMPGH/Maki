@@ -602,7 +602,8 @@ public sealed class Raster
                 }
                 else
                 {
-                    parts.Add(VipsImage.NewFromMemory(bandRaster.Pointer, (ulong)bandRaster.ByteLength, width, bandRaster.Height, 3, Enums.BandFormat.Uchar));
+                    using var rawBand = VipsImage.NewFromMemory(bandRaster.Pointer, (ulong)bandRaster.ByteLength, width, bandRaster.Height, 3, Enums.BandFormat.Uchar);
+                    parts.Add(rawBand.Copy(interpretation: Enums.Interpretation.Srgb));
                 }
 
                 cursor = y1;
@@ -629,7 +630,7 @@ public sealed class Raster
                 }
 
                 return Math.Max(width, height) > ImageCodec.MaxWebpEdge
-                    ? (joined.JpegsaveBuffer(q: quality, keep: Enums.ForeignKeep.None), "image/jpeg")
+                    ? (joined.JpegsaveBuffer(q: quality, subsampleMode: Enums.ForeignSubsample.On, keep: Enums.ForeignKeep.None), "image/jpeg")
                     : (joined.WebpsaveBuffer(q: quality, effort: webpEffort, smartSubsample: false, keep: Enums.ForeignKeep.None), "image/webp");
             }
             finally

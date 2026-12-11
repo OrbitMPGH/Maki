@@ -130,8 +130,8 @@ public class SemanticRecommender(
             return (cached.Vocab, cached.Lookup, cached.Tree);
         }
 
-        var vocab = store.GetVocab();
         vocabVersion = store.VocabVersion;
+        var vocab = store.GetVocab();
         if (vocab.Count == 0)
         {
             vocab = ReadVocabFromConn(conn);

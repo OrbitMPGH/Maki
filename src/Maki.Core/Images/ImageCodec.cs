@@ -2023,10 +2023,19 @@ public static class ImageCodec
                 return ThumbnailJpegXlZeroCopy(raw.Span, width, height, size, outputProfile);
             }
 
-            if (input is FileStream fs && startPos == 0)
+            if (input is FileStream fs && startPos == 0
+                && !string.IsNullOrEmpty(fs.Name)
+                && !fs.Name.Contains('[', StringComparison.Ordinal))
             {
-                var thumb = VipsImage.Thumbnail(fs.Name, width, height: height, size: size, outputProfile: outputProfile);
-                return new LoadedImage(thumb, null, null);
+                try
+                {
+                    var thumb = VipsImage.Thumbnail(fs.Name, width, height: height, size: size, outputProfile: outputProfile);
+                    return new LoadedImage(thumb, null, null);
+                }
+                catch (VipsException)
+                {
+                    input.Position = startPos;
+                }
             }
 
             if (input is MemoryStream ms && startPos == 0 && ms.TryGetBuffer(out var seg) &&

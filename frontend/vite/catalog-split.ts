@@ -89,14 +89,12 @@ function sliceForOrigin(file: string): CatalogSlice {
   }
   if (
     norm === 'src/pages/DiscoverPage.tsx' ||
-    (norm.startsWith('src/pages/discover/') && norm !== 'src/pages/discover/SignalStatus.tsx') ||
-    norm.startsWith('src/components/discover/')
+    (norm.startsWith('src/pages/discover/') && norm !== 'src/pages/discover/SignalStatus.tsx')
   ) {
     return 'discover'
   }
   if (
     norm === 'src/pages/SeriesDetailPage.tsx' ||
-    norm.startsWith('src/components/series/') ||
     norm === 'src/components/SourceMappingsSection.tsx' ||
     norm === 'src/components/SourceCompareModal.tsx' ||
     norm === 'src/components/RelinkFilesModal.tsx' ||
@@ -106,17 +104,16 @@ function sliceForOrigin(file: string): CatalogSlice {
     return 'series'
   }
   if (
-    norm.startsWith('src/pages/reader/') ||
-    norm.startsWith('src/components/reader/') ||
-    norm.startsWith('src/lib/enhance/')
+    (norm.startsWith('src/pages/reader/') &&
+      norm !== 'src/pages/reader/TapZoneSettings.tsx' &&
+      norm !== 'src/pages/reader/prefs.ts') ||
+    norm.startsWith('src/components/reader/')
   ) {
     return 'reader'
   }
   if (
     norm === 'src/pages/ActivityPage.tsx' ||
-    norm.startsWith('src/components/upgrades/') ||
-    norm === 'src/components/ImportReviewModal.tsx' ||
-    norm === 'src/api/upgrades.ts'
+    norm === 'src/components/ImportReviewModal.tsx'
   ) {
     return 'activity'
   }
@@ -126,7 +123,7 @@ function sliceForOrigin(file: string): CatalogSlice {
     norm === 'src/pages/LoginPage.tsx' ||
     norm === 'src/auth/OfflineStartPage.tsx' ||
     norm === 'src/pages/MetadataGatePage.tsx' ||
-    norm === 'src/components/AuthFrame.tsx'
+    norm === 'src/components/auth/AuthFrame.tsx'
   ) {
     return 'setup'
   }

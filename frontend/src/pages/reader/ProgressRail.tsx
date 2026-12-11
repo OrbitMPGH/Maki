@@ -68,7 +68,7 @@ export default memo(function ProgressRail({ tracker, count, first = 0, active, s
     }
     sync()
     return tracker.subscribe(sync)
-  }, [tracker, first, drag])
+  }, [tracker, first, drag, count, t])
 
   useEffect(() => {
     if (!needsPageState) return

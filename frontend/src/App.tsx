@@ -66,10 +66,17 @@ import { useShortcut } from './lib/shortcuts'
 // Discover are the two largest pages in the app, and none of which someone landing on Home needs.
 // Each chunk loads when a link to it is hovered, focused or touched; the series page and the reader,
 // opened from covers all over the app and often by script, also load once the app is idle.
-const HomePage = lazyRoute(
-  () => Promise.all([import('./pages/HomePage'), import('./styles/home.css'), import('./styles/hero-views.css')]).then(([m]) => m),
-  '/home',
-)
+const loadHomePage = () =>
+  Promise.all([import('./pages/HomePage'), import('./styles/home.css'), import('./styles/hero-views.css')]).then(([m]) => m)
+if (
+  typeof window !== 'undefined' &&
+  (window.location.pathname === '/' ||
+    window.location.pathname === '/home' ||
+    window.location.pathname === '/home/')
+) {
+  void loadHomePage().catch(() => {})
+}
+const HomePage = lazyRoute(loadHomePage, '/home')
 const LibraryPage = lazyRoute(
   () => Promise.all([import('./pages/LibraryPage'), import('./styles/library.css')]).then(([m]) => m),
   '/library',
@@ -378,11 +385,6 @@ function MetadataGate({ children }: { children: ReactNode }) {
   const isAdmin = can('Admin')
   const { data: metadata } = useMetadataSettings()
   const { data: setup } = useSetupStatus()
-  const { data: announcements } = useAnnouncements()
-  const [langAnnounced, setLangAnnounced] = useState(false)
-  const [appearanceAnnounced, setAppearanceAnnounced] = useState(false)
-  if (announcements?.language && !langAnnounced) setLangAnnounced(true)
-  if (announcements?.appearance && !appearanceAnnounced) setAppearanceAnnounced(true)
 
   if (metadata?.dumpPresent !== false) return children
   if (pathname.startsWith('/read/')) return children

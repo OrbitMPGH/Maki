@@ -26,6 +26,9 @@ public sealed class CoreIdleCleanup(
     /// <summary>Minimum interval between background-triggered SQLite pool clears or lightweight trims.</summary>
     internal static readonly TimeSpan BackgroundTrimCooldown = TimeSpan.FromMinutes(2);
 
+    /// <summary>Minimum interval between background-only managed heap growth collections.</summary>
+    internal static readonly TimeSpan BackgroundHeapCollectCooldown = TimeSpan.FromMinutes(2);
+
     /// <summary>Minimum unpurged native allocator slack before an idle tick triggers a lightweight trim.</summary>
     internal const long IdleNativeTrimThresholdBytes = 2 * 1024 * 1024;
 
@@ -82,7 +85,8 @@ public sealed class CoreIdleCleanup(
             (resetUpscalePools ?? UpscaleDetector.ResetPools)();
         }
 
-        var backgroundIdleCollect = backgroundHeapGrew;
+        var backgroundIdleCollect = backgroundHeapGrew
+            && (activity is null || activity.TryClaimBackgroundHeapCollect(BackgroundHeapCollectCooldown));
 
         if (artifactOrQueryCollect || coreIdleCollect || backgroundIdleCollect)
         {

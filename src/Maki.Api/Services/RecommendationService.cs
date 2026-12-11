@@ -340,7 +340,7 @@ public class RecommendationService(
                         page0.Items,
                         pool.GeneratedAt,
                         Page: 0,
-                        HasMore: page0.HasMore,
+                        HasMore: page0Total > page0.Items.Count,
                         PoolVersion: version,
                         RestartRequired: restart,
                         TotalSimilar: page0Total,

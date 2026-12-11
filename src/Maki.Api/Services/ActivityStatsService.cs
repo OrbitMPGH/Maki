@@ -246,7 +246,7 @@ public class ActivityStatsService(
         var openedHere = conn.State != System.Data.ConnectionState.Open;
         if (openedHere)
         {
-            await conn.OpenAsync(ct);
+            await db.Database.OpenConnectionAsync(ct);
         }
 
         try
@@ -296,7 +296,7 @@ public class ActivityStatsService(
         {
             if (openedHere)
             {
-                await conn.CloseAsync();
+                await db.Database.CloseConnectionAsync();
             }
         }
     }

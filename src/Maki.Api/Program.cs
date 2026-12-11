@@ -2011,10 +2011,7 @@ try
 
         // Anything read before the migration and the marker-gated repairs above may have changed
         // under the settings cache.
-        if (pending.Count > 0 || freshDatabase)
-        {
-            app.Services.GetRequiredService<SettingsService>().Invalidate();
-        }
+        app.Services.GetRequiredService<SettingsService>().Invalidate();
 
         // Providers build their sources from settings, so after the invalidate, and before Kestrel and
         // Quartz so a sync or a priority save never asks for one of them by name before it exists.

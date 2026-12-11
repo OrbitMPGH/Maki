@@ -99,7 +99,6 @@ public class SettingsService(IServiceScopeFactory scopeFactory) : IAppSettings
             entry.Value = value;
         }
 
-        var succeeded = false;
         try
         {
             try
@@ -116,30 +115,14 @@ public class SettingsService(IServiceScopeFactory scopeFactory) : IAppSettings
                 raced.Value = value;
                 await db.SaveChangesAsync(ct);
             }
-
-            succeeded = true;
         }
         finally
         {
             lock (_gate)
             {
                 _version++;
-                if (succeeded)
-                {
-                    if (string.IsNullOrWhiteSpace(value))
-                    {
-                        _cache.TryRemove(key, out _);
-                    }
-                    else
-                    {
-                        _cache[key] = value;
-                    }
-                }
-                else
-                {
-                    Volatile.Write(ref _preloaded, false);
-                    _cache.TryRemove(key, out _);
-                }
+                Volatile.Write(ref _preloaded, false);
+                _cache.TryRemove(key, out _);
             }
         }
     }
@@ -150,7 +133,6 @@ public class SettingsService(IServiceScopeFactory scopeFactory) : IAppSettings
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var keys = values.Select(v => v.Key).ToList();
-        var succeeded = false;
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -178,34 +160,16 @@ public class SettingsService(IServiceScopeFactory scopeFactory) : IAppSettings
 
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
-            succeeded = true;
         }
         finally
         {
             lock (_gate)
             {
                 _version++;
-                if (succeeded)
+                Volatile.Write(ref _preloaded, false);
+                foreach (var key in keys)
                 {
-                    foreach (var (key, value) in values)
-                    {
-                        if (string.IsNullOrWhiteSpace(value))
-                        {
-                            _cache.TryRemove(key, out _);
-                        }
-                        else
-                        {
-                            _cache[key] = value;
-                        }
-                    }
-                }
-                else
-                {
-                    Volatile.Write(ref _preloaded, false);
-                    foreach (var key in keys)
-                    {
-                        _cache.TryRemove(key, out _);
-                    }
+                    _cache.TryRemove(key, out _);
                 }
             }
         }

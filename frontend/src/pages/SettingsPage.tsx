@@ -1,5 +1,5 @@
 import '../styles/settings.css'
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { SETTINGS_TARGET_EVENT } from '../components/settings/SettingsDrill'
 import { Link, useSearchParams } from 'react-router-dom'
 import { msg } from '@lingui/core/macro'
@@ -43,7 +43,7 @@ const TAB_SECTIONS: Record<SettingsTabKey, ComponentType<{ id: string }>> = {
   system: retryableLazy(() => import('./settings/tabs/SystemTabSection')),
 }
 
-function SettingsEntrySection({ entry }: { entry: SettingsEntry }) {
+const SettingsEntrySection = memo(function SettingsEntrySection({ entry }: { entry: SettingsEntry }) {
   const TabSection = TAB_SECTIONS[entry.tab]
   if (entry.tab === 'account') {
     return <TabSection id={entry.id} />
@@ -53,7 +53,7 @@ function SettingsEntrySection({ entry }: { entry: SettingsEntry }) {
       <TabSection id={entry.id} />
     </Suspense>
   )
-}
+})
 
 const NEW_TAB = 'new'
 const NEW_TAB_LABEL = msg({ message: 'New', context: 'recently added setting' })

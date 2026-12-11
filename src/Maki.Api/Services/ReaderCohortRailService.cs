@@ -47,31 +47,10 @@ public class ReaderCohortRailService(
     public const string RailKey = "reader-cohorts";
 
     private const int RailSize = 40;
-    private static readonly TimeSpan RailCacheFor = TimeSpan.FromSeconds(60);
-
-    private sealed record CachedCohortRail(string Key, DateTime BuiltAt, DiscoverRail? Rail);
-    private readonly ConcurrentDictionary<long, CachedCohortRail> _railCache = new();
-
-    /// <summary>
-    /// The rail, or null when there is nothing to show: the artifact is absent or off, the reader
-    /// has no library, or they finished too little for any cohort to claim them. Null rather than
-    /// an empty rail, so the client leaves the row out entirely instead of rendering a heading over
-    /// nothing.
-    /// </summary>
     public async Task<DiscoverRail?> GetAsync(
         ICurrentUser scope, RecommendationFilters? filters, int limit, CancellationToken ct = default,
         int? onlyCohort = null)
     {
-        var cacheable = filters is null && onlyCohort is null && limit == RailSize && scope.UserId > 0;
-        var cacheKey = cacheable ? $"{scope.MaxContentRating}|{(scope.AllRootFolders ? 1 : 0)}|{store.DumpStamp()}" : null;
-        if (cacheable
-            && _railCache.TryGetValue(scope.UserId, out var cached)
-            && string.Equals(cached.Key, cacheKey, StringComparison.Ordinal)
-            && DateTime.UtcNow - cached.BuiltAt < RailCacheFor)
-        {
-            return cached.Rail;
-        }
-
         IReadOnlySet<long> owned;
         HashSet<long> suppressed;
         using (var dbScope = scopeFactory.CreateScope())
@@ -86,11 +65,6 @@ public class ReaderCohortRailService(
 
         if (owned.Count == 0)
         {
-            if (cacheable)
-            {
-                CacheCohortRail(scope.UserId, cacheKey!, null);
-            }
-
             return null;
         }
 
@@ -102,11 +76,6 @@ public class ReaderCohortRailService(
         var draw = await cohorts.GetDrawAsync(scope, owned, accept, limit, onlyCohort, ct);
         if (draw is null || draw.Picks.Count == 0)
         {
-            if (cacheable)
-            {
-                CacheCohortRail(scope.UserId, cacheKey!, null);
-            }
-
             return null;
         }
 
@@ -114,11 +83,6 @@ public class ReaderCohortRailService(
         var items = await store.GetByIdsAsync(ids, allowed, ct);
         if (items.Count == 0)
         {
-            if (cacheable)
-            {
-                CacheCohortRail(scope.UserId, cacheKey!, null);
-            }
-
             return null;
         }
 
@@ -135,22 +99,7 @@ public class ReaderCohortRailService(
         {
             Groups = GroupsOf(draw, items, owned),
         };
-        if (cacheable)
-        {
-            CacheCohortRail(scope.UserId, cacheKey!, rail);
-        }
-
         return rail;
-    }
-
-    private void CacheCohortRail(long userId, string key, DiscoverRail? rail)
-    {
-        if (_railCache.Count >= 64)
-        {
-            _railCache.Clear();
-        }
-
-        _railCache[userId] = new CachedCohortRail(key, DateTime.UtcNow, rail);
     }
 
     /// <summary>

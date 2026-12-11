@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 interface Datum {
   bucket: string
@@ -6,7 +6,12 @@ interface Datum {
   Hours?: number
 }
 
-function niceCeil(maxVal: number): number {
+function niceCeil(maxVal: number, integerTicks: boolean): number {
+  if (integerTicks) {
+    if (maxVal <= 4) return 4
+    const step = Math.ceil(niceCeil(maxVal, false) / 4)
+    return step * 4
+  }
   if (maxVal <= 0) return 4
   const exp = Math.floor(Math.log10(maxVal))
   const base = 10 ** exp
@@ -33,19 +38,34 @@ export default function ReadingTimelineChart({
   label: string
 }) {
   const [hovered, setHovered] = useState<number | null>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(640)
+
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const update = () => {
+      const next = Math.round(el.clientWidth)
+      if (next > 0) setWidth((prev) => (prev === next ? prev : next))
+    }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
   const key = metric === 'chapters' ? 'Chapters' : 'Hours'
   const values = data.map((d) => Number(d[key] ?? 0))
   const rawMax = values.length > 0 ? Math.max(...values) : 0
-  const maxY = niceCeil(rawMax)
+  const maxY = niceCeil(rawMax, metric === 'chapters')
   const ticks = [0, maxY * 0.25, maxY * 0.5, maxY * 0.75, maxY]
 
-  const width = 640
   const height = 240
   const padLeft = 48
   const padRight = 12
   const padTop = 10
   const padBottom = 26
-  const plotW = width - padLeft - padRight
+  const plotW = Math.max(120, width - padLeft - padRight)
   const plotH = height - padTop - padBottom
   const count = Math.max(data.length, 1)
   const slotW = plotW / count
@@ -57,6 +77,7 @@ export default function ReadingTimelineChart({
 
   return (
     <div
+      ref={wrapRef}
       className="stats-chart"
       style={{
         position: 'relative',
@@ -68,14 +89,13 @@ export default function ReadingTimelineChart({
     >
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        preserveAspectRatio="none"
         style={{ width: '100%', height: '100%', display: 'block', overflow: 'visible' }}
         role="img"
         aria-label={label}
       >
         {ticks.map((t, i) => {
           const y = padTop + plotH - (t / maxY) * plotH
-          const text = Number.isInteger(t) ? String(t) : t.toFixed(1)
+          const text = Number.isInteger(t) ? String(t) : Number(t.toFixed(2)).toString()
           return (
             <g key={i}>
               <line
@@ -110,7 +130,15 @@ export default function ReadingTimelineChart({
           const isHover = hovered === i
           const showLabel = i % xStep === 0
           return (
-            <g key={d.bucket} onMouseEnter={() => setHovered(i)}>
+            <g
+              key={d.bucket}
+              tabIndex={0}
+              aria-label={`${d.bucket}: ${v}${unit ?? ''}`}
+              onMouseEnter={() => setHovered(i)}
+              onFocus={() => setHovered(i)}
+              onBlur={() => setHovered((cur) => (cur === i ? null : cur))}
+              style={{ outline: 'none' }}
+            >
               <rect
                 x={padLeft + i * slotW}
                 y={padTop}
