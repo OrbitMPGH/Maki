@@ -51,11 +51,12 @@ export function KavitaSyncSection() {
     <SettingsSection
       id="kavita-sync"
       title={<Trans>Kavita read sync</Trans>}
+      description={<Trans>Only for series matched to a Kavita series.</Trans>}
     >
       <Stack gap="md">
         <div>
           <Switch
-            label={t`Mark chapters read in Kavita too`}
+            label={t`Send read marks to Kavita`}
             checked={settings?.pushToKavita ?? false}
             disabled={!ownsKavita || !settings}
             onChange={(e) =>
@@ -66,9 +67,6 @@ export function KavitaSyncSection() {
               )
             }
           />
-          <Text size="xs" c="var(--ink-3)" mt={4}>
-            <Trans>Only for series matched to a Kavita series.</Trans>
-          </Text>
           {ownsKavita ? null : (
             <Text size="xs" c="var(--ink-3)" mt={4}>
               <Trans>Kavita's reading belongs to another Maki account.</Trans>
@@ -114,7 +112,7 @@ function KavitaLiveReadControl() {
   return (
     <div>
       <Switch
-        label={t`Mark chapters read here as soon as they're read in Kavita`}
+        label={t`Take read marks from Kavita as they happen`}
         checked={enabled}
         disabled={!settings}
         onChange={(e) =>

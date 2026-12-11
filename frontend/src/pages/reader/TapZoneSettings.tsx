@@ -4,6 +4,7 @@ import { Group, SegmentedControl, Slider, Stack, Switch } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useLabel } from '../../i18n-context'
 import { DrillField } from '../../components/ui/DrillPanel'
+import { DrillSwitch } from '../../components/ui/DrillControls'
 import { IconHandTap, IconRuler } from '../../lib/icons'
 import type { ReaderPrefs } from './prefs'
 import { TAP_LAYOUTS, TAP_WIDTH_MAX, TAP_WIDTH_MIN, tapZoneCells, type TapLayout } from './tapZones'
@@ -57,8 +58,9 @@ export function TapZonePreview({ prefs, vertical }: { prefs: TapPrefs; vertical:
 
 /**
  * Tap zone layout, zone size and swap. In the reader the zones are drawn on the page while this is
- * open (TapZoneOverlay), so only the profile editor asks for the thumbnail. Continuous has no
- * layouts: its bands are top and bottom, and the zone size sets their height.
+ * open (TapZoneOverlay), so only the profile editor asks for the thumbnail, and there the fields
+ * drop their icons and the switch sits before its label, like the editor's other fields. Continuous
+ * has no layouts: its bands are top and bottom, and the zone size sets their height.
  */
 export default function TapZoneSettings({
   prefs,
@@ -89,7 +91,7 @@ export default function TapZoneSettings({
   return (
     <Stack gap={10}>
       {field({
-        icon: IconHandTap,
+        icon: preview ? undefined : IconHandTap,
         title: <Trans>Tap zone layout</Trans>,
         help: hint,
         children: (
@@ -108,7 +110,7 @@ export default function TapZoneSettings({
         {preview && <TapZonePreview prefs={prefs} vertical={vertical} />}
         <div style={{ flex: 1, minWidth: 0 }}>
           {field({
-            icon: IconRuler,
+            icon: preview ? undefined : IconRuler,
             title: <Trans>Zone size ({width}%)</Trans>,
             children: (
               <Slider
@@ -125,14 +127,23 @@ export default function TapZoneSettings({
           })}
         </div>
       </Group>
-      <Switch
-        size="xs"
-        labelPosition="left"
-        label={t`Swap back and forward`}
-        checked={prefs.tapInvert}
-        onChange={(event) => onPrefs({ tapInvert: event.currentTarget.checked })}
-        classNames={{ body: 'reader-settings-switch' }}
-      />
+      {preview ? (
+        <Switch
+          size="sm"
+          label={t`Swap back and forward`}
+          checked={prefs.tapInvert}
+          onChange={(event) => onPrefs({ tapInvert: event.currentTarget.checked })}
+        />
+      ) : (
+        <div className={bleed ? 'reader-settings-inline-row' : undefined}>
+          <DrillSwitch
+            size="xs"
+            label={t`Swap back and forward`}
+            checked={prefs.tapInvert}
+            onChange={(checked) => onPrefs({ tapInvert: checked })}
+          />
+        </div>
+      )}
     </Stack>
   )
 }

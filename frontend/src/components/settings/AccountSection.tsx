@@ -457,7 +457,7 @@ function TwoFactorRow() {
                   loading={regenerate.isPending}
                   disabled={!regenPassword || regenCode.length < 6}
                 >
-                  <Trans>New recovery codes</Trans>
+                  <Trans>Replace codes</Trans>
                 </Button>
               </Group>
             </Stack>

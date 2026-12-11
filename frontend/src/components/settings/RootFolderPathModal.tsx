@@ -178,9 +178,9 @@ export function RootFolderPathModal({ folder, onClose }: { folder: RootFolder | 
                         missing until their folders are in place.
                       </Trans>
                     </span>
-                    <Text size="xs" ff="monospace" component="span">
-                      {result.missingFolders.join(', ')}
-                    </Text>
+                    {result.missingFolders.map((folder) => (
+                      <MonoValue key={folder} value={folder} fz="var(--type-meta)" />
+                    ))}
                     {more > 0 && (
                       <Text size="xs" c="var(--ink-3)" component="span">
                         <Plural value={more} one="and # more" other="and # more" />

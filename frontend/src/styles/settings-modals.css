@@ -52,12 +52,14 @@
   white-space: nowrap;
 }
 .recycle-bin-chevron {
+  display: flex;
   flex-shrink: 0;
-  margin-left: auto;
   color: var(--ink-3);
+  cursor: pointer;
   transition: transform var(--dur-medium) var(--ease), color var(--dur-base) var(--ease);
 }
-.recycle-bin-group-toggle:hover .recycle-bin-chevron {
+.recycle-bin-group-head:has(.recycle-bin-group-toggle:hover) .recycle-bin-chevron,
+.recycle-bin-chevron:hover {
   color: var(--ink-hi);
 }
 .recycle-bin-group[data-open] .recycle-bin-chevron {
@@ -96,10 +98,14 @@
   .recycle-bin-search {
     flex-basis: 100%;
   }
+  /* The actions drop under the title; the chevron stays on the title's line. */
   .recycle-bin-group-head {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
   .recycle-bin-group-actions {
+    grid-row: 2;
+    grid-column: 1 / -1;
     margin-inline-start: 40px;
   }
   .recycle-bin-row {

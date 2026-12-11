@@ -262,6 +262,7 @@ export function SeriesPageSection() {
                 <NewSettingPill id="series-page-width" />
               </>
             }
+            description={t`This device only.`}
             checked={fullWidth}
             onChange={(e) => {
               setFullWidth(e.currentTarget.checked)

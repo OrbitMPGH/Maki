@@ -110,6 +110,33 @@ export const DownloadQueueSaveRejected: Story = {
   },
 }
 
+export const DownloadQueueRangeErrorOnField: Story = {
+  parameters: {
+    msw: settingsMsw(
+      http.put(api('/settings/download'), () =>
+        failWith(400, 'Concurrent downloads must be between 1 and 8.', 'error.settings.concurrentDownloadsRange'),
+      ),
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await waitFor(() => expect(canvas.getByRole('button', { name: /^Chapters at once.*2/ })).toBeVisible())
+    await openRow(canvas, userEvent, /^Chapters at once/)
+    const field = await canvas.findByRole('textbox', { name: 'Concurrent chapter downloads' })
+    await waitFor(() => expect(field).toHaveValue('2'))
+    await userEvent.clear(field)
+    await userEvent.type(field, '3')
+    // Saved from the first page, the refusal opens the field's page and shows under the field.
+    await userEvent.click(canvas.getByRole('button', { name: /^Back/ }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
+    const refused = await canvas.findByRole('textbox', { name: 'Concurrent chapter downloads' })
+    await waitFor(() => expect(refused).toHaveAttribute('aria-invalid', 'true'))
+    await expect(canvas.getByText('Concurrent downloads must be between 1 and 8.')).toBeVisible()
+    // Discard puts the saved value back and clears the error.
+    await userEvent.click(canvas.getByRole('button', { name: 'Discard' }))
+    await waitFor(() => expect(refused).not.toHaveAttribute('aria-invalid', 'true'))
+  },
+}
+
 export const DownloadQueueNoTimeout: Story = {
   parameters: {
     msw: settingsMsw(http.get(api('/settings/download'), () => HttpResponse.json({ ...downloadSettings, itemTimeoutMinutes: 0, bulkHoldThreshold: 0 }))),

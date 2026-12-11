@@ -209,7 +209,7 @@ export function UsersSection() {
               <Plural value={accountCount} one="# account" other="# accounts" />
             </span>
           )}
-          <Button size="xs" leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')}>
+          <Button size="xs" variant="subtle" leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')}>
             <Trans>Add user</Trans>
           </Button>
         </>
@@ -316,8 +316,8 @@ export function UsersSection() {
                           <IconPencil size={16} />
                         </ActionIcon>
                         {/* Hidden for your own row: the server refuses it anyway, so offering it would
-                            only produce an error message. */}
-                        {user.id !== me?.id && (
+                            only produce an error message. An invisible one keeps Edit in its column. */}
+                        {user.id !== me?.id ? (
                           <ActionIcon
                             variant="subtle"
                             color="var(--danger)"
@@ -325,6 +325,10 @@ export function UsersSection() {
                             aria-label={t`Delete ${name}`}
                             onClick={() => setDeleting(user)}
                           >
+                            <IconTrash size={16} />
+                          </ActionIcon>
+                        ) : (
+                          <ActionIcon variant="subtle" aria-hidden tabIndex={-1} style={{ visibility: 'hidden' }}>
                             <IconTrash size={16} />
                           </ActionIcon>
                         )}

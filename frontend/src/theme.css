@@ -8878,7 +8878,7 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
 }
 /* The upscaling models as a table: one model is a row with its details on a second line. */
 .upscale-models {
-  --upscale-model-columns: minmax(0, 1fr) 8.5rem 7.5rem 6rem 5.5rem 2rem;
+  --upscale-model-columns: minmax(0, 1fr) 8.5rem 7.5rem 6rem 7rem 2rem;
 }
 .upscale-models-head,
 .upscale-model {
@@ -11511,7 +11511,7 @@ button.import-plan-folder-head:hover {
   animation: none;
 }
 /* A segmented control used as a form field sits under its label, like an input. */
-.mantine-InputWrapper-root > .mantine-SegmentedControl-root {
+.mantine-InputWrapper-root > .mantine-SegmentedControl-root:not([data-full-width]) {
   display: flex;
   width: fit-content;
   max-width: 100%;
@@ -13077,6 +13077,10 @@ button.import-plan-folder-head:hover {
 .hair-table [data-end] {
   text-align: right;
 }
+/* A switch's body is a full-width flex row, which text-align does not move. */
+.hair-table td[data-end] .mantine-Switch-body {
+  justify-content: flex-end;
+}
 .hair-table td[data-hi] {
   color: var(--ink-hi);
   font-size: var(--type-body);
@@ -13952,7 +13956,8 @@ button.import-plan-folder-head:hover {
     grid-template-columns: minmax(0, 1fr);
   }
   /* One column puts the button under the fields, where FieldAction's blank label is only a gap. */
-  .settings-field-grid > .mantine-InputWrapper-root:has(> .settings-field-action) > .mantine-InputWrapper-label {
+  .settings-field-grid > .mantine-InputWrapper-root:has(> .settings-field-action) > .mantine-InputWrapper-label,
+  .settings-field-row > .mantine-InputWrapper-root:has(> .settings-field-action) > .mantine-InputWrapper-label {
     display: none;
   }
 }

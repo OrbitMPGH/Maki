@@ -488,6 +488,11 @@ msgstr "{0, plural, one {Queda # código de recuperación. Un juego nuevo reempl
 msgid "{0, plural, one {# release skipped} other {# releases skipped}}"
 msgstr ""
 
+#. placeholder {0}: declined.data.length
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "{0, plural, one {# release} other {# releases}}"
+msgstr ""
+
 #. placeholder {0}: repositories.length
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #, fuzzy
@@ -6696,6 +6701,10 @@ msgstr "todo el tiempo"
 msgid "All time"
 msgstr "Todo el tiempo"
 
+#: src/pages/settings/IntegrationCards.tsx
+msgid "All trackers"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 msgid "All wanted"
 msgstr ""
@@ -9386,6 +9395,10 @@ msgstr "Comprobar ahora"
 msgid "Check quiet series less often"
 msgstr "Comprobar con menos frecuencia las series tranquilas"
 
+#: src/components/RatingImportModal.tsx
+msgid "Check the connection"
+msgstr ""
+
 #: src/components/settings/RootFolderPathModal.tsx
 msgid "Check the new path before saving."
 msgstr ""
@@ -10184,9 +10197,8 @@ msgid "Connect an AniList or MyAnimeList tracker to use this. <0>Open tracker se
 msgstr "Conecta un rastreador de AniList o MyAnimeList para usar esto. <0>Abrir ajustes de rastreadores</0>"
 
 #: src/components/TrackerSyncControls.tsx
-#, fuzzy
-msgid "Connect on the Scrobble page to import."
-msgstr "Conecta en la página de Scrobble para importar."
+msgid "Connect on the Scrobble page to sync and import."
+msgstr ""
 
 #: src/components/ImportListsSection.tsx
 #, fuzzy
@@ -10676,6 +10688,10 @@ msgstr "No se pudo medir"
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 msgid "Couldn't load anime signals"
+msgstr ""
+
+#: src/pages/settings/SystemCards.tsx
+msgid "Couldn't load backups"
 msgstr ""
 
 #: src/components/settings/DeclinedReleasesModal.tsx
@@ -11484,11 +11500,6 @@ msgid "Decimal chapters like 10.5 stay listed but are never downloaded."
 msgstr "Los capítulos decimales como 10.5 siguen en la lista, pero nunca se descargan."
 
 #: src/components/settings/DeclinedReleasesModal.tsx
-#, fuzzy
-msgid "Declined"
-msgstr "Rechazado"
-
-#: src/components/settings/DeclinedReleasesModal.tsx
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
 msgid "Declined releases"
@@ -11991,6 +12002,7 @@ msgstr "Desactivar"
 msgid "Disabled"
 msgstr "Desactivado"
 
+#: src/components/settings/SaveButton.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/SettingsSection.tsx
 #, fuzzy
@@ -16603,6 +16615,10 @@ msgstr "Conservar el último capítulo leído de cada lector"
 msgid "Keep editing"
 msgstr "Seguir editando"
 
+#: src/components/settings/RootFolderMinFreeInput.tsx
+msgid "Keep free"
+msgstr ""
+
 #: src/components/SourceMeasurePanel.tsx
 #, fuzzy
 msgid "Keep manual priority, but renumber it to follow the measured order."
@@ -18364,16 +18380,6 @@ msgstr "Marcar como vistos los capítulos del 1 al {coveredTo}"
 msgid "Mark ch. 1 to {markTo} watched?"
 msgstr ""
 
-#: src/pages/settings/ReadingCards.tsx
-#, fuzzy
-msgid "Mark chapters read here as soon as they're read in Kavita"
-msgstr "Marcar capítulos como leídos aquí en cuanto se lean en Kavita"
-
-#: src/pages/settings/ReadingCards.tsx
-#, fuzzy
-msgid "Mark chapters read in Kavita too"
-msgstr "Marcar también como leídos los capítulos de Kavita"
-
 #: src/components/import/MihonReview.tsx
 #, fuzzy
 msgid "Mark chapters read in Mihon as read"
@@ -19758,6 +19764,10 @@ msgstr "Nuevo formato"
 msgid "New from creators you follow"
 msgstr "Novedades de los creadores que sigues"
 
+#: src/components/settings/ProgressSection.tsx
+msgid "New goal"
+msgstr ""
+
 #. On the New tab of Settings: new settings found inside this card's list or editor.
 #: src/pages/SettingsPage.tsx
 #, fuzzy
@@ -19837,6 +19847,10 @@ msgstr "Las series nuevas buscan sus fuentes en segundo plano. Los capítulos qu
 #, fuzzy
 msgid "New series from creators you follow"
 msgstr "Series nuevas de los creadores que sigues"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "New series need a root folder to go in."
+msgstr ""
 
 #: src/components/TagManagerModal.tsx
 #, fuzzy
@@ -19995,9 +20009,8 @@ msgid "No anime"
 msgstr "Sin anime"
 
 #: src/pages/settings/SystemCards.tsx
-#, fuzzy
-msgid "No backups yet."
-msgstr "Aún no hay copias de seguridad."
+msgid "No backups yet"
+msgstr ""
 
 #: src/components/series/UpgradeNowResultModal.tsx
 #, fuzzy
@@ -20808,6 +20821,7 @@ msgstr "ninguno"
 #: src/components/ChapterMapParts.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
+#: src/components/settings/TorrentLifecycleFields.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/enhanceMethods.ts
 #: src/pages/reader/ReaderSettings.tsx
@@ -25925,6 +25939,10 @@ msgstr "Repeticiones"
 msgid "Replace"
 msgstr "Reemplazar"
 
+#: src/components/settings/AccountSection.tsx
+msgid "Replace codes"
+msgstr ""
+
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -28199,6 +28217,10 @@ msgstr "La búsqueda semántica y las recomendaciones están desactivadas."
 #, fuzzy
 msgid "Send \"so far\" scores to {trackers} too?"
 msgstr "¿Enviar también las puntuaciones \"hasta ahora\" a {trackers}?"
+
+#: src/pages/settings/ReadingCards.tsx
+msgid "Send read marks to Kavita"
+msgstr ""
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -30574,6 +30596,10 @@ msgstr "Las etiquetas aparecen cuando se crea el índice de recomendaciones"
 msgid "Tags that keep showing up"
 msgstr "Etiquetas que aparecen a menudo"
 
+#: src/pages/settings/ReadingCards.tsx
+msgid "Take read marks from Kavita as they happen"
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Taken from chapters that already carry this group."
@@ -32042,6 +32068,10 @@ msgstr "Este dispositivo"
 #, fuzzy
 msgid "This device could not subscribe to push notifications."
 msgstr "Este dispositivo no pudo suscribirse a las notificaciones push."
+
+#: src/pages/settings/PreferenceCards.tsx
+msgid "This device only."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -34724,6 +34754,7 @@ msgstr ""
 msgid "What's new in v{version}"
 msgstr "Novedades de la versión {version}"
 
+#: src/components/settings/DeclinedReleasesModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/ScrobblePage.tsx
 #, fuzzy

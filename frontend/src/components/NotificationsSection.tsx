@@ -483,6 +483,7 @@ export function NotificationsSection() {
       actions={
         <Button
           size="xs"
+          variant="subtle"
           leftSection={<IconBellPlus size={16} />}
           onClick={openNew}
           disabled={!providers || providers.length === 0}

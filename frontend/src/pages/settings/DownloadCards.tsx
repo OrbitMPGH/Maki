@@ -275,7 +275,7 @@ export function SourcePrioritySection() {
       id="sources"
       title={<Trans>Sources</Trans>}
       actions={
-        <Button size="xs" leftSection={<IconAdjustments size={16} />} onClick={() => setManaging(true)}>
+        <Button size="xs" variant="subtle" leftSection={<IconAdjustments size={16} />} onClick={() => setManaging(true)}>
           <Trans>Manage sources</Trans>
         </Button>
       }
@@ -371,6 +371,16 @@ const QUEUE_PARENTS: Record<QueuePage, QueuePage> = {
   smart: 'main',
 }
 
+/** The server's range refusals, by the page that holds the field. */
+const QUEUE_RANGE_ERRORS: Record<string, QueuePage> = {
+  'error.settings.concurrentDownloadsRange': 'concurrent',
+  'error.settings.retryAttemptsRange': 'retry',
+  'error.settings.downloadTimeoutRange': 'timeout',
+  'error.settings.bulkHoldRange': 'autoQueue',
+  'error.settings.smartChaptersLeftRange': 'smart',
+  'error.settings.smartChaptersRange': 'smart',
+}
+
 export function DownloadQueueSection() {
   const { t } = useLingui()
   const { data: settings } = useDownloadSettings()
@@ -423,6 +433,9 @@ export function DownloadQueueSection() {
   const timeout = Number(itemTimeoutMinutes)
   const autoQueue = Number(bulkHoldThreshold)
   const unreadLeft = formatNumber(Number(smartDownloadChaptersLeft))
+  // A refused save stays dirty, so the reason shows on its field until the next save or Discard.
+  const fieldError = (code: string) =>
+    dirty && save.error instanceof ApiError && save.error.code === code ? save.error.message : undefined
 
   return (
     <SettingsSection
@@ -443,7 +456,13 @@ export function DownloadQueueSection() {
             smartDownloadChaptersLeft: Number(smartDownloadChaptersLeft),
             smartDownloadChapters: Number(smartDownloadChapters),
           },
-          { onSuccess: savedToast },
+          {
+            onSuccess: savedToast,
+            onError: (error) => {
+              const page = error instanceof ApiError && error.code ? QUEUE_RANGE_ERRORS[error.code] : undefined
+              if (page && page !== pages.page) pages.open(page)
+            },
+          },
         )
       }}
     >
@@ -510,6 +529,7 @@ export function DownloadQueueSection() {
                 max={8}
                 value={concurrentChapters}
                 onChange={setConcurrentChapters}
+                error={fieldError('error.settings.concurrentDownloadsRange')}
               />
             </SettingsDrillPage>
           )}
@@ -523,6 +543,7 @@ export function DownloadQueueSection() {
                 max={20}
                 value={retryAttempts}
                 onChange={setRetryAttempts}
+                error={fieldError('error.settings.retryAttemptsRange')}
               />
             </SettingsDrillPage>
           )}
@@ -537,6 +558,7 @@ export function DownloadQueueSection() {
                 value={itemTimeoutMinutes}
                 onChange={setItemTimeoutMinutes}
                 settle={clampItemTimeout}
+                error={fieldError('error.settings.downloadTimeoutRange')}
               />
             </SettingsDrillPage>
           )}
@@ -550,6 +572,7 @@ export function DownloadQueueSection() {
                 max={1000}
                 value={bulkHoldThreshold}
                 onChange={setBulkHoldThreshold}
+                error={fieldError('error.settings.bulkHoldRange')}
               />
             </SettingsDrillPage>
           )}
@@ -566,6 +589,7 @@ export function DownloadQueueSection() {
                   max={10}
                   value={smartDownloadChaptersLeft}
                   onChange={setSmartDownloadChaptersLeft}
+                  error={fieldError('error.settings.smartChaptersLeftRange')}
                 />
                 <SettingsNumberInput
                   label={t`Chapters to fetch each time`}
@@ -573,6 +597,7 @@ export function DownloadQueueSection() {
                   max={20}
                   value={smartDownloadChapters}
                   onChange={setSmartDownloadChapters}
+                  error={fieldError('error.settings.smartChaptersRange')}
                 />
               </div>
             </SettingsDrillPage>
@@ -896,7 +921,7 @@ export function UpgradeScanSection() {
       id="upgrades"
       title={<Trans>Upgrade scan</Trans>}
       actions={
-        <Button size="xs" variant="default" leftSection={<IconSearch size={16} />} loading={scan.isPending} onClick={runScan}>
+        <Button size="xs" variant="subtle" leftSection={<IconSearch size={16} />} loading={scan.isPending} onClick={runScan}>
           <Trans>Scan now</Trans>
         </Button>
       }

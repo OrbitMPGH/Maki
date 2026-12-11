@@ -488,6 +488,11 @@ msgstr "{0, plural, other {剩余 # 个恢复码。生成新的一组会替换�
 msgid "{0, plural, one {# release skipped} other {# releases skipped}}"
 msgstr ""
 
+#. placeholder {0}: declined.data.length
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "{0, plural, one {# release} other {# releases}}"
+msgstr ""
+
 #. placeholder {0}: repositories.length
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #, fuzzy
@@ -6586,6 +6591,10 @@ msgstr "全部时间"
 msgid "All time"
 msgstr "全部时间"
 
+#: src/pages/settings/IntegrationCards.tsx
+msgid "All trackers"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 msgid "All wanted"
 msgstr ""
@@ -9263,6 +9272,10 @@ msgstr "立即检查"
 msgid "Check quiet series less often"
 msgstr "降低冷门系列的检查频率"
 
+#: src/components/RatingImportModal.tsx
+msgid "Check the connection"
+msgstr ""
+
 #: src/components/settings/RootFolderPathModal.tsx
 msgid "Check the new path before saving."
 msgstr ""
@@ -10050,9 +10063,8 @@ msgid "Connect an AniList or MyAnimeList tracker to use this. <0>Open tracker se
 msgstr "连接 AniList 或 MyAnimeList 跟踪器以使用此功能。<0>打开跟踪器设置</0>"
 
 #: src/components/TrackerSyncControls.tsx
-#, fuzzy
-msgid "Connect on the Scrobble page to import."
-msgstr "在 Scrobble 页面连接后即可导入。"
+msgid "Connect on the Scrobble page to sync and import."
+msgstr ""
 
 #: src/components/ImportListsSection.tsx
 #, fuzzy
@@ -10542,6 +10554,10 @@ msgstr "无法测量"
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 msgid "Couldn't load anime signals"
+msgstr ""
+
+#: src/pages/settings/SystemCards.tsx
+msgid "Couldn't load backups"
 msgstr ""
 
 #: src/components/settings/DeclinedReleasesModal.tsx
@@ -11350,11 +11366,6 @@ msgid "Decimal chapters like 10.5 stay listed but are never downloaded."
 msgstr "像 10.5 这样的小数章节会保留在列表中，但从不下载。"
 
 #: src/components/settings/DeclinedReleasesModal.tsx
-#, fuzzy
-msgid "Declined"
-msgstr "已拒绝"
-
-#: src/components/settings/DeclinedReleasesModal.tsx
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
 msgid "Declined releases"
@@ -11857,6 +11868,7 @@ msgstr "禁用"
 msgid "Disabled"
 msgstr "已禁用"
 
+#: src/components/settings/SaveButton.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/SettingsSection.tsx
 #, fuzzy
@@ -16454,6 +16466,10 @@ msgstr "保留每位读者最后阅读的章节"
 msgid "Keep editing"
 msgstr "继续编辑"
 
+#: src/components/settings/RootFolderMinFreeInput.tsx
+msgid "Keep free"
+msgstr ""
+
 #: src/components/SourceMeasurePanel.tsx
 #, fuzzy
 msgid "Keep manual priority, but renumber it to follow the measured order."
@@ -18206,16 +18222,6 @@ msgstr "将第 1 到 {coveredTo} 章标记为已看过"
 msgid "Mark ch. 1 to {markTo} watched?"
 msgstr ""
 
-#: src/pages/settings/ReadingCards.tsx
-#, fuzzy
-msgid "Mark chapters read here as soon as they're read in Kavita"
-msgstr "在 Kavita 中读完后立即在此标为已读"
-
-#: src/pages/settings/ReadingCards.tsx
-#, fuzzy
-msgid "Mark chapters read in Kavita too"
-msgstr "同时在 Kavita 中将章节标记为已读"
-
 #: src/components/import/MihonReview.tsx
 #, fuzzy
 msgid "Mark chapters read in Mihon as read"
@@ -19600,6 +19606,10 @@ msgstr "新建格式"
 msgid "New from creators you follow"
 msgstr "关注创作者的新作"
 
+#: src/components/settings/ProgressSection.tsx
+msgid "New goal"
+msgstr ""
+
 #. On the New tab of Settings: new settings found inside this card's list or editor.
 #: src/pages/SettingsPage.tsx
 #, fuzzy
@@ -19679,6 +19689,10 @@ msgstr "新系列会在后台查找来源。系列获取到章节列表后，你
 #, fuzzy
 msgid "New series from creators you follow"
 msgstr "你关注的创作者有新系列"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "New series need a root folder to go in."
+msgstr ""
 
 #: src/components/TagManagerModal.tsx
 #, fuzzy
@@ -19837,9 +19851,8 @@ msgid "No anime"
 msgstr "无动画"
 
 #: src/pages/settings/SystemCards.tsx
-#, fuzzy
-msgid "No backups yet."
-msgstr "还没有备份。"
+msgid "No backups yet"
+msgstr ""
 
 #: src/components/series/UpgradeNowResultModal.tsx
 #, fuzzy
@@ -20650,6 +20663,7 @@ msgstr "无"
 #: src/components/ChapterMapParts.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
+#: src/components/settings/TorrentLifecycleFields.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/enhanceMethods.ts
 #: src/pages/reader/ReaderSettings.tsx
@@ -25765,6 +25779,10 @@ msgstr "重复"
 msgid "Replace"
 msgstr "替换"
 
+#: src/components/settings/AccountSection.tsx
+msgid "Replace codes"
+msgstr ""
+
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -28031,6 +28049,10 @@ msgstr "语义搜索和推荐已关闭。"
 #, fuzzy
 msgid "Send \"so far\" scores to {trackers} too?"
 msgstr "也要将「截至目前」的评分发送到 {trackers} 吗？"
+
+#: src/pages/settings/ReadingCards.tsx
+msgid "Send read marks to Kavita"
+msgstr ""
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -30388,6 +30410,10 @@ msgstr "建立推荐索引后会显示标签"
 msgid "Tags that keep showing up"
 msgstr "频繁出现的标签"
 
+#: src/pages/settings/ReadingCards.tsx
+msgid "Take read marks from Kavita as they happen"
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Taken from chapters that already carry this group."
@@ -31831,6 +31857,10 @@ msgstr "此设备"
 #, fuzzy
 msgid "This device could not subscribe to push notifications."
 msgstr "此设备无法订阅推送通知。"
+
+#: src/pages/settings/PreferenceCards.tsx
+msgid "This device only."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -34505,6 +34535,7 @@ msgstr ""
 msgid "What's new in v{version}"
 msgstr "v{version} 版本更新内容"
 
+#: src/components/settings/DeclinedReleasesModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/ScrobblePage.tsx
 #, fuzzy

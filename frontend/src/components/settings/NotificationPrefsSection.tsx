@@ -184,7 +184,6 @@ export function NotificationPrefsSection() {
       </Text>
       <SegmentedControl
         aria-label={t`Which series notify me`}
-        fullWidth
         value={seriesDefaultOptions.some((o) => o.value === prefs.seriesDefault) ? prefs.seriesDefault : 'All'}
         onChange={(seriesDefault) => save.mutate({ seriesDefault })}
         data={seriesDefaultOptions}

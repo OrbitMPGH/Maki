@@ -12,6 +12,7 @@ import {
   Group,
   Modal,
   Progress,
+  Skeleton,
   Stack,
   Switch,
   Table,
@@ -66,13 +67,16 @@ import { useHealthAction, useHealthData, type HealthOptions } from '../../api/he
 import { TimeAgo } from '../../components/ui/TimeAgo'
 import { StatusDot } from '../../components/ui/StatusDot'
 import { Callout } from '../../components/ui/Callout'
+import { EmptyState } from '../../components/ui/EmptyState'
+import { ListState } from '../../components/ui/ListState'
 import { ReleaseNotesModal } from '../../components/ReleaseNotesModal'
 
 type RestoreTarget = { kind: 'existing'; name: string } | { kind: 'upload'; file: File }
 
 export function BackupSection() {
   const { t } = useLingui()
-  const { data: backups } = useBackups()
+  const backupsQuery = useBackups()
+  const backups = backupsQuery.data
   const { data: retentionSettings } = useBackupSettings()
   const create = useCreateBackup()
   const remove = useDeleteBackup()
@@ -162,49 +166,50 @@ export function BackupSection() {
           </Trans>
         </Note>
 
-        {latest ? (
-          <Group justify="space-between" wrap="wrap" gap="sm">
-            <Group gap="sm" wrap="nowrap" miw={0}>
-              <Text size="sm" c="var(--ink-3)">
-                <Trans>Latest</Trans>
-              </Text>
-              <Text size="sm" fw={500} className="tnum" style={{ whiteSpace: 'nowrap' }}>
-                <TimeAgo value={latest.manifest.createdUtc} />
-              </Text>
-              <TagChip size="sm">{kindLabel(latest.manifest.kind)}</TagChip>
-              <Text size="sm" c="var(--ink-2)" className="tnum">
-                {formatBytes(latest.sizeBytes)}
-              </Text>
+        <ListState
+          query={backupsQuery}
+          skeleton={<Skeleton h={30} radius="sm" />}
+          errorTitle={t`Couldn't load backups`}
+          empty={<EmptyState compact mood="asleep" title={t`No backups yet`} />}
+        >
+          {latest && (
+            <Group justify="space-between" wrap="wrap" gap="sm">
+              <Group gap="sm" wrap="nowrap" miw={0}>
+                <Text size="sm" c="var(--ink-3)">
+                  <Trans>Latest</Trans>
+                </Text>
+                <Text size="sm" fw={500} className="tnum" style={{ whiteSpace: 'nowrap' }}>
+                  <TimeAgo value={latest.manifest.createdUtc} />
+                </Text>
+                <TagChip size="sm">{kindLabel(latest.manifest.kind)}</TagChip>
+                <Text size="sm" c="var(--ink-2)" className="tnum">
+                  {formatBytes(latest.sizeBytes)}
+                </Text>
+              </Group>
+              <Group gap={4} wrap="nowrap">
+                <Button
+                  size="xs"
+                  variant="subtle"
+                  color="var(--ink-hi)"
+                  onClick={() => setTarget({ kind: 'existing', name: latest.name })}
+                >
+                  <Trans>Restore</Trans>
+                </Button>
+                <ActionIcon
+                  variant="subtle"
+                  color="var(--neutral)"
+                  onClick={() => void downloadBackup(latest.name)}
+                  aria-label={t`Download backup`}
+                >
+                  <IconDownload size={16} />
+                </ActionIcon>
+                <Button size="xs" variant="default" leftSection={<IconArchive size={16} />} onClick={() => setListing(true)}>
+                  <Trans>All backups ({backupCount})</Trans>
+                </Button>
+              </Group>
             </Group>
-            <Group gap={4} wrap="nowrap">
-              <Button
-                size="xs"
-                variant="subtle"
-                color="var(--ink-hi)"
-                onClick={() => setTarget({ kind: 'existing', name: latest.name })}
-              >
-                <Trans>Restore</Trans>
-              </Button>
-              <ActionIcon
-                variant="subtle"
-                color="var(--neutral)"
-                onClick={() => void downloadBackup(latest.name)}
-                aria-label={t`Download backup`}
-              >
-                <IconDownload size={16} />
-              </ActionIcon>
-              <Button size="xs" variant="default" leftSection={<IconArchive size={16} />} onClick={() => setListing(true)}>
-                <Trans>All backups ({backupCount})</Trans>
-              </Button>
-            </Group>
-          </Group>
-        ) : (
-          backups && (
-            <Text size="sm" c="var(--ink-3)">
-              <Trans>No backups yet.</Trans>
-            </Text>
-          )
-        )}
+          )}
+        </ListState>
 
         <Divider />
 

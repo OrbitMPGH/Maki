@@ -2986,7 +2986,13 @@ public class SettingsController(
         string? MangaUpdatesUsername = null,
         /// <summary>Never sent back, like <c>KitsuPassword</c>; <c>MangaUpdatesPasswordSet</c> stands in for it.</summary>
         string? MangaUpdatesPassword = null,
-        bool MangaUpdatesPasswordSet = false);
+        bool MangaUpdatesPasswordSet = false,
+        /// <summary>
+        /// Stand in for the AniList and MAL client secrets, which are never sent back either. Always
+        /// false for a non-admin, who gets none of the instance half.
+        /// </summary>
+        bool AniListClientSecretSet = false,
+        bool MalClientSecretSet = false);
 
     /// <summary>
     /// Both halves of the scrobble configuration in one response, because one card in the UI shows
@@ -3018,9 +3024,9 @@ public class SettingsController(
         var admin = currentUser.Has(MakiPermission.Admin);
         return Ok(new ScrobbleSettings(
             admin ? await settings.GetAsync(SettingKeys.ScrobbleAniListClientId, ct) : null,
-            admin ? await settings.GetAsync(SettingKeys.ScrobbleAniListClientSecret, ct) : null,
+            null,
             admin ? await settings.GetAsync(SettingKeys.ScrobbleMalClientId, ct) : null,
-            admin ? await settings.GetAsync(SettingKeys.ScrobbleMalClientSecret, ct) : null,
+            null,
             null,
             admin ? await settings.GetAsync(SettingKeys.ScrobbleKitsuClientId, ct) : null,
             admin ? await settings.GetAsync(SettingKeys.ScrobbleKitsuClientSecret, ct) : null,
@@ -3036,7 +3042,11 @@ public class SettingsController(
             MangaBakaTokenSet: !string.IsNullOrEmpty(mine.GetValueOrDefault(SettingKeys.ScrobbleMangaBakaToken)),
             MangaUpdatesUsername: mine.GetValueOrDefault(SettingKeys.ScrobbleMangaUpdatesUsername),
             MangaUpdatesPasswordSet:
-                !string.IsNullOrEmpty(mine.GetValueOrDefault(SettingKeys.ScrobbleMangaUpdatesPassword))));
+                !string.IsNullOrEmpty(mine.GetValueOrDefault(SettingKeys.ScrobbleMangaUpdatesPassword)),
+            AniListClientSecretSet:
+                admin && !string.IsNullOrEmpty(await settings.GetAsync(SettingKeys.ScrobbleAniListClientSecret, ct)),
+            MalClientSecretSet:
+                admin && !string.IsNullOrEmpty(await settings.GetAsync(SettingKeys.ScrobbleMalClientSecret, ct))));
     }
 
     [Authorize(Policy = Policies.UseTrackers)]
@@ -3064,9 +3074,18 @@ public class SettingsController(
         }
 
         await settings.SetAsync(SettingKeys.ScrobbleAniListClientId, request.AniListClientId, ct);
-        await settings.SetAsync(SettingKeys.ScrobbleAniListClientSecret, request.AniListClientSecret, ct);
         await settings.SetAsync(SettingKeys.ScrobbleMalClientId, request.MalClientId, ct);
-        await settings.SetAsync(SettingKeys.ScrobbleMalClientSecret, request.MalClientSecret, ct);
+        // GET never returns the secrets, so null leaves the stored one as it is and an empty one clears it.
+        if (request.AniListClientSecret is not null)
+        {
+            await settings.SetAsync(SettingKeys.ScrobbleAniListClientSecret, request.AniListClientSecret, ct);
+        }
+
+        if (request.MalClientSecret is not null)
+        {
+            await settings.SetAsync(SettingKeys.ScrobbleMalClientSecret, request.MalClientSecret, ct);
+        }
+
         // Per Kitsu API documentation, Client ID and Secret is not yet implemented and these temp values should be used.
         await settings.SetAsync(SettingKeys.ScrobbleKitsuClientId, "dd031b32d2f56c990b1425efe6c42ad847e7fe3ab46bf1299f05ecd856bdb7dd", ct);
         await settings.SetAsync(SettingKeys.ScrobbleKitsuClientSecret, "54d7307928f63414defd96399fc31ba847961ceaecef3a5fd93144e960c0e151", ct);

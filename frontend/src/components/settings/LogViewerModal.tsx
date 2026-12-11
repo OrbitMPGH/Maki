@@ -10,7 +10,6 @@ import {
   SegmentedControl,
   Select,
   Text,
-  TextInput,
   Tooltip,
   UnstyledButton,
 } from '@mantine/core'
@@ -22,7 +21,6 @@ import {
   IconDownload,
   IconPlayerPause,
   IconPlayerPlay,
-  IconSearch,
 } from '../../lib/icons'
 import {
   downloadLogs,
@@ -37,6 +35,7 @@ import { ModalHeading } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { DelayedLoader } from '../ui/DelayedLoader'
 import { EmptyState } from '../ui/EmptyState'
+import { SearchInput } from '../ui/SearchInput'
 import { errorText } from '../../api/errorText'
 import { copyText } from '../../lib/clipboard'
 import { notifications } from '../../lib/toast'
@@ -186,12 +185,12 @@ function LogViewer() {
           comboboxProps={{ width: 'max-content', position: 'bottom-start' }}
           styles={{ dropdown: { minWidth: 190 } }}
         />
-        <TextInput
+        <SearchInput
           aria-label={t`Search logs`}
           placeholder={t`Search`}
-          leftSection={<IconSearch size={16} />}
           value={searchDraft}
           onChange={(e) => setSearchDraft(e.currentTarget.value)}
+          onClear={() => setSearchDraft('')}
           className="log-viewer-search"
         />
         <Group gap={4} wrap="nowrap" ml="auto">

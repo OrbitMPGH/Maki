@@ -157,7 +157,7 @@ function OfflineControls() {
           {persisted === false && (
             <Button
               size="compact-xs"
-              variant="subtle"
+              variant="default"
               onClick={() => void requestPersistence().then(setPersisted)}
             >
               <Trans>Ask to keep them</Trans>

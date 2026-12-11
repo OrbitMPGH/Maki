@@ -5788,6 +5788,9 @@ export interface ScrobbleSettings {
   kitsuPasswordSet: boolean
   mangaUpdatesPasswordSet: boolean
   mangaBakaTokenSet: boolean
+  /** Always false for a non-admin, who gets none of the instance half. */
+  aniListClientSecretSet: boolean
+  malClientSecretSet: boolean
   intervalMinutes: number
   planToRead: boolean
   libraryIds: string | null

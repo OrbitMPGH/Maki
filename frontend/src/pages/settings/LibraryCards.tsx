@@ -157,6 +157,11 @@ export function RootFoldersSection() {
       {/* With no root folder yet, the New tab shows where to add one. */}
       <div {...(rootFolders && rootFolders.length > 0 ? {} : lowDiskMark)}>
         <SettingsRowsBlock>
+          {rootFolders && rootFolders.length === 0 && (
+            <SettingsHelp mb="xs">
+              <Trans>New series need a root folder to go in.</Trans>
+            </SettingsHelp>
+          )}
           <Group
             component="form"
             align="flex-end"

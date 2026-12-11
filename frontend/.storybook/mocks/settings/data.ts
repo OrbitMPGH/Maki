@@ -882,6 +882,8 @@ export const scrobbleSettings: ScrobbleSettings = {
   kitsuPasswordSet: true,
   mangaUpdatesPasswordSet: false,
   mangaBakaTokenSet: false,
+  aniListClientSecretSet: true,
+  malClientSecretSet: false,
   intervalMinutes: 30,
   planToRead: false,
   libraryIds: '1',

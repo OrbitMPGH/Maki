@@ -488,6 +488,11 @@ msgstr "{0, plural, other {복구 코드 #개 남음. 새로 만들면 기존 �
 msgid "{0, plural, one {# release skipped} other {# releases skipped}}"
 msgstr ""
 
+#. placeholder {0}: declined.data.length
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "{0, plural, one {# release} other {# releases}}"
+msgstr ""
+
 #. placeholder {0}: repositories.length
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #, fuzzy
@@ -6586,6 +6591,10 @@ msgstr "전체 기간"
 msgid "All time"
 msgstr "전체 기간"
 
+#: src/pages/settings/IntegrationCards.tsx
+msgid "All trackers"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 msgid "All wanted"
 msgstr ""
@@ -9263,6 +9272,10 @@ msgstr "지금 확인"
 msgid "Check quiet series less often"
 msgstr "조용한 시리즈는 덜 자주 확인"
 
+#: src/components/RatingImportModal.tsx
+msgid "Check the connection"
+msgstr ""
+
 #: src/components/settings/RootFolderPathModal.tsx
 msgid "Check the new path before saving."
 msgstr ""
@@ -10050,9 +10063,8 @@ msgid "Connect an AniList or MyAnimeList tracker to use this. <0>Open tracker se
 msgstr "사용하려면 AniList 또는 MyAnimeList 트래커를 연결하세요. <0>트래커 설정 열기</0>"
 
 #: src/components/TrackerSyncControls.tsx
-#, fuzzy
-msgid "Connect on the Scrobble page to import."
-msgstr "가져오려면 Scrobble 페이지에서 연결하세요."
+msgid "Connect on the Scrobble page to sync and import."
+msgstr ""
 
 #: src/components/ImportListsSection.tsx
 #, fuzzy
@@ -10542,6 +10554,10 @@ msgstr "측정할 수 없었습니다"
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 msgid "Couldn't load anime signals"
+msgstr ""
+
+#: src/pages/settings/SystemCards.tsx
+msgid "Couldn't load backups"
 msgstr ""
 
 #: src/components/settings/DeclinedReleasesModal.tsx
@@ -11350,11 +11366,6 @@ msgid "Decimal chapters like 10.5 stay listed but are never downloaded."
 msgstr "10.5 같은 소수 챕터는 목록에 표시되지만 다운로드하지 않습니다."
 
 #: src/components/settings/DeclinedReleasesModal.tsx
-#, fuzzy
-msgid "Declined"
-msgstr "거부됨"
-
-#: src/components/settings/DeclinedReleasesModal.tsx
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
 msgid "Declined releases"
@@ -11857,6 +11868,7 @@ msgstr "비활성화"
 msgid "Disabled"
 msgstr "비활성화됨"
 
+#: src/components/settings/SaveButton.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/SettingsSection.tsx
 #, fuzzy
@@ -16454,6 +16466,10 @@ msgstr "각 독자의 마지막으로 읽은 챕터 유지"
 msgid "Keep editing"
 msgstr "계속 편집"
 
+#: src/components/settings/RootFolderMinFreeInput.tsx
+msgid "Keep free"
+msgstr ""
+
 #: src/components/SourceMeasurePanel.tsx
 #, fuzzy
 msgid "Keep manual priority, but renumber it to follow the measured order."
@@ -18206,16 +18222,6 @@ msgstr "1화부터 {coveredTo}화까지 시청 완료로 표시"
 msgid "Mark ch. 1 to {markTo} watched?"
 msgstr ""
 
-#: src/pages/settings/ReadingCards.tsx
-#, fuzzy
-msgid "Mark chapters read here as soon as they're read in Kavita"
-msgstr "Kavita에서 읽는 즉시 여기에서도 챕터를 읽음으로 표시"
-
-#: src/pages/settings/ReadingCards.tsx
-#, fuzzy
-msgid "Mark chapters read in Kavita too"
-msgstr "Kavita에서도 챕터를 읽음으로 표시"
-
 #: src/components/import/MihonReview.tsx
 #, fuzzy
 msgid "Mark chapters read in Mihon as read"
@@ -19600,6 +19606,10 @@ msgstr "새 형식"
 msgid "New from creators you follow"
 msgstr "팔로우 중인 창작자의 신작"
 
+#: src/components/settings/ProgressSection.tsx
+msgid "New goal"
+msgstr ""
+
 #. On the New tab of Settings: new settings found inside this card's list or editor.
 #: src/pages/SettingsPage.tsx
 #, fuzzy
@@ -19679,6 +19689,10 @@ msgstr "새 시리즈는 백그라운드에서 소스를 찾습니다. Mihon에�
 #, fuzzy
 msgid "New series from creators you follow"
 msgstr "팔로우 중인 창작자의 새 시리즈"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "New series need a root folder to go in."
+msgstr ""
 
 #: src/components/TagManagerModal.tsx
 #, fuzzy
@@ -19837,9 +19851,8 @@ msgid "No anime"
 msgstr "애니메이션 없음"
 
 #: src/pages/settings/SystemCards.tsx
-#, fuzzy
-msgid "No backups yet."
-msgstr "아직 백업이 없습니다."
+msgid "No backups yet"
+msgstr ""
 
 #: src/components/series/UpgradeNowResultModal.tsx
 #, fuzzy
@@ -20650,6 +20663,7 @@ msgstr "없음"
 #: src/components/ChapterMapParts.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
+#: src/components/settings/TorrentLifecycleFields.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/enhanceMethods.ts
 #: src/pages/reader/ReaderSettings.tsx
@@ -25765,6 +25779,10 @@ msgstr "반복"
 msgid "Replace"
 msgstr "교체"
 
+#: src/components/settings/AccountSection.tsx
+msgid "Replace codes"
+msgstr ""
+
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -28031,6 +28049,10 @@ msgstr "의미 검색 및 추천이 꺼져 있습니다."
 #, fuzzy
 msgid "Send \"so far\" scores to {trackers} too?"
 msgstr "'지금까지' 점수를 {trackers}에도 보낼까요?"
+
+#: src/pages/settings/ReadingCards.tsx
+msgid "Send read marks to Kavita"
+msgstr ""
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -30388,6 +30410,10 @@ msgstr "추천 인덱스를 빌드하면 태그가 표시됩니다"
 msgid "Tags that keep showing up"
 msgstr "자주 나타나는 태그"
 
+#: src/pages/settings/ReadingCards.tsx
+msgid "Take read marks from Kavita as they happen"
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Taken from chapters that already carry this group."
@@ -31831,6 +31857,10 @@ msgstr "이 기기"
 #, fuzzy
 msgid "This device could not subscribe to push notifications."
 msgstr "이 기기는 푸시 알림을 구독할 수 없었습니다."
+
+#: src/pages/settings/PreferenceCards.tsx
+msgid "This device only."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -34505,6 +34535,7 @@ msgstr ""
 msgid "What's new in v{version}"
 msgstr "v{version}의 새로운 기능"
 
+#: src/components/settings/DeclinedReleasesModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/ScrobblePage.tsx
 #, fuzzy

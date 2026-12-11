@@ -15,10 +15,11 @@ public sealed class ScrobbleSettingsSecretTests : IDisposable
 
     public void Dispose() => _db.Dispose();
 
-    private SettingsController Controller(int userId)
+    private SettingsController Controller(int userId, bool admin = false)
     {
         var db = _db.NewContext(userId);
-        var current = new TestCurrentUser(userId, permissions: MakiPermission.UseTrackers);
+        var current = new TestCurrentUser(
+            userId, permissions: admin ? MakiPermission.Admin : MakiPermission.UseTrackers);
         return new SettingsController(
             localizer: new TestLocalizer(), userLocales: new TestUserLocaleResolver(),
             settings: new SettingsService(_db.ScopeFactory()), naming: null!, flareSolverr: null!, indexers: null!,
@@ -64,6 +65,54 @@ public sealed class ScrobbleSettingsSecretTests : IDisposable
 
     private async Task<bool> HasTokenAsync(int userId, string service = "mangaupdates") =>
         await new ScrobbleTokenStore(_db.ScopeFactory()).GetAsync(userId, service) is not null;
+
+    private static SettingsController.ScrobbleSettings AppRequest(string? aniListSecret, string? malSecret) =>
+        new("client", aniListSecret, "mal-client", malSecret, null, null, null, null, null, 30, false, null);
+
+    [Fact]
+    public async Task The_anilist_and_mal_client_secrets_are_never_returned_only_whether_one_is_set()
+    {
+        var userId = _db.SeedUser("admin", MakiPermission.Admin);
+
+        var saved = Body(await Controller(userId, admin: true).SetScrobble(AppRequest("s3cret", null), default));
+        var read = Body(await Controller(userId, admin: true).GetScrobble(default));
+
+        Assert.Null(saved.AniListClientSecret);
+        Assert.Null(read.AniListClientSecret);
+        Assert.True(read.AniListClientSecretSet);
+        Assert.False(read.MalClientSecretSet);
+        Assert.Equal("client", read.AniListClientId);
+    }
+
+    [Fact]
+    public async Task A_save_without_a_client_secret_keeps_the_stored_one_and_an_empty_one_clears_it()
+    {
+        var userId = _db.SeedUser("admin", MakiPermission.Admin);
+        await Controller(userId, admin: true).SetScrobble(AppRequest("s3cret", "m4l"), default);
+
+        await Controller(userId, admin: true).SetScrobble(AppRequest(null, null), default);
+        var kept = Body(await Controller(userId, admin: true).GetScrobble(default));
+        Assert.True(kept.AniListClientSecretSet);
+        Assert.True(kept.MalClientSecretSet);
+
+        await Controller(userId, admin: true).SetScrobble(AppRequest("", null), default);
+        var cleared = Body(await Controller(userId, admin: true).GetScrobble(default));
+        Assert.False(cleared.AniListClientSecretSet);
+        Assert.True(cleared.MalClientSecretSet);
+    }
+
+    [Fact]
+    public async Task A_non_admin_is_not_told_whether_client_secrets_are_set()
+    {
+        var adminId = _db.SeedUser("admin", MakiPermission.Admin);
+        await Controller(adminId, admin: true).SetScrobble(AppRequest("s3cret", "m4l"), default);
+        var readerId = _db.SeedUser("reader", MakiPermission.UseTrackers);
+
+        var read = Body(await Controller(readerId).GetScrobble(default));
+
+        Assert.False(read.AniListClientSecretSet);
+        Assert.False(read.MalClientSecretSet);
+    }
 
     [Fact]
     public async Task The_kitsu_password_is_never_returned_only_whether_one_is_set()

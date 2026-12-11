@@ -147,7 +147,12 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
                                 component="button"
                                 color={`var(--mantine-color-${c}-6)`}
                                 size={20}
-                                style={{ cursor: 'pointer' }}
+                                style={{
+                                  cursor: 'pointer',
+                                  outline: c === color ? '2px solid var(--ink-hi)' : undefined,
+                                  outlineOffset: 2,
+                                }}
+                                aria-pressed={c === color}
                                 aria-label={t`Colour ${c}`}
                                 onClick={() => updateTag.mutate({ id, color: c })}
                               />
