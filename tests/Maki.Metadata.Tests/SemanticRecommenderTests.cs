@@ -2034,4 +2034,31 @@ public class SemanticRecommenderAvoidTests : SemanticRecommenderTestBase
 
         Assert.Equal(["10", "5020", "5022"], picks.Select(p => p.ProviderId));
     }
+
+    [Fact]
+    public async Task ReleaseIdleTagTables_respects_idle_window_and_clears_cached_tables()
+    {
+        var vec = Spread(0, 1, 2, 3);
+        Add(1, "Seed", genres: """["Action"]""");
+        Add(2, "Candidate", genres: """["Action"]""");
+        WriteDump();
+        var embeddingStore = Store();
+        embeddingStore.UpsertBatch([(1L, "h", vec), (2L, "h", Nudge(vec, 4, 0.01f))]);
+        embeddingStore.UpsertVocab(new Dictionary<int, TagInfo> { [1] = new("Action", 10, false) });
+        var blob = TagMath.Pack([(1, TagMath.Core)]);
+        embeddingStore.UpsertTagsBatch([(1L, blob), (2L, blob)]);
+
+        var recommender = Recommender();
+        var picks = await recommender.GetSimilarAsync(
+            [1L], [], limit: 1, coGraph: false, coRead: false, taste: false, ease: false);
+        Assert.Single(picks);
+        Assert.True(recommender.HasCachedTagTables);
+
+        Assert.False(recommender.ReleaseIdleTagTables(TimeSpan.FromMinutes(2)));
+        Assert.True(recommender.HasCachedTagTables);
+
+        Assert.True(recommender.ReleaseIdleTagTables(TimeSpan.Zero));
+        Assert.False(recommender.HasCachedTagTables);
+        Assert.False(recommender.ReleaseIdleTagTables(TimeSpan.Zero));
+    }
 }

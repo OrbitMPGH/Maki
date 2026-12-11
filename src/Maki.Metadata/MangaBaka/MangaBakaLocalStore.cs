@@ -2862,9 +2862,25 @@ public class MangaBakaLocalStore(
     /// entry, same as <see cref="GetAsync"/>. Returns null when the id is unknown.
     /// </summary>
     private readonly ConcurrentDictionary<long, (string Stamp, MangaBakaDetail? Detail)> _detailCache = new();
+    private readonly IdleStamp _detailCacheUsed = new();
+
+    /// <summary>Drops cached detail rows when nothing has read them for <paramref name="idleFor"/>.</summary>
+    public bool ReleaseDetailCacheIfIdle(TimeSpan idleFor)
+    {
+        if (_detailCache.IsEmpty || (idleFor > TimeSpan.Zero && _detailCacheUsed.Idle < idleFor))
+        {
+            return false;
+        }
+
+        _detailCache.Clear();
+        return true;
+    }
+
+    internal int DetailCacheCount => _detailCache.Count;
 
     public async Task<MangaBakaDetail?> GetDetailAsync(long id, CancellationToken ct = default)
     {
+        _detailCacheUsed.Touch();
         var stamp = DumpStamp();
         if (_detailCache.TryGetValue(id, out var cached) && string.Equals(cached.Stamp, stamp, StringComparison.Ordinal))
         {

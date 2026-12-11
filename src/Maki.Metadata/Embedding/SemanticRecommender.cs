@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Maki.Core;
 using Maki.Core.Entities;
 using Maki.Metadata.MangaBaka;
 using Maki.Metadata.CoRead;
@@ -97,10 +98,26 @@ public class SemanticRecommender(
         TagMath.TagTree Tree);
 
     private CachedTagTables? _cachedTagTables;
+    private readonly IdleStamp _tagTablesUsed = new();
+
+    internal bool HasCachedTagTables => Volatile.Read(ref _cachedTagTables) is not null;
+
+    /// <summary>Drops the cached tag lookup and hierarchy tree once idle for <paramref name="idleFor"/>.</summary>
+    public bool ReleaseIdleTagTables(TimeSpan idleFor)
+    {
+        if (Volatile.Read(ref _cachedTagTables) is null
+            || (idleFor > TimeSpan.Zero && _tagTablesUsed.Idle < idleFor))
+        {
+            return false;
+        }
+
+        return Interlocked.Exchange(ref _cachedTagTables, null) is not null;
+    }
 
     private (Dictionary<int, TagInfo> Vocab, TagMath.TagScoreLookup Lookup, TagMath.TagTree Tree) GetOrBuildTagTables(
         SqliteConnection conn, long activeCount)
     {
+        _tagTablesUsed.Touch();
         var vocabVersion = store.VocabVersion;
         if (Volatile.Read(ref _cachedTagTables) is { } cached
             && cached.VocabVersion == vocabVersion

@@ -72,7 +72,8 @@ public class ArtifactIdleUnloadJob(
     SuwayomiMangaIdCache? suwayomiIds = null,
     SeriesReviewService? reviews = null,
     SourceMatchSearchCache? sourceMatchCache = null,
-    ReaderRecapCache? readerRecap = null) : IJob
+    ReaderRecapCache? readerRecap = null,
+    SemanticRecommender? semantic = null) : IJob
 {
     public static readonly JobKey Key = new("artifact-idle-unload");
 
@@ -137,6 +138,10 @@ public class ArtifactIdleUnloadJob(
             released += (recommendations?.ReleaseIdlePools(poolIdle, interactivePoolIdle) ?? 0) > 0 ? 1 : 0;
             released += (similarSeries?.ReleaseIdle(poolIdle) ?? 0) > 0 ? 1 : 0;
             released += (rabbitHole?.ReleaseIdle(poolIdle) ?? 0) > 0 ? 1 : 0;
+            var cacheIdle = TimeSpan.FromMinutes(Math.Max(minutes, DefaultCoreIdleMinutes));
+            released += dump?.ReleaseDetailCacheIfIdle(cacheIdle) == true ? 1 : 0;
+            released += semantic?.ReleaseIdleTagTables(cacheIdle) == true ? 1 : 0;
+
             var dumpIdle = TimeSpan.FromMinutes(Math.Max(minutes, DumpPageCacheIdleWindow.TotalMinutes));
             if (dump?.DropScanCacheIfIdle(dumpIdle) == true)
             {
