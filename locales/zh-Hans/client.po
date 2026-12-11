@@ -22668,6 +22668,7 @@ msgstr "打包中"
 msgid "Page"
 msgstr "页面"
 
+#. placeholder {0}: Math.min(Math.max(1, count), Math.max(1, nextPage + 1))
 #. placeholder {0}: page + 1
 #. placeholder {0}: shownPage + 1
 #: src/pages/reader/PageScrubber.tsx

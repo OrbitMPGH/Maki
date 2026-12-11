@@ -54,6 +54,16 @@ export default memo(function ProgressRail({ tracker, count, first = 0, active, s
       if (needsPageRef.current) {
         const nextPage = place ? place.page - first : 0
         setTrackedPage((prev) => (prev === nextPage ? prev : nextPage))
+      } else if (railRef.current) {
+        const nextPage = place ? place.page - first : 0
+        railRef.current.setAttribute(
+          'aria-valuetext',
+          t`Page ${Math.min(Math.max(1, count), Math.max(1, nextPage + 1))} of ${count}`,
+        )
+        railRef.current.setAttribute(
+          'aria-valuenow',
+          String(Math.min(Math.max(1, count), Math.max(1, nextPage + 1))),
+        )
       }
     }
     sync()
