@@ -127,7 +127,7 @@ public class ImageWorkGateTests
         ImageWorkGate.SetConversionLimit(Math.Min(4, ImageWorkGate.MaxConversionLimit));
         try
         {
-            Assert.Equal(Math.Min(256, ImageWorkGate.ConversionBudgetMegabytes), ImageWorkGate.BackgroundConversionBudgetMegabytes);
+            Assert.Equal(Math.Min(640, ImageWorkGate.ConversionBudgetMegabytes), ImageWorkGate.BackgroundConversionBudgetMegabytes);
             var running = 0;
             var peak = 0;
             var half = new ConversionWeight(ImageWorkGate.BackgroundConversionBudgetMegabytes / 2, false);

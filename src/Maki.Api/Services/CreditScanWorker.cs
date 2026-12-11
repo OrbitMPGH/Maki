@@ -511,7 +511,7 @@ public sealed class CreditScanWorker(
                 }
 
                 await QuietAsync(ct);
-                var (found, failed) = await credits.SearchAsync(slice, references, ct, parallelism: Math.Min(2, ImageWorkGate.Parallelism));
+                var (found, failed) = await credits.SearchAsync(slice, references, ct, parallelism: 1);
                 touched.Add(slice.ArchivePath);
                 foreach (var reference in references)
                 {

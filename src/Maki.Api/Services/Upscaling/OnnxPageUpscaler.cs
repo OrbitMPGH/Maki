@@ -1363,6 +1363,8 @@ public sealed class OnnxPageUpscaler(
             }
 
             Task.WaitAll(started);
+            // Reusable worker threads do not exit at page end, so purge allocator dirty extents explicitly.
+            NativeHeap.PurgeAllocator();
         }
 
         ct.ThrowIfCancellationRequested();

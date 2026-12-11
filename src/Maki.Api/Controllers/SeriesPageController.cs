@@ -52,11 +52,41 @@ public class SeriesPageController(
     {
         var locale = requestLocale.Locale;
         var sp = HttpContext.RequestServices;
+        var seriesCtrl = ScopedBundleRunner.CreateInline<SeriesController>(HttpContext);
+
+        var seriesObj = ScopedBundleRunner.UnwrapResult(await seriesCtrl.Get(
+            id,
+            sp.GetRequiredService<ReadFileCleanupService>(),
+            ct,
+            sp.GetService<ReleaseOutlookService>()));
+        if (seriesObj is not SeriesDto series)
+        {
+            return NotFound();
+        }
+
         var canManageSources = currentUser.Has(MakiPermission.ManageSources);
         var isAdmin = currentUser.Has(MakiPermission.Admin);
+        var hasAnime = !string.IsNullOrEmpty(series.AnimeStart) || !string.IsNullOrEmpty(series.AnimeEnd);
 
-        // Start independent id-only lanes immediately alongside SeriesController.Get(id) so
-        // shared lookups, mappings, chapter summary/stats, and queue/scrobble/outlook overlap it.
+        // Run three balanced concurrent lanes:
+        // 1) MangaBaka + vector caches (separate DB),
+        // 2) Global/shared lookup tables (sources, profiles, ratings, tags, queuePause, shortlist),
+        // 3) Series-specific maki.db reads on the active request scope.
+        var providerDetailTask = series.MangaBakaId is int mbId
+            ? ScopedBundleRunner.RunAsync<RecommendationController>(
+                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Detail(mbId, ct), ct)
+            : Task.FromResult<object?>(null);
+        var relatedTask = series.MangaBakaId is not null
+            ? ScopedBundleRunner.RunAsync<SeriesController>(
+                scopeFactory, HttpContext, currentUser, locale,
+                (c, s) => c.Related(id, s.GetRequiredService<HiddenContentService>(), ct), ct)
+            : Task.FromResult<object?>(Array.Empty<object>());
+        var similarTask = series.MangaBakaId is not null
+            ? ScopedBundleRunner.RunAsync<SeriesController>(
+                scopeFactory, HttpContext, currentUser, locale,
+                (c, s) => c.Similar(id, s.GetRequiredService<HiddenContentService>(), ct), ct)
+            : Task.FromResult<object?>(Array.Empty<object>());
+
         var sharedTask = ScopedBundleRunner.RunServiceAsync(
             scopeFactory, currentUser, locale,
             async s =>
@@ -109,90 +139,30 @@ public class SeriesPageController(
                 })
             : Task.FromResult<(object? sourceMappings, object? nearMisses, object? sourceQuality)>((null, null, null));
 
-        var summaryAndStatsTask = ScopedBundleRunner.RunServiceAsync(
-            scopeFactory, currentUser, locale,
-            async s =>
-            {
-                var ctx = new DefaultHttpContext
-                {
-                    RequestServices = s,
-                    User = HttpContext.User,
-                    RequestAborted = ct,
-                };
-                var laneDb = s.GetRequiredService<MakiDbContext>();
-                var laneCache = s.GetRequiredService<IMemoryCache>();
-                var laneSeriesCtrl = ScopedBundleRunner.CreateInline<SeriesController>(ctx);
-                var continueAt = await ScopedBundleRunner.RunInlineAsync<ReaderController>(ctx, (c, _) => c.Continue(id, ct));
-                int? nextChapterId = continueAt is ContinuePointDto point ? point.ChapterId : null;
-                var chapterSummary = await BuildChapterSummaryAsync(laneDb, id, nextChapterId, ct);
-                var readingStats = ScopedBundleRunner.UnwrapResult(await laneSeriesCtrl.ReadingStats(
-                    id, s.GetRequiredService<SeriesReadingStatsService>(), ct));
-                var filesSummary = ScopedBundleRunner.UnwrapResult(await laneSeriesCtrl.FilesSummary(
-                    id, laneCache, ct));
-                return (continueAt, chapterSummary, readingStats, filesSummary);
-            });
+        var continueAt = await ScopedBundleRunner.RunInlineAsync<ReaderController>(HttpContext, (c, _) => c.Continue(id, ct));
+        int? nextChapterId = continueAt is ContinuePointDto point ? point.ChapterId : null;
 
-        var seriesAuxTask = ScopedBundleRunner.RunServiceAsync(
-            scopeFactory, currentUser, locale,
-            async s =>
-            {
-                var ctx = new DefaultHttpContext
-                {
-                    RequestServices = s,
-                    User = HttpContext.User,
-                    RequestAborted = ct,
-                };
-                var laneSeriesCtrl = ScopedBundleRunner.CreateInline<SeriesController>(ctx);
-                var scrobble = ScopedBundleRunner.UnwrapResult(await laneSeriesCtrl.Scrobble(id, ct));
-                var conversionHistory = isAdmin
-                    ? ScopedBundleRunner.UnwrapResult(await laneSeriesCtrl.PageConversionHistory(
-                        id, s.GetRequiredService<PageConversionUndoService>(), ct))
-                    : null;
-                var queue = await ScopedBundleRunner.RunInlineAsync<QueueController>(ctx, (c, _) => c.List(1, 200, id, ct));
-                var outlook = await ScopedBundleRunner.RunInlineAsync<ReleaseOutlookController>(ctx, (c, _) => c.ForSeries(id, ct));
-                var scanStatus = await ScopedBundleRunner.RunInlineAsync<UpgradesController>(
-                    ctx, (c, s2) => c.ScanStatus(id, s2.GetRequiredService<UpgradeScanTracker>(), ct));
-                return (scrobble, conversionHistory, queue, outlook, scanStatus);
-            });
-
-        var seriesCtrl = ScopedBundleRunner.CreateInline<SeriesController>(HttpContext);
-        var seriesObj = ScopedBundleRunner.UnwrapResult(await seriesCtrl.Get(
-            id,
-            sp.GetRequiredService<ReadFileCleanupService>(),
-            ct,
-            sp.GetService<ReleaseOutlookService>()));
-        if (seriesObj is not SeriesDto series)
-        {
-            await Task.WhenAll(sharedTask, mappingsTask, summaryAndStatsTask, seriesAuxTask);
-            return NotFound();
-        }
-
-        var hasAnime = !string.IsNullOrEmpty(series.AnimeStart) || !string.IsNullOrEmpty(series.AnimeEnd);
-
-        var providerDetailTask = series.MangaBakaId is int mbId
-            ? ScopedBundleRunner.RunAsync<RecommendationController>(
-                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Detail(mbId, ct), ct)
-            : Task.FromResult<object?>(null);
-        var relatedTask = series.MangaBakaId is not null
-            ? ScopedBundleRunner.RunAsync<SeriesController>(
-                scopeFactory, HttpContext, currentUser, locale,
-                (c, s) => c.Related(id, s.GetRequiredService<HiddenContentService>(), ct), ct)
-            : Task.FromResult<object?>(Array.Empty<object>());
-        var similarTask = series.MangaBakaId is not null
-            ? ScopedBundleRunner.RunAsync<SeriesController>(
-                scopeFactory, HttpContext, currentUser, locale,
-                (c, s) => c.Similar(id, s.GetRequiredService<HiddenContentService>(), ct), ct)
-            : Task.FromResult<object?>(Array.Empty<object>());
-
+        var chapterSummary = await BuildChapterSummaryAsync(db, id, nextChapterId, ct);
+        var readingStats = ScopedBundleRunner.UnwrapResult(await seriesCtrl.ReadingStats(
+            id, sp.GetRequiredService<SeriesReadingStatsService>(), ct));
+        var filesSummary = ScopedBundleRunner.UnwrapResult(await seriesCtrl.FilesSummary(
+            id, cache, ct));
+        var scrobble = ScopedBundleRunner.UnwrapResult(await seriesCtrl.Scrobble(id, ct));
+        var conversionHistory = isAdmin
+            ? ScopedBundleRunner.UnwrapResult(await seriesCtrl.PageConversionHistory(
+                id, sp.GetRequiredService<PageConversionUndoService>(), ct))
+            : null;
+        var queue = await ScopedBundleRunner.RunInlineAsync<QueueController>(HttpContext, (c, _) => c.List(1, 200, id, ct));
+        var outlook = await ScopedBundleRunner.RunInlineAsync<ReleaseOutlookController>(HttpContext, (c, _) => c.ForSeries(id, ct));
+        var scanStatus = await ScopedBundleRunner.RunInlineAsync<UpgradesController>(
+            HttpContext, (c, s) => c.ScanStatus(id, s.GetRequiredService<UpgradeScanTracker>(), ct));
         var animeResume = hasAnime
             ? await ScopedBundleRunner.RunInlineAsync<AnimeResumeController>(HttpContext, (c, _) => c.Get(id, ct))
             : null;
 
-        await Task.WhenAll(providerDetailTask, relatedTask, similarTask, sharedTask, mappingsTask, summaryAndStatsTask, seriesAuxTask);
+        await Task.WhenAll(providerDetailTask, relatedTask, similarTask, sharedTask, mappingsTask);
         var shared = sharedTask.Result;
         var mappings = mappingsTask.Result;
-        var (continueAt, chapterSummary, readingStats, filesSummary) = summaryAndStatsTask.Result;
-        var (scrobble, conversionHistory, queue, outlook, scanStatus) = seriesAuxTask.Result;
 
         return Ok(new
         {

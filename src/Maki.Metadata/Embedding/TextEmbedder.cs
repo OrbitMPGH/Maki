@@ -406,6 +406,7 @@ public sealed class TextEmbedder(
 
                 _session.Dispose();
                 _session = null;
+                _tokenizer = null;
                 ActiveProvider = null;
                 DropMappedPages();
                 logger.LogInformation(

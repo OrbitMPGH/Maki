@@ -38,14 +38,7 @@ public static class ImageWorkGate
     /// </summary>
     public static readonly int Parallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 4);
 
-    /// <summary>
-    /// Shrink-on-load thumbnails hold only a few megabytes of pixels each, so they can use up to 8
-    /// cores while still sharing <see cref="Pixels"/> with full-page decodes.
-    /// </summary>
-    public static readonly int ThumbnailParallelism = Math.Clamp(Environment.ProcessorCount / 2, 2, 8);
-
     private static readonly SemaphoreSlim Permits = new(Parallelism);
-    private static readonly SemaphoreSlim ThumbnailPermits = new(ThumbnailParallelism);
 
     /// <summary>About 256 MB of RGBA pixels in flight at most, or one page larger than that on its own.</summary>
     public const int BudgetMegapixels = 64;
@@ -76,7 +69,7 @@ public static class ImageWorkGate
     /// before. A cap on the background side rather than a smaller budget, so the setup page's previews
     /// and estimate, which someone is watching, never wait longer than they did.
     /// </summary>
-    public static readonly int BackgroundConversionBudgetMegabytes = Math.Min(256, ConversionBudgetMegabytes);
+    public static readonly int BackgroundConversionBudgetMegabytes = Math.Min(640, ConversionBudgetMegabytes);
 
     private static readonly WeightedGate BackgroundConversionMemory = new(BackgroundConversionBudgetMegabytes);
 
@@ -481,43 +474,6 @@ public static class ImageWorkGate
         finally
         {
             Exit(1);
-        }
-    }
-
-    /// <summary>
-    /// Runs a shrink-on-load thumbnail under <see cref="ThumbnailParallelism"/> and 1 megapixel of
-    /// <see cref="Pixels"/>, so thumbnail strips scale across more cores without starving full-page decodes.
-    /// </summary>
-    public static async Task RunThumbnailAsync(Func<Task> work, CancellationToken ct = default)
-    {
-        if (ShouldBypass)
-        {
-            ct.ThrowIfCancellationRequested();
-            await work();
-            return;
-        }
-
-        await ThumbnailPermits.WaitAsync(ct);
-        try
-        {
-            await Pixels.WaitAsync(1, ct);
-        }
-        catch
-        {
-            ThumbnailPermits.Release();
-            throw;
-        }
-
-        Interlocked.Increment(ref _active);
-        try
-        {
-            await work();
-        }
-        finally
-        {
-            Pixels.Release(1);
-            ThumbnailPermits.Release();
-            Left();
         }
     }
 

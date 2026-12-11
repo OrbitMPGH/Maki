@@ -592,21 +592,16 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
                 bgCt)
             : Task.FromResult<object?>(null);
 
-        var heatmapTask = glanceOn
-            ? ScopedBundleRunner.RunAsync<ProgressController>(
-                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Heatmap(null, 42, ct), ct)
-            : Task.FromResult<object?>(null);
-        var shortlistTask = dumpPresent && (On(HomeSections.Popular) || On(HomeSections.Recommended) || On(HomeSections.Following) || On(HomeSections.FromAnime))
-            ? ScopedBundleRunner.RunAsync<ShortlistController>(
-                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Ids(ct), ct)
-            : Task.FromResult<object?>(null);
-
         var reading = continueOn ? ScopedBundleRunner.UnwrapResult(await Reading(MaxRailItems, ct)) : null;
+        var heatmap = glanceOn
+            ? await ScopedBundleRunner.RunInlineAsync<ProgressController>(HttpContext, (c, _) => c.Heatmap(null, 42, ct))
+            : null;
+        var shortlistIds = dumpPresent && (On(HomeSections.Popular) || On(HomeSections.Recommended) || On(HomeSections.Following) || On(HomeSections.FromAnime))
+            ? await ScopedBundleRunner.RunInlineAsync<ShortlistController>(HttpContext, (c, _) => c.Ids(ct))
+            : null;
 
         var recentlyAdded = await ScopedBundleRunner.OrNullAsync(recentTask, HttpContext, "recentlyAdded", ct);
         var fromAnime = await ScopedBundleRunner.OrNullAsync(fromAnimeTask, HttpContext, "fromAnime", ct);
-        var heatmap = await ScopedBundleRunner.OrNullAsync(heatmapTask, HttpContext, "heatmap", ct);
-        var shortlistIds = await ScopedBundleRunner.OrNullAsync(shortlistTask, HttpContext, "shortlistIds", ct);
 
         Task<object?>[] slowTasks = [popularTask, recommendedTask, followingFeedTask];
         var pendingSlow = slowTasks.Where(t => !t.IsCompleted).ToArray();

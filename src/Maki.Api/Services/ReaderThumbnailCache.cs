@@ -88,7 +88,7 @@ public sealed class ReaderThumbnailCache(AppPaths paths, ReaderService reader, I
             // of concurrent requests, each decoding a full page to produce a 200px JPEG, and
             // nothing else in this path bounds them. The source page is opened inside the gate
             // too, so a request queued behind it holds no page buffer until its turn comes.
-            await ImageWorkGate.RunThumbnailAsync(async () =>
+            await ImageWorkGate.RunAsync(async () =>
             {
                 var source = fullCached is not null
                     ? File.OpenRead(fullCached)

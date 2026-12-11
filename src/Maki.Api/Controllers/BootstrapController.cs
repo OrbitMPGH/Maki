@@ -27,48 +27,12 @@ public class BootstrapController(
         var canAddSeries = currentUser.Has(MakiPermission.AddSeries);
         var sp = HttpContext.RequestServices;
 
+        // Health inspects disk/background checks, so run it on a parallel scope while all
+        // lightweight maki.db and in-memory shell reads share the request's single warm DbContext.
         var healthTask = isAdmin
             ? ScopedBundleRunner.RunAsync<SystemController>(
                 scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Health(ct), ct)
             : Task.FromResult<object?>(null);
-
-        var lookupAndRailsTask = ScopedBundleRunner.RunServiceAsync(
-            scopeFactory, currentUser, locale,
-            async s =>
-            {
-                var ctx = new DefaultHttpContext
-                {
-                    RequestServices = s,
-                    User = HttpContext.User,
-                    RequestAborted = ct,
-                };
-                var rootFolders = canAddSeries
-                    ? await ScopedBundleRunner.RunInlineAsync<RootFolderController>(ctx, (c, _) => c.List(ct))
-                    : null;
-                var seriesLookup = await ScopedBundleRunner.RunInlineAsync<SeriesController>(ctx, (c, _) => c.Lookup(ct));
-                var customRails = await ScopedBundleRunner.RunInlineAsync<CustomRailsController>(ctx, (c, _) => c.List(null, ct));
-                var pendingRequests = isAdmin
-                    ? await ScopedBundleRunner.RunInlineAsync<SeriesRequestsController>(ctx, (c, _) => c.PendingCount(ct))
-                    : null;
-                return (rootFolders, seriesLookup, customRails, pendingRequests);
-            });
-
-        var progressAndQueueTask = ScopedBundleRunner.RunServiceAsync(
-            scopeFactory, currentUser, locale,
-            async s =>
-            {
-                var ctx = new DefaultHttpContext
-                {
-                    RequestServices = s,
-                    User = HttpContext.User,
-                    RequestAborted = ct,
-                };
-                var unreadCount = await ScopedBundleRunner.RunInlineAsync<InboxController>(ctx, (c, _) => c.UnreadCount(ct));
-                var queueSummary = await ScopedBundleRunner.RunInlineAsync<QueueController>(ctx, (c, _) => c.Summary(ct));
-                var progressSummary = await ScopedBundleRunner.RunInlineAsync<ProgressController>(ctx, (c, _) => c.Summary(null, ct));
-                var readerUsed = await ScopedBundleRunner.RunInlineAsync<ReaderController>(ctx, (c, _) => c.Used(ct));
-                return (unreadCount, queueSummary, progressSummary, readerUsed);
-            });
 
         var auth = ScopedBundleRunner.CreateInline<AuthController>(HttpContext);
         var me = ScopedBundleRunner.UnwrapResult(await auth.Me(
@@ -87,14 +51,25 @@ public class BootstrapController(
             ? ScopedBundleRunner.UnwrapResult(settings.GetMetadataDumpProgress())
             : null;
 
+        var unreadCount = await ScopedBundleRunner.RunInlineAsync<InboxController>(HttpContext, (c, _) => c.UnreadCount(ct));
+        var queueSummary = await ScopedBundleRunner.RunInlineAsync<QueueController>(HttpContext, (c, _) => c.Summary(ct));
+
         var system = ScopedBundleRunner.CreateInline<SystemController>(HttpContext);
         var systemStatus = ScopedBundleRunner.UnwrapResult(await system.Status(ct));
         var updateStatus = ScopedBundleRunner.UnwrapResult(system.UpdateStatus());
 
-        await Task.WhenAll(healthTask, lookupAndRailsTask, progressAndQueueTask);
-        var health = healthTask.Result;
-        var (rootFolders, seriesLookup, customRails, pendingRequests) = lookupAndRailsTask.Result;
-        var (unreadCount, queueSummary, progressSummary, readerUsed) = progressAndQueueTask.Result;
+        var progressSummary = await ScopedBundleRunner.RunInlineAsync<ProgressController>(HttpContext, (c, _) => c.Summary(null, ct));
+        var readerUsed = await ScopedBundleRunner.RunInlineAsync<ReaderController>(HttpContext, (c, _) => c.Used(ct));
+        var rootFolders = canAddSeries
+            ? await ScopedBundleRunner.RunInlineAsync<RootFolderController>(HttpContext, (c, _) => c.List(ct))
+            : null;
+        var seriesLookup = await ScopedBundleRunner.RunInlineAsync<SeriesController>(HttpContext, (c, _) => c.Lookup(ct));
+        var customRails = await ScopedBundleRunner.RunInlineAsync<CustomRailsController>(HttpContext, (c, _) => c.List(null, ct));
+        var pendingRequests = isAdmin
+            ? await ScopedBundleRunner.RunInlineAsync<SeriesRequestsController>(HttpContext, (c, _) => c.PendingCount(ct))
+            : null;
+
+        var health = await healthTask;
 
         return Ok(new
         {

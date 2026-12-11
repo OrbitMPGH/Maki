@@ -589,7 +589,7 @@ public sealed class ReaderCreditsScanTests : ReaderCreditsEndpointTestBase
 
         await Worker().ScanSeriesAsync(_seriesId, "en", default);
 
-        Assert.True(_credits.PeakDecoding >= 1);
+        Assert.Equal(1, _credits.PeakDecoding);
         foreach (var chapter in chapters)
         {
             var row = (await RowAsync(chapter))!;
