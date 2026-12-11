@@ -131,9 +131,15 @@ export const DownloadQueueRangeErrorOnField: Story = {
     const refused = await canvas.findByRole('textbox', { name: 'Concurrent chapter downloads' })
     await waitFor(() => expect(refused).toHaveAttribute('aria-invalid', 'true'))
     await expect(canvas.getByText('Concurrent downloads must be between 1 and 8.')).toBeVisible()
-    // Discard puts the saved value back and clears the error.
+    // Shown on the field only: no toast repeats it.
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    await expect(within(document.body).getAllByText('Concurrent downloads must be between 1 and 8.')).toHaveLength(1)
+    // Discard puts the saved value back and clears the error, which stays gone when the same value is typed again.
     await userEvent.click(canvas.getByRole('button', { name: 'Discard' }))
     await waitFor(() => expect(refused).not.toHaveAttribute('aria-invalid', 'true'))
+    await userEvent.clear(refused)
+    await userEvent.type(refused, '3')
+    await expect(refused).not.toHaveAttribute('aria-invalid', 'true')
   },
 }
 

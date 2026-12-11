@@ -50,6 +50,7 @@ export function mountDefaultMantineStyles() {
 function reportError(error: unknown, meta?: Record<string, unknown>) {
   if (meta?.silent) return
   if (meta?.inlineNotFound && error instanceof ApiError && error.status === 404) return
+  if (Array.isArray(meta?.silentCodes) && error instanceof ApiError && meta.silentCodes.includes(error.code)) return
   const message =
     typeof meta?.errorMessage === 'string' ? meta.errorMessage : error instanceof Error ? error.message : String(error)
   notifications.show({ message, color: 'var(--danger)' })

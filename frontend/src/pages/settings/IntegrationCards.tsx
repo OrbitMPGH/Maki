@@ -36,7 +36,9 @@ import { savedToast } from './sharedRecord'
 import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
 
 /** The record minus the Kavita library filter, which the Kavita card saves on its own. */
-const withoutLibraries = (s: ScrobbleSettings) => JSON.stringify({ ...s, libraryIds: null })
+// The secret-set flags describe the server, not the form: a refetch that flips one must not mark the form dirty.
+const withoutLibraries = (s: ScrobbleSettings) =>
+  JSON.stringify({ ...s, libraryIds: null, aniListClientSecretSet: null, malClientSecretSet: null })
 
 /** The cards only show connection state; the live sync log polls faster on the Scrobble page. */
 const SETTINGS_STATUS_POLL_MS = 30_000
@@ -126,9 +128,9 @@ export function ScrobbleSection() {
                   label={t`Client secret`}
                   type="password"
                   autoComplete="new-password"
-                  placeholder={form?.aniListClientSecretSet ? t`Saved` : undefined}
+                  placeholder={data?.aniListClientSecretSet ? t`Saved` : undefined}
                   value={form?.aniListClientSecret ?? ''}
-                  onChange={(e) => set({ aniListClientSecret: e.currentTarget.value })}
+                  onChange={(e) => set({ aniListClientSecret: e.currentTarget.value || null })}
                 />
               </div>
             </>
@@ -157,9 +159,9 @@ export function ScrobbleSection() {
                   label={t`Client secret`}
                   type="password"
                   autoComplete="new-password"
-                  placeholder={form?.malClientSecretSet ? t`Saved` : undefined}
+                  placeholder={data?.malClientSecretSet ? t`Saved` : undefined}
                   value={form?.malClientSecret ?? ''}
-                  onChange={(e) => set({ malClientSecret: e.currentTarget.value })}
+                  onChange={(e) => set({ malClientSecret: e.currentTarget.value || null })}
                 />
               </div>
             </>

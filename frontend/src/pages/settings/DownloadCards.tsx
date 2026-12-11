@@ -372,19 +372,29 @@ const QUEUE_PARENTS: Record<QueuePage, QueuePage> = {
 }
 
 /** The server's range refusals, by the page that holds the field. */
-const QUEUE_RANGE_ERRORS: Record<string, QueuePage> = {
-  'error.settings.concurrentDownloadsRange': 'concurrent',
-  'error.settings.retryAttemptsRange': 'retry',
-  'error.settings.downloadTimeoutRange': 'timeout',
-  'error.settings.bulkHoldRange': 'autoQueue',
-  'error.settings.smartChaptersLeftRange': 'smart',
-  'error.settings.smartChaptersRange': 'smart',
+type QueueField =
+  | 'concurrentChapters'
+  | 'retryMaxAttempts'
+  | 'itemTimeoutMinutes'
+  | 'bulkHoldThreshold'
+  | 'smartDownloadChaptersLeft'
+  | 'smartDownloadChapters'
+
+/** Each range code the server refuses a queue save with: the field it belongs to and the page that edits it. */
+const QUEUE_RANGE_ERRORS: Record<string, { page: QueuePage; field: QueueField }> = {
+  'error.settings.concurrentDownloadsRange': { page: 'concurrent', field: 'concurrentChapters' },
+  'error.settings.retryAttemptsRange': { page: 'retry', field: 'retryMaxAttempts' },
+  'error.settings.downloadTimeoutRange': { page: 'timeout', field: 'itemTimeoutMinutes' },
+  'error.settings.bulkHoldRange': { page: 'autoQueue', field: 'bulkHoldThreshold' },
+  'error.settings.smartChaptersLeftRange': { page: 'smart', field: 'smartDownloadChaptersLeft' },
+  'error.settings.smartChaptersRange': { page: 'smart', field: 'smartDownloadChapters' },
 }
+const QUEUE_RANGE_CODES = Object.keys(QUEUE_RANGE_ERRORS)
 
 export function DownloadQueueSection() {
   const { t } = useLingui()
   const { data: settings } = useDownloadSettings()
-  const save = useSaveDownloadSettings()
+  const save = useSaveDownloadSettings(QUEUE_RANGE_CODES)
   const [concurrentChapters, setConcurrentChapters] = useState<number>(2)
   // One number on screen, two fields on the wire: 0 means retry is off, and turning it off keeps the
   // stored cap so switching it back on doesn't forget what it was.
@@ -433,9 +443,21 @@ export function DownloadQueueSection() {
   const timeout = Number(itemTimeoutMinutes)
   const autoQueue = Number(bulkHoldThreshold)
   const unreadLeft = formatNumber(Number(smartDownloadChaptersLeft))
-  // A refused save stays dirty, so the reason shows on its field until the next save or Discard.
-  const fieldError = (code: string) =>
-    dirty && save.error instanceof ApiError && save.error.code === code ? save.error.message : undefined
+  const current: Record<QueueField, number> = {
+    concurrentChapters: Number(concurrentChapters),
+    retryMaxAttempts: retries,
+    itemTimeoutMinutes: clampItemTimeout(timeout),
+    bulkHoldThreshold: autoQueue,
+    smartDownloadChaptersLeft: Number(smartDownloadChaptersLeft),
+    smartDownloadChapters: Number(smartDownloadChapters),
+  }
+  // The reason shows on its field while the field still holds the value the server refused.
+  const fieldError = (code: string) => {
+    const range = QUEUE_RANGE_ERRORS[code]
+    return save.error instanceof ApiError && save.error.code === code && save.variables?.[range.field] === current[range.field]
+      ? save.error.message
+      : undefined
+  }
 
   return (
     <SettingsSection
@@ -443,7 +465,10 @@ export function DownloadQueueSection() {
       title={<Trans>Download queue</Trans>}
       dirty={dirty}
       saving={save.isPending}
-      onDiscard={discard}
+      onDiscard={() => {
+        save.reset()
+        discard()
+      }}
       onSave={() => {
         save.mutate(
           {
@@ -459,7 +484,7 @@ export function DownloadQueueSection() {
           {
             onSuccess: savedToast,
             onError: (error) => {
-              const page = error instanceof ApiError && error.code ? QUEUE_RANGE_ERRORS[error.code] : undefined
+              const page = error instanceof ApiError && error.code ? QUEUE_RANGE_ERRORS[error.code]?.page : undefined
               if (page && page !== pages.page) pages.open(page)
             },
           },

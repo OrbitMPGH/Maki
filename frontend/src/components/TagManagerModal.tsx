@@ -149,8 +149,8 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
                                 size={20}
                                 style={{
                                   cursor: 'pointer',
-                                  outline: c === color ? '2px solid var(--ink-hi)' : undefined,
-                                  outlineOffset: 2,
+                                  // A ring, not an outline, so the focus outline still shows on the chosen colour.
+                                  boxShadow: c === color ? '0 0 0 2px var(--ink-hi)' : undefined,
                                 }}
                                 aria-pressed={c === color}
                                 aria-label={t`Colour ${c}`}

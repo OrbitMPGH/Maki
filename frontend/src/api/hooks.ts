@@ -5319,11 +5319,17 @@ export function useDownloadSettings() {
   })
 }
 
-export function useSaveDownloadSettings() {
+/** `silentCodes`: error codes the calling form shows under their field, so they don't toast as well. */
+export function useSaveDownloadSettings(silentCodes?: string[]) {
   const queryClient = useQueryClient()
-  return useSaveSettingsRecord<DownloadSettings>(['settings', 'download'], '/settings/download', () => {
-    void queryClient.invalidateQueries({ queryKey: ['source-order'] })
-  })
+  return useSaveSettingsRecord<DownloadSettings>(
+    ['settings', 'download'],
+    '/settings/download',
+    () => {
+      void queryClient.invalidateQueries({ queryKey: ['source-order'] })
+    },
+    { meta: silentCodes && { silentCodes } },
+  )
 }
 
 export interface SourcePrioritySettings {
