@@ -10,4 +10,4 @@ Settings reads more evenly, and a few cards do more.
 - Declined releases shows how many there are, and Backups shows a placeholder while it loads.
 - Importing ratings that fails offers a way to the Scrobble page to check the connection.
 - The Kavita switches read "Send read marks to Kavita" and "Take read marks from Kavita as they happen".
-- Buttons beside a card's title, such as Add user and Manage sources, share one quiet style, and paired fields stack on a phone.
+- Buttons beside a card's title, such as Add user and Manage sources, share one tinted style, so Save stays the only solid button. Paired fields stack on a phone.

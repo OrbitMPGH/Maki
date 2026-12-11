@@ -209,7 +209,7 @@ export function UsersSection() {
               <Plural value={accountCount} one="# account" other="# accounts" />
             </span>
           )}
-          <Button size="xs" variant="subtle" leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')}>
+          <Button size="xs" variant="light" leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')}>
             <Trans>Add user</Trans>
           </Button>
         </>

@@ -154,7 +154,7 @@ export function UpgradeProfilesSection() {
       actions={
         <Button
           size="xs"
-          variant="subtle"
+          variant="light"
           leftSection={<IconPlus size={16} />}
           onClick={() => setCreating((open) => !open)}
         >
@@ -702,7 +702,7 @@ export function QualityFormatsSection() {
       actions={
         <Button
           size="xs"
-          variant="subtle"
+          variant="light"
           leftSection={<IconPlus size={16} />}
           onClick={() => setCreating((open) => !open)}
         >

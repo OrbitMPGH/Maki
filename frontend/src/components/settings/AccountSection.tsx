@@ -91,7 +91,7 @@ export function ApiKeysSection() {
       actions={
         <Button
           size="xs"
-          variant="subtle"
+          variant="light"
           leftSection={<IconPlus size={16} />}
           onClick={() => setCreating((open) => !open)}
         >

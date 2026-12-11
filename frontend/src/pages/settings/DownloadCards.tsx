@@ -275,7 +275,7 @@ export function SourcePrioritySection() {
       id="sources"
       title={<Trans>Sources</Trans>}
       actions={
-        <Button size="xs" variant="subtle" leftSection={<IconAdjustments size={16} />} onClick={() => setManaging(true)}>
+        <Button size="xs" variant="light" leftSection={<IconAdjustments size={16} />} onClick={() => setManaging(true)}>
           <Trans>Manage sources</Trans>
         </Button>
       }
@@ -946,7 +946,7 @@ export function UpgradeScanSection() {
       id="upgrades"
       title={<Trans>Upgrade scan</Trans>}
       actions={
-        <Button size="xs" variant="subtle" leftSection={<IconSearch size={16} />} loading={scan.isPending} onClick={runScan}>
+        <Button size="xs" variant="light" leftSection={<IconSearch size={16} />} loading={scan.isPending} onClick={runScan}>
           <Trans>Scan now</Trans>
         </Button>
       }
