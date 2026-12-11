@@ -98,7 +98,7 @@ export function ConnectionForm({
   const form = useConnectionForm(name, title, fields)
   return (
     <ConnectionFieldRow form={form}>
-      <SaveButton dirty={form.dirty} loading={form.saving} onClick={form.save} />
+      <SaveButton dirty={form.dirty} loading={form.saving} onClick={form.save} onDiscard={form.reset} />
     </ConnectionFieldRow>
   )
 }

@@ -24,6 +24,7 @@ import {
   MAX_SEED_MINUTES,
   MAX_SEED_RATIO,
   MAX_STALL_HOURS,
+  useDeclinedReleases,
   useImportSeedLimits,
 } from '../../api/torrentLifecycle'
 
@@ -134,6 +135,7 @@ export function TorrentLifecycleFields({ form }: { form: TorrentLifecycleForm })
   const save = useSaveDownloadSettings()
   const client = useClientName()
   const [declinedOpen, setDeclinedOpen] = useState(false)
+  const declined = useDeclinedReleases()
   const removalMark = useNewControlMark('remove-after-seeding')
   const stalledMark = useNewControlMark('stalled-torrents')
   const [lastMode, setLastMode] = useState<TorrentRemovalMode>('afterimport')
@@ -210,6 +212,12 @@ export function TorrentLifecycleFields({ form }: { form: TorrentLifecycleForm })
               <DrillRow
                 icon={IconBan}
                 label={<Trans>Declined releases</Trans>}
+                value={
+                  declined.data &&
+                  (declined.data.length === 0
+                    ? t`None`
+                    : plural(declined.data.length, { one: '# release', other: '# releases' }))
+                }
                 chevron={false}
                 onClick={() => setDeclinedOpen(true)}
               />

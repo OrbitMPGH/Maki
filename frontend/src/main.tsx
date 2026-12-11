@@ -54,7 +54,8 @@ window.addEventListener('vite:preloadError', (event) => {
  * A call site never toasts the server's own message, that is this handler's job. `meta.errorMessage`
  * overrides the text; `meta.silent` opts out entirely for flows that show failure inline (bulk
  * actions with per-row results) or word it themselves in an `onError`. `meta.inlineNotFound` drops
- * only a 404, for pages that render their own not-found state.
+ * only a 404, for pages that render their own not-found state. `meta.silentCodes` drops the listed
+ * error codes, for a form that shows them under their field.
  */
 const recentErrorToasts = new Map<string, number>()
 const ERROR_TOAST_DEDUPE_MS = 3000
@@ -62,6 +63,8 @@ const ERROR_TOAST_DEDUPE_MS = 3000
 function reportError(error: unknown, meta?: Record<string, unknown>) {
   if (meta?.silent) return
   if (meta?.inlineNotFound && error instanceof ApiError && error.status === 404) return
+  // Codes the form shows on the field they belong to.
+  if (Array.isArray(meta?.silentCodes) && error instanceof ApiError && meta.silentCodes.includes(error.code)) return
   // A call site's own wording describes a server failure; "not available offline" is the truer one.
   const message =
     typeof meta?.errorMessage === 'string' && !isOfflineUnavailable(error)

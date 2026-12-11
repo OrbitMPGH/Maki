@@ -18,19 +18,23 @@ export function useReportUnsaved(dirty: boolean) {
 
 /**
  * The one Save control for settings cards whose fields save together. Quiet while nothing has
- * changed, filled with an "Unsaved changes" note once something has. `dirty` left undefined is for
- * a card that cannot tell, which keeps the button enabled.
+ * changed, filled with an "Unsaved changes" note once something has, and Discard beside it when
+ * `onDiscard` is given. `dirty` left undefined is for a card that cannot tell, which keeps the
+ * button enabled.
  */
 export function SaveButton({
   dirty,
   loading,
   disabled,
   onClick,
+  onDiscard,
 }: {
   dirty?: boolean
   loading?: boolean
   disabled?: boolean
   onClick: () => void
+  /** Puts the fields back to their saved values. */
+  onDiscard?: () => void
 }) {
   const id = useId()
   const report = useContext(UnsavedSettingsContext)
@@ -46,6 +50,11 @@ export function SaveButton({
         <span className="save-control-hint">
           <Trans>Unsaved changes</Trans>
         </span>
+      )}
+      {dirty && onDiscard && (
+        <Button variant="subtle" disabled={loading} onClick={onDiscard}>
+          <Trans>Discard</Trans>
+        </Button>
       )}
       <Button
         variant={dirty === false ? 'default' : 'filled'}

@@ -620,7 +620,7 @@ export function SourceMappingsSection({
                       variant="subtle"
                       size="compact-xs"
                       px={6}
-                      rightSection={clashesOpen ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
+                      rightSection={clashesOpen ? <IconChevronUp size={13} /> : <IconChevronDown size={13} />}
                       aria-expanded={clashesOpen}
                       onClick={() => setClashesOpen((o) => !o)}
                     >

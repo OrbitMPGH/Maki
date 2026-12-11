@@ -487,6 +487,11 @@ msgstr "{0, plural, one {# kurtarma kodu kaldı. Yeni bir kod seti eskilerin yer
 msgid "{0, plural, one {# release skipped} other {# releases skipped}}"
 msgstr ""
 
+#. placeholder {0}: declined.data.length
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "{0, plural, one {# release} other {# releases}}"
+msgstr ""
+
 #. placeholder {0}: repositories.length
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #, fuzzy
@@ -6695,6 +6700,10 @@ msgstr "tüm zamanlar"
 msgid "All time"
 msgstr "Tüm zamanlar"
 
+#: src/pages/settings/IntegrationCards.tsx
+msgid "All trackers"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 msgid "All wanted"
 msgstr ""
@@ -9385,6 +9394,10 @@ msgstr "Şimdi kontrol et"
 msgid "Check quiet series less often"
 msgstr "Sessiz serileri daha seyrek kontrol et"
 
+#: src/components/RatingImportModal.tsx
+msgid "Check the connection"
+msgstr ""
+
 #: src/components/settings/RootFolderPathModal.tsx
 msgid "Check the new path before saving."
 msgstr ""
@@ -10183,9 +10196,8 @@ msgid "Connect an AniList or MyAnimeList tracker to use this. <0>Open tracker se
 msgstr "Bunu kullanmak için bir AniList veya MyAnimeList izleyicisi bağlayın. <0>İzleyici ayarlarını aç</0>"
 
 #: src/components/TrackerSyncControls.tsx
-#, fuzzy
-msgid "Connect on the Scrobble page to import."
-msgstr "İçe aktarmak için Scrobble sayfasından bağlanın."
+msgid "Connect on the Scrobble page to sync and import."
+msgstr ""
 
 #: src/components/ImportListsSection.tsx
 #, fuzzy
@@ -10675,6 +10687,10 @@ msgstr "Ölçülemedi"
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 msgid "Couldn't load anime signals"
+msgstr ""
+
+#: src/pages/settings/SystemCards.tsx
+msgid "Couldn't load backups"
 msgstr ""
 
 #: src/components/settings/DeclinedReleasesModal.tsx
@@ -11483,11 +11499,6 @@ msgid "Decimal chapters like 10.5 stay listed but are never downloaded."
 msgstr "10.5 gibi ondalıklı bölümler listelenir ama hiçbir zaman indirilmez."
 
 #: src/components/settings/DeclinedReleasesModal.tsx
-#, fuzzy
-msgid "Declined"
-msgstr "Reddedildi"
-
-#: src/components/settings/DeclinedReleasesModal.tsx
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
 msgid "Declined releases"
@@ -11990,6 +12001,7 @@ msgstr "Devre dışı bırak"
 msgid "Disabled"
 msgstr "Devre dışı"
 
+#: src/components/settings/SaveButton.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/SettingsSection.tsx
 #, fuzzy
@@ -16602,6 +16614,10 @@ msgstr "Her okurun son okuduğu bölümü koru"
 msgid "Keep editing"
 msgstr "Düzenlemeye devam et"
 
+#: src/components/settings/RootFolderMinFreeInput.tsx
+msgid "Keep free"
+msgstr ""
+
 #: src/components/SourceMeasurePanel.tsx
 #, fuzzy
 msgid "Keep manual priority, but renumber it to follow the measured order."
@@ -18363,16 +18379,6 @@ msgstr "1. bölümden {coveredTo}. bölüme kadar izlendi olarak işaretle"
 msgid "Mark ch. 1 to {markTo} watched?"
 msgstr ""
 
-#: src/pages/settings/ReadingCards.tsx
-#, fuzzy
-msgid "Mark chapters read here as soon as they're read in Kavita"
-msgstr "Bölümleri Kavita'da okunur okunmaz burada da okundu işaretle"
-
-#: src/pages/settings/ReadingCards.tsx
-#, fuzzy
-msgid "Mark chapters read in Kavita too"
-msgstr "Bölümleri Kavita'da da okundu işaretle"
-
 #: src/components/import/MihonReview.tsx
 #, fuzzy
 msgid "Mark chapters read in Mihon as read"
@@ -19757,6 +19763,10 @@ msgstr "Yeni biçim"
 msgid "New from creators you follow"
 msgstr "Takip ettiğiniz yaratıcılardan yeni"
 
+#: src/components/settings/ProgressSection.tsx
+msgid "New goal"
+msgstr ""
+
 #. On the New tab of Settings: new settings found inside this card's list or editor.
 #: src/pages/SettingsPage.tsx
 #, fuzzy
@@ -19836,6 +19846,10 @@ msgstr "Yeni seriler kaynaklarını arka planda bulur. Serinin bölüm listesi o
 #, fuzzy
 msgid "New series from creators you follow"
 msgstr "Takip ettiğiniz yaratıcılardan yeni seriler"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "New series need a root folder to go in."
+msgstr ""
 
 #: src/components/TagManagerModal.tsx
 #, fuzzy
@@ -19994,9 +20008,8 @@ msgid "No anime"
 msgstr "Anime yok"
 
 #: src/pages/settings/SystemCards.tsx
-#, fuzzy
-msgid "No backups yet."
-msgstr "Henüz yedek yok."
+msgid "No backups yet"
+msgstr ""
 
 #: src/components/series/UpgradeNowResultModal.tsx
 #, fuzzy
@@ -20807,6 +20820,7 @@ msgstr "yok"
 #: src/components/ChapterMapParts.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
+#: src/components/settings/TorrentLifecycleFields.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/enhanceMethods.ts
 #: src/pages/reader/ReaderSettings.tsx
@@ -25924,6 +25938,10 @@ msgstr "Tekrarlar"
 msgid "Replace"
 msgstr "Değiştirme"
 
+#: src/components/settings/AccountSection.tsx
+msgid "Replace codes"
+msgstr ""
+
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -28198,6 +28216,10 @@ msgstr "Anlamsal arama ve öneriler kapalı."
 #, fuzzy
 msgid "Send \"so far\" scores to {trackers} too?"
 msgstr "\"Şimdiye kadar\" puanları {trackers} servislerine de gönderilsin mi?"
+
+#: src/pages/settings/ReadingCards.tsx
+msgid "Send read marks to Kavita"
+msgstr ""
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -30573,6 +30595,10 @@ msgstr "Etiketler öneri dizini oluşturulduğunda görünür"
 msgid "Tags that keep showing up"
 msgstr "Sık karşılaşılan etiketler"
 
+#: src/pages/settings/ReadingCards.tsx
+msgid "Take read marks from Kavita as they happen"
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Taken from chapters that already carry this group."
@@ -32041,6 +32067,10 @@ msgstr "Bu cihaz"
 #, fuzzy
 msgid "This device could not subscribe to push notifications."
 msgstr "Bu cihaz push bildirimlerine abone olamadı."
+
+#: src/pages/settings/PreferenceCards.tsx
+msgid "This device only."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -34723,6 +34753,7 @@ msgstr ""
 msgid "What's new in v{version}"
 msgstr "v{version} sürümündeki yenilikler"
 
+#: src/components/settings/DeclinedReleasesModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/ScrobblePage.tsx
 #, fuzzy

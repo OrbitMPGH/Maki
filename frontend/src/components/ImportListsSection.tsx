@@ -159,9 +159,7 @@ function TrackerRow({
               label={t`Monitor for new chapters`}
               checked={prefs.monitored}
               onChange={(e) => save({ monitored: e.currentTarget.checked })}
-              labelPosition="left"
-              size="sm"
-              styles={{ body: { justifyContent: 'space-between' } }}
+              size="xs"
             />
 
             <Select

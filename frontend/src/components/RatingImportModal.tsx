@@ -1,6 +1,7 @@
 import { errorText } from '../api/errorText'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Checkbox, Modal, ScrollArea, Skeleton, Stack, Text } from '@mantine/core'
+import { Button, Checkbox, Group, Modal, ScrollArea, Skeleton, Stack, Text } from '@mantine/core'
+import { Link } from 'react-router-dom'
 import { notifications } from '../lib/toast'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -113,19 +114,38 @@ export function RatingImportModal({
       return (
         <Stack gap="xs" align="flex-start">
           <ModalNote tone="danger">{errorMessage}</ModalNote>
-          <Button size="xs" variant="default" onClick={retry}>
-            <Trans>Retry</Trans>
-          </Button>
+          <Group gap="xs">
+            <Button size="xs" variant="default" onClick={retry}>
+              <Trans>Retry</Trans>
+            </Button>
+            <Button size="xs" variant="subtle" component={Link} to="/scrobble">
+              <Trans>Check the connection</Trans>
+            </Button>
+          </Group>
         </Stack>
       )
     }
     if (running) {
       return (
         <Stack gap={0}>
+          <div className="modal-row modal-row-head" aria-hidden>
+            <span style={{ width: 16 }} />
+            <span className="modal-row-grow">
+              <Skeleton h={8} w={48} />
+            </span>
+            <Skeleton h={8} w={28} />
+            <span style={{ width: 16 }} />
+            <Skeleton h={8} w={28} />
+          </div>
           {[70, 52, 62, 44, 58].map((w) => (
-            <div key={w} className="modal-row">
-              <Skeleton h={14} w={14} />
-              <Skeleton h={10} w={`${w}%`} />
+            <div key={w} className="modal-row" aria-hidden>
+              <Skeleton h={16} w={16} />
+              <span className="modal-row-grow">
+                <Skeleton h={10} w={`${w}%`} />
+              </span>
+              <Skeleton h={10} w={28} />
+              <span style={{ width: 16 }} />
+              <Skeleton h={10} w={28} />
             </div>
           ))}
           <Text size="sm" c="var(--ink-3)" mt="xs">
@@ -155,7 +175,7 @@ export function RatingImportModal({
             <span className="modal-score-old" style={{ textAlign: 'right' }}>
               <Trans>Local</Trans>
             </span>
-            <span style={{ width: 14 }} />
+            <span style={{ width: 16 }} />
             <span style={{ minWidth: 28 }}>{label}</span>
           </div>
           {items.map((i) => (

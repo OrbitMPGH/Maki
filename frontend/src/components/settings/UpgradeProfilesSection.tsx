@@ -154,7 +154,7 @@ export function UpgradeProfilesSection() {
       actions={
         <Button
           size="xs"
-          variant="subtle"
+          variant="light"
           leftSection={<IconPlus size={16} />}
           onClick={() => setCreating((open) => !open)}
         >
@@ -248,7 +248,17 @@ function ProfileRow({ profile, formats }: { profile: UpgradeProfileDto; formats:
           ? { tone: 'ok', label: t`Upgrades on` }
           : { tone: 'neutral', label: t`Upgrades off` }
       }
-      summary={profile.description ? `${summary}. ${profile.description}` : summary}
+      summary={
+        profile.description ? (
+          <>
+            {summary}
+            <br />
+            {profile.description}
+          </>
+        ) : (
+          summary
+        )
+      }
       opened={open}
       onToggle={() => setOpen((value) => !value)}
       lazy
@@ -638,7 +648,7 @@ function ProfileEditor({
               <Trans>Delete profile</Trans>
             </Button>
             {deleteBlocker && (
-              <Text size="xs" c="var(--ink-4)">
+              <Text size="xs" c="var(--ink-3)">
                 {deleteBlocker}
               </Text>
             )}
@@ -692,7 +702,7 @@ export function QualityFormatsSection() {
       actions={
         <Button
           size="xs"
-          variant="subtle"
+          variant="light"
           leftSection={<IconPlus size={16} />}
           onClick={() => setCreating((open) => !open)}
         >

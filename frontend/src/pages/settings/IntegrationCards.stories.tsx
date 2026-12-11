@@ -31,6 +31,26 @@ export const TrackersAdmin: Story = {
   },
 }
 
+export const TrackersSecretSaved: Story = {
+  play: async ({ canvas, userEvent }) => {
+    // The server never sends a client secret back; a stored one shows as a placeholder only.
+    await userEvent.click(await canvas.findByRole('button', { name: /^AniList/ }))
+    const [anilistSecret] = await canvas.findAllByLabelText('Client secret')
+    await expect(anilistSecret).toHaveValue('')
+    await expect(anilistSecret).toHaveAttribute('placeholder', 'Saved')
+    // Typing and deleting again leaves the stored secret alone: nothing to save.
+    await userEvent.type(anilistSecret, 'x')
+    await expect(await canvas.findByText('Unsaved')).toBeVisible()
+    await userEvent.clear(anilistSecret)
+    await waitFor(() => expect(canvas.queryByText('Unsaved')).toBeNull())
+    await userEvent.click(canvas.getByRole('button', { name: /^MyAnimeList/ }))
+    // MAL has none stored, so its field has no placeholder.
+    await waitFor(() =>
+      expect(canvas.getAllByLabelText('Client secret').some((field) => !field.hasAttribute('placeholder'))).toBe(true),
+    )
+  },
+}
+
 export const TrackersReader: Story = {
   parameters: {
     auth: 'reader',

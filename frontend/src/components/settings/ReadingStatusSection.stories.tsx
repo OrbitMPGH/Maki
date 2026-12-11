@@ -36,7 +36,7 @@ type Story = StoryObj<typeof meta>
 
 export const BothOff: Story = {
   play: async ({ canvas }) => {
-    const hold = await canvas.findByRole('switch', { name: 'Put a series on hold when I stop reading it' })
+    const hold = await canvas.findByRole('switch', { name: /^Put a series on hold when I stop reading it/ })
     await waitFor(() => expect(hold).toBeEnabled())
     await expect(hold).not.toBeChecked()
     await expect(canvas.queryByRole('textbox')).toBeNull()
@@ -67,7 +67,7 @@ export const EnterSavesDays: Story = {
 
 export const SwitchOnHold: Story = {
   play: async ({ canvas, userEvent }) => {
-    const hold = await canvas.findByRole('switch', { name: 'Put a series on hold when I stop reading it' })
+    const hold = await canvas.findByRole('switch', { name: /^Put a series on hold when I stop reading it/ })
     await waitFor(() => expect(hold).toBeEnabled())
     await userEvent.click(hold)
     await waitFor(() => expect(saved).toHaveBeenCalledWith({ autoHoldDays: 30, autoDropDays: null }))

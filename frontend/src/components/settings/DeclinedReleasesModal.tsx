@@ -55,7 +55,7 @@ export function DeclinedReleasesModal({ opened, onClose }: { opened: boolean; on
                 <tr>
                   <th><Trans>Release</Trans></th>
                   <th><Trans>Series</Trans></th>
-                  <th><Trans>Declined</Trans></th>
+                  <th><Trans>When</Trans></th>
                   <th aria-label={t`Actions`} />
                 </tr>
               </thead>

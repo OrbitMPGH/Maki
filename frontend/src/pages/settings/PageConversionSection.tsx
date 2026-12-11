@@ -225,7 +225,7 @@ function LibraryPass({ status }: { status: PageConversionStatus }) {
 
       {totals && <PassTotals totals={totals} running={pass.state !== 'idle'} />}
 
-      <Text size="sm">
+      <Text size="sm" c="var(--ink-2)">
         <Plural
           value={convertedFiles}
           one={`# file converted so far, ${saved} saved.`}

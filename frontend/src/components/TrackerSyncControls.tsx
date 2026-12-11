@@ -83,9 +83,9 @@ export function TrackerSyncControls({
       </div>
       <Group gap="xs">
         <Button
-          size="compact-xs"
+          size="xs"
           variant="light"
-          leftSection={<IconDownload size={13} />}
+          leftSection={<IconDownload size={16} />}
           disabled={!connected}
           onClick={() => setImportOpen(true)}
         >
@@ -93,7 +93,7 @@ export function TrackerSyncControls({
         </Button>
         {!connected && (
           <Text size="xs" c="var(--ink-3)">
-            <Trans>Connect on the Scrobble page to import.</Trans>
+            <Trans>Connect on the Scrobble page to sync and import.</Trans>
           </Text>
         )}
       </Group>

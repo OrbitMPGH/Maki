@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { NumberInput } from '@mantine/core'
-import { useLingui } from '@lingui/react/macro'
+import { Group, NumberInput, Text } from '@mantine/core'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { notifications } from '../../lib/toast'
 import { useSetRootFolderMinFree } from '../../api/hooks'
 import type { RootFolder } from '../../api/types'
@@ -41,23 +41,28 @@ export function RootFolderMinFreeInput({ folder }: { folder: RootFolder }) {
   }
 
   return (
-    <NumberInput
-      size="xs"
-      w={110}
-      min={0}
-      max={MAX_GB}
-      allowDecimal={false}
-      allowNegative={false}
-      clampBehavior="blur"
-      suffix=" GB"
-      value={draft}
-      onChange={setDraft}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') commit()
-      }}
-      disabled={save.isPending}
-      aria-label={t`Free space to keep on ${path}`}
-    />
+    <Group gap={6} wrap="nowrap">
+      <Text size="xs" c="var(--ink-3)" aria-hidden style={{ whiteSpace: 'nowrap' }}>
+        <Trans>Keep free</Trans>
+      </Text>
+      <NumberInput
+        size="xs"
+        w={110}
+        min={0}
+        max={MAX_GB}
+        allowDecimal={false}
+        allowNegative={false}
+        clampBehavior="blur"
+        suffix=" GB"
+        value={draft}
+        onChange={setDraft}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') commit()
+        }}
+        disabled={save.isPending}
+        aria-label={t`Free space to keep on ${path}`}
+      />
+    </Group>
   )
 }

@@ -176,7 +176,7 @@ export function DrillField({
   help,
   children,
 }: {
-  icon: IconComponent
+  icon?: IconComponent
   title: ReactNode
   help?: ReactNode
   children: ReactNode
@@ -184,7 +184,7 @@ export function DrillField({
   return (
     <div className="drill-field">
       <div className="drill-field-title" aria-hidden>
-        <Icon size={16} />
+        {Icon && <Icon size={16} />}
         <span>{title}</span>
       </div>
       {children}

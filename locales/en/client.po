@@ -413,6 +413,11 @@ msgstr "{0, plural, one {# recovery code left. A new set replaces the old codes.
 msgid "{0, plural, one {# release skipped} other {# releases skipped}}"
 msgstr "{0, plural, one {# release skipped} other {# releases skipped}}"
 
+#. placeholder {0}: declined.data.length
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "{0, plural, one {# release} other {# releases}}"
+msgstr "{0, plural, one {# release} other {# releases}}"
+
 #. placeholder {0}: repositories.length
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 msgid "{0, plural, one {# repository} other {# repositories}}"
@@ -5524,6 +5529,10 @@ msgstr "all time"
 msgid "All time"
 msgstr "All time"
 
+#: src/pages/settings/IntegrationCards.tsx
+msgid "All trackers"
+msgstr "All trackers"
+
 #: src/pages/SeriesDetailPage.tsx
 msgid "All wanted"
 msgstr "All wanted"
@@ -7730,6 +7739,10 @@ msgstr "Check now"
 msgid "Check quiet series less often"
 msgstr "Check quiet series less often"
 
+#: src/components/RatingImportModal.tsx
+msgid "Check the connection"
+msgstr "Check the connection"
+
 #: src/components/settings/RootFolderPathModal.tsx
 msgid "Check the new path before saving."
 msgstr "Check the new path before saving."
@@ -8389,8 +8402,8 @@ msgid "Connect an AniList or MyAnimeList tracker to use this. <0>Open tracker se
 msgstr "Connect an AniList or MyAnimeList tracker to use this. <0>Open tracker settings</0>"
 
 #: src/components/TrackerSyncControls.tsx
-msgid "Connect on the Scrobble page to import."
-msgstr "Connect on the Scrobble page to import."
+msgid "Connect on the Scrobble page to sync and import."
+msgstr "Connect on the Scrobble page to sync and import."
 
 #: src/components/ImportListsSection.tsx
 msgid "Connect one on the Scrobble page"
@@ -8793,6 +8806,10 @@ msgstr "Couldn't be measured"
 #: src/pages/discover/ManageSignalsModal.tsx
 msgid "Couldn't load anime signals"
 msgstr "Couldn't load anime signals"
+
+#: src/pages/settings/SystemCards.tsx
+msgid "Couldn't load backups"
+msgstr "Couldn't load backups"
 
 #: src/components/settings/DeclinedReleasesModal.tsx
 msgid "Couldn't load declined releases"
@@ -9495,10 +9512,6 @@ msgid "Decimal chapters like 10.5 stay listed but are never downloaded."
 msgstr "Decimal chapters like 10.5 stay listed but are never downloaded."
 
 #: src/components/settings/DeclinedReleasesModal.tsx
-msgid "Declined"
-msgstr "Declined"
-
-#: src/components/settings/DeclinedReleasesModal.tsx
 #: src/components/settings/TorrentLifecycleFields.tsx
 msgid "Declined releases"
 msgstr "Declined releases"
@@ -9916,6 +9929,7 @@ msgstr "Disable"
 msgid "Disabled"
 msgstr "Disabled"
 
+#: src/components/settings/SaveButton.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/SettingsSection.tsx
 msgid "Discard"
@@ -13681,6 +13695,10 @@ msgstr "Keep each reader's last read chapter"
 msgid "Keep editing"
 msgstr "Keep editing"
 
+#: src/components/settings/RootFolderMinFreeInput.tsx
+msgid "Keep free"
+msgstr "Keep free"
+
 #: src/components/SourceMeasurePanel.tsx
 msgid "Keep manual priority, but renumber it to follow the measured order."
 msgstr "Keep manual priority, but renumber it to follow the measured order."
@@ -15118,14 +15136,6 @@ msgstr "Mark ch. 1 to {coveredTo} watched"
 msgid "Mark ch. 1 to {markTo} watched?"
 msgstr "Mark ch. 1 to {markTo} watched?"
 
-#: src/pages/settings/ReadingCards.tsx
-msgid "Mark chapters read here as soon as they're read in Kavita"
-msgstr "Mark chapters read here as soon as they're read in Kavita"
-
-#: src/pages/settings/ReadingCards.tsx
-msgid "Mark chapters read in Kavita too"
-msgstr "Mark chapters read in Kavita too"
-
 #: src/components/import/MihonReview.tsx
 msgid "Mark chapters read in Mihon as read"
 msgstr "Mark chapters read in Mihon as read"
@@ -16258,6 +16268,10 @@ msgstr "New format"
 msgid "New from creators you follow"
 msgstr "New from creators you follow"
 
+#: src/components/settings/ProgressSection.tsx
+msgid "New goal"
+msgstr "New goal"
+
 #. On the New tab of Settings: new settings found inside this card's list or editor.
 #: src/pages/SettingsPage.tsx
 msgid "New in here: {names}."
@@ -16322,6 +16336,10 @@ msgstr "New series find their sources in the background. Chapters you read in Mi
 #: src/api/inbox.ts
 msgid "New series from creators you follow"
 msgstr "New series from creators you follow"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "New series need a root folder to go in."
+msgstr "New series need a root folder to go in."
 
 #: src/components/TagManagerModal.tsx
 msgid "New tag…"
@@ -16454,8 +16472,8 @@ msgid "No anime"
 msgstr "No anime"
 
 #: src/pages/settings/SystemCards.tsx
-msgid "No backups yet."
-msgstr "No backups yet."
+msgid "No backups yet"
+msgstr "No backups yet"
 
 #: src/components/series/UpgradeNowResultModal.tsx
 msgid "No better copy found"
@@ -17123,6 +17141,7 @@ msgstr "none"
 #: src/components/ChapterMapParts.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
+#: src/components/settings/TorrentLifecycleFields.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/enhanceMethods.ts
 #: src/pages/reader/ReaderSettings.tsx
@@ -21325,6 +21344,10 @@ msgstr "Repeats"
 msgid "Replace"
 msgstr "Replace"
 
+#: src/components/settings/AccountSection.tsx
+msgid "Replace codes"
+msgstr "Replace codes"
+
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 msgid "Replace existing chapter titles"
@@ -23190,6 +23213,10 @@ msgstr "Semantic search and recommendations are off."
 #: src/components/SoFarSyncAskDialog.tsx
 msgid "Send \"so far\" scores to {trackers} too?"
 msgstr "Send \"so far\" scores to {trackers} too?"
+
+#: src/pages/settings/ReadingCards.tsx
+msgid "Send read marks to Kavita"
+msgstr "Send read marks to Kavita"
 
 #: src/components/SetupWizard.tsx
 msgid "Send reading progress to AniList, MyAnimeList, Kitsu, MangaBaka or MangaUpdates."
@@ -25137,6 +25164,10 @@ msgstr "Tags appear once the recommendation index is built"
 msgid "Tags that keep showing up"
 msgstr "Tags that keep showing up"
 
+#: src/pages/settings/ReadingCards.tsx
+msgid "Take read marks from Kavita as they happen"
+msgstr "Take read marks from Kavita as they happen"
+
 #: src/components/settings/CreditGroupsModal.tsx
 msgid "Taken from chapters that already carry this group."
 msgstr "Taken from chapters that already carry this group."
@@ -26332,6 +26363,10 @@ msgstr "This device"
 #: src/components/settings/PushNotificationsSection.tsx
 msgid "This device could not subscribe to push notifications."
 msgstr "This device could not subscribe to push notifications."
+
+#: src/pages/settings/PreferenceCards.tsx
+msgid "This device only."
+msgstr "This device only."
 
 #: src/pages/HealthPage.tsx
 msgid "This file"
@@ -28524,6 +28559,7 @@ msgstr "What's new in Maki {version}"
 msgid "What's new in v{version}"
 msgstr "What's new in v{version}"
 
+#: src/components/settings/DeclinedReleasesModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/ScrobblePage.tsx
 msgid "When"

@@ -60,6 +60,7 @@ export function NamingFormatInput({
         value={value}
         error={error}
         spellCheck={false}
+        styles={{ input: { fontFamily: 'var(--mantine-font-family-monospace)' } }}
         onChange={(e) => onChange(e.currentTarget.value)}
         onBlur={onCommit}
         // Mantine leaves a rightSection non-interactive unless told otherwise, which makes the

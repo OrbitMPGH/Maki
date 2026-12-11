@@ -147,7 +147,12 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
                                 component="button"
                                 color={`var(--mantine-color-${c}-6)`}
                                 size={20}
-                                style={{ cursor: 'pointer' }}
+                                style={{
+                                  cursor: 'pointer',
+                                  // A ring, not an outline, so the focus outline still shows on the chosen colour.
+                                  boxShadow: c === color ? '0 0 0 2px var(--ink-hi)' : undefined,
+                                }}
+                                aria-pressed={c === color}
                                 aria-label={t`Colour ${c}`}
                                 onClick={() => updateTag.mutate({ id, color: c })}
                               />

@@ -453,7 +453,6 @@ function BinGroupSection({
               />
             </Text>
           </span>
-          <IconChevronDown size={16} className="recycle-bin-chevron" aria-hidden />
         </UnstyledButton>
         {count > 1 && (
           <Group gap={4} wrap="nowrap" className="recycle-bin-group-actions">
@@ -480,6 +479,10 @@ function BinGroupSection({
             </Tooltip>
           </Group>
         )}
+        {/* Last in the row so it lines up whether or not the group has actions; the toggle is the control. */}
+        <span className="recycle-bin-chevron" aria-hidden onClick={onToggle}>
+          <IconChevronDown size={16} />
+        </span>
       </div>
       <Collapse expanded={opened} id={bodyId}>
         <div className="recycle-bin-rows">

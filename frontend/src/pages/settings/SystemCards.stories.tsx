@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { api, failWith, hoursAgo } from '../../../.storybook/mocks/api'
+import { api, failWith, hoursAgo, neverResolve } from '../../../.storybook/mocks/api'
 import {
   backupSettings,
   imageCache,
@@ -54,6 +54,25 @@ export const NoBackupsYet: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('button', { name: 'Back up now' })).toBeVisible()
     await expect(canvas.queryByRole('table')).toBeNull()
+    await expect(await canvas.findByText('No backups yet')).toBeVisible()
+  },
+}
+
+export const BackupsLoading: Story = {
+  parameters: { msw: settingsMsw(http.get(api('/system/backups'), neverResolve)) },
+  play: async ({ canvasElement, canvas }) => {
+    // The latest backup's row keeps its place while the list loads, and the empty state waits.
+    await waitFor(() => expect(canvasElement.querySelector('[aria-busy] .mantine-Skeleton-root')).not.toBeNull())
+    await expect(canvas.queryByText('No backups yet')).toBeNull()
+    await expect(canvas.getByRole('button', { name: 'Back up now' })).toBeVisible()
+  },
+}
+
+export const BackupsFailed: Story = {
+  parameters: { msw: settingsMsw(http.get(api('/system/backups'), () => failWith(500))) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load backups")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 

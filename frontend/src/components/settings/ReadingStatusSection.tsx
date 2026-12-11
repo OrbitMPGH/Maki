@@ -1,4 +1,4 @@
-import { NumberInput, Stack, Switch, Text } from '@mantine/core'
+import { NumberInput, Stack, Switch } from '@mantine/core'
 import { useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
@@ -46,12 +46,10 @@ export function ReadingStatusSection() {
       <div>
         <Switch
           label={switchLabel}
+          description={help}
           checked={days != null}
           onChange={(e) => update({ [field]: e.currentTarget.checked ? fallback : null })}
         />
-        <Text size="xs" c="var(--ink-3)" mt={4}>
-          {help}
-        </Text>
         {days != null && (
           <NumberInput
             mt="xs"

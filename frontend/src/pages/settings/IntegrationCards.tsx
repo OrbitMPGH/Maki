@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { Group, MultiSelect, Select, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { MultiSelect, Select, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { SettingsSection } from './SettingsSection'
 import { useAuth } from '../../auth/AuthProvider'
@@ -30,12 +30,15 @@ import {
 import { SettingsHelp } from '../../components/settings/SettingsHelp'
 import { ImportListsSection } from '../../components/ImportListsSection'
 import { TrackerSyncControls } from '../../components/TrackerSyncControls'
+import { SettingsGroupTitle } from '../../components/settings/SettingsGroupTitle'
 import { ConnectionSettingsCard, type SaveGroup } from '../../components/ConnectionSettingsCard'
 import { savedToast } from './sharedRecord'
 import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
 
 /** The record minus the Kavita library filter, which the Kavita card saves on its own. */
-const withoutLibraries = (s: ScrobbleSettings) => JSON.stringify({ ...s, libraryIds: null })
+// The secret-set flags describe the server, not the form: a refetch that flips one must not mark the form dirty.
+const withoutLibraries = (s: ScrobbleSettings) =>
+  JSON.stringify({ ...s, libraryIds: null, aniListClientSecretSet: null, malClientSecretSet: null })
 
 /** The cards only show connection state; the live sync log polls faster on the Scrobble page. */
 const SETTINGS_STATUS_POLL_MS = 30_000
@@ -114,7 +117,7 @@ export function ScrobbleSection() {
                   <MonoValue value={`${origin}/api/v1/scrobble/oauth/anilist`} copy wrap />
                 </Trans>
               </Text>
-              <Group grow>
+              <div className="settings-field-grid" data-pairs>
                 <TextInput
                   label={t`Client ID`}
                   autoComplete="off"
@@ -125,10 +128,11 @@ export function ScrobbleSection() {
                   label={t`Client secret`}
                   type="password"
                   autoComplete="new-password"
+                  placeholder={data?.aniListClientSecretSet ? t`Saved` : undefined}
                   value={form?.aniListClientSecret ?? ''}
-                  onChange={(e) => set({ aniListClientSecret: e.currentTarget.value })}
+                  onChange={(e) => set({ aniListClientSecret: e.currentTarget.value || null })}
                 />
-              </Group>
+              </div>
             </>
           ),
         )}
@@ -144,7 +148,7 @@ export function ScrobbleSection() {
                   <MonoValue value={`${origin}/api/v1/scrobble/oauth/mal`} copy wrap />
                 </Trans>
               </SettingsHelp>
-              <Group grow>
+              <div className="settings-field-grid" data-pairs>
                 <TextInput
                   label={t`Client ID`}
                   autoComplete="off"
@@ -155,10 +159,11 @@ export function ScrobbleSection() {
                   label={t`Client secret`}
                   type="password"
                   autoComplete="new-password"
+                  placeholder={data?.malClientSecretSet ? t`Saved` : undefined}
                   value={form?.malClientSecret ?? ''}
-                  onChange={(e) => set({ malClientSecret: e.currentTarget.value })}
+                  onChange={(e) => set({ malClientSecret: e.currentTarget.value || null })}
                 />
-              </Group>
+              </div>
             </>
           ),
         )}
@@ -180,7 +185,7 @@ export function ScrobbleSection() {
           'kitsu',
           'Kitsu',
           false,
-          <Group grow>
+          <div className="settings-field-grid" data-pairs>
             <TextInput
               label={t`Email`}
               autoComplete="off"
@@ -195,13 +200,13 @@ export function ScrobbleSection() {
               value={form?.kitsuPassword ?? ''}
               onChange={(e) => set({ kitsuPassword: e.currentTarget.value })}
             />
-          </Group>,
+          </div>,
         )}
         {row(
           'mangaupdates',
           'MangaUpdates',
           false,
-          <Group grow>
+          <div className="settings-field-grid" data-pairs>
             <TextInput
               label={t`Username`}
               autoComplete="off"
@@ -216,12 +221,15 @@ export function ScrobbleSection() {
               value={form?.mangaUpdatesPassword ?? ''}
               onChange={(e) => set({ mangaUpdatesPassword: e.currentTarget.value })}
             />
-          </Group>,
+          </div>,
         )}
       </SettingsRows>
 
       <SettingsRowsBlock>
         <Stack gap="sm">
+          <SettingsGroupTitle>
+            <Trans>All trackers</Trans>
+          </SettingsGroupTitle>
           {isAdmin && (
             <SettingsNumberInput
               label={t`Sync interval (minutes)`}

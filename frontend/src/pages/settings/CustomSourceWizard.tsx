@@ -585,7 +585,7 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
           </Stack>
         ) : (
           <Stack gap="xs">
-            <Group grow align="flex-start">
+            <div className="settings-field-grid" data-pairs>
               <TextInput label={t`Name`} value={definition?.name ?? ''} onChange={(e) => update({ name: e.currentTarget.value })} />
               <TextInput
                 label={t`Id`}
@@ -594,8 +594,8 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
                 disabled={editingId !== null}
                 onChange={(e) => update({ id: e.currentTarget.value })}
               />
-            </Group>
-            <Group grow align="flex-start">
+            </div>
+            <div className="settings-field-grid" data-pairs>
               <Select
                 label={t`Language`}
                 data={languageOptions}
@@ -618,13 +618,13 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
                   onChange={(v) => update({ kind: v })}
                 />
               </Input.Wrapper>
-            </Group>
+            </div>
             {languageOff && (
               <Text size="xs" c="var(--warn)">
                 <Trans>{languageName(definition?.language) ?? definition?.language} is switched off under source languages, so auto-match won't pick this source until it is on.</Trans>
               </Text>
             )}
-            <Group grow align="flex-start">
+            <div className="settings-field-grid" data-pairs>
               <MultiSelect
                 label={t`Content`}
                 data={[
@@ -651,8 +651,8 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
                   onChange={(v) => update({ rating: v })}
                 />
               </Input.Wrapper>
-            </Group>
-            <Group grow align="flex-end">
+            </div>
+            <div className="settings-field-grid" data-pairs data-align="end">
               <NumberInput
                 label={t`Time between requests (ms)`}
                 min={250}
@@ -667,7 +667,7 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
                 onChange={(e) => update({ flareSolverr: e.currentTarget.checked })}
                 mb={8}
               />
-            </Group>
+            </div>
           </Stack>
         )}
         <Group justify="flex-end">
