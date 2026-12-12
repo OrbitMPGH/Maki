@@ -129,6 +129,13 @@
   .discover-hero-feature-row :is(.discover-hero-synopsis, .discover-hero-tags, .discover-hero-score) {
     clear: both;
   }
+  /* Block, so only the chips beside the poster narrow and the meta line under it gets the full width. */
+  .discover-hero-feature-row .discover-hero-facts {
+    display: block;
+  }
+  .discover-hero-feature-row .discover-hero-facts .hero-meta {
+    margin-top: 8px;
+  }
 }
 /* Poster and title are the click target, so they are buttons, but they must not look like one. */
 .discover-hero-poster,
