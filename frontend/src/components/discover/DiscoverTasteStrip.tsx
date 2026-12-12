@@ -1,4 +1,5 @@
-import { Skeleton } from '@mantine/core'
+import { Skeleton, VisuallyHidden } from '@mantine/core'
+import { useLingui } from '@lingui/react/macro'
 import { useTasteProfile } from '../../api/hooks'
 
 /** Facets named on the strip. Past five it stops being a summary and starts being the Taste tab. */
@@ -9,6 +10,7 @@ const SHOWN = 5
  * taste strength, while the percentage says how many of the reader's series carry the tag.
  */
 export function DiscoverTasteStrip() {
+  const { t } = useLingui()
   const { data, isLoading } = useTasteProfile('read')
   const facets = (data?.tags ?? []).slice(0, SHOWN)
   const seriesCount = data?.seriesCount ?? 0
@@ -30,11 +32,15 @@ export function DiscoverTasteStrip() {
       <div className="discover-taste-chips">
         {facets.map((facet) => {
           const percent = seriesCount > 0 ? Math.round((facet.support / seriesCount) * 100) : 0
+          const share = t`${percent}% of your series carry ${facet.name}`
           return (
-            <span key={facet.name} className="discover-taste-chip">
-              <b>{facet.name}</b>
+            <span key={facet.name} className="discover-taste-chip" data-tip={share}>
+              <b aria-hidden>{facet.name}</b>
               <i aria-hidden style={{ '--w': `${percent}%` } as React.CSSProperties} />
-              <em className="tnum">{percent}%</em>
+              <em className="tnum" aria-hidden>
+                {percent}%
+              </em>
+              <VisuallyHidden>{share}</VisuallyHidden>
             </span>
           )
         })}

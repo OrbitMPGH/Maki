@@ -885,9 +885,9 @@ export function DiscoverDetailModal({
                     {(detail?.animeStart || detail?.animeEnd) && (
                         <>
                           <Divider color="var(--hairline)"/>
-                          <Title order={3} size="h4" fz="var(--type-body)">
+                          <PanelTitle>
                             <Trans>Anime coverage</Trans>
-                          </Title>
+                          </PanelTitle>
                           <AnimeCoverageBar
                               start={detail.animeStart}
                               end={detail.animeEnd}

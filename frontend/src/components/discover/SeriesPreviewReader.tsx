@@ -3,6 +3,7 @@ import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState }
 import { actionFor, buildKeyMap, comboFromEvent, useShortcutBindings } from '../../lib/shortcuts'
 import { ActionIcon, Button, Center, Group, Portal, SegmentedControl, Stack, Text } from '@mantine/core'
 import { IconArrowLeft, IconX } from '../../lib/icons'
+import { MetaList } from '../ui/MetaList'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { previewPageUrl, useSeriesPreview } from '../../api/preview'
@@ -187,6 +188,15 @@ export function SeriesPreviewReader({
   const chapterName = chapterLabel ? t`Chapter ${chapterLabel}` : t`First chapter`
   const label = `${title}: ${chapterName}`
 
+  const waitingForPage = urls.length === 0 || (mode === 'paged' && page >= urls.length)
+  // Once pages show, the rest keep arriving; the badge says so until the chapter is all here.
+  const fetchingNote =
+    !complete && !waitingForPage
+      ? plural(pageCount, {
+          one: `Fetching, ${readyPages} of # page`,
+          other: `Fetching, ${readyPages} of # pages`,
+        })
+      : null
   let body: React.ReactNode
   if (failure) {
     body = (
@@ -221,7 +231,7 @@ export function SeriesPreviewReader({
           </div>
           <div className="reader-end-next">
             <span className="reader-end-note">
-              <Trans>Add the series to your library, or request it, to keep reading.</Trans>
+              <Trans>Go back to the series to add or request it.</Trans>
             </span>
             <Group gap="xs" mt="md">
               <Button onClick={onClose} leftSection={<IconArrowLeft size={16} />}>
@@ -235,7 +245,7 @@ export function SeriesPreviewReader({
         </div>
       </div>
     )
-  } else if (urls.length === 0 || (mode === 'paged' && page >= urls.length)) {
+  } else if (waitingForPage) {
     body = (
       <Center h="100%">
         <Stack align="center" gap="md">
@@ -345,9 +355,9 @@ export function SeriesPreviewReader({
 
         <div className="reader-preview-body">{body}</div>
 
-        {prefs.showPageNumber && pageCount > 0 && !atEnd && !failure && (
+        {(prefs.showPageNumber || fetchingNote) && pageCount > 0 && !atEnd && !failure && (
           <div className="reader-page-badge">
-            {pageNumber} / {pageCount}
+            <MetaList inline items={[prefs.showPageNumber && `${pageNumber} / ${pageCount}`, fetchingNote]} />
           </div>
         )}
       </div>

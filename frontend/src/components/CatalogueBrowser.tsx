@@ -422,7 +422,7 @@ export function CatalogueBrowser({
               {corrected && (
                 <Text size="sm" c="var(--ink-3)">
                   <Trans>
-                    showing results for <strong>{corrected}</strong>
+                    Showing results for <strong>{corrected}</strong>
                   </Trans>
                 </Text>
               )}
@@ -534,7 +534,7 @@ function SmartSearchFallback({ fallback }: { fallback: SearchFallback }) {
       <TagChip size="sm" dot="var(--info)">
         <Group gap={6} wrap="nowrap">
           <Loader size={10} color="var(--ink-3)" />
-          <Trans>loading search by meaning, title matches for now</Trans>
+          <Trans>Loading search by meaning, title matches for now</Trans>
         </Group>
       </TagChip>
     )
@@ -544,7 +544,7 @@ function SmartSearchFallback({ fallback }: { fallback: SearchFallback }) {
     return (
       <Group gap="xs" wrap="nowrap">
         <TagChip size="sm" dot="var(--info)">
-          <Trans>search by meaning is being set up, title matches for now</Trans>
+          <Trans>Search by meaning is being set up, title matches for now</Trans>
         </TagChip>
         {isAdmin && settingsLink(<Trans>See progress</Trans>)}
       </Group>
@@ -555,7 +555,7 @@ function SmartSearchFallback({ fallback }: { fallback: SearchFallback }) {
     return (
       <Group gap="xs" wrap="nowrap">
         <TagChip size="sm" dot="var(--neutral)">
-          <Trans>title match only, search by meaning is off</Trans>
+          <Trans>Title match only, search by meaning is off</Trans>
         </TagChip>
         {isAdmin && settingsLink(<Trans>Turn on</Trans>)}
       </Group>
@@ -565,7 +565,7 @@ function SmartSearchFallback({ fallback }: { fallback: SearchFallback }) {
   if (!isAdmin) {
     return (
       <TagChip size="sm" dot="var(--warn)">
-        <Trans>title match only, an admin can set up search by meaning</Trans>
+        <Trans>Title match only, an admin can set up search by meaning</Trans>
       </TagChip>
     )
   }
@@ -573,7 +573,7 @@ function SmartSearchFallback({ fallback }: { fallback: SearchFallback }) {
   return (
     <Group gap="xs" wrap="nowrap">
       <TagChip size="sm" dot="var(--warn)">
-        <Trans>title match only, search by meaning needs its index</Trans>
+        <Trans>Title match only, search by meaning needs its index</Trans>
       </TagChip>
       {status?.prebuiltEnabled ? (
         <Button size="compact-sm" variant="light" loading={download.isPending} onClick={downloadIndex}>

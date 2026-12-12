@@ -93,7 +93,8 @@ button.shortlist-title:hover {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
-  width: 200px;
+  /* Wide enough for "Preview first chapter" on one line; a longer label still wraps. */
+  width: 14rem;
 }
 .shortlist-actions .preview-chapter-button {
   height: auto;

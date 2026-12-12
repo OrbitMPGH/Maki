@@ -89,7 +89,7 @@ import {
   type FilterSlot,
 } from '../components/CatalogueFilterBar'
 import { DiscoverCatalogue } from '../components/discover/DiscoverCatalogue'
-import { DiscoverGenreWall } from '../components/discover/DiscoverGenreWall'
+import { DiscoverGenreWall, DiscoverGenreWallSkeleton } from '../components/discover/DiscoverGenreWall'
 import { DiscoverHero, type StartPick } from '../components/discover/DiscoverHero'
 import { DiscoverThemeCards } from '../components/discover/DiscoverThemeCards'
 import { DiscoverCohortColumns } from '../components/discover/DiscoverCohortColumns'
@@ -313,11 +313,7 @@ function DiscoverGenreSkeleton() {
   return (
     <div aria-hidden>
       <Skeleton h={18} w={130} mt="xl" mb="sm" />
-      <div className="discover-genre-wall">
-        {Array.from({ length: 8 }, (_, i) => (
-          <Skeleton key={i} h={80} radius="lg" />
-        ))}
-      </div>
+      <DiscoverGenreWallSkeleton />
     </div>
   )
 }
@@ -828,7 +824,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
               loading={isFetching}
               onClick={() => apply(true)}
             >
-              <Trans>Refresh</Trans>
+              <Trans>Refresh picks</Trans>
             </Button>
           </>,
           toolsTarget,

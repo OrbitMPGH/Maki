@@ -268,11 +268,15 @@ export default function CreatorPage() {
         description={
           data ? (
             <span className="creator-header-meta">
-              {data.roles.map((r) => (
-                <TagChip key={r} size="sm">
-                  {renderLabel(CREDIT_ROLE_LABELS[r] ?? r)}
-                </TagChip>
-              ))}
+              {data.roles.map((r) => {
+                // Opened for one of several roles, the grid lists only that role's works.
+                const scoped = r === role && data.roles.length > 1
+                return (
+                  <TagChip key={r} size="sm" active={scoped || undefined} aria-current={scoped || undefined}>
+                    {renderLabel(CREDIT_ROLE_LABELS[r] ?? r)}
+                  </TagChip>
+                )
+              })}
             </span>
           ) : undefined
         }

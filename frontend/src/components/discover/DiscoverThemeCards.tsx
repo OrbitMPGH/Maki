@@ -3,6 +3,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import type { DiscoverRail, RecommendationItem } from '../../api/hooks'
 import { sectionSource } from '../../api/shortlist'
 import { RecommendationCard, type OpenItem } from '../ui/DiscoverRail'
+import { PanelTitle } from '../ui/PanelTitle'
 import { formatNumber } from '../../format'
 import { DiscoverSeedStrip } from './DiscoverSeedStrip'
 import { themeOf } from './discoverBrowse'
@@ -34,7 +35,7 @@ export function DiscoverThemeCards({
         return (
           <section key={rail.key} className="discover-theme" aria-label={theme}>
             <div className="discover-theme-head">
-              <h3 className="discover-theme-title">{theme}</h3>
+              <PanelTitle className="discover-theme-title">{theme}</PanelTitle>
               <span className="discover-theme-count tnum">{formatNumber(rail.items.length)}</span>
               <Button
                 variant="subtle"

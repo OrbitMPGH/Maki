@@ -40,11 +40,11 @@ export function RecommenderDials({
           step={0.25}
           value={obscurity}
           onChange={setObscurity}
-          label={(v) => (v === 0 ? t`balanced` : v > 0 ? t`obscure` : t`popular`)}
+          label={(v) => (v === 0 ? t`Balanced` : v > 0 ? t`Obscure` : t`Popular`)}
           marks={[
-            { value: -1, label: t`popular` },
+            { value: -1, label: t`Popular` },
             { value: 0 },
-            { value: 1, label: t`gems` },
+            { value: 1, label: t`Gems` },
           ]}
           color="var(--brand)"
         />
@@ -64,11 +64,11 @@ export function RecommenderDials({
           step={0.1}
           value={diversity}
           onChange={setDiversity}
-          label={(v) => (v === 0 ? t`closest` : formatFixedDecimal(v, 1))}
+          label={(v) => (v === 0 ? t`Closest` : formatFixedDecimal(v, 1))}
           marks={[
-            { value: 0, label: t`closest` },
+            { value: 0, label: t`Closest` },
             { value: 0.5 },
-            { value: 1, label: t`varied` },
+            { value: 1, label: t`Varied` },
           ]}
           color="var(--brand)"
         />

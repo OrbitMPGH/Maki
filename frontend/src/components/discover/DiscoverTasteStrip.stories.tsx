@@ -15,8 +15,12 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await waitFor(() => expect(canvas.getAllByText(/%$/).length).toBeGreaterThan(0))
+    // The share says what it is a share of, on hover and to a screen reader.
+    const chip = canvasElement.querySelector('.discover-taste-chip')
+    await expect(chip?.getAttribute('data-tip')).toMatch(/^\d+% of your series carry .+/)
+    await expect(canvas.getAllByText(/% of your series carry /).length).toBeGreaterThan(0)
   },
 }
 
