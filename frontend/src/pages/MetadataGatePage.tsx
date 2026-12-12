@@ -8,6 +8,7 @@ import { AuthFrame } from '../components/auth/AuthFrame'
 import { FigureStrip } from '../components/ui/FigureStrip'
 import { ModalNote } from '../components/ui/ModalShell'
 import { StatusDot } from '../components/ui/StatusDot'
+import { ListError, listState } from '../components/ui/ListState'
 import { IconClock } from '../lib/icons'
 import { formatBytes, formatPercent, formatReadingTime } from '../format'
 import { useLabel } from '../i18n-context'
@@ -186,10 +187,21 @@ const GATE_READING_LIMIT = 6
  */
 function GateReadingList() {
   const { t } = useLingui()
-  const { data, isLoading } = useHomeReading(GATE_READING_LIMIT)
-  const items = data?.continueReading.slice(0, GATE_READING_LIMIT) ?? []
+  const reading = useHomeReading(GATE_READING_LIMIT)
+  const items = reading.data?.continueReading.slice(0, GATE_READING_LIMIT) ?? []
+  const phase = listState(reading, items.length)
+  if (phase === 'error') {
+    return (
+      <ListError
+        title={t`Couldn't load your reading list`}
+        error={reading.error}
+        onRetry={reading.refetch}
+        retrying={reading.isFetching}
+      />
+    )
+  }
   // A few rows hold the list's place while it loads, so the centred card does not jump when it lands.
-  if (isLoading) {
+  if (phase === 'pending') {
     return (
       <section aria-busy="true" aria-label={t`Continue reading`}>
         <div className="auth-label">
@@ -207,7 +219,7 @@ function GateReadingList() {
       </section>
     )
   }
-  if (items.length === 0) return null
+  if (phase !== 'ready') return null
 
   return (
     <section aria-label={t`Continue reading`}>

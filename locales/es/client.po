@@ -10934,6 +10934,10 @@ msgstr ""
 msgid "Couldn't load your reading insights"
 msgstr ""
 
+#: src/pages/MetadataGatePage.tsx
+msgid "Couldn't load your reading list"
+msgstr ""
+
 #: src/pages/HomePage.tsx
 #, fuzzy
 msgid "Couldn't load your reading progress"

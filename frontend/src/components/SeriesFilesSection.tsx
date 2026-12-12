@@ -220,8 +220,8 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
           </Group>
         }
       />
-      {/* The missing-files banner already says what needs attention. */}
-      {files && problems > 0 && !mostlyMissing && (
+      {/* Hidden only while the missing-files banner shows and accounts for every problem counted here. */}
+      {files && problems > 0 && !(mostlyMissing && !selectMode && problems === missingCount) && (
         <Text size="sm" c="var(--ink-3)" className="tnum">
           <Plural value={problems} one="# needs attention" other="# need attention" />
         </Text>

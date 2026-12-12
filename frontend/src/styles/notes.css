@@ -102,8 +102,12 @@
    does not land on Delete. */
 @media (pointer: coarse) {
   .note-actions {
-    --button-height-compact-xs: 32px;
     gap: 16px;
+  }
+  /* Mantine and the touch rules in theme.css set the height variable on the button itself, so the
+     override goes there too, with the class doubled to outrank :root[data-targets='large']. */
+  :root .note-actions > .mantine-Button-root.mantine-Button-root {
+    --button-height-compact-xs: 32px;
   }
 }
 .note-content {

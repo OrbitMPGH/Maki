@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Badge, Button, Checkbox, Group, Loader, Modal, Radio, ScrollArea, Stack, Text, Tooltip } from '@mantine/core'
 import { IconTrash } from '../lib/icons'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
@@ -149,6 +149,7 @@ export function RelinkFilesModal({
   const renderLabel = useLabel()
   const { can } = useAuth()
   const canDelete = can('DeleteSeries')
+  const deleteHintId = useId()
   const [excluded, setExcluded] = useState<Set<string>>(new Set())
   const [pinned, setPinned] = useState<Set<number>>(new Set())
   const [leftover, setLeftover] = useState<'keep' | 'delete'>('keep')
@@ -482,6 +483,7 @@ export function RelinkFilesModal({
                       value="delete"
                       size="xs"
                       disabled={!canDelete}
+                      aria-describedby={canDelete ? undefined : deleteHintId}
                       label={
                         <>
                           <Trans>Delete them, free {emptiedSize}</Trans>{' '}
@@ -493,7 +495,7 @@ export function RelinkFilesModal({
                     />
                   </Group>
                   {!canDelete && (
-                    <Text size="xs" c="var(--ink-3)" mt={6}>
+                    <Text id={deleteHintId} size="xs" c="var(--ink-3)" mt={6}>
                       <Trans>Deleting files needs the Delete series permission.</Trans>
                     </Text>
                   )}

@@ -60,9 +60,16 @@
   width: 290px;
   flex-shrink: 0;
 }
-/* Select mode hides the actions but keeps their width, so the columns stay where they were. */
+/* Select mode hides the actions but keeps their width, so the columns stay where they were. Where
+   the row is tight, the hidden block gives up width before the title does. */
 .archived-row[data-select-mode] .archived-row-actions {
   visibility: hidden;
+  flex-shrink: 100;
+  min-width: 0;
+  overflow: hidden;
+}
+.archived-row[data-select-mode] .archived-row-main {
+  min-width: 8rem;
 }
 @media (max-width: 64em) {
   .archived-row {

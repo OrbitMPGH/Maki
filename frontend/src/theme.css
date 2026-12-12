@@ -10459,6 +10459,10 @@ button.upscale-device:focus-visible {
   flex: 1 1 7rem;
   min-width: 0;
 }
+/* A chapter page can be a spread or a long strip: show all of it, not the middle of a cover frame. */
+.thumb.cover-pick-thumb img {
+  object-fit: contain;
+}
 /* On a phone the chapter, source or address field takes its own line and the rest share the next. */
 @media (max-width: 36em) {
   .cover-pick-row > .cover-pick-main {

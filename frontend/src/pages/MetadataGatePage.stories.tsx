@@ -141,3 +141,19 @@ export const ReadingListLoading: Story = {
     await expect(list.querySelectorAll('.next-up-row')).toHaveLength(3)
   },
 }
+
+/** A failed reading list says so with Retry, rather than looking like nothing to resume. */
+export const ReadingListFailed: Story = {
+  parameters: {
+    auth: 'reader',
+    msw: [
+      http.get(api('/settings/metadata'), () => HttpResponse.json(missing)),
+      http.get(api('/home/reading'), () => HttpResponse.json({ code: 'internal' }, { status: 500 })),
+    ],
+  },
+  play: async ({ canvas }) => {
+    const alert = await canvas.findByRole('alert')
+    await expect(alert).toHaveTextContent("Couldn't load your reading list")
+    await expect(within(alert).getByRole('button', { name: 'Retry' })).toBeEnabled()
+  },
+}
