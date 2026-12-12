@@ -62,18 +62,14 @@ export function SeriesTorrentDownloads({
                     <StatusDot tone={toneStem} live={isQueueActive(q.status)}>
                       {renderLabel(visual.label)}
                     </StatusDot>
+                    {/* Bar and figure wrap together, so a narrow card moves both under the status. */}
                     {showProgress && (
-                      <>
-                        <Progress
-                          value={percent}
-                          animated
-                          style={{ flex: 1, minWidth: 80, maxWidth: 240 }}
-                          aria-label={t`Download progress`}
-                        />
+                      <Group gap="xs" wrap="nowrap" style={{ flex: 1, minWidth: 140, maxWidth: 290 }}>
+                        <Progress value={percent} animated style={{ flex: 1 }} aria-label={t`Download progress`} />
                         <Text size="xs" c="var(--ink-3)" className="tnum">
                           {percent}%
                         </Text>
-                      </>
+                      </Group>
                     )}
                   </Group>
                   {failure && (
