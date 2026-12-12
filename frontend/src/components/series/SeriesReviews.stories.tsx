@@ -22,27 +22,27 @@ type Story = StoryObj<typeof meta>
 
 type PlayContext = Parameters<NonNullable<Story['play']>>[0]
 
-const openDrawer = async ({ canvas, canvasElement, userEvent }: PlayContext) => {
+const openDialog = async ({ canvas, canvasElement, userEvent }: PlayContext) => {
   await userEvent.click(await canvas.findByRole('button', { name: 'Reviews' }))
   return within(canvasElement.ownerDocument.body).findByRole('dialog')
 }
 
-export const OpensDrawerWithReviews: Story = {
+export const OpensDialogWithReviews: Story = {
   play: async (context) => {
-    const drawer = await openDrawer(context)
-    const reviewer = await within(drawer).findByText('quietpageturner')
-    // The drawer is still sliding in when its content first renders.
+    const dialog = await openDialog(context)
+    const reviewer = await within(dialog).findByText('quietpageturner')
+    // The dialog is still fading in when its content first renders.
     await waitFor(() => expect(reviewer).toBeVisible())
-    await waitFor(() => expect(within(drawer).getAllByRole('img', { name: 'From AniList' })).toHaveLength(2))
-    await waitFor(() => expect(within(drawer).getByText('Quick takes')).toBeVisible())
+    await waitFor(() => expect(within(dialog).getAllByRole('img', { name: 'From AniList' })).toHaveLength(2))
+    await waitFor(() => expect(within(dialog).getByText('Quick takes')).toBeVisible())
     await waitFor(() =>
-      expect(within(drawer).getByRole('link', { name: /read more on myanimelist/i })).toHaveAttribute(
+      expect(within(dialog).getByRole('link', { name: /read more on myanimelist/i })).toHaveAttribute(
         'href',
         'https://myanimelist.net/manga/10201/_/reviews',
       ),
     )
     await waitFor(() =>
-      expect(within(drawer).getByRole('link', { name: /read more on anilist/i })).toHaveAttribute(
+      expect(within(dialog).getByRole('link', { name: /read more on anilist/i })).toHaveAttribute(
         'href',
         'https://anilist.co/manga/20201',
       ),
@@ -53,17 +53,17 @@ export const OpensDrawerWithReviews: Story = {
 export const OnlyAniList: Story = {
   args: { ids: { malId: null, aniListId: 20201, kitsuId: null } },
   play: async (context) => {
-    const drawer = await openDrawer(context)
-    await waitFor(() => expect(within(drawer).getByRole('link', { name: /read more on anilist/i })).toBeVisible())
-    await expect(within(drawer).queryByRole('link', { name: /read more on myanimelist/i })).toBeNull()
+    const dialog = await openDialog(context)
+    await waitFor(() => expect(within(dialog).getByRole('link', { name: /read more on anilist/i })).toBeVisible())
+    await expect(within(dialog).queryByRole('link', { name: /read more on myanimelist/i })).toBeNull()
   },
 }
 
 export const NoReviews: Story = {
   parameters: { msw: reviewsFor(() => HttpResponse.json({ reviews: [], quickTakes: [], unavailable: [] })) },
   play: async (context) => {
-    const drawer = await openDrawer(context)
-    const empty = await within(drawer).findByText('Nobody has reviewed this yet')
+    const dialog = await openDialog(context)
+    const empty = await within(dialog).findByText('Nobody has reviewed this yet')
     await waitFor(() => expect(empty).toBeVisible())
   },
 }
@@ -82,8 +82,8 @@ export const OneSiteDidNotAnswer: Story = {
     ),
   },
   play: async (context) => {
-    const drawer = await openDrawer(context)
-    const note = await within(drawer).findByText(/AniList didn't respond/)
+    const dialog = await openDialog(context)
+    const note = await within(dialog).findByText(/AniList didn't respond/)
     await waitFor(() => expect(note).toBeVisible())
   },
 }
@@ -91,8 +91,8 @@ export const OneSiteDidNotAnswer: Story = {
 export const ServerError: Story = {
   parameters: { msw: reviewsFor(() => failWith(502, 'Bad gateway')) },
   play: async (context) => {
-    const drawer = await openDrawer(context)
-    const line = await within(drawer).findByText("Couldn't load reviews")
+    const dialog = await openDialog(context)
+    const line = await within(dialog).findByText("Couldn't load reviews")
     await waitFor(() => expect(line).toBeVisible())
   },
 }

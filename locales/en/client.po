@@ -2843,10 +2843,6 @@ msgstr "{reason}: {detail}"
 msgid "{reasonCount, plural, one {{reason}, like # series you've read.} other {{reason}, like # series you've read.}}"
 msgstr "{reasonCount, plural, one {{reason}, like # series you've read.} other {{reason}, like # series you've read.}}"
 
-#: src/components/series/UpgradeNowResultModal.tsx
-msgid "{reasonText} - {measurement}"
-msgstr "{reasonText} - {measurement}"
-
 #: src/components/EditChaptersModal.tsx
 msgid "{refused, plural, one {# of these would land on a chapter it can't be merged into.} other {# of these would land on chapters they can't be merged into.}}"
 msgstr "{refused, plural, one {# of these would land on a chapter it can't be merged into.} other {# of these would land on chapters they can't be merged into.}}"
@@ -7270,6 +7266,10 @@ msgstr "Change keys"
 msgid "Change linked chapters"
 msgstr "Change linked chapters"
 
+#: src/components/SeriesFilesSection.tsx
+msgid "Change linked chapters of {fileName}"
+msgstr "Change linked chapters of {fileName}"
+
 #: src/components/settings/UsersSection.tsx
 msgid "Change own content rating"
 msgstr "Change own content rating"
@@ -8580,8 +8580,8 @@ msgid "Converted page"
 msgstr "Converted page"
 
 #: src/components/series/UndoConversionModal.tsx
-msgid "Converted with {list}."
-msgstr "Converted with {list}."
+msgid "Converted with"
+msgstr "Converted with"
 
 #: src/pages/HealthPage.tsx
 msgid "Converting pages"
@@ -9039,6 +9039,10 @@ msgstr "Couldn't load your reading"
 #: src/pages/stats/sections/TasteSection.tsx
 msgid "Couldn't load your reading insights"
 msgstr "Couldn't load your reading insights"
+
+#: src/pages/MetadataGatePage.tsx
+msgid "Couldn't load your reading list"
+msgstr "Couldn't load your reading list"
 
 #: src/pages/HomePage.tsx
 msgid "Couldn't load your reading progress"
@@ -9834,8 +9838,8 @@ msgid "Deleting"
 msgstr "Deleting"
 
 #: src/components/RelinkFilesModal.tsx
-msgid "Deleting files needs the Delete series permission"
-msgstr "Deleting files needs the Delete series permission"
+msgid "Deleting files needs the Delete series permission."
+msgstr "Deleting files needs the Delete series permission."
 
 #: src/pages/HealthPage.tsx
 msgid "Deletion"
@@ -11530,10 +11534,6 @@ msgstr "Fills in as you read."
 #: src/components/AnimeCoverageBar.tsx
 msgid "Film / OVA"
 msgstr "Film / OVA"
-
-#: src/components/LinkFileToChaptersModal.tsx
-msgid "Filter by chapter number or title"
-msgstr "Filter by chapter number or title"
 
 #: src/pages/HealthPage.tsx
 msgid "Filter by finding"
@@ -14409,12 +14409,7 @@ msgstr "Link by URL"
 msgid "Link chapters"
 msgstr "Link chapters"
 
-#: src/components/SeriesFilesSection.tsx
-msgid "Link chapters to {fileName}"
-msgstr "Link chapters to {fileName}"
-
 #: src/components/LinkFileToChaptersModal.tsx
-#: src/components/SeriesFilesSection.tsx
 msgid "Link chapters to this file"
 msgstr "Link chapters to this file"
 
@@ -19214,6 +19209,10 @@ msgstr "Phones and other computers can open Maki at this computer's address, por
 msgid "Phones and other computers can open Maki at this computer's address, port {port}. Off means only this computer can."
 msgstr "Phones and other computers can open Maki at this computer's address, port {port}. Off means only this computer can."
 
+#: src/components/series/CoverPicker.tsx
+msgid "Pick a chapter"
+msgstr "Pick a chapter"
+
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Pick a chapter language first"
 msgstr "Pick a chapter language first"
@@ -23522,10 +23521,6 @@ msgstr "Set by another user"
 #: src/components/series/MetadataLock.tsx
 msgid "Set by hand"
 msgstr "Set by hand"
-
-#: src/components/series/EditMetadataModal.tsx
-msgid "Set by hand."
-msgstr "Set by hand."
 
 #: src/components/series/MetadataLock.tsx
 msgid "Set by hand. Metadata refreshes leave it alone."

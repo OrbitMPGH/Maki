@@ -99,9 +99,16 @@ export function UpgradeNowResultModal({
                     <Text size="sm" truncate style={{ flexShrink: 0, maxWidth: '45%' }}>
                       {sourceLabel(candidate.sourceName)}
                     </Text>
-                    <Text size="sm" c="var(--ink-3)" ta="right" style={{ flex: 1, minWidth: 0 }}>
-                      {measurement ? now`${reasonText} - ${measurement}` : reasonText}
-                    </Text>
+                    <div style={{ flex: 1, minWidth: 0, textAlign: 'right' }}>
+                      <Text size="sm" c="var(--ink-3)">
+                        {reasonText}
+                      </Text>
+                      {measurement && (
+                        <Text size="xs" c="var(--ink-4)" className="tnum">
+                          {measurement}
+                        </Text>
+                      )}
+                    </div>
                   </div>
                 )
               })}

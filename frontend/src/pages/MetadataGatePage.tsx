@@ -1,4 +1,4 @@
-import { Button, Progress, Text } from '@mantine/core'
+import { Button, Progress, Skeleton, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
 import { useLogout } from '../api/auth'
@@ -8,6 +8,7 @@ import { AuthFrame } from '../components/auth/AuthFrame'
 import { FigureStrip } from '../components/ui/FigureStrip'
 import { ModalNote } from '../components/ui/ModalShell'
 import { StatusDot } from '../components/ui/StatusDot'
+import { ListError, listState } from '../components/ui/ListState'
 import { IconClock } from '../lib/icons'
 import { formatBytes, formatPercent, formatReadingTime } from '../format'
 import { useLabel } from '../i18n-context'
@@ -186,9 +187,39 @@ const GATE_READING_LIMIT = 6
  */
 function GateReadingList() {
   const { t } = useLingui()
-  const { data } = useHomeReading(GATE_READING_LIMIT)
-  const items = data?.continueReading.slice(0, GATE_READING_LIMIT) ?? []
-  if (items.length === 0) return null
+  const reading = useHomeReading(GATE_READING_LIMIT)
+  const items = reading.data?.continueReading.slice(0, GATE_READING_LIMIT) ?? []
+  const phase = listState(reading, items.length)
+  if (phase === 'error') {
+    return (
+      <ListError
+        title={t`Couldn't load your reading list`}
+        error={reading.error}
+        onRetry={reading.refetch}
+        retrying={reading.isFetching}
+      />
+    )
+  }
+  // A few rows hold the list's place while it loads, so the centred card does not jump when it lands.
+  if (phase === 'pending') {
+    return (
+      <section aria-busy="true" aria-label={t`Continue reading`}>
+        <div className="auth-label">
+          <Trans>Continue reading</Trans>
+        </div>
+        {[62, 48, 55].map((w) => (
+          <div key={w} className="next-up-row" aria-hidden>
+            <Skeleton w={28} h={42} radius="xs" />
+            <span className="next-up-copy">
+              <Skeleton h={12} w={`${w}%`} />
+              <Skeleton h={10} w="24%" mt={4} />
+            </span>
+          </div>
+        ))}
+      </section>
+    )
+  }
+  if (phase !== 'ready') return null
 
   return (
     <section aria-label={t`Continue reading`}>

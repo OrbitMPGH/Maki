@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { i18n } from '@lingui/core'
-import { Button, Checkbox, Modal, Radio, Stack, Text } from '@mantine/core'
+import { Badge, Button, Checkbox, Group, Modal, Radio, Stack, Text } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
@@ -37,7 +36,6 @@ export function UndoConversionModal({
   const again = choice === 'again'
   const size = formatBytes(history.restorableBytes)
   const settings = history.checkedWith.map(label)
-  const list = typeof Intl.ListFormat === 'function' ? new Intl.ListFormat(i18n.locale || undefined).format(settings) : settings.join(', ')
 
   const close = () => {
     setChoice('restore')
@@ -93,10 +91,19 @@ export function UndoConversionModal({
             <span>
               <Trans>The others were converted on download or their original has been purged.</Trans>
             </span>
+            {/* One pill per setting: each label holds a comma of its own ("WebP, High"), so a joined
+                list could not show where one setting ends. */}
             {settings.length > 0 && (
-              <span>
-                <Trans>Converted with {list}.</Trans>
-              </span>
+              <Group gap={4} wrap="wrap">
+                <span>
+                  <Trans>Converted with</Trans>
+                </span>
+                {settings.map((setting) => (
+                  <Badge key={setting} size="sm" variant="light" color="var(--neutral)">
+                    {setting}
+                  </Badge>
+                ))}
+              </Group>
             )}
           </Stack>
         </ModalNote>

@@ -20,6 +20,25 @@ export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(monoText(/Bonus booklet/))).toBeVisible()
     await expect(await canvas.findByText('Vol. 3')).toBeVisible()
+    // An unlinked file offers Link chapters once, under Mapped to, with no second link icon.
+    await expect(canvas.getAllByRole('button', { name: 'Link chapters' })).toHaveLength(2)
+    await expect(canvas.queryByRole('button', { name: /Change linked chapters of Bonus booklet/ })).toBeNull()
+    await expect(canvas.getAllByRole('button', { name: /^Change linked chapters of / }).length).toBeGreaterThan(0)
+  },
+}
+
+/** The missing-files banner says what needs attention, so the count line above it stays away. */
+export const MostlyMissing: Story = {
+  parameters: {
+    msw: seriesMsw(
+      http.get(api('/series/:id/files'), () =>
+        HttpResponse.json(filesFor(1, chaptersFor(1)).map((f) => ({ ...f, onDisk: false, status: 'missing' }))),
+      ),
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/files listed for this series are missing from disk/)).toBeVisible()
+    await expect(canvas.queryByText(/need attention/)).toBeNull()
   },
 }
 

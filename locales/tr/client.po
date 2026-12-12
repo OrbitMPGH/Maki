@@ -3439,11 +3439,6 @@ msgstr "{reason}: {detail}"
 msgid "{reasonCount, plural, one {{reason}, like # series you've read.} other {{reason}, like # series you've read.}}"
 msgstr "{reasonCount, plural, one {{reason}, okuduğunuz # seri gibi.} other {{reason}, okuduğunuz # seri gibi.}}"
 
-#: src/components/series/UpgradeNowResultModal.tsx
-#, fuzzy
-msgid "{reasonText} - {measurement}"
-msgstr "{reasonText} - {measurement}"
-
 #: src/components/EditChaptersModal.tsx
 #, fuzzy
 msgid "{refused, plural, one {# of these would land on a chapter it can't be merged into.} other {# of these would land on chapters they can't be merged into.}}"
@@ -8825,6 +8820,10 @@ msgstr "Tuşları değiştir"
 msgid "Change linked chapters"
 msgstr "Bağlı bölümleri değiştir"
 
+#: src/components/SeriesFilesSection.tsx
+msgid "Change linked chapters of {fileName}"
+msgstr ""
+
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
 msgid "Change own content rating"
@@ -10409,9 +10408,8 @@ msgid "Converted page"
 msgstr "Dönüştürülmüş sayfa"
 
 #: src/components/series/UndoConversionModal.tsx
-#, fuzzy
-msgid "Converted with {list}."
-msgstr "{list} ile dönüştürüldü."
+msgid "Converted with"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -10933,6 +10931,10 @@ msgstr ""
 
 #: src/pages/stats/sections/TasteSection.tsx
 msgid "Couldn't load your reading insights"
+msgstr ""
+
+#: src/pages/MetadataGatePage.tsx
+msgid "Couldn't load your reading list"
 msgstr ""
 
 #: src/pages/HomePage.tsx
@@ -11885,9 +11887,8 @@ msgid "Deleting"
 msgstr "Siliniyor"
 
 #: src/components/RelinkFilesModal.tsx
-#, fuzzy
-msgid "Deleting files needs the Delete series permission"
-msgstr "Dosyaları silmek için Serileri silme izni gerekir"
+msgid "Deleting files needs the Delete series permission."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -13961,11 +13962,6 @@ msgstr "Okudukça dolar."
 #, fuzzy
 msgid "Film / OVA"
 msgstr "Film / OVA"
-
-#: src/components/LinkFileToChaptersModal.tsx
-#, fuzzy
-msgid "Filter by chapter number or title"
-msgstr "Bölüm numarasına veya başlığa göre filtrele"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -17487,13 +17483,7 @@ msgstr "URL ile bağlantı"
 msgid "Link chapters"
 msgstr "Bölümleri bağla"
 
-#: src/components/SeriesFilesSection.tsx
-#, fuzzy
-msgid "Link chapters to {fileName}"
-msgstr "Bölümleri {fileName} dosyasına bağla"
-
 #: src/components/LinkFileToChaptersModal.tsx
-#: src/components/SeriesFilesSection.tsx
 #, fuzzy
 msgid "Link chapters to this file"
 msgstr "Bölümleri bu dosyaya bağla"
@@ -23334,6 +23324,10 @@ msgstr "Telefonlar ve diğer bilgisayarlar Maki'yi bu bilgisayarın adresinde, {
 msgid "Phones and other computers can open Maki at this computer's address, port {port}. Off means only this computer can."
 msgstr "Telefonlar ve diğer bilgisayarlar Maki'yi bu bilgisayarın adresinde, {port} numaralı bağlantı noktasından açabilir. Kapalıyken yalnızca bu bilgisayar açabilir."
 
+#: src/components/series/CoverPicker.tsx
+msgid "Pick a chapter"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Pick a chapter language first"
@@ -28592,11 +28586,6 @@ msgstr "Başka bir kullanıcı tarafından ayarlandı"
 #, fuzzy
 msgid "Set by hand"
 msgstr "Elle ayarlandı"
-
-#: src/components/series/EditMetadataModal.tsx
-#, fuzzy
-msgid "Set by hand."
-msgstr "Elle ayarlandı."
 
 #: src/components/series/MetadataLock.tsx
 #, fuzzy

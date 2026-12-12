@@ -60,8 +60,12 @@ export const ReadOnly: Story = {
 
 export const SelectMode: Story = {
   args: { selectMode: true, selectedIds: new Set([archivedLibrarySeries[0].id]) },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await waitFor(() => expect(canvas.getAllByRole('checkbox')).toHaveLength(archivedLibrarySeries.length))
     await expect(canvas.queryByRole('button', { name: /^Restore / })).toBeNull()
+    // The hidden actions keep their width, so the date and files columns stay where they were.
+    const actions = canvasElement.querySelector<HTMLElement>('.archived-row-actions')!
+    await expect(getComputedStyle(actions).visibility).toBe('hidden')
+    await expect(actions.getBoundingClientRect().width).toBeGreaterThan(0)
   },
 }

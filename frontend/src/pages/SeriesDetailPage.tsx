@@ -4947,7 +4947,7 @@ function ListedChapters({ known, specials }: { known: number; specials: number }
 function RecordRow({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
   return (
       <div className="series-record" data-wide={wide || undefined}>
-        <Text size="xs" c="var(--ink-4)">
+        <Text size="xs" c="var(--ink-3)">
           {label}
         </Text>
         <Text size="sm" c="var(--ink-2)" component="div">

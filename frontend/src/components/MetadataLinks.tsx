@@ -44,7 +44,7 @@ export function MetadataLinks({
       <Tooltip key={link.site} label={tip} withArrow openDelay={300} zIndex={1001}>
         <button
           type="button"
-          className="site-chip"
+          className="tag-chip site-chip"
           data-bare={score ? undefined : true}
           role="link"
           aria-label={score ? t`Open on ${label}, rated ${score}` : t`Open on ${label}`}

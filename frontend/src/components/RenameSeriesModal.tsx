@@ -5,7 +5,8 @@ import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { useRenameSeries, useSeriesRenamePreview } from '../api/hooks'
 import { ApiError } from '../api/client'
-import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
+import { ModalFooter, ModalHeading } from './ui/ModalShell'
+import { Callout } from './ui/Callout'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { EmptyState } from './ui/EmptyState'
 import { ListError, listState } from './ui/ListState'
@@ -97,22 +98,21 @@ export function RenameSeriesModal({
         )}
 
         {plan && !plan.hasChanges && (
-          <Text size="sm">
-            <Trans>The folder and every file already match the current naming formats.</Trans>
-          </Text>
+          <EmptyState
+            compact
+            mood="pleased"
+            title={t`The folder and every file already match the current naming formats.`}
+          />
         )}
 
         {conflicted && (
-          <ModalNote>
-            <Text size="sm" fw={600} c="var(--ink-hi)">
-              <Trans>Two chapters want one name</Trans>
-            </Text>
+          <Callout tone="warn" title={<Trans>Two chapters want one name</Trans>}>
             {plan?.conflicts.map((c) => (
               <Text key={c} size="sm">
                 {c}
               </Text>
             ))}
-            <Text size="sm" c="var(--ink-3)">
+            <Text size="sm" c="var(--ink-3)" mt={4}>
               <Trans>
                 Add {chapterLanguageToken} to the chapter format to tell them apart.
               </Trans>{' '}
@@ -120,7 +120,7 @@ export function RenameSeriesModal({
                 <Trans>Open naming formats</Trans>
               </Anchor>
             </Text>
-          </ModalNote>
+          </Callout>
         )}
 
         {plan?.folderChanged && (

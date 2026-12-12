@@ -335,11 +335,11 @@ export function LinkFileToChaptersModal({
           <>
             <Group gap="xs" wrap="wrap">
               <SearchInput
-                style={{ flex: 1, minWidth: 160 }}
+                style={{ flex: '1 1 8rem', minWidth: 120 }}
                 value={query}
                 onChange={(e) => setQuery(e.currentTarget.value)}
                 onClear={() => setQuery('')}
-                placeholder={t`Filter by chapter number or title`}
+                placeholder={t`Filter chapters`}
                 aria-label={t`Filter chapters`}
               />
               <Button

@@ -75,9 +75,9 @@ function mappedLabel(file: SeriesFileDto): string {
 
 const hasLinks = (file: SeriesFileDto) => file.mappedChapters.length > 0 || file.status === 'linked'
 const MAPPED_TOOLTIP_EVENTS = { hover: true, focus: true, touch: true }
-// The fixed columns take 752px; this leaves the file name about 200px, so a phone sees it and the
+// The fixed columns take 784px; this leaves the file name about 190px, so a phone sees it and the
 // parsed label before the table scrolls.
-const FILE_TABLE_MIN_WIDTH = 950
+const FILE_TABLE_MIN_WIDTH = 974
 
 export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
   const { t } = useLingui()
@@ -171,7 +171,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
         <Table.Th w={156}><Trans>Status</Trans></Table.Th>
         <Table.Th w={152}><Trans>Mapped to</Trans></Table.Th>
         <Table.Th w={84}><Trans>Size</Trans></Table.Th>
-        <Table.Th w={148}><Trans>Quality</Trans></Table.Th>
+        <Table.Th w={172}><Trans>Quality</Trans></Table.Th>
         {!selectMode && <Table.Th w={52 + (canLink ? 34 : 0) + (canDownload ? 34 : 0)}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>}
       </Table.Tr>
     </Table.Thead>
@@ -220,7 +220,8 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
           </Group>
         }
       />
-      {files && problems > 0 && (
+      {/* Hidden only while the missing-files banner shows and accounts for every problem counted here. */}
+      {files && problems > 0 && !(mostlyMissing && !selectMode && problems === missingCount) && (
         <Text size="sm" c="var(--ink-3)" className="tnum">
           <Plural value={problems} one="# needs attention" other="# need attention" />
         </Text>
@@ -241,7 +242,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
             </Table.ScrollContainer>
           </Panel>
         ) : !files && isOfflineUnavailable(filesError) ? (
-          <EmptyState compact framed art="offline" title={t`Not available offline`} />
+          <EmptyState compact framed title={t`Not available offline`} />
         ) : !files && filesError ? (
           <ListError title={t`Couldn't load the series folder`} error={filesError} onRetry={refetch} />
         ) : !files || files.length === 0 ? (
@@ -452,18 +453,16 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                         {!selectMode && (
                           <Table.Td className="files-cell-actions">
                             <Group gap={2} wrap="nowrap" justify="flex-end">
-                            {canLink && (
-                              <Tooltip
-                                label={hasLinks(f) ? t`Change linked chapters` : t`Link chapters to this file`}
-                                withArrow
-                              >
+                            {/* An unlinked file has its Link chapters button under Mapped to. */}
+                            {canLink && hasLinks(f) && (
+                              <Tooltip label={t`Change linked chapters`} withArrow>
                                 <ActionIcon
                                   variant="subtle"
-                                  color={hasLinks(f) ? 'var(--neutral)' : 'brand'}
-                                  data-row-action={hasLinks(f) ? '' : undefined}
+                                  color="var(--neutral)"
+                                  data-row-action=""
                                   disabled={!f.onDisk}
                                   onClick={() => setLinkFile(f)}
-                                  aria-label={t`Link chapters to ${fileName}`}
+                                  aria-label={t`Change linked chapters of ${fileName}`}
                                 >
                                   <IconLink size={19} />
                                 </ActionIcon>

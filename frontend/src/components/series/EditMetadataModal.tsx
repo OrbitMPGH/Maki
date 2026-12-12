@@ -8,6 +8,7 @@ import {
   Modal,
   NumberInput,
   Select,
+  SimpleGrid,
   Stack,
   TagsInput,
   Text,
@@ -33,6 +34,7 @@ import { useLabel } from '../../i18n-context'
 import { GENRE_LABELS } from '../CatalogueFilters'
 import { ModalFooter, ModalHeading, ModalNote } from '../ui/ModalShell'
 import { CoverPicker } from './CoverPicker'
+import { Thumb } from '../ui/Thumb'
 import { MODAL_SIZE } from '../ui/modalSizes'
 
 const STATUSES = ['Unknown', 'Ongoing', 'Completed', 'Hiatus', 'Cancelled']
@@ -216,9 +218,7 @@ export function EditMetadataModal({
   const row = (field: EditableField, input: ReactNode) => (
     <Stack gap={2}>
       {input}
-      <Group justify="flex-end" h={22}>
-        {resetButton(field)}
-      </Group>
+      {locked(field) && <Group justify="flex-end">{resetButton(field)}</Group>}
     </Stack>
   )
 
@@ -240,28 +240,9 @@ export function EditMetadataModal({
         </ModalNote>
 
         <Group align="flex-start" gap="md" mt="xs">
-          {series.coverUrl && (
-            <img
-              src={series.coverUrl}
-              alt=""
-              style={{
-                width: 72,
-                borderRadius: 'var(--mantine-radius-sm)',
-                border: '1px solid var(--border)',
-                objectFit: 'cover',
-                flexShrink: 0,
-              }}
-            />
-          )}
+          <Thumb size="lg" width={72} src={series.coverUrl} />
           <Stack gap={4} className="cover-pick-panel">
-            <Text size="sm" fw={500}>
-              {fieldLabel('cover', <Trans>Poster</Trans>)}
-            </Text>
-            {locked('cover') && (
-              <Text size="sm" c="var(--ink-2)">
-                <Trans>Set by hand.</Trans>
-              </Text>
-            )}
+            <Input.Label component="div">{fieldLabel('cover', <Trans>Poster</Trans>)}</Input.Label>
             <Group gap="xs">
               <FileButton
                 accept={COVER_TYPES}
@@ -327,7 +308,7 @@ export function EditMetadataModal({
           />,
         )}
 
-        <Group grow align="flex-start">
+        <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md" verticalSpacing="xs">
           {row(
             'status',
             <Select
@@ -362,82 +343,86 @@ export function EditMetadataModal({
               allowNegative={false}
             />,
           )}
-        </Group>
+        </SimpleGrid>
 
-        <Group grow align="flex-start">
-          {row(
-            'year',
-            <NumberInput
-              label={fieldLabel('year', <Trans>Year</Trans>)}
-              value={value('year') ?? ''}
-              onChange={(next) => set('year', count(next))}
-              min={1800}
-              max={2100}
-              allowDecimal={false}
-              allowNegative={false}
-            />,
+        <Stack gap={4}>
+          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md" verticalSpacing="xs">
+            {row(
+              'year',
+              <NumberInput
+                label={fieldLabel('year', <Trans>Year</Trans>)}
+                value={value('year') ?? ''}
+                onChange={(next) => set('year', count(next))}
+                min={1800}
+                max={2100}
+                allowDecimal={false}
+                allowNegative={false}
+              />,
+            )}
+            {row(
+              'type',
+              <Select
+                label={fieldLabel('type', <Trans>Type</Trans>)}
+                data={typeOptions}
+                value={value('type')}
+                onChange={(next) => set('type', next)}
+                clearable
+              />,
+            )}
+            {row(
+              'contentRating',
+              <Select
+                label={fieldLabel('contentRating', <Trans>Content rating</Trans>)}
+                data={ratingOptions}
+                value={value('contentRating')}
+                onChange={(next) => set('contentRating', next)}
+                disabled={!ratingEditable}
+                clearable={allowedRatings.length === CONTENT_RATINGS.length}
+                allowDeselect={false}
+              />,
+            )}
+          </SimpleGrid>
+          {!ratingEditable && (
+            <Text size="xs" c="var(--ink-4)">
+              <Trans>Your content rating limit doesn't cover this series, so you can't change its rating.</Trans>
+            </Text>
           )}
-          {row(
-            'type',
-            <Select
-              label={fieldLabel('type', <Trans>Type</Trans>)}
-              data={typeOptions}
-              value={value('type')}
-              onChange={(next) => set('type', next)}
-              clearable
-            />,
-          )}
-          {row(
-            'contentRating',
-            <Select
-              label={fieldLabel('contentRating', <Trans>Content rating</Trans>)}
-              data={ratingOptions}
-              value={value('contentRating')}
-              onChange={(next) => set('contentRating', next)}
-              disabled={!ratingEditable}
-              clearable={allowedRatings.length === CONTENT_RATINGS.length}
-              allowDeselect={false}
-            />,
-          )}
-        </Group>
-        {!ratingEditable && (
-          <Text size="xs" c="var(--ink-4)" mt={-6}>
-            <Trans>Your content rating limit doesn't cover this series, so you can't change its rating.</Trans>
+        </Stack>
+
+        <Stack gap={4}>
+          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md" verticalSpacing="xs">
+            {row(
+              'authorStory',
+              <TextInput
+                label={fieldLabel('authorStory', <Trans>Story</Trans>)}
+                value={value('authorStory')}
+                onChange={(e) => set('authorStory', e.currentTarget.value)}
+                maxLength={500}
+              />,
+            )}
+            {row(
+              'authorArt',
+              <TextInput
+                label={fieldLabel('authorArt', <Trans>Art</Trans>)}
+                value={value('authorArt')}
+                onChange={(e) => set('authorArt', e.currentTarget.value)}
+                maxLength={500}
+              />,
+            )}
+            {row(
+              'publisher',
+              <TextInput
+                label={fieldLabel('publisher', <Trans>Publisher</Trans>)}
+                value={value('publisher')}
+                onChange={(e) => set('publisher', e.currentTarget.value)}
+                maxLength={500}
+              />,
+            )}
+          </SimpleGrid>
+          <Text size="xs" c="var(--ink-4)">
+            <Trans>Separate several names with commas.</Trans>
           </Text>
-        )}
-
-        <Group grow align="flex-start">
-          {row(
-            'authorStory',
-            <TextInput
-              label={fieldLabel('authorStory', <Trans>Story</Trans>)}
-              value={value('authorStory')}
-              onChange={(e) => set('authorStory', e.currentTarget.value)}
-              maxLength={500}
-            />,
-          )}
-          {row(
-            'authorArt',
-            <TextInput
-              label={fieldLabel('authorArt', <Trans>Art</Trans>)}
-              value={value('authorArt')}
-              onChange={(e) => set('authorArt', e.currentTarget.value)}
-              maxLength={500}
-            />,
-          )}
-          {row(
-            'publisher',
-            <TextInput
-              label={fieldLabel('publisher', <Trans>Publisher</Trans>)}
-              value={value('publisher')}
-              onChange={(e) => set('publisher', e.currentTarget.value)}
-              maxLength={500}
-            />,
-          )}
-        </Group>
-        <Text size="xs" c="var(--ink-4)" mt={-6}>
-          <Trans>Separate several names with commas.</Trans>
-        </Text>
+        </Stack>
 
         {row(
           'genres',

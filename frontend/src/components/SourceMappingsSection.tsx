@@ -687,7 +687,7 @@ export function SourceMappingsSection({
         // A persistent scrollbar, since a hover-to-reveal one gave no hint that columns were off the visible edge.
         // Fixed layout: every column but Source has a set width, and Source takes what is left.
         <Table.ScrollContainer
-          minWidth={560}
+          minWidth={596}
           scrollAreaProps={{ type: 'always', scrollbars: 'x', offsetScrollbars: 'present' }}
         >
           <Table className="ops-table sources-table table-stack" layout="fixed">
@@ -695,7 +695,7 @@ export function SourceMappingsSection({
             <Table.Tr>
               <Table.Th w={64}><Trans>Order</Trans></Table.Th>
               <Table.Th><Trans>Source</Trans></Table.Th>
-              <Table.Th w={84}><Trans>Languages</Trans></Table.Th>
+              <Table.Th w={120}><Trans>Languages</Trans></Table.Th>
               <Table.Th w={112}><Trans>Quality</Trans></Table.Th>
               <Table.Th w={48} ta="center">
                 <HoverTooltip label={t`Enabled for this series`} withArrow events={HEADER_TIP_EVENTS}>

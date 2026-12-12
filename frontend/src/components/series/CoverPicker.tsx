@@ -9,6 +9,7 @@ import { type CoverPick, useCoverChapterPages, usePickSeriesCover } from '../../
 import { useAuth } from '../../auth/AuthProvider'
 import { chapterLabel } from './chapterTable'
 import { EmptyState } from '../ui/EmptyState'
+import { Thumb } from '../ui/Thumb'
 import { ListError, listState, type ListPhase } from '../ui/ListState'
 
 type Mode = 'page' | 'source' | 'url'
@@ -120,17 +121,13 @@ function PagePick({ seriesId, busy, onPick }: PickProps & { seriesId: number }) 
 
   return (
     <Group align="flex-end" gap="sm" className="cover-pick-row">
-      {thumb && (
-        <img
-          src={thumb}
-          alt=""
-          style={{ width: 56, borderRadius: 'var(--mantine-radius-sm)', border: '1px solid var(--border)', flexShrink: 0 }}
-        />
-      )}
+      {/* Always mounted, so the chapter field keeps its width when a page arrives. */}
+      <Thumb size="lg" src={thumb} className="cover-pick-thumb" />
       <Select
         className="cover-pick-main"
         size="xs"
         label={t`Chapter`}
+        placeholder={t`Pick a chapter`}
         searchable
         data={downloaded.map((c) => ({ value: String(c.id), label: chapterLabel(c) }))}
         value={chapterId == null ? null : String(chapterId)}

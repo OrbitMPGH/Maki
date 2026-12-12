@@ -92,6 +92,10 @@ export const NoTrackersConnected: Story = {
   parameters: {
     msw: serving({ ...scrobble, services: scrobble.services.map((s) => ({ ...s, connected: false, reviewReason: null, reviewCandidates: [] })) }),
   },
+  // The red dot is not the only thing that says so.
+  play: async ({ canvas }) => {
+    await expect(await canvas.findAllByText('Not connected')).toHaveLength(scrobble.services.length)
+  },
 }
 
 export const NotConfigured: Story = {

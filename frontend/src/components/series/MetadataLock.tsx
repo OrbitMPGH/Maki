@@ -2,13 +2,16 @@ import { Tooltip } from '@mantine/core'
 import { IconLock } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 
-/** Marks a value somebody set by hand, which metadata refreshes leave alone. `label` spells it out beside the icon. */
-export function MetadataLock({ size = 14, label = false }: { size?: number; label?: boolean }) {
+/**
+ * Marks a value somebody set by hand, which metadata refreshes leave alone. `label` spells it out
+ * beside a 12px icon, sized for a field label; alone the icon is 16px.
+ */
+export function MetadataLock({ size, label = false }: { size?: number; label?: boolean }) {
   const { t } = useLingui()
   if (label) {
     return (
       <span className="metadata-lock-label">
-        <IconLock size={size} aria-hidden />
+        <IconLock size={size ?? 12} aria-hidden />
         <Trans>Set by hand</Trans>
       </span>
     )
@@ -22,7 +25,7 @@ export function MetadataLock({ size = 14, label = false }: { size?: number; labe
         tabIndex={0}
         style={{ display: 'inline-flex', color: 'var(--ink-4)', flexShrink: 0, verticalAlign: 'middle' }}
       >
-        <IconLock size={size} />
+        <IconLock size={size ?? 16} />
       </span>
     </Tooltip>
   )

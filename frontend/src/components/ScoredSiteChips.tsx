@@ -44,7 +44,7 @@ export function ScoredSiteChips({
               events={{ hover: true, focus: true, touch: true }}
             >
               <span
-                className="site-chip"
+                className="tag-chip site-chip"
                 data-static
                 tabIndex={0}
                 role="img"

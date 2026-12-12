@@ -60,6 +60,17 @@
   width: 290px;
   flex-shrink: 0;
 }
+/* Select mode hides the actions but keeps their width, so the columns stay where they were. Where
+   the row is tight, the hidden block gives up width before the title does. */
+.archived-row[data-select-mode] .archived-row-actions {
+  visibility: hidden;
+  flex-shrink: 100;
+  min-width: 0;
+  overflow: hidden;
+}
+.archived-row[data-select-mode] .archived-row-main {
+  min-width: 8rem;
+}
 @media (max-width: 64em) {
   .archived-row {
     flex-wrap: wrap;
@@ -67,6 +78,14 @@
   }
   .archived-row-main {
     flex-basis: calc(100% - 36px - 12px);
+  }
+  /* The 20px check before the cover takes its share of the first line too. */
+  .archived-row[data-select-mode] .archived-row-main {
+    flex-basis: calc(100% - 20px - 36px - 2 * 12px);
+  }
+  /* The actions have their own line here, so hiding them must not leave it empty. */
+  .archived-row[data-select-mode] .archived-row-actions {
+    display: none;
   }
   .archived-row-rating,
   .archived-row-date,
