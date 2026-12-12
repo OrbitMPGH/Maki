@@ -190,7 +190,7 @@ export default function NoteThread({
         )}
 
         {editing !== n.id && (n.canEdit || n.canDelete) && (
-          <Group gap={4} className="note-actions">
+          <div className="note-actions">
             {n.canEdit && (
               <Button
                 size="compact-xs"
@@ -220,7 +220,7 @@ export default function NoteThread({
                 <Trans>Delete</Trans>
               </Button>
             )}
-          </Group>
+          </div>
         )}
       </div>
     )

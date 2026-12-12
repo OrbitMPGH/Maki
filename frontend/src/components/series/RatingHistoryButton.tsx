@@ -40,7 +40,7 @@ export function RatingHistoryButton({ seriesId }: { seriesId: number }) {
               <Text size="sm" className="tnum">
                 <EntryLabel entry={entry} />
               </Text>
-              <Text size="xs" c="var(--ink-4)">
+              <Text size="xs" c="var(--ink-4)" className="tnum">
                 {formatDate(entry.createdAt)}
               </Text>
             </Group>

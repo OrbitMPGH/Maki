@@ -1,8 +1,8 @@
 import { memo, useMemo } from 'react'
-import { ActionIcon, Group, Menu, Stack, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, Group, Menu, Stack, Text } from '@mantine/core'
 import { RatingPanelOpener } from './RatingPanelOpener'
 import { RatingPill } from './RatingPill'
-import { IconArchiveOff, IconArrowRight, IconFileOff, IconTrash, IconX } from '../../lib/icons'
+import { IconArchiveOff, IconArrowRight, IconTrash, IconTrashX, IconX } from '../../lib/icons'
 import { OverflowButton } from '../ui/OverflowButton'
 import { Link } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -85,7 +85,7 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
           </Menu.Item>
         )}
         {canRemoveFiles && series.chapterFileCount > 0 && (
-          <Menu.Item leftSection={<IconFileOff size={16} />} onClick={() => onAction('removeFiles', series)}>
+          <Menu.Item leftSection={<IconTrashX size={16} />} onClick={() => onAction('removeFiles', series)}>
             <Trans>Remove files</Trans>
           </Menu.Item>
         )}
@@ -129,17 +129,16 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
         )}
       />
       {score && !selectMode ? (
-        <Tooltip label={t`Clear rating`} withArrow>
-          <ActionIcon
-            size="xs"
-            variant="subtle"
-            color="var(--neutral)"
-            onClick={() => onRate(series.id, null)}
-            aria-label={t`Clear rating`}
-          >
-            <IconX size={12} />
-          </ActionIcon>
-        </Tooltip>
+        <ActionIcon
+          size="xs"
+          variant="subtle"
+          color="var(--neutral)"
+          onClick={() => onRate(series.id, null)}
+          aria-label={t`Clear rating`}
+          data-tip={t`Clear rating`}
+        >
+          <IconX size={12} />
+        </ActionIcon>
       ) : null}
     </Group>
   )

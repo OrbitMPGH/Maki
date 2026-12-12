@@ -1,4 +1,4 @@
-import { Button, Progress, Text } from '@mantine/core'
+import { Button, Progress, Skeleton, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
 import { useLogout } from '../api/auth'
@@ -186,8 +186,27 @@ const GATE_READING_LIMIT = 6
  */
 function GateReadingList() {
   const { t } = useLingui()
-  const { data } = useHomeReading(GATE_READING_LIMIT)
+  const { data, isLoading } = useHomeReading(GATE_READING_LIMIT)
   const items = data?.continueReading.slice(0, GATE_READING_LIMIT) ?? []
+  // A few rows hold the list's place while it loads, so the centred card does not jump when it lands.
+  if (isLoading) {
+    return (
+      <section aria-busy="true" aria-label={t`Continue reading`}>
+        <div className="auth-label">
+          <Trans>Continue reading</Trans>
+        </div>
+        {[62, 48, 55].map((w) => (
+          <div key={w} className="next-up-row" aria-hidden>
+            <Skeleton w={28} h={42} radius="xs" />
+            <span className="next-up-copy">
+              <Skeleton h={12} w={`${w}%`} />
+              <Skeleton h={10} w="24%" mt={4} />
+            </span>
+          </div>
+        ))}
+      </section>
+    )
+  }
   if (items.length === 0) return null
 
   return (

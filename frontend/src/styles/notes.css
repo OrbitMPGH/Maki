@@ -39,7 +39,7 @@
   flex-direction: column;
   gap: 12px;
   height: 100%;
-  padding: 0 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
   outline: none;
 }
 .notes-list {
@@ -92,7 +92,19 @@
   color: var(--ink-hi);
 }
 .note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
   margin-inline-start: -6px;
+}
+/* On touch, Edit and Delete take the larger compact height and sit apart, so a thumb aimed at Edit
+   does not land on Delete. */
+@media (pointer: coarse) {
+  .note-actions {
+    --button-height-compact-xs: 32px;
+    gap: 16px;
+  }
 }
 .note-content {
   font-size: var(--type-body);
@@ -201,10 +213,11 @@
   right: 12px;
   width: min(460px, calc(100vw - 24px));
   max-height: min(720px, calc(100dvh - 76px - var(--safe-top)));
-  border: 1px solid var(--border);
+  /* The popover layer, so the note cards on --surface stand out from it. */
+  border: 1px solid var(--border-raised);
   border-radius: var(--radius-overlay);
-  background: var(--surface);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-raised);
   transform-origin: top right;
   animation: notes-dropdown-in var(--dur-medium) var(--ease);
   transition:

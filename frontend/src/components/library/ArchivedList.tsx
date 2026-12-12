@@ -4,7 +4,7 @@ import { ActionIcon, Button, Tooltip } from '@mantine/core'
 import { RatingPanelOpener } from '../series/RatingPanelOpener'
 import { RatingPill } from '../series/RatingPill'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { IconArchiveOff, IconCheck, IconFileOff, IconTrash, IconX } from '../../lib/icons'
+import { IconArchiveOff, IconCheck, IconFileOff, IconTrash, IconTrashX, IconX } from '../../lib/icons'
 import { useArchivePreview, useChapters } from '../../api/hooks'
 import { useSeriesReadProgress } from '../../api/reader'
 import type { SeriesDto } from '../../api/types'
@@ -68,6 +68,7 @@ const ArchivedRow = memo(function ArchivedRow({
       className="archived-row"
       data-series-id={series.id}
       data-selected={selected || undefined}
+      data-select-mode={selectMode || undefined}
       onClick={selectMode ? (e) => onToggle(series.id, e.shiftKey) : undefined}
     >
       {selectMode && (
@@ -128,17 +129,16 @@ const ArchivedRow = memo(function ArchivedRow({
           )}
         />
         {score && !selectMode ? (
-          <Tooltip label={t`Clear rating`} withArrow>
-            <ActionIcon
-              size="xs"
-              variant="subtle"
-              color="var(--neutral)"
-              onClick={() => onRate(series.id, null)}
-              aria-label={t`Clear rating of ${displayTitle}`}
-            >
-              <IconX size={12} />
-            </ActionIcon>
-          </Tooltip>
+          <ActionIcon
+            size="xs"
+            variant="subtle"
+            color="var(--neutral)"
+            onClick={() => onRate(series.id, null)}
+            aria-label={t`Clear rating of ${displayTitle}`}
+            data-tip={t`Clear rating`}
+          >
+            <IconX size={12} />
+          </ActionIcon>
         ) : null}
       </div>
       <div className="archived-row-date tnum">{date && t({ message: `Archived ${date}`, context: 'series' })}</div>
@@ -160,45 +160,44 @@ const ArchivedRow = memo(function ArchivedRow({
           ) : null}
         </div>
       </div>
-      {!selectMode && (
-        <div className="archived-row-actions">
-          {canRestore && (
-            <Button
-              size="compact-sm"
-              variant="default"
-              leftSection={<IconArchiveOff size={16} />}
-              aria-label={t`Restore ${displayTitle}`}
-              onClick={() => onAction('restore', series)}
-            >
-              <Trans context="series">Restore</Trans>
-            </Button>
-          )}
-          {canRemoveFiles && kept && (
-            <Button
-              size="compact-sm"
+      {/* Kept mounted in select mode so its width holds the columns in place; the CSS hides it. */}
+      <div className="archived-row-actions" aria-hidden={selectMode || undefined}>
+        {canRestore && (
+          <Button
+            size="compact-sm"
+            variant="default"
+            leftSection={<IconArchiveOff size={16} />}
+            aria-label={t`Restore ${displayTitle}`}
+            onClick={() => onAction('restore', series)}
+          >
+            <Trans context="series">Restore</Trans>
+          </Button>
+        )}
+        {canRemoveFiles && kept && (
+          <Button
+            size="compact-sm"
+            variant="subtle"
+            color="var(--danger)"
+            leftSection={<IconTrashX size={16} />}
+            aria-label={t`Delete files for ${displayTitle}`}
+            onClick={() => onAction('removeFiles', series)}
+          >
+            <Trans>Delete files</Trans>
+          </Button>
+        )}
+        {canDelete && (
+          <Tooltip label={t`Delete series`} withArrow>
+            <ActionIcon
               variant="subtle"
               color="var(--danger)"
-              leftSection={<IconFileOff size={16} />}
-              aria-label={t`Delete files for ${displayTitle}`}
-              onClick={() => onAction('removeFiles', series)}
+              aria-label={t`Delete ${displayTitle}`}
+              onClick={() => onAction('delete', series)}
             >
-              <Trans>Delete files</Trans>
-            </Button>
-          )}
-          {canDelete && (
-            <Tooltip label={t`Delete series`} withArrow>
-              <ActionIcon
-                variant="subtle"
-                color="var(--danger)"
-                aria-label={t`Delete ${displayTitle}`}
-                onClick={() => onAction('delete', series)}
-              >
-                <IconTrash size={16} />
-              </ActionIcon>
-            </Tooltip>
-          )}
-        </div>
-      )}
+              <IconTrash size={16} />
+            </ActionIcon>
+          </Tooltip>
+        )}
+      </div>
     </div>
   )
 })

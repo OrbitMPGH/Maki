@@ -478,22 +478,25 @@ export function RelinkFilesModal({
                       size="xs"
                       label={<Plural value={emptied} one="Keep that file" other="Keep those # files" />}
                     />
-                    <Tooltip label={t`Deleting files needs the Delete series permission`} disabled={canDelete} withArrow>
-                      <Radio
-                        value="delete"
-                        size="xs"
-                        disabled={!canDelete}
-                        label={
-                          <>
-                            <Trans>Delete them, free {emptiedSize}</Trans>{' '}
-                            <Text span size="xs" c="var(--ink-3)">
-                              <Trans>(cannot be undone)</Trans>
-                            </Text>
-                          </>
-                        }
-                      />
-                    </Tooltip>
+                    <Radio
+                      value="delete"
+                      size="xs"
+                      disabled={!canDelete}
+                      label={
+                        <>
+                          <Trans>Delete them, free {emptiedSize}</Trans>{' '}
+                          <Text span size="xs" c="var(--ink-3)">
+                            <Trans>(cannot be undone)</Trans>
+                          </Text>
+                        </>
+                      }
+                    />
                   </Group>
+                  {!canDelete && (
+                    <Text size="xs" c="var(--ink-3)" mt={6}>
+                      <Trans>Deleting files needs the Delete series permission.</Trans>
+                    </Text>
+                  )}
                 </Radio.Group>
               )}
             </Stack>

@@ -3439,11 +3439,6 @@ msgstr "{reason}: {detail}"
 msgid "{reasonCount, plural, one {{reason}, like # series you've read.} other {{reason}, like # series you've read.}}"
 msgstr "{reasonCount, plural, one {{reason}, como # série que você leu.} many {{reason}, como # séries que você leu.} other {{reason}, como # séries que você leu.}}"
 
-#: src/components/series/UpgradeNowResultModal.tsx
-#, fuzzy
-msgid "{reasonText} - {measurement}"
-msgstr "{reasonText} - {measurement}"
-
 #: src/components/EditChaptersModal.tsx
 #, fuzzy
 msgid "{refused, plural, one {# of these would land on a chapter it can't be merged into.} other {# of these would land on chapters they can't be merged into.}}"
@@ -8824,6 +8819,10 @@ msgstr "Alterar teclas"
 msgid "Change linked chapters"
 msgstr "Alterar capítulos vinculados"
 
+#: src/components/SeriesFilesSection.tsx
+msgid "Change linked chapters of {fileName}"
+msgstr ""
+
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
 msgid "Change own content rating"
@@ -10408,9 +10407,8 @@ msgid "Converted page"
 msgstr "Página convertida"
 
 #: src/components/series/UndoConversionModal.tsx
-#, fuzzy
-msgid "Converted with {list}."
-msgstr "Convertido com {list}."
+msgid "Converted with"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -11884,9 +11882,8 @@ msgid "Deleting"
 msgstr "Excluindo"
 
 #: src/components/RelinkFilesModal.tsx
-#, fuzzy
-msgid "Deleting files needs the Delete series permission"
-msgstr "Excluir arquivos exige a permissão Excluir séries"
+msgid "Deleting files needs the Delete series permission."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -13960,11 +13957,6 @@ msgstr "Preenche conforme você lê."
 #, fuzzy
 msgid "Film / OVA"
 msgstr "Filme / OVA"
-
-#: src/components/LinkFileToChaptersModal.tsx
-#, fuzzy
-msgid "Filter by chapter number or title"
-msgstr "Filtrar por número ou título do capítulo"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -17485,13 +17477,7 @@ msgstr "Vincular por URL"
 msgid "Link chapters"
 msgstr "Vincular capítulos"
 
-#: src/components/SeriesFilesSection.tsx
-#, fuzzy
-msgid "Link chapters to {fileName}"
-msgstr "Vincular capítulos a {fileName}"
-
 #: src/components/LinkFileToChaptersModal.tsx
-#: src/components/SeriesFilesSection.tsx
 #, fuzzy
 msgid "Link chapters to this file"
 msgstr "Vincular capítulos a este arquivo"
@@ -23332,6 +23318,10 @@ msgstr "Celulares e outros computadores podem abrir o Maki no endereço deste co
 msgid "Phones and other computers can open Maki at this computer's address, port {port}. Off means only this computer can."
 msgstr "Celulares e outros computadores podem abrir o Maki no endereço deste computador, porta {port}. Desativado significa que só este computador pode."
 
+#: src/components/series/CoverPicker.tsx
+msgid "Pick a chapter"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Pick a chapter language first"
@@ -28590,11 +28580,6 @@ msgstr "Definido por outro usuário"
 #, fuzzy
 msgid "Set by hand"
 msgstr "Definido manualmente"
-
-#: src/components/series/EditMetadataModal.tsx
-#, fuzzy
-msgid "Set by hand."
-msgstr "Definido à mão."
 
 #: src/components/series/MetadataLock.tsx
 #, fuzzy

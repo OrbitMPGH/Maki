@@ -66,7 +66,10 @@ export const PlanFails: Story = {
 export const ReaderCannotDeleteLeftovers: Story = {
   parameters: { auth: 'reader', msw: seriesMsw() },
   play: async ({ canvasElement }) => {
-    await dialogOf(canvasElement)
+    const dialog = await dialogOf(canvasElement)
+    await expect(await within(dialog).findByRole('radio', { name: /^Delete them, free/ })).toBeDisabled()
+    // Said in the dialog, not only in a tip on a control touch cannot hover.
+    await expect(within(dialog).getByText('Deleting files needs the Delete series permission.')).toBeVisible()
   },
 }
 

@@ -3440,11 +3440,6 @@ msgstr "{reason}：{detail}"
 msgid "{reasonCount, plural, one {{reason}, like # series you've read.} other {{reason}, like # series you've read.}}"
 msgstr "{reasonCount, plural, other {{reason}，因为你读过 # 个相似的系列。}}"
 
-#: src/components/series/UpgradeNowResultModal.tsx
-#, fuzzy
-msgid "{reasonText} - {measurement}"
-msgstr "{reasonText} - {measurement}"
-
 #: src/components/EditChaptersModal.tsx
 #, fuzzy
 msgid "{refused, plural, one {# of these would land on a chapter it can't be merged into.} other {# of these would land on chapters they can't be merged into.}}"
@@ -8703,6 +8698,10 @@ msgstr "更改按键"
 msgid "Change linked chapters"
 msgstr "更改关联的章节"
 
+#: src/components/SeriesFilesSection.tsx
+msgid "Change linked chapters of {fileName}"
+msgstr ""
+
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
 msgid "Change own content rating"
@@ -10276,9 +10275,8 @@ msgid "Converted page"
 msgstr "转换后的页面"
 
 #: src/components/series/UndoConversionModal.tsx
-#, fuzzy
-msgid "Converted with {list}."
-msgstr "已使用 {list} 转换。"
+msgid "Converted with"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -11752,9 +11750,8 @@ msgid "Deleting"
 msgstr "正在删除"
 
 #: src/components/RelinkFilesModal.tsx
-#, fuzzy
-msgid "Deleting files needs the Delete series permission"
-msgstr "删除文件需要“删除系列”权限"
+msgid "Deleting files needs the Delete series permission."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -13826,11 +13823,6 @@ msgstr "随着阅读逐渐完善。"
 #, fuzzy
 msgid "Film / OVA"
 msgstr "电影 / OVA"
-
-#: src/components/LinkFileToChaptersModal.tsx
-#, fuzzy
-msgid "Filter by chapter number or title"
-msgstr "按章节编号或标题筛选"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -17338,13 +17330,7 @@ msgstr "通过网址关联"
 msgid "Link chapters"
 msgstr "关联章节"
 
-#: src/components/SeriesFilesSection.tsx
-#, fuzzy
-msgid "Link chapters to {fileName}"
-msgstr "将章节关联到 {fileName}"
-
 #: src/components/LinkFileToChaptersModal.tsx
-#: src/components/SeriesFilesSection.tsx
 #, fuzzy
 msgid "Link chapters to this file"
 msgstr "将章节关联到此文件"
@@ -23176,6 +23162,10 @@ msgstr "手机和其他电脑可以通过本机地址的 {port} 端口打开 Mak
 msgid "Phones and other computers can open Maki at this computer's address, port {port}. Off means only this computer can."
 msgstr "手机和其他电脑可以通过本机地址的 {port} 端口打开 Maki。关闭后，只有本机可以访问。"
 
+#: src/components/series/CoverPicker.tsx
+msgid "Pick a chapter"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Pick a chapter language first"
@@ -28424,11 +28414,6 @@ msgstr "由其他用户设置"
 #, fuzzy
 msgid "Set by hand"
 msgstr "手动设置"
-
-#: src/components/series/EditMetadataModal.tsx
-#, fuzzy
-msgid "Set by hand."
-msgstr "手动设置。"
 
 #: src/components/series/MetadataLock.tsx
 #, fuzzy

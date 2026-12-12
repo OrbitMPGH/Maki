@@ -58,7 +58,7 @@ export function SeriesTorrentDownloads({
                   <Text size="sm" fw={600} lineClamp={2} style={{ wordBreak: 'break-word' }}>
                     {q.releaseTitle}
                   </Text>
-                  <Group gap="xs" wrap="nowrap">
+                  <Group gap="xs" wrap="wrap">
                     <StatusDot tone={toneStem} live={isQueueActive(q.status)}>
                       {renderLabel(visual.label)}
                     </StatusDot>
@@ -67,7 +67,7 @@ export function SeriesTorrentDownloads({
                         <Progress
                           value={percent}
                           animated
-                          style={{ flex: 1, maxWidth: 240 }}
+                          style={{ flex: 1, minWidth: 80, maxWidth: 240 }}
                           aria-label={t`Download progress`}
                         />
                         <Text size="xs" c="var(--ink-3)" className="tnum">

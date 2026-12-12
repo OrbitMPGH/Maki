@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Checkbox, Group, SegmentedControl, Stack, Text, Textarea } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { MAX_NOTE_LENGTH, type NoteVisibility } from '../../api/notes'
+import { Note } from '../ui/Note'
 
 export interface ComposerValues {
   body: string
@@ -145,9 +146,11 @@ export default function NoteComposer({
             )}
           </Text>
           {visibility === 'shared' && incognito && (
-            <Text size="xs" c="var(--warn)" mt={4}>
-              <Trans>This series is incognito. A shared note tells everyone you read this chapter.</Trans>
-            </Text>
+            <div style={{ marginTop: 4 }}>
+              <Note tone="warn">
+                <Trans>This series is incognito. A shared note tells everyone you read this chapter.</Trans>
+              </Note>
+            </div>
           )}
           {visibility === 'shared' && !hasDisplayName && (
             <Text size="xs" c="var(--ink-3)" mt={4}>
