@@ -34,12 +34,15 @@ export function SeriesPreviewReader({
   coverUrl,
   seriesType,
   onClose,
+  onBackToSeries = onClose,
 }: {
   providerId: string
   title: string
   coverUrl: string | null
   seriesType: string | null
   onClose: () => void
+  /** The "Back to the series" buttons. Callers opened from a list, not the series modal, open the series here. */
+  onBackToSeries?: () => void
 }) {
   const { t } = useLingui()
   const { data: preview, error: lostError } = useSeriesPreview(providerId, true)
@@ -64,6 +67,8 @@ export function SeriesPreviewReader({
     const gap = ready.indexOf(false)
     return gap === -1 ? ready.length : gap
   }, [preview?.ready])
+  // The fetching notes count every page that has arrived, gaps included.
+  const arrivedCount = useMemo(() => (preview?.ready ?? []).filter(Boolean).length, [preview?.ready])
   const complete = pageCount > 0 && readyCount === pageCount
 
   const [urls, setUrls] = useState<string[]>([])
@@ -183,7 +188,7 @@ export function SeriesPreviewReader({
   const source = preview?.sourceDisplayName
   const chapterLabel = preview?.chapterLabel
   const pageNumber = page + 1
-  const readyPages = readyCount
+  const readyPages = arrivedCount
 
   const chapterName = chapterLabel ? t`Chapter ${chapterLabel}` : t`First chapter`
   const label = `${title}: ${chapterName}`
@@ -205,7 +210,7 @@ export function SeriesPreviewReader({
           <Text c="var(--reader-ink-2)" ta="center" className="reader-ground-text">
             {failure}
           </Text>
-          <Button variant="light" onClick={onClose} leftSection={<IconArrowLeft size={16} />}>
+          <Button variant="light" onClick={onBackToSeries} leftSection={<IconArrowLeft size={16} />}>
             <Trans>Back to the series</Trans>
           </Button>
         </Stack>
@@ -234,7 +239,7 @@ export function SeriesPreviewReader({
               <Trans>Go back to the series to add or request it.</Trans>
             </span>
             <Group gap="xs" mt="md">
-              <Button onClick={onClose} leftSection={<IconArrowLeft size={16} />}>
+              <Button onClick={onBackToSeries} leftSection={<IconArrowLeft size={16} />}>
                 <Trans>Back to the series</Trans>
               </Button>
               <Button variant="subtle" color="var(--neutral)" className="reader-end-quiet" onClick={() => setAtEnd(false)}>

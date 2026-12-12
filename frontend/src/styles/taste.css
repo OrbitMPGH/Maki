@@ -899,6 +899,7 @@ a:focus-visible > .taste-cover {
   margin-bottom: 12px;
 }
 .taste-stage .taste-stage-sub {
+  flex-wrap: wrap;
   align-items: baseline;
   margin: var(--mantine-spacing-lg) 0 6px;
 }

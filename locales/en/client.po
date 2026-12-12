@@ -51,6 +51,10 @@ msgstr "(blank when unset)"
 msgid "(cannot be undone)"
 msgstr "(cannot be undone)"
 
+#: src/pages/CreatorPage.tsx
+msgid "(works listed below)"
+msgstr "(works listed below)"
+
 #. placeholder {0}: history.convertedFiles
 #. placeholder {1}: history.restorableFiles
 #. placeholder {2}: history.restorableFiles
@@ -2674,10 +2678,9 @@ msgstr "{pendingFiles, plural, one {# file has not been checked. Choose a format
 msgid "{pendingFiles, plural, one {Converting, # file left to check.} other {Converting, # files left to check.}}"
 msgstr "{pendingFiles, plural, one {Converting, # file left to check.} other {Converting, # files left to check.}}"
 
-#. placeholder {0}: facet.name
 #: src/components/discover/DiscoverTasteStrip.tsx
-msgid "{percent}% of your series carry {0}"
-msgstr "{percent}% of your series carry {0}"
+msgid "{percent}% of your series carry {tag}"
+msgstr "{percent}% of your series carry {tag}"
 
 #: src/pages/stats/sections/RhythmSection.tsx
 msgid "{perSitting} ch. per sitting"

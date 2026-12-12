@@ -60,6 +60,10 @@ msgstr "（未設定時は空白）"
 msgid "(cannot be undone)"
 msgstr "（元に戻せません）"
 
+#: src/pages/CreatorPage.tsx
+msgid "(works listed below)"
+msgstr ""
+
 #. placeholder {0}: history.convertedFiles
 #. placeholder {1}: history.restorableFiles
 #. placeholder {2}: history.restorableFiles
@@ -3232,9 +3236,8 @@ msgstr "{pendingFiles, plural, other {#件のファイルはまだ確認され�
 msgid "{pendingFiles, plural, one {Converting, # file left to check.} other {Converting, # files left to check.}}"
 msgstr "{pendingFiles, plural, other {変換中、確認待ちのファイルが#件あります。}}"
 
-#. placeholder {0}: facet.name
 #: src/components/discover/DiscoverTasteStrip.tsx
-msgid "{percent}% of your series carry {0}"
+msgid "{percent}% of your series carry {tag}"
 msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
@@ -9697,8 +9700,9 @@ msgid "Closer to the original"
 msgstr "元の画像に近い"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Closest"
-msgstr ""
+msgstr "最も近い"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -14473,8 +14477,9 @@ msgid "Gay manga about muscular, masculine men, usually made by and for gay men.
 msgstr ""
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Gems"
-msgstr ""
+msgstr "ジェム"
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -17481,8 +17486,9 @@ msgid "Loading chapters…"
 msgstr "章を読み込み中…"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Loading search by meaning, title matches for now"
-msgstr ""
+msgstr "意味による検索を読み込み中です。それまではタイトルの一致で検索します"
 
 #: src/components/pageconversion/CompareView.tsx
 #, fuzzy
@@ -21728,8 +21734,9 @@ msgid "Numbering clashes with {names}"
 msgstr "番号が{names}と重複しています"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Obscure"
-msgstr ""
+msgstr "知名度が低い"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
@@ -23370,8 +23377,9 @@ msgid "Polish"
 msgstr "ポーランド語"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Popular"
-msgstr ""
+msgstr "人気"
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -27587,8 +27595,9 @@ msgid "Search by chapter number or title"
 msgstr "章番号またはタイトルで検索"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Search by meaning is being set up, title matches for now"
-msgstr ""
+msgstr "意味による検索を準備中です。それまではタイトルの一致で検索します"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
@@ -28957,8 +28966,9 @@ msgid "Showing {shownQueueCount} of {totalQueueCount} queued items. The rest are
 msgstr "キュー済み{totalQueueCount}件中{shownQueueCount}件を表示しています。残りもキューに入ってダウンロードされますが、ここには一覧表示されません。"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Showing results for <0>{corrected}</0>"
-msgstr ""
+msgstr "<0>{corrected}</0>の検索結果を表示"
 
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
@@ -32331,16 +32341,19 @@ msgid "Title language"
 msgstr "タイトルの言語"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, an admin can set up search by meaning"
-msgstr ""
+msgstr "タイトルの一致のみ。管理者が意味による検索を設定できます"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, search by meaning is off"
-msgstr ""
+msgstr "タイトルの一致のみ。意味による検索はオフです"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, search by meaning needs its index"
-msgstr ""
+msgstr "タイトルの一致のみ。意味による検索には索引が必要です"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy

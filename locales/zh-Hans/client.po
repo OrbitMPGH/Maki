@@ -60,6 +60,10 @@ msgstr "（未设置时留空）"
 msgid "(cannot be undone)"
 msgstr "（无法撤销）"
 
+#: src/pages/CreatorPage.tsx
+msgid "(works listed below)"
+msgstr ""
+
 #. placeholder {0}: history.convertedFiles
 #. placeholder {1}: history.restorableFiles
 #. placeholder {2}: history.restorableFiles
@@ -3232,9 +3236,8 @@ msgstr "{pendingFiles, plural, other {# 个文件尚未检查。请选择格式�
 msgid "{pendingFiles, plural, one {Converting, # file left to check.} other {Converting, # files left to check.}}"
 msgstr "{pendingFiles, plural, other {正在转换，还剩 # 个文件未检查。}}"
 
-#. placeholder {0}: facet.name
 #: src/components/discover/DiscoverTasteStrip.tsx
-msgid "{percent}% of your series carry {0}"
+msgid "{percent}% of your series carry {tag}"
 msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
@@ -9697,8 +9700,9 @@ msgid "Closer to the original"
 msgstr "更接近原图"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Closest"
-msgstr ""
+msgstr "最接近"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -14473,8 +14477,9 @@ msgid "Gay manga about muscular, masculine men, usually made by and for gay men.
 msgstr ""
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Gems"
-msgstr ""
+msgstr "宝藏"
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -17481,8 +17486,9 @@ msgid "Loading chapters…"
 msgstr "正在加载章节…"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Loading search by meaning, title matches for now"
-msgstr ""
+msgstr "正在加载按含义搜索，目前仅按标题匹配"
 
 #: src/components/pageconversion/CompareView.tsx
 #, fuzzy
@@ -21728,8 +21734,9 @@ msgid "Numbering clashes with {names}"
 msgstr "章节编号与 {names} 冲突"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Obscure"
-msgstr ""
+msgstr "冷门"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
@@ -23370,8 +23377,9 @@ msgid "Polish"
 msgstr "波兰语"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Popular"
-msgstr ""
+msgstr "热门"
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -27587,8 +27595,9 @@ msgid "Search by chapter number or title"
 msgstr "按章节编号或标题搜索"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Search by meaning is being set up, title matches for now"
-msgstr ""
+msgstr "按含义搜索正在设置中，目前仅按标题匹配"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
@@ -28957,8 +28966,9 @@ msgid "Showing {shownQueueCount} of {totalQueueCount} queued items. The rest are
 msgstr "显示 {shownQueueCount}/{totalQueueCount} 个排队项目。其余项目仍在队列中并会下载，只是未列在这里。"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Showing results for <0>{corrected}</0>"
-msgstr ""
+msgstr "显示 <0>{corrected}</0> 的结果"
 
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
@@ -32332,16 +32342,19 @@ msgid "Title language"
 msgstr "标题语言"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, an admin can set up search by meaning"
-msgstr ""
+msgstr "仅按标题匹配，管理员可以设置按含义搜索"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, search by meaning is off"
-msgstr ""
+msgstr "仅按标题匹配，按含义搜索已关闭"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, search by meaning needs its index"
-msgstr ""
+msgstr "仅按标题匹配，按含义搜索需要先建立索引"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy

@@ -60,6 +60,10 @@ msgstr "(puste, gdy nieustawione)"
 msgid "(cannot be undone)"
 msgstr "(nie można cofnąć)"
 
+#: src/pages/CreatorPage.tsx
+msgid "(works listed below)"
+msgstr ""
+
 #. placeholder {0}: history.convertedFiles
 #. placeholder {1}: history.restorableFiles
 #. placeholder {2}: history.restorableFiles
@@ -3231,9 +3235,8 @@ msgstr "{pendingFiles, plural, one {# plik nie został sprawdzony. Wybierz forma
 msgid "{pendingFiles, plural, one {Converting, # file left to check.} other {Converting, # files left to check.}}"
 msgstr "{pendingFiles, plural, one {Konwertowanie, zostało # plik do sprawdzenia.} few {Konwertowanie, zostały # pliki do sprawdzenia.} many {Konwertowanie, zostało # plików do sprawdzenia.} other {Konwertowanie, zostało # pliku do sprawdzenia.}}"
 
-#. placeholder {0}: facet.name
 #: src/components/discover/DiscoverTasteStrip.tsx
-msgid "{percent}% of your series carry {0}"
+msgid "{percent}% of your series carry {tag}"
 msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
@@ -9826,8 +9829,9 @@ msgid "Closer to the original"
 msgstr "Bliżej oryginału"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Closest"
-msgstr ""
+msgstr "Najbliższe"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -14609,8 +14613,9 @@ msgid "Gay manga about muscular, masculine men, usually made by and for gay men.
 msgstr "Gejowska manga o muskularnych, męskich mężczyznach, zwykle tworzona przez gejów i dla nich. Słowo oznacza różę."
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Gems"
-msgstr ""
+msgstr "Perełki"
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -17629,8 +17634,9 @@ msgid "Loading chapters…"
 msgstr "Wczytywanie rozdziałów…"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Loading search by meaning, title matches for now"
-msgstr ""
+msgstr "Wczytywanie wyszukiwania po znaczeniu, na razie dopasowania tytułów"
 
 #: src/components/pageconversion/CompareView.tsx
 #, fuzzy
@@ -21883,8 +21889,9 @@ msgid "Numbering clashes with {names}"
 msgstr "Numeracja koliduje z: {names}"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Obscure"
-msgstr ""
+msgstr "Mało znane"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
@@ -23526,8 +23533,9 @@ msgid "Polish"
 msgstr "Polski"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Popular"
-msgstr ""
+msgstr "Popularne"
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -27751,8 +27759,9 @@ msgid "Search by chapter number or title"
 msgstr "Szukaj po numerze rozdziału lub tytule"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Search by meaning is being set up, title matches for now"
-msgstr ""
+msgstr "Wyszukiwanie po znaczeniu jest konfigurowane, na razie dopasowania tytułów"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
@@ -29130,8 +29139,9 @@ msgid "Showing {shownQueueCount} of {totalQueueCount} queued items. The rest are
 msgstr "Wyświetlono {shownQueueCount} z {totalQueueCount} elementów w kolejce. Pozostałe nadal czekają w kolejce i zostaną pobrane, po prostu nie są tu wyświetlone."
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Showing results for <0>{corrected}</0>"
-msgstr ""
+msgstr "Pokazano wyniki dla <0>{corrected}</0>"
 
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
@@ -32540,16 +32550,19 @@ msgid "Title language"
 msgstr "Język tytułu"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, an admin can set up search by meaning"
-msgstr ""
+msgstr "Tylko dopasowanie tytułu, administrator może skonfigurować wyszukiwanie po znaczeniu"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, search by meaning is off"
-msgstr ""
+msgstr "Tylko dopasowanie tytułu, wyszukiwanie po znaczeniu jest wyłączone"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, search by meaning needs its index"
-msgstr ""
+msgstr "Tylko dopasowanie tytułu, wyszukiwanie po znaczeniu wymaga swojego indeksu"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy

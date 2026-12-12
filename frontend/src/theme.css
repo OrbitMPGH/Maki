@@ -6547,6 +6547,10 @@ button.tag-chip.site-chip:hover {
 .filter-bar[data-no-count] .filter-bar-row {
   flex-basis: 0;
 }
+/* A long value ellipsizes inside the row instead of running under the end icons. */
+.filter-bar-row > .filter-bar-button {
+  max-width: 100%;
+}
 .filter-bar-divider {
   flex: none;
   width: 1px;
@@ -6605,6 +6609,7 @@ button.tag-chip.site-chip:hover {
   transform: rotate(180deg);
 }
 .filter-bar-button-value {
+  min-width: 0;
   max-width: 18rem;
   overflow: hidden;
   text-overflow: ellipsis;

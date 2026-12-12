@@ -60,6 +60,10 @@ msgstr "(ayarlanmadığında boş)"
 msgid "(cannot be undone)"
 msgstr "(geri alınamaz)"
 
+#: src/pages/CreatorPage.tsx
+msgid "(works listed below)"
+msgstr ""
+
 #. placeholder {0}: history.convertedFiles
 #. placeholder {1}: history.restorableFiles
 #. placeholder {2}: history.restorableFiles
@@ -3231,9 +3235,8 @@ msgstr "{pendingFiles, plural, one {# dosya henüz kontrol edilmedi. Dönüştü
 msgid "{pendingFiles, plural, one {Converting, # file left to check.} other {Converting, # files left to check.}}"
 msgstr "{pendingFiles, plural, one {Dönüştürülüyor, kontrol edilecek # dosya kaldı.} other {Dönüştürülüyor, kontrol edilecek # dosya kaldı.}}"
 
-#. placeholder {0}: facet.name
 #: src/components/discover/DiscoverTasteStrip.tsx
-msgid "{percent}% of your series carry {0}"
+msgid "{percent}% of your series carry {tag}"
 msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
@@ -9827,8 +9830,9 @@ msgid "Closer to the original"
 msgstr "Orijinale daha yakın"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Closest"
-msgstr ""
+msgstr "En yakın"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -14610,8 +14614,9 @@ msgid "Gay manga about muscular, masculine men, usually made by and for gay men.
 msgstr "Genellikle gay erkekler tarafından ve onlar için yapılan, kaslı ve erkeksi erkekler hakkında gay manga. Sözcük gül anlamına gelir."
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Gems"
-msgstr ""
+msgstr "Cevherler"
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -17631,8 +17636,9 @@ msgid "Loading chapters…"
 msgstr "Bölümler yükleniyor…"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Loading search by meaning, title matches for now"
-msgstr ""
+msgstr "Anlama göre arama yükleniyor, şimdilik yalnızca başlık eşleşmeleri"
 
 #: src/components/pageconversion/CompareView.tsx
 #, fuzzy
@@ -21885,8 +21891,9 @@ msgid "Numbering clashes with {names}"
 msgstr "Numaralandırma {names} ile çakışıyor"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Obscure"
-msgstr ""
+msgstr "Bilinmeyen"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
@@ -23528,8 +23535,9 @@ msgid "Polish"
 msgstr "Lehçe"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Popular"
-msgstr ""
+msgstr "Popüler"
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -27753,8 +27761,9 @@ msgid "Search by chapter number or title"
 msgstr "Bölüm numarasına veya başlığa göre ara"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Search by meaning is being set up, title matches for now"
-msgstr ""
+msgstr "Anlama göre arama kuruluyor, şimdilik yalnızca başlık eşleşmeleri"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
@@ -29132,8 +29141,9 @@ msgid "Showing {shownQueueCount} of {totalQueueCount} queued items. The rest are
 msgstr "{totalQueueCount} kuyruktaki öğeden {shownQueueCount} tanesi gösteriliyor. Kalanlar hâlâ kuyrukta ve indirilecek, sadece burada listelenmiyorlar."
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Showing results for <0>{corrected}</0>"
-msgstr ""
+msgstr "<0>{corrected}</0> için sonuçlar gösteriliyor"
 
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
@@ -32542,16 +32552,19 @@ msgid "Title language"
 msgstr "Başlık dili"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, an admin can set up search by meaning"
-msgstr ""
+msgstr "Yalnızca başlık eşleşmesi, bir yönetici anlama göre aramayı kurabilir"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, search by meaning is off"
-msgstr ""
+msgstr "Yalnızca başlık eşleşmesi, anlama göre arama kapalı"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, search by meaning needs its index"
-msgstr ""
+msgstr "Yalnızca başlık eşleşmesi, anlama göre arama dizinine ihtiyaç duyuyor"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy

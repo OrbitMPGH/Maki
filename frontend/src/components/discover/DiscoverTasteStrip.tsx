@@ -32,7 +32,8 @@ export function DiscoverTasteStrip() {
       <div className="discover-taste-chips">
         {facets.map((facet) => {
           const percent = seriesCount > 0 ? Math.round((facet.support / seriesCount) * 100) : 0
-          const share = t`${percent}% of your series carry ${facet.name}`
+          const tag = facet.name
+          const share = t`${percent}% of your series carry ${tag}`
           return (
             <span key={facet.name} className="discover-taste-chip" data-tip={share}>
               <b aria-hidden>{facet.name}</b>

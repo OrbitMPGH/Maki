@@ -60,6 +60,10 @@ msgstr "(пусто, если не задано)"
 msgid "(cannot be undone)"
 msgstr "(действие нельзя отменить)"
 
+#: src/pages/CreatorPage.tsx
+msgid "(works listed below)"
+msgstr ""
+
 #. placeholder {0}: history.convertedFiles
 #. placeholder {1}: history.restorableFiles
 #. placeholder {2}: history.restorableFiles
@@ -3231,9 +3235,8 @@ msgstr "{pendingFiles, plural, one {# файл ещё не проверен. В�
 msgid "{pendingFiles, plural, one {Converting, # file left to check.} other {Converting, # files left to check.}}"
 msgstr "{pendingFiles, plural, one {Преобразование, осталось проверить # файл.} few {Преобразование, осталось проверить # файла.} many {Преобразование, осталось проверить # файлов.} other {Преобразование, осталось проверить # файла.}}"
 
-#. placeholder {0}: facet.name
 #: src/components/discover/DiscoverTasteStrip.tsx
-msgid "{percent}% of your series carry {0}"
+msgid "{percent}% of your series carry {tag}"
 msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
@@ -9827,8 +9830,9 @@ msgid "Closer to the original"
 msgstr "Ближе к оригиналу"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Closest"
-msgstr ""
+msgstr "Ближайшие"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -14610,8 +14614,9 @@ msgid "Gay manga about muscular, masculine men, usually made by and for gay men.
 msgstr "Манга для геев о мускулистых, мужественных мужчинах, обычно создаваемая геями и для геев. Слово означает «роза»."
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Gems"
-msgstr ""
+msgstr "Скрытые жемчужины"
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -17631,8 +17636,9 @@ msgid "Loading chapters…"
 msgstr "Загрузка глав…"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Loading search by meaning, title matches for now"
-msgstr ""
+msgstr "Загружается поиск по смыслу, пока только совпадения по названию"
 
 #: src/components/pageconversion/CompareView.tsx
 #, fuzzy
@@ -21885,8 +21891,9 @@ msgid "Numbering clashes with {names}"
 msgstr "Нумерация конфликтует с {names}"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Obscure"
-msgstr ""
+msgstr "Неизвестные"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
@@ -23528,8 +23535,9 @@ msgid "Polish"
 msgstr "Польский"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Popular"
-msgstr ""
+msgstr "Популярные"
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -27753,8 +27761,9 @@ msgid "Search by chapter number or title"
 msgstr "Поиск по номеру или названию главы"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Search by meaning is being set up, title matches for now"
-msgstr ""
+msgstr "Поиск по смыслу настраивается, пока только совпадения по названию"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
@@ -29132,8 +29141,9 @@ msgid "Showing {shownQueueCount} of {totalQueueCount} queued items. The rest are
 msgstr "Показано {shownQueueCount} из {totalQueueCount} элементов в очереди. Остальные всё ещё в очереди и будут загружены, просто не перечислены здесь."
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Showing results for <0>{corrected}</0>"
-msgstr ""
+msgstr "Показаны результаты для <0>{corrected}</0>"
 
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
@@ -32542,16 +32552,19 @@ msgid "Title language"
 msgstr "Язык названий"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, an admin can set up search by meaning"
-msgstr ""
+msgstr "Только совпадение по названию, администратор может настроить поиск по смыслу"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, search by meaning is off"
-msgstr ""
+msgstr "Только совпадение по названию, поиск по смыслу выключен"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, search by meaning needs its index"
-msgstr ""
+msgstr "Только совпадение по названию, для поиска по смыслу нужен его индекс"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy

@@ -703,6 +703,10 @@ export function ShortlistTab() {
           coverUrl={heroCoverUrl(previewItem)}
           seriesType={preview?.type ?? null}
           onClose={() => setPreview(null)}
+          onBackToSeries={() => {
+            setDetailItem(previewItem)
+            setPreview(null)
+          }}
         />
       )}
     </Stack>

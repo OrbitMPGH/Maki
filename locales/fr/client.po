@@ -60,6 +60,10 @@ msgstr "(vide si non défini)"
 msgid "(cannot be undone)"
 msgstr "(action irréversible)"
 
+#: src/pages/CreatorPage.tsx
+msgid "(works listed below)"
+msgstr ""
+
 #. placeholder {0}: history.convertedFiles
 #. placeholder {1}: history.restorableFiles
 #. placeholder {2}: history.restorableFiles
@@ -3232,9 +3236,8 @@ msgstr "{pendingFiles, plural, one {# fichier n'a pas été vérifié. Choisisse
 msgid "{pendingFiles, plural, one {Converting, # file left to check.} other {Converting, # files left to check.}}"
 msgstr "{pendingFiles, plural, one {Conversion en cours, # fichier restant à vérifier.} many {Conversion en cours, # fichiers restant à vérifier.} other {Conversion en cours, # fichiers restant à vérifier.}}"
 
-#. placeholder {0}: facet.name
 #: src/components/discover/DiscoverTasteStrip.tsx
-msgid "{percent}% of your series carry {0}"
+msgid "{percent}% of your series carry {tag}"
 msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
@@ -9827,8 +9830,9 @@ msgid "Closer to the original"
 msgstr "Plus proche de l'original"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Closest"
-msgstr ""
+msgstr "Le plus proche"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -14610,8 +14614,9 @@ msgid "Gay manga about muscular, masculine men, usually made by and for gay men.
 msgstr "Manga gay sur des hommes musclés et virils, généralement créés par des hommes gays et pour eux. Le mot signifie rose."
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Gems"
-msgstr ""
+msgstr "Trésors"
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -17631,8 +17636,9 @@ msgid "Loading chapters…"
 msgstr "Chargement des chapitres…"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Loading search by meaning, title matches for now"
-msgstr ""
+msgstr "Chargement de la recherche par sens, correspondances par titre pour l'instant"
 
 #: src/components/pageconversion/CompareView.tsx
 #, fuzzy
@@ -21885,8 +21891,9 @@ msgid "Numbering clashes with {names}"
 msgstr "La numérotation entre en conflit avec {names}"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Obscure"
-msgstr ""
+msgstr "Obscur"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
@@ -23528,8 +23535,9 @@ msgid "Polish"
 msgstr "Polonais"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Popular"
-msgstr ""
+msgstr "Populaires"
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -27753,8 +27761,9 @@ msgid "Search by chapter number or title"
 msgstr "Rechercher par numéro ou titre de chapitre"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Search by meaning is being set up, title matches for now"
-msgstr ""
+msgstr "La recherche par sens est en cours de configuration, correspondances par titre pour l'instant"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
@@ -29132,8 +29141,9 @@ msgid "Showing {shownQueueCount} of {totalQueueCount} queued items. The rest are
 msgstr "Affiche {shownQueueCount} des {totalQueueCount} éléments en file. Les autres sont toujours en file et seront téléchargés, ils ne sont simplement pas listés ici."
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Showing results for <0>{corrected}</0>"
-msgstr ""
+msgstr "Affichage des résultats pour <0>{corrected}</0>"
 
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
@@ -32542,16 +32552,19 @@ msgid "Title language"
 msgstr "Langue du titre"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, an admin can set up search by meaning"
-msgstr ""
+msgstr "Correspondance par titre uniquement, un administrateur peut configurer la recherche par sens"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, search by meaning is off"
-msgstr ""
+msgstr "Correspondance par titre uniquement, la recherche par sens est désactivée"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, search by meaning needs its index"
-msgstr ""
+msgstr "Correspondance par titre uniquement, la recherche par sens a besoin de son index"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy

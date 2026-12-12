@@ -60,6 +60,10 @@ msgstr "(leer, wenn nicht festgelegt)"
 msgid "(cannot be undone)"
 msgstr "(kann nicht rückgängig gemacht werden)"
 
+#: src/pages/CreatorPage.tsx
+msgid "(works listed below)"
+msgstr ""
+
 #. placeholder {0}: history.convertedFiles
 #. placeholder {1}: history.restorableFiles
 #. placeholder {2}: history.restorableFiles
@@ -3231,9 +3235,8 @@ msgstr "{pendingFiles, plural, one {# Datei wurde noch nicht geprüft. Wähle ei
 msgid "{pendingFiles, plural, one {Converting, # file left to check.} other {Converting, # files left to check.}}"
 msgstr "{pendingFiles, plural, one {Konvertierung läuft, # Datei noch zu prüfen.} other {Konvertierung läuft, # Dateien noch zu prüfen.}}"
 
-#. placeholder {0}: facet.name
 #: src/components/discover/DiscoverTasteStrip.tsx
-msgid "{percent}% of your series carry {0}"
+msgid "{percent}% of your series carry {tag}"
 msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
@@ -9826,8 +9829,9 @@ msgid "Closer to the original"
 msgstr "Näher am Original"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Closest"
-msgstr ""
+msgstr "Am ähnlichsten"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -14609,8 +14613,9 @@ msgid "Gay manga about muscular, masculine men, usually made by and for gay men.
 msgstr "Schwule Manga über muskulöse, maskuline Männer, meist von und für schwule Männer gemacht. Das Wort bedeutet Rose."
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Gems"
-msgstr ""
+msgstr "Perlen"
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -17630,8 +17635,9 @@ msgid "Loading chapters…"
 msgstr "Kapitel werden geladen…"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Loading search by meaning, title matches for now"
-msgstr ""
+msgstr "Suche nach Bedeutung wird geladen, vorerst nur Titeltreffer"
 
 #: src/components/pageconversion/CompareView.tsx
 #, fuzzy
@@ -21884,8 +21890,9 @@ msgid "Numbering clashes with {names}"
 msgstr "Nummerierung kollidiert mit {names}"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Obscure"
-msgstr ""
+msgstr "Obskur"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
@@ -23527,8 +23534,9 @@ msgid "Polish"
 msgstr "Polnisch"
 
 #: src/components/discover/RecommenderDials.tsx
+#, fuzzy
 msgid "Popular"
-msgstr ""
+msgstr "Beliebt"
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -27752,8 +27760,9 @@ msgid "Search by chapter number or title"
 msgstr "Nach Kapitelnummer oder Titel suchen"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Search by meaning is being set up, title matches for now"
-msgstr ""
+msgstr "Suche nach Bedeutung wird eingerichtet, vorerst nur Titeltreffer"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
@@ -29131,8 +29140,9 @@ msgid "Showing {shownQueueCount} of {totalQueueCount} queued items. The rest are
 msgstr "{shownQueueCount} von {totalQueueCount} eingereihten Elementen werden angezeigt. Der Rest ist weiterhin eingereiht und wird heruntergeladen, wird hier aber nicht aufgelistet."
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Showing results for <0>{corrected}</0>"
-msgstr ""
+msgstr "Ergebnisse für <0>{corrected}</0> werden angezeigt"
 
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
@@ -32541,16 +32551,19 @@ msgid "Title language"
 msgstr "Titelsprache"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, an admin can set up search by meaning"
-msgstr ""
+msgstr "Nur Titeltreffer, ein Admin kann die Suche nach Bedeutung einrichten"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, search by meaning is off"
-msgstr ""
+msgstr "Nur Titeltreffer, Suche nach Bedeutung ist aus"
 
 #: src/components/CatalogueBrowser.tsx
+#, fuzzy
 msgid "Title match only, search by meaning needs its index"
-msgstr ""
+msgstr "Nur Titeltreffer, die Suche nach Bedeutung braucht ihren Index"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy

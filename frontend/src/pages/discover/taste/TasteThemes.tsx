@@ -132,7 +132,7 @@ function ThemeStage({
       {group.picks.length > 0 && (
         <>
           <PanelTitle order={4} className="taste-stage-sub">
-            <Trans>More of this</Trans>
+            <Trans>More of this</Trans>{' '}
             <Text span size="sm" fw={400} c="var(--ink-4)">
               <Trans>not in your library</Trans>
             </Text>
