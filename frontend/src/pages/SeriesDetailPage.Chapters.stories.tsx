@@ -33,8 +33,13 @@ export const ChaptersLoadFailed: Story = {
     msw: seriesMsw(http.get(api('/chapter'), () => failWith(500, 'The database is busy'))),
   },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByText("Couldn't load the chapters")).toBeVisible())
-    await waitFor(() => expect(canvas.getByText('The database is busy')).toBeVisible())
+    // The hero's chapter map reads the same failed list and can say so too, depending on the
+    // progress view an earlier story left behind, so the reason is looked for in this callout.
+    await waitFor(() => {
+      const title = canvas.getByText("Couldn't load the chapters")
+      expect(title).toBeVisible()
+      expect(within(title.closest<HTMLElement>('.callout')!).getByText('The database is busy')).toBeVisible()
+    })
     await expect(canvas.queryByText('No chapters known.')).toBeNull()
   },
 }
