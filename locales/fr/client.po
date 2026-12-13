@@ -1887,6 +1887,10 @@ msgstr "{days, plural, one {Sort en général chaque jour.} many {Sort en géné
 msgid "{daysLeft, plural, one {Removed in # day} other {Removed in # days}}"
 msgstr "{daysLeft, plural, one {Supprimé dans # jour} many {Supprimé dans # jours} other {Supprimé dans # jours}}"
 
+#: src/pages/stats/ReadingHeatmap.tsx
+msgid "{daysSoFar, plural, one {Nothing read in the last day.} other {Nothing read in the last # days.}}"
+msgstr ""
+
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
 msgid "{decade}s"
@@ -21613,10 +21617,6 @@ msgstr ""
 #, fuzzy
 msgid "Nothing queued: {displayName} doesn't list those chapters."
 msgstr "Rien en file : {displayName} ne liste pas ces chapitres."
-
-#: src/pages/stats/ReadingHeatmap.tsx
-msgid "Nothing read in the last {daysSoFar} days."
-msgstr ""
 
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy

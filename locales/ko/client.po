@@ -1887,6 +1887,10 @@ msgstr "{days, plural, other {보통 #일마다.}}"
 msgid "{daysLeft, plural, one {Removed in # day} other {Removed in # days}}"
 msgstr "{daysLeft, plural, other {#일 후 삭제됨}}"
 
+#: src/pages/stats/ReadingHeatmap.tsx
+msgid "{daysSoFar, plural, one {Nothing read in the last day.} other {Nothing read in the last # days.}}"
+msgstr ""
+
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
 msgid "{decade}s"
@@ -21456,10 +21460,6 @@ msgstr ""
 #, fuzzy
 msgid "Nothing queued: {displayName} doesn't list those chapters."
 msgstr "대기열에 추가된 항목 없음: {displayName}에 해당 챕터가 나열되지 않습니다."
-
-#: src/pages/stats/ReadingHeatmap.tsx
-msgid "Nothing read in the last {daysSoFar} days."
-msgstr ""
 
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy

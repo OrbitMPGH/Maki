@@ -1887,6 +1887,10 @@ msgstr "{days, plural, other {通常每 # 天更新一次。}}"
 msgid "{daysLeft, plural, one {Removed in # day} other {Removed in # days}}"
 msgstr "{daysLeft, plural, other {将在 # 天后移除}}"
 
+#: src/pages/stats/ReadingHeatmap.tsx
+msgid "{daysSoFar, plural, one {Nothing read in the last day.} other {Nothing read in the last # days.}}"
+msgstr ""
+
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
 msgid "{decade}s"
@@ -21456,10 +21460,6 @@ msgstr ""
 #, fuzzy
 msgid "Nothing queued: {displayName} doesn't list those chapters."
 msgstr "没有加入队列的内容：{displayName} 未列出这些章节。"
-
-#: src/pages/stats/ReadingHeatmap.tsx
-msgid "Nothing read in the last {daysSoFar} days."
-msgstr ""
 
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy

@@ -1886,6 +1886,10 @@ msgstr "{days, plural, one {Обычно каждый день.} few {Обычн
 msgid "{daysLeft, plural, one {Removed in # day} other {Removed in # days}}"
 msgstr "{daysLeft, plural, one {Удаление через # день} few {Удаление через # дня} many {Удаление через # дней} other {Удаление через # дня}}"
 
+#: src/pages/stats/ReadingHeatmap.tsx
+msgid "{daysSoFar, plural, one {Nothing read in the last day.} other {Nothing read in the last # days.}}"
+msgstr ""
+
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
 msgid "{decade}s"
@@ -21613,10 +21617,6 @@ msgstr ""
 #, fuzzy
 msgid "Nothing queued: {displayName} doesn't list those chapters."
 msgstr "В очередь ничего не добавлено: {displayName} не содержит эти главы."
-
-#: src/pages/stats/ReadingHeatmap.tsx
-msgid "Nothing read in the last {daysSoFar} days."
-msgstr ""
 
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy

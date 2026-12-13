@@ -1574,6 +1574,10 @@ msgstr "{days, plural, one {Usually every day.} other {Usually every # days.}}"
 msgid "{daysLeft, plural, one {Removed in # day} other {Removed in # days}}"
 msgstr "{daysLeft, plural, one {Removed in # day} other {Removed in # days}}"
 
+#: src/pages/stats/ReadingHeatmap.tsx
+msgid "{daysSoFar, plural, one {Nothing read in the last day.} other {Nothing read in the last # days.}}"
+msgstr "{daysSoFar, plural, one {Nothing read in the last day.} other {Nothing read in the last # days.}}"
+
 #: src/pages/stats/sections/TasteSection.tsx
 msgid "{decade}s"
 msgstr "{decade}s"
@@ -17807,10 +17811,6 @@ msgstr "Nothing on your shortlist matches this filter"
 #: src/components/SourceCompareModal.tsx
 msgid "Nothing queued: {displayName} doesn't list those chapters."
 msgstr "Nothing queued: {displayName} doesn't list those chapters."
-
-#: src/pages/stats/ReadingHeatmap.tsx
-msgid "Nothing read in the last {daysSoFar} days."
-msgstr "Nothing read in the last {daysSoFar} days."
 
 #: src/pages/stats/sections/TasteSection.tsx
 msgid "Nothing read in this window."

@@ -191,7 +191,7 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
         </div>
 
         {!emptyLists && (
-          <SimpleGrid cols={{ base: 1, md: 3 }} spacing="lg">
+          <SimpleGrid cols={{ base: 1, md: 3 }} spacing="lg" className="stats-grid-start">
             <Panel p="md">
               <PanelTitle icon={IconHourglass}>{t`Slowest pace`}</PanelTitle>
               {behaviour.savoured.length === 0 ? (

@@ -105,14 +105,21 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
 
   const { rhythm, sittings, bookmarksAdded } = insights
 
+  // The heatmap counts chapters, not time, so it shows even when nothing was timed, and an empty
+  // year says so in its own caption.
+  const heatmapPanel = progressOn && heatmap ? <ReadingHeatmap days={heatmap} /> : null
+
   if (rhythm.totalSeconds === 0) {
     return (
-      <EmptyState
-        compact
-        mood="asleep"
-        title={t`No timed reading yet`}
-        description={t`Only Maki's reader records when you read. Chapters marked read from Kavita or OPDS apps do not carry a time.`}
-      />
+      <>
+        <EmptyState
+          compact
+          mood="asleep"
+          title={t`No timed reading yet`}
+          description={t`Only Maki's reader records when you read. Chapters marked read from Kavita or OPDS apps do not carry a time.`}
+        />
+        {heatmapPanel}
+      </>
     )
   }
 
@@ -199,7 +206,7 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
         </Panel>
       </div>
 
-      {progressOn && heatmap && heatmap.length > 0 && <ReadingHeatmap days={heatmap} />}
+      {heatmapPanel}
     </>
   )
 }

@@ -56,6 +56,22 @@ export const NoTimedReading: Story = {
   },
 }
 
+/** A reader with nothing timed and no reading days still sees the empty year, with its caption. */
+export const NothingReadYet: Story = {
+  parameters: {
+    msw: [
+      progressSummaryHandler(progressSummaryRich),
+      insightsHandler('sparse'),
+      standingHandler('sparse'),
+      http.get(api('/progress/heatmap'), () => Response.json([])),
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('No timed reading yet')).toBeVisible()
+    await expect(await canvas.findByText(/^Nothing read in the last/)).toBeVisible()
+  },
+}
+
 export const ReadTrackingOff: Story = {
   parameters: { msw: [progressSummaryHandler(progressSummaryRich), activityHandler('untracked')] },
   play: async ({ canvas }) => {

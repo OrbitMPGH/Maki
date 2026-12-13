@@ -137,7 +137,7 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
       {/* With nothing read the grid is all empty cells, so the summary is said aloud for everyone. */}
       {daysRead === 0 ? (
         <Text size="sm" c="var(--ink-3)" mt={4}>
-          {t`Nothing read in the last ${daysSoFar} days.`}
+          {plural(daysSoFar, { one: 'Nothing read in the last day.', other: 'Nothing read in the last # days.' })}
         </Text>
       ) : (
         <VisuallyHidden>

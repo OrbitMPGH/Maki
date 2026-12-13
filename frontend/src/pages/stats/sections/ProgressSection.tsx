@@ -120,7 +120,7 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
     return (
       <>
         <StatsInsight>
-          <Skeleton h={16} w={320} />
+          <Skeleton h={16} w={320} maw="100%" />
         </StatsInsight>
         <SimpleGrid cols={topCols} spacing="md" aria-hidden>
           <Panel p="md">

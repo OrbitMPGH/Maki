@@ -79,13 +79,13 @@ export function SourceReliability({
             <Table.Th ta="right">{t`Size`}</Table.Th>
             {showSuccess && (
               <Table.Th ta="right">
-                {t`Success`}
+                {t`Success`}{' '}
                 <span className="stats-th-window">{t`30 days`}</span>
               </Table.Th>
             )}
             {showWait && (
               <Table.Th ta="right">
-                {t`Median wait`}
+                {t`Median wait`}{' '}
                 <span className="stats-th-window">{t`30 days`}</span>
               </Table.Th>
             )}

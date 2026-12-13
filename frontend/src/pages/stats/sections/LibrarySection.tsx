@@ -270,7 +270,7 @@ export default function LibrarySection({ range }: StatsSectionProps) {
             )}
           </Panel>
 
-          <Panel p="md">
+          <Panel p="md" className={composition.length === 0 ? 'stats-panel-start' : undefined}>
             <PanelTitle icon={IconChartPie}>{t`Composition`}</PanelTitle>
             {composition.length === 0 ? (
               <EmptyState compact mood="asleep" title={t`No status, type or rating data yet.`} />

@@ -1018,6 +1018,7 @@
   --rewind-type-summary: 2rem;
   --rewind-type-caption: 1.2rem;
   --rewind-type-sub: 1.1rem;
+  --rewind-type-suffix: 1.1rem;
   position: fixed;
   inset: 0;
   z-index: 400;
@@ -1126,7 +1127,7 @@
   line-height: 1;
 }
 .rewind-big-suffix {
-  font-size: var(--rewind-type-sub);
+  font-size: var(--rewind-type-suffix);
   font-weight: var(--fw-semibold);
   opacity: 0.8;
   margin-top: 4px;
@@ -1265,6 +1266,21 @@
 .rewind-fan[data-muted] img,
 .rewind-poster[data-muted] {
   filter: grayscale(0.75) brightness(0.8);
+}
+/* A phone on its side has room for the words or a full-size cover, not both. */
+@media (max-height: 30em) {
+  .rewind-poster {
+    width: auto;
+    height: 28dvh;
+    margin-bottom: 10px;
+  }
+  .rewind-fan {
+    margin-bottom: 12px;
+  }
+  .rewind-fan img {
+    width: auto;
+    height: 24dvh;
+  }
 }
 .rewind-list {
   margin-inline: auto;

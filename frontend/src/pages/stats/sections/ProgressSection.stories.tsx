@@ -92,7 +92,7 @@ export const Loading: Story = {
   parameters: { msw: [http.get(api('/progress/summary'), () => neverResolve())] },
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(canvasElement.querySelector('.stats-insight')).not.toBeNull())
-    await expect(canvasElement.querySelectorAll('.panel')).toHaveLength(4)
+    await waitFor(() => expect(canvasElement.querySelectorAll('.panel')).toHaveLength(4))
   },
 }
 
