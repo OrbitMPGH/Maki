@@ -25,8 +25,8 @@ type Story = StoryObj<typeof meta>
  * columns name their 30 day window in the header. */
 export const Default: Story = {
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('columnheader', { name: 'Success (30 days)' })).toBeVisible()
-    await expect(await canvas.findByRole('columnheader', { name: 'Median wait (30 days)' })).toBeVisible()
+    await expect(await canvas.findByRole('columnheader', { name: /^Success ?30 days$/ })).toBeVisible()
+    await expect(await canvas.findByRole('columnheader', { name: /^Median wait ?30 days$/ })).toBeVisible()
     await expect(await canvas.findByText('MangaDex')).toBeVisible()
     await expect(await canvas.findByText('Torrent')).toBeVisible()
   },
@@ -37,8 +37,8 @@ export const NoRecentDownloads: Story = {
   args: { reliability: [] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('MangaDex')).toBeVisible()
-    await expect(canvas.queryByRole('columnheader', { name: 'Success (30 days)' })).toBeNull()
-    await expect(canvas.queryByRole('columnheader', { name: 'Median wait (30 days)' })).toBeNull()
+    await expect(canvas.queryByRole('columnheader', { name: /^Success ?30 days$/ })).toBeNull()
+    await expect(canvas.queryByRole('columnheader', { name: /^Median wait ?30 days$/ })).toBeNull()
   },
 }
 

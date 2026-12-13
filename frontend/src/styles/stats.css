@@ -404,6 +404,15 @@
   min-height: 140px;
 }
 
+/* The window a table column counts over, on its own line under the header so the column keeps
+   its width. */
+.stats-th-window {
+  display: block;
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+  font-weight: var(--fw-medium);
+}
+
 /* A second part inside a panel, under its own small heading and a hairline. */
 .stats-panel-part {
   margin-top: var(--mantine-spacing-md);
@@ -676,10 +685,14 @@
 .figure-strip.stats-habits-figures {
   flex: 1;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-content: stretch;
-}
-.figure-strip.stats-habits-figures > .figure-strip-item {
   align-content: start;
+}
+/* Value, label and hint share three row tracks with the cell beside them, so a value that wraps
+   (Prime time's "9:00 PM to 12:00 AM") keeps both labels on one level. */
+.figure-strip.stats-habits-figures > .figure-strip-item {
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 3px;
 }
 .stats-habits-footer {
   display: flex;

@@ -4924,6 +4924,7 @@ msgstr "Años 2000"
 msgid "25 / page"
 msgstr "25 / página"
 
+#: src/pages/stats/SourceReliability.tsx
 #: src/pages/stats/StatsRange.ts
 #, fuzzy
 msgid "30 days"
@@ -18703,8 +18704,9 @@ msgid "Median"
 msgstr "Mediana"
 
 #: src/pages/stats/SourceReliability.tsx
-msgid "Median wait (30 days)"
-msgstr ""
+#, fuzzy
+msgid "Median wait"
+msgstr "Espera mediana"
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -30370,8 +30372,9 @@ msgid "Subtle"
 msgstr "Sutil"
 
 #: src/pages/stats/SourceReliability.tsx
-msgid "Success (30 days)"
-msgstr ""
+#, fuzzy
+msgid "Success"
+msgstr "Correcto"
 
 #: src/pages/stats/SourceReliability.tsx
 #, fuzzy

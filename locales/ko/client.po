@@ -4924,6 +4924,7 @@ msgstr "2000년대"
 msgid "25 / page"
 msgstr "페이지당 25개"
 
+#: src/pages/stats/SourceReliability.tsx
 #: src/pages/stats/StatsRange.ts
 #, fuzzy
 msgid "30 days"
@@ -18545,8 +18546,9 @@ msgid "Median"
 msgstr "중앙값"
 
 #: src/pages/stats/SourceReliability.tsx
-msgid "Median wait (30 days)"
-msgstr ""
+#, fuzzy
+msgid "Median wait"
+msgstr "중앙 대기 시간"
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -30186,8 +30188,9 @@ msgid "Subtle"
 msgstr "약하게"
 
 #: src/pages/stats/SourceReliability.tsx
-msgid "Success (30 days)"
-msgstr ""
+#, fuzzy
+msgid "Success"
+msgstr "성공"
 
 #: src/pages/stats/SourceReliability.tsx
 #, fuzzy

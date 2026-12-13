@@ -4066,6 +4066,7 @@ msgstr "2000s"
 msgid "25 / page"
 msgstr "25 / page"
 
+#: src/pages/stats/SourceReliability.tsx
 #: src/pages/stats/StatsRange.ts
 msgid "30 days"
 msgstr "30 days"
@@ -15407,8 +15408,8 @@ msgid "Median"
 msgstr "Median"
 
 #: src/pages/stats/SourceReliability.tsx
-msgid "Median wait (30 days)"
-msgstr "Median wait (30 days)"
+msgid "Median wait"
+msgstr "Median wait"
 
 #: src/pages/settings/UpscalingSection.tsx
 msgid "Medium"
@@ -24991,8 +24992,8 @@ msgid "Subtle"
 msgstr "Subtle"
 
 #: src/pages/stats/SourceReliability.tsx
-msgid "Success (30 days)"
-msgstr "Success (30 days)"
+msgid "Success"
+msgstr "Success"
 
 #: src/pages/stats/SourceReliability.tsx
 msgid "Success rate"
