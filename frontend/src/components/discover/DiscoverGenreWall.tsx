@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { Text } from '@mantine/core'
+import { Skeleton, Text } from '@mantine/core'
 import { smallCoverUrl } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
 import { fadeInImage } from '../../lib/useImageReveal'
@@ -7,6 +7,17 @@ import type { DiscoverRail } from '../../api/hooks'
 
 /** Covers fanned behind each genre name. Three reads as a shelf; more is a smear at this size. */
 const PEEK = 3
+
+/** The wall while its rails load: tiles of the loaded size, so the page does not jump. */
+export function DiscoverGenreWallSkeleton() {
+  return (
+    <div className="discover-genre-wall" aria-hidden>
+      {Array.from({ length: 8 }, (_, i) => (
+        <Skeleton key={i} h={80} radius="lg" />
+      ))}
+    </div>
+  )
+}
 
 /**
  * Every genre as a tile, each showing the three most popular titles in it.
@@ -24,7 +35,8 @@ export const DiscoverGenreWall = memo(function DiscoverGenreWall({
   rails: DiscoverRail[] | undefined
   onOpen: (rail: DiscoverRail) => void
 }) {
-  if (!rails || rails.length === 0) return null
+  if (!rails) return <DiscoverGenreWallSkeleton />
+  if (rails.length === 0) return null
 
   return (
     <div className="discover-genre-wall">

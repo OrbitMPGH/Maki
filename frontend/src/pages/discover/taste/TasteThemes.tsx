@@ -10,6 +10,7 @@ import { useLabel } from '../../../i18n-context'
 import { DiscoverRailRow, type OpenItem } from '../../../components/ui/DiscoverRail'
 import { sectionSource } from '../../../api/shortlist'
 import { Panel } from '../../../components/ui/Panel'
+import { PanelTitle } from '../../../components/ui/PanelTitle'
 import { formatPercent } from '../../../format'
 import { coverSrcSet, smallCoverUrl } from '../../../lib/coverSrcSet'
 import { SeriesLink, SeriesThumb } from '../../stats/SeriesLink'
@@ -130,12 +131,12 @@ function ThemeStage({
       </div>
       {group.picks.length > 0 && (
         <>
-          <Text size="sm" fw={600} mt="lg" mb={6}>
+          <PanelTitle order={4} className="taste-stage-sub">
             <Trans>More of this</Trans>{' '}
             <Text span size="sm" fw={400} c="var(--ink-4)">
               <Trans>not in your library</Trans>
             </Text>
-          </Text>
+          </PanelTitle>
           <DiscoverRailRow
             items={group.picks}
             seriesIdFor={seriesIdFor}
@@ -168,10 +169,9 @@ export function SideLanes({ lanes, onRecommendSeeds }: { lanes: TasteSideLane[];
   const nameOf = useLaneName()
   return (
     <Panel p="md" className="taste-lanes">
-      <Text size="sm" fw={600} className="taste-lanes-head">
-        <IconStack size={16} className="taste-odd-icon" aria-hidden />
+      <PanelTitle icon={IconStack} className="taste-lanes-head">
         <Trans>Outside your core</Trans>
-      </Text>
+      </PanelTitle>
       <div className="taste-lanes-row">
         {lanes.map((lane) => {
           const name = nameOf(lane)
@@ -296,10 +296,9 @@ export function TasteThemes({
           <div className="taste-stage-foot">
             {oddOneOut && (
               <Panel p="md" className="taste-odd">
-                <Text size="sm" fw={600} className="taste-lanes-head">
-                  <IconArrowsShuffle size={16} className="taste-odd-icon" aria-hidden />
+                <PanelTitle icon={IconArrowsShuffle} className="taste-lanes-head">
                   <Trans>The odd one out</Trans>
-                </Text>
+                </PanelTitle>
                 <Group gap="sm" wrap="nowrap" align="center">
                   <SeriesThumb url={oddOneOut.coverUrl} alt={oddOneOut.title} large seriesId={oddOneOut.seriesId} />
                   <div className="taste-odd-text">

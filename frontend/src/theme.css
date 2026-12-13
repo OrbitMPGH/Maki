@@ -6539,6 +6539,18 @@ button.tag-chip.site-chip:hover {
   gap: 6px;
   margin-inline-start: auto;
 }
+/* With no match count the end holds only a few icons, which wrapped onto a line of their own on a
+   phone. The row gives them room on its own line instead, folding a filter sooner. */
+.filter-bar[data-no-count] {
+  flex-wrap: nowrap;
+}
+.filter-bar[data-no-count] .filter-bar-row {
+  flex-basis: 0;
+}
+/* A long value ellipsizes inside the row instead of running under the end icons. */
+.filter-bar-row > .filter-bar-button {
+  max-width: 100%;
+}
 .filter-bar-divider {
   flex: none;
   width: 1px;
@@ -6597,6 +6609,7 @@ button.tag-chip.site-chip:hover {
   transform: rotate(180deg);
 }
 .filter-bar-button-value {
+  min-width: 0;
   max-width: 18rem;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -6820,7 +6833,7 @@ button.tag-chip.site-chip:hover {
 
 /* Picked genres and tags in a filter: one row each with its strength on the row, the rest one
    page in (CatalogueRules.tsx). Under 26rem a row shows its strength as text and its page holds
-   every control. */
+   the strength and subtag controls; remove stays on the row. */
 .term-section-head {
   min-height: 28px;
   margin-bottom: 6px;
@@ -6892,10 +6905,39 @@ button.tag-chip.site-chip:hover {
   flex-shrink: 0;
   width: 28px;
 }
+/* A rule: its type, its terms, remove. In a narrow panel the terms take a line of their own under
+   the type, so the picker is not squeezed beside a fixed-width select. */
+.rule-rows {
+  container-type: inline-size;
+}
+.rule-row {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr) auto;
+  grid-template-areas: 'mode terms remove';
+  align-items: start;
+  gap: var(--mantine-spacing-xs);
+}
+.rule-row-mode {
+  grid-area: mode;
+}
+.rule-row-terms {
+  grid-area: terms;
+  min-width: 0;
+}
+.rule-row-remove {
+  grid-area: remove;
+}
+@container (max-width: 30rem) {
+  .rule-row {
+    grid-template-columns: 140px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'mode . remove'
+      'terms terms terms';
+  }
+}
 @container (max-width: 26rem) {
   .term-row-level,
-  .term-row-subtags,
-  .term-row[data-kind='tag'] .term-row-remove {
+  .term-row-subtags {
     display: none;
   }
   .term-row-value {
@@ -8660,8 +8702,10 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
   margin-inline-start: auto;
   color: var(--ink-4);
 }
+/* Every row keeps the Undo column, so the times line up whether a row can be undone or not. */
 .signals-feed-undo {
   flex-shrink: 0;
+  min-width: 5rem;
 }
 
 .signals-statuses {
@@ -15247,7 +15291,7 @@ button.import-plan-folder-head:hover {
   flex: none;
 }
 .signals-col-services {
-  width: 120px;
+  width: 170px;
 }
 .signals-col-score {
   width: 80px;

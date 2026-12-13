@@ -1,10 +1,9 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
 import { smallCoverUrl } from '../../lib/coverSrcSet'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useSeriesLookup } from '../../api/seriesLookup'
-import type { SeriesDto } from '../../api/types'
+import { useSeries } from '../../api/hooks'
 import { formatNumber } from '../../format'
 import { IconX } from '../../lib/icons'
 
@@ -40,8 +39,8 @@ export function DiscoverSeedStrip({
   const { t } = useLingui()
   const resolvedLabel = label ?? t`Because you read`
   const { data: lookup } = useSeriesLookup()
-  const queryClient = useQueryClient()
-  const cachedLibrary = queryClient.getQueryData<SeriesDto[]>(['series'])
+  // The full list only when another page already loaded it; disabled, it subscribes without fetching.
+  const { data: cachedLibrary } = useSeries(false)
 
   const seeds = useMemo(() => {
     if (!lookup) return []

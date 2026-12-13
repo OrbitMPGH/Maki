@@ -60,6 +60,10 @@ msgstr "(ayarlanmadığında boş)"
 msgid "(cannot be undone)"
 msgstr "(geri alınamaz)"
 
+#: src/pages/CreatorPage.tsx
+msgid "(works listed below)"
+msgstr ""
+
 #. placeholder {0}: history.convertedFiles
 #. placeholder {1}: history.restorableFiles
 #. placeholder {2}: history.restorableFiles
@@ -3177,6 +3181,10 @@ msgstr "{pageCount, plural, one {İndiriliyor, {donePages} / # sayfa} other {İn
 msgid "{pageCount, plural, one {Fetching from {source}, {readyPages} of # page} other {Fetching from {source}, {readyPages} of # pages}}"
 msgstr "{pageCount, plural, one {{source} kaynağından alınıyor, {readyPages} / # sayfa} other {{source} kaynağından alınıyor, {readyPages} / # sayfa}}"
 
+#: src/components/discover/SeriesPreviewReader.tsx
+msgid "{pageCount, plural, one {Fetching, {readyPages} of # page} other {Fetching, {readyPages} of # pages}}"
+msgstr ""
+
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
 msgid "{pages, plural, one {# page, {name}} other {# pages, {name}}}"
@@ -3226,6 +3234,10 @@ msgstr "{pendingFiles, plural, one {# dosya henüz kontrol edilmedi. Dönüştü
 #, fuzzy
 msgid "{pendingFiles, plural, one {Converting, # file left to check.} other {Converting, # files left to check.}}"
 msgstr "{pendingFiles, plural, one {Dönüştürülüyor, kontrol edilecek # dosya kaldı.} other {Dönüştürülüyor, kontrol edilecek # dosya kaldı.}}"
+
+#: src/components/discover/DiscoverTasteStrip.tsx
+msgid "{percent}% of your series carry {tag}"
+msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
@@ -6332,11 +6344,6 @@ msgstr "Önce kitaplığınıza birkaç seri ekleyin, Maki de onlara benzer olan
 msgid "Add source"
 msgstr "Kaynak ekle"
 
-#: src/components/discover/SeriesPreviewReader.tsx
-#, fuzzy
-msgid "Add the series to your library, or request it, to keep reading."
-msgstr "Okumaya devam etmek için seriyi kitaplığınıza ekleyin veya isteyin."
-
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
 msgid "Add title"
@@ -7963,10 +7970,6 @@ msgid "Badges"
 msgstr "Rozetler"
 
 #: src/components/discover/RecommenderDials.tsx
-#, fuzzy
-msgid "balanced"
-msgstr "dengeli"
-
 #: src/components/pageconversion/labels.ts
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/reader/enhanceMethods.ts
@@ -9828,8 +9831,8 @@ msgstr "Orijinale daha yakın"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "closest"
-msgstr "en yakın"
+msgid "Closest"
+msgstr "En yakın"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -14612,8 +14615,8 @@ msgstr "Genellikle gay erkekler tarafından ve onlar için yapılan, kaslı ve e
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "gems"
-msgstr "cevherler"
+msgid "Gems"
+msgstr "Cevherler"
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -14741,6 +14744,10 @@ msgstr "Yine de devam et"
 #, fuzzy
 msgid "Go back"
 msgstr "Geri dön"
+
+#: src/components/discover/SeriesPreviewReader.tsx
+msgid "Go back to the series to add or request it."
+msgstr ""
 
 #: src/components/discover/RabbitHoleTrail.tsx
 #, fuzzy
@@ -17630,8 +17637,8 @@ msgstr "Bölümler yükleniyor…"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "loading search by meaning, title matches for now"
-msgstr "anlama göre arama yükleniyor, şimdilik yalnızca başlık eşleşmeleri"
+msgid "Loading search by meaning, title matches for now"
+msgstr "Anlama göre arama yükleniyor, şimdilik yalnızca başlık eşleşmeleri"
 
 #: src/components/pageconversion/CompareView.tsx
 #, fuzzy
@@ -21885,8 +21892,8 @@ msgstr "Numaralandırma {names} ile çakışıyor"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "obscure"
-msgstr "bilinmeyen"
+msgid "Obscure"
+msgstr "Bilinmeyen"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
@@ -23529,8 +23536,8 @@ msgstr "Lehçe"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "popular"
-msgstr "popüler"
+msgid "Popular"
+msgstr "Popüler"
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -27755,8 +27762,8 @@ msgstr "Bölüm numarasına veya başlığa göre ara"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "search by meaning is being set up, title matches for now"
-msgstr "anlama göre arama kuruluyor, şimdilik yalnızca başlık eşleşmeleri"
+msgid "Search by meaning is being set up, title matches for now"
+msgstr "Anlama göre arama kuruluyor, şimdilik yalnızca başlık eşleşmeleri"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
@@ -29135,7 +29142,7 @@ msgstr "{totalQueueCount} kuyruktaki öğeden {shownQueueCount} tanesi gösteril
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "showing results for <0>{corrected}</0>"
+msgid "Showing results for <0>{corrected}</0>"
 msgstr "<0>{corrected}</0> için sonuçlar gösteriliyor"
 
 #: src/components/pageconversion/ComparePicker.tsx
@@ -32546,18 +32553,18 @@ msgstr "Başlık dili"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, an admin can set up search by meaning"
-msgstr "yalnızca başlık eşleşmesi, bir yönetici anlama göre aramayı kurabilir"
+msgid "Title match only, an admin can set up search by meaning"
+msgstr "Yalnızca başlık eşleşmesi, bir yönetici anlama göre aramayı kurabilir"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, search by meaning is off"
-msgstr "yalnızca başlık eşleşmesi, anlama göre arama kapalı"
+msgid "Title match only, search by meaning is off"
+msgstr "Yalnızca başlık eşleşmesi, anlama göre arama kapalı"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, search by meaning needs its index"
-msgstr "yalnızca başlık eşleşmesi, anlama göre arama dizinine ihtiyaç duyuyor"
+msgid "Title match only, search by meaning needs its index"
+msgstr "Yalnızca başlık eşleşmesi, anlama göre arama dizinine ihtiyaç duyuyor"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -34075,10 +34082,6 @@ msgid "Values you set here win over the provider until you reset them."
 msgstr "Burada ayarladığınız değerler, siz sıfırlayana kadar sağlayıcının önüne geçer."
 
 #: src/components/discover/RecommenderDials.tsx
-#, fuzzy
-msgid "varied"
-msgstr "çeşitli"
-
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Varied"

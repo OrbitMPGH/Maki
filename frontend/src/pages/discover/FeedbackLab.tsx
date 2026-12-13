@@ -346,7 +346,7 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
                           </div>
                         ))}
                       </div>
-                      {newestPerTitle.has(item.id) && UNDOABLE.includes(item.action) && !dismissalEnded(item) && (
+                      {newestPerTitle.has(item.id) && UNDOABLE.includes(item.action) && !dismissalEnded(item) ? (
                         <Button
                           size="compact-sm" variant="subtle" color="var(--ink-2)"
                           leftSection={<IconArrowBackUp size={16} />}
@@ -356,6 +356,8 @@ export function SignalsCard({ layout = 'full' }: { layout?: 'full' | 'feed' }) {
                         >
                           <Trans>Undo</Trans>
                         </Button>
+                      ) : (
+                        <span className="signals-feed-undo" aria-hidden />
                       )}
                     </div>
                   </div>

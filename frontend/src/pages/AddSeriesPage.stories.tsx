@@ -162,7 +162,7 @@ export const MeaningSearchUnavailable: Story = {
     ],
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/title match only/, {}, { timeout: 5000 })).toBeVisible()
+    await expect(await canvas.findByText(/Title match only/, {}, { timeout: 5000 })).toBeVisible()
     await expect(await canvas.findByRole('button', { name: 'Download index' })).toBeVisible()
   },
 }

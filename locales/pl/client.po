@@ -60,6 +60,10 @@ msgstr "(puste, gdy nieustawione)"
 msgid "(cannot be undone)"
 msgstr "(nie można cofnąć)"
 
+#: src/pages/CreatorPage.tsx
+msgid "(works listed below)"
+msgstr ""
+
 #. placeholder {0}: history.convertedFiles
 #. placeholder {1}: history.restorableFiles
 #. placeholder {2}: history.restorableFiles
@@ -3177,6 +3181,10 @@ msgstr "{pageCount, plural, one {Pobieranie, {donePages} z # strony} few {Pobier
 msgid "{pageCount, plural, one {Fetching from {source}, {readyPages} of # page} other {Fetching from {source}, {readyPages} of # pages}}"
 msgstr "{pageCount, plural, one {Pobieranie ze źródła {source}, {readyPages} z # strony} few {Pobieranie ze źródła {source}, {readyPages} z # stron} many {Pobieranie ze źródła {source}, {readyPages} z # stron} other {Pobieranie ze źródła {source}, {readyPages} z # strony}}"
 
+#: src/components/discover/SeriesPreviewReader.tsx
+msgid "{pageCount, plural, one {Fetching, {readyPages} of # page} other {Fetching, {readyPages} of # pages}}"
+msgstr ""
+
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
 msgid "{pages, plural, one {# page, {name}} other {# pages, {name}}}"
@@ -3226,6 +3234,10 @@ msgstr "{pendingFiles, plural, one {# plik nie został sprawdzony. Wybierz forma
 #, fuzzy
 msgid "{pendingFiles, plural, one {Converting, # file left to check.} other {Converting, # files left to check.}}"
 msgstr "{pendingFiles, plural, one {Konwertowanie, zostało # plik do sprawdzenia.} few {Konwertowanie, zostały # pliki do sprawdzenia.} many {Konwertowanie, zostało # plików do sprawdzenia.} other {Konwertowanie, zostało # pliku do sprawdzenia.}}"
+
+#: src/components/discover/DiscoverTasteStrip.tsx
+msgid "{percent}% of your series carry {tag}"
+msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
@@ -6332,11 +6344,6 @@ msgstr "Dodaj najpierw kilka serii do biblioteki, a Maki zasugeruje podobne."
 msgid "Add source"
 msgstr "Dodaj źródło"
 
-#: src/components/discover/SeriesPreviewReader.tsx
-#, fuzzy
-msgid "Add the series to your library, or request it, to keep reading."
-msgstr "Dodaj serię do biblioteki albo poproś o nią, aby czytać dalej."
-
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
 msgid "Add title"
@@ -7962,10 +7969,6 @@ msgid "Badges"
 msgstr "Odznaki"
 
 #: src/components/discover/RecommenderDials.tsx
-#, fuzzy
-msgid "balanced"
-msgstr "wyważony"
-
 #: src/components/pageconversion/labels.ts
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/reader/enhanceMethods.ts
@@ -9827,8 +9830,8 @@ msgstr "Bliżej oryginału"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "closest"
-msgstr "najbliższe"
+msgid "Closest"
+msgstr "Najbliższe"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -14611,8 +14614,8 @@ msgstr "Gejowska manga o muskularnych, męskich mężczyznach, zwykle tworzona p
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "gems"
-msgstr "perełki"
+msgid "Gems"
+msgstr "Perełki"
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -14740,6 +14743,10 @@ msgstr "Mimo to kontynuuj"
 #, fuzzy
 msgid "Go back"
 msgstr "Wróć"
+
+#: src/components/discover/SeriesPreviewReader.tsx
+msgid "Go back to the series to add or request it."
+msgstr ""
 
 #: src/components/discover/RabbitHoleTrail.tsx
 #, fuzzy
@@ -17628,8 +17635,8 @@ msgstr "Wczytywanie rozdziałów…"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "loading search by meaning, title matches for now"
-msgstr "wczytywanie wyszukiwania po znaczeniu, na razie dopasowania tytułów"
+msgid "Loading search by meaning, title matches for now"
+msgstr "Wczytywanie wyszukiwania po znaczeniu, na razie dopasowania tytułów"
 
 #: src/components/pageconversion/CompareView.tsx
 #, fuzzy
@@ -21883,8 +21890,8 @@ msgstr "Numeracja koliduje z: {names}"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "obscure"
-msgstr "mało znane"
+msgid "Obscure"
+msgstr "Mało znane"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
@@ -23527,8 +23534,8 @@ msgstr "Polski"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "popular"
-msgstr "popularne"
+msgid "Popular"
+msgstr "Popularne"
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -27753,8 +27760,8 @@ msgstr "Szukaj po numerze rozdziału lub tytule"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "search by meaning is being set up, title matches for now"
-msgstr "wyszukiwanie po znaczeniu jest konfigurowane, na razie dopasowania tytułów"
+msgid "Search by meaning is being set up, title matches for now"
+msgstr "Wyszukiwanie po znaczeniu jest konfigurowane, na razie dopasowania tytułów"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
@@ -29133,8 +29140,8 @@ msgstr "Wyświetlono {shownQueueCount} z {totalQueueCount} elementów w kolejce.
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "showing results for <0>{corrected}</0>"
-msgstr "pokazano wyniki dla <0>{corrected}</0>"
+msgid "Showing results for <0>{corrected}</0>"
+msgstr "Pokazano wyniki dla <0>{corrected}</0>"
 
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
@@ -32544,18 +32551,18 @@ msgstr "Język tytułu"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, an admin can set up search by meaning"
-msgstr "tylko dopasowanie tytułu, administrator może skonfigurować wyszukiwanie po znaczeniu"
+msgid "Title match only, an admin can set up search by meaning"
+msgstr "Tylko dopasowanie tytułu, administrator może skonfigurować wyszukiwanie po znaczeniu"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, search by meaning is off"
-msgstr "tylko dopasowanie tytułu, wyszukiwanie po znaczeniu jest wyłączone"
+msgid "Title match only, search by meaning is off"
+msgstr "Tylko dopasowanie tytułu, wyszukiwanie po znaczeniu jest wyłączone"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, search by meaning needs its index"
-msgstr "tylko dopasowanie tytułu, wyszukiwanie po znaczeniu wymaga swojego indeksu"
+msgid "Title match only, search by meaning needs its index"
+msgstr "Tylko dopasowanie tytułu, wyszukiwanie po znaczeniu wymaga swojego indeksu"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -34073,10 +34080,6 @@ msgid "Values you set here win over the provider until you reset them."
 msgstr "Wartości ustawione tutaj mają pierwszeństwo przed dostawcą, dopóki ich nie zresetujesz."
 
 #: src/components/discover/RecommenderDials.tsx
-#, fuzzy
-msgid "varied"
-msgstr "zróżnicowane"
-
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Varied"

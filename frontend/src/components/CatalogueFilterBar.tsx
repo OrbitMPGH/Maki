@@ -169,7 +169,7 @@ export function CatalogueFilterBar({
   )
 
   return (
-    <div className="filter-bar">
+    <div className="filter-bar" data-no-count={count == null || undefined}>
       <div
         ref={rowCallbackRef}
         className="filter-bar-row"
@@ -199,8 +199,8 @@ export function CatalogueFilterBar({
         {menu && (
           <Menu position="bottom-end" withinPortal>
             <Menu.Target>
-              <ActionIcon variant="subtle" color="var(--ink-2)" aria-label={t`More filter actions`}>
-                <IconDots size={18} />
+              <ActionIcon variant="default" size="input-xs" aria-label={t`More filter actions`}>
+                <IconDots size={16} />
               </ActionIcon>
             </Menu.Target>
             <Menu.Dropdown>

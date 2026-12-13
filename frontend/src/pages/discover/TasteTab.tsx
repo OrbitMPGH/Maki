@@ -222,7 +222,7 @@ export function TasteTab() {
           count={insights?.groups.length ? insights.groups.length : undefined}
         />
         {groupsNote ? (
-          <Callout tone="neutral" role="alert" icon={IconAlertCircle}>
+          <Callout tone="neutral" icon={IconAlertCircle}>
             {groupsNote}
           </Callout>
         ) : (

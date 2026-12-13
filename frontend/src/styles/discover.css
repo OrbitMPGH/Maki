@@ -102,15 +102,39 @@
 .discover-hero-feature {
   min-width: 0;
 }
-/* Below `sm` the poster moves above the text; `!important` beats the inline `--group-gap`/`--group-align` Mantine's Group sets here. */
+/* Below `sm` the poster shrinks and floats beside the title, as on the series page, so it no longer
+   takes a full 264px row above the text. `flow-root` holds the float when the text is shorter. */
 @media (max-width: 47.9375em) {
-  .discover-hero-feature-row {
-    --group-gap: 16px !important;
-    --group-align: stretch !important;
-    flex-direction: column;
+  .discover-hero .discover-hero-feature-row {
+    display: flow-root;
+  }
+  .discover-hero-feature-row > .hero-column {
+    display: block;
   }
   .discover-hero-feature-row .discover-hero-poster {
-    align-self: flex-start;
+    float: inline-start;
+    margin-block: 4px 8px;
+    margin-inline-end: 14px;
+    border-radius: var(--radius-cover);
+  }
+  .discover-hero-feature-row .hero-poster-frame {
+    border-radius: var(--radius-cover);
+  }
+  .discover-hero.series-hero[data-compact] .discover-hero-poster .series-hero-poster {
+    width: 72px;
+    height: 108px;
+    border-radius: var(--radius-cover);
+    box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.8);
+  }
+  .discover-hero-feature-row :is(.discover-hero-synopsis, .discover-hero-tags, .discover-hero-score) {
+    clear: both;
+  }
+  /* Block, so only the chips beside the poster narrow and the meta line under it gets the full width. */
+  .discover-hero-feature-row .discover-hero-facts {
+    display: block;
+  }
+  .discover-hero-feature-row .discover-hero-facts .hero-meta {
+    margin-top: 8px;
   }
 }
 /* Poster and title are the click target, so they are buttons, but they must not look like one. */
@@ -394,13 +418,18 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--mantine-spacing-md);
 }
+/* The house panel's radius and shadow (components/ui/Panel). A column, so the posters sit at the
+   bottom and line up with the next card's when one seed strip wraps to a second line. */
 .discover-theme {
   container-type: inline-size;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   padding: 16px 16px 18px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-surface);
+  border-radius: var(--mantine-radius-lg);
   background: var(--surface);
+  box-shadow: var(--shadow-card);
 }
 .discover-theme-head {
   display: flex;
@@ -408,14 +437,11 @@
   gap: 10px;
   margin-bottom: 10px;
 }
-.discover-theme-title {
-  margin: 0;
+/* A PanelTitle, block so a long theme name can end in an ellipsis. */
+.discover-theme .discover-theme-title {
+  display: block;
+  min-width: 0;
   overflow: hidden;
-  color: var(--ink-hi);
-  font-family: var(--font-display);
-  font-size: var(--type-section);
-  font-weight: var(--fw-strong);
-  line-height: 1.15;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -435,6 +461,7 @@
 .discover-theme-grid {
   --theme-posters: 4;
   display: grid;
+  margin-top: auto;
   grid-template-columns: repeat(var(--theme-posters), minmax(0, 1fr));
   gap: 12px;
 }
@@ -785,6 +812,25 @@
     --chart-columns: 5;
   }
 }
+/* Beside the spotlight on a laptop, three columns left each title about 110px. Two columns of four
+   give each about 150px and still list ranks 2 to 9. */
+@media (min-width: 75em) {
+  @container (width < 1400px) {
+    .discover-chart-rest {
+      --chart-columns: 2;
+      grid-template-rows: repeat(4, auto);
+    }
+    .discover-chart-rest > li:nth-child(n + 9) {
+      display: none;
+    }
+    .discover-chart-rest > li:nth-child(3n + 1) {
+      border-top: 1px solid var(--line-soft);
+    }
+    .discover-chart-rest > li:nth-child(4n + 1) {
+      border-top: 0;
+    }
+  }
+}
 .discover-chart-row {
   display: grid;
   grid-template-columns: 28px 48px minmax(0, 1fr);
@@ -841,6 +887,7 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  overflow-wrap: anywhere;
   color: var(--ink-hi);
   font-family: var(--font-display);
   font-size: var(--type-body);
@@ -1080,7 +1127,7 @@
   place-items: center;
   width: 18px;
   height: 18px;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--ink-hi) 14%, transparent);
   color: var(--ink-hi);
 }
@@ -1093,7 +1140,7 @@
   display: block;
   width: 26px;
   height: 26px;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   object-fit: cover;
   object-position: top center;
   background: var(--surface-2);
@@ -1247,7 +1294,7 @@
   align-items: center;
   gap: 7px;
   padding: 4px 9px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-chip);
   background: var(--surface-2);
 }

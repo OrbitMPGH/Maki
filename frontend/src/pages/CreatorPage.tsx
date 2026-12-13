@@ -4,6 +4,7 @@ import {
   Button,
   Group,
   Text,
+  VisuallyHidden,
 } from '@mantine/core'
 import { IconArrowLeft, IconBell, IconBellCheck } from '../lib/icons'
 import { useLingui } from '@lingui/react/macro'
@@ -68,6 +69,8 @@ export default function CreatorPage() {
   const { name = '' } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const role = searchParams.get('role')
+  // The API matches roles case-insensitively, so ?role=Author scopes the grid too.
+  const roleKey = role?.trim().toLowerCase() || null
   // A follow notification links here with the new series' MangaBaka id. It may be too new to be
   // rated, and unrated series are not in the searchable part of the catalogue this page lists, so
   // it opens as the detail card rather than waiting for a card on the grid to click.
@@ -139,7 +142,7 @@ export default function CreatorPage() {
   const { data, isFetching, isPlaceholderData, error, refetch } = useCreator(decoded.length > 0 ? request : null)
   // Followed under the catalogue's own spelling, and the role the page was opened for: following
   // Shueisha from its studio page must not also follow a person who happens to share the name.
-  const followRole = role === 'author' || role === 'artist' || role === 'studio' ? role : null
+  const followRole = roleKey === 'author' || roleKey === 'artist' || roleKey === 'studio' ? roleKey : null
   const followCredit: CatalogueCredit | null = data ? { name: data.name, role: followRole } : null
   const follow = useFollowToggle(followCredit)
   const { data: rootFolders } = useRootFolders()
@@ -268,11 +271,17 @@ export default function CreatorPage() {
         description={
           data ? (
             <span className="creator-header-meta">
-              {data.roles.map((r) => (
-                <TagChip key={r} size="sm">
-                  {renderLabel(CREDIT_ROLE_LABELS[r] ?? r)}
-                </TagChip>
-              ))}
+              {data.roles.map((r) => {
+                // Opened for one of several roles, the grid lists only that role's works.
+                const scoped = r === roleKey && data.roles.length > 1
+                return (
+                  <TagChip key={r} size="sm" active={scoped || undefined} aria-current={scoped || undefined}>
+                    {renderLabel(CREDIT_ROLE_LABELS[r] ?? r)}
+                    {scoped && ' '}
+                    {scoped && <VisuallyHidden>{t`(works listed below)`}</VisuallyHidden>}
+                  </TagChip>
+                )
+              })}
             </span>
           ) : undefined
         }

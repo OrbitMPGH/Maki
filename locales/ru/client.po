@@ -60,6 +60,10 @@ msgstr "(пусто, если не задано)"
 msgid "(cannot be undone)"
 msgstr "(действие нельзя отменить)"
 
+#: src/pages/CreatorPage.tsx
+msgid "(works listed below)"
+msgstr ""
+
 #. placeholder {0}: history.convertedFiles
 #. placeholder {1}: history.restorableFiles
 #. placeholder {2}: history.restorableFiles
@@ -3177,6 +3181,10 @@ msgstr "{pageCount, plural, one {Загрузка, {donePages} из # стран
 msgid "{pageCount, plural, one {Fetching from {source}, {readyPages} of # page} other {Fetching from {source}, {readyPages} of # pages}}"
 msgstr "{pageCount, plural, one {Загрузка из {source}, {readyPages} из # страницы} few {Загрузка из {source}, {readyPages} из # страниц} many {Загрузка из {source}, {readyPages} из # страниц} other {Загрузка из {source}, {readyPages} из # страницы}}"
 
+#: src/components/discover/SeriesPreviewReader.tsx
+msgid "{pageCount, plural, one {Fetching, {readyPages} of # page} other {Fetching, {readyPages} of # pages}}"
+msgstr ""
+
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
 msgid "{pages, plural, one {# page, {name}} other {# pages, {name}}}"
@@ -3226,6 +3234,10 @@ msgstr "{pendingFiles, plural, one {# файл ещё не проверен. В�
 #, fuzzy
 msgid "{pendingFiles, plural, one {Converting, # file left to check.} other {Converting, # files left to check.}}"
 msgstr "{pendingFiles, plural, one {Преобразование, осталось проверить # файл.} few {Преобразование, осталось проверить # файла.} many {Преобразование, осталось проверить # файлов.} other {Преобразование, осталось проверить # файла.}}"
+
+#: src/components/discover/DiscoverTasteStrip.tsx
+msgid "{percent}% of your series carry {tag}"
+msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
@@ -6332,11 +6344,6 @@ msgstr "Сначала добавьте несколько серий в биб�
 msgid "Add source"
 msgstr "Добавить источник"
 
-#: src/components/discover/SeriesPreviewReader.tsx
-#, fuzzy
-msgid "Add the series to your library, or request it, to keep reading."
-msgstr "Добавьте серию в библиотеку или запросите её, чтобы читать дальше."
-
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
 msgid "Add title"
@@ -7963,10 +7970,6 @@ msgid "Badges"
 msgstr "Значки"
 
 #: src/components/discover/RecommenderDials.tsx
-#, fuzzy
-msgid "balanced"
-msgstr "сбалансированный"
-
 #: src/components/pageconversion/labels.ts
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/reader/enhanceMethods.ts
@@ -9828,8 +9831,8 @@ msgstr "Ближе к оригиналу"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "closest"
-msgstr "ближайшие"
+msgid "Closest"
+msgstr "Ближайшие"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -14612,8 +14615,8 @@ msgstr "Манга для геев о мускулистых, мужествен
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "gems"
-msgstr "скрытые жемчужины"
+msgid "Gems"
+msgstr "Скрытые жемчужины"
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -14741,6 +14744,10 @@ msgstr "Всё равно продолжить"
 #, fuzzy
 msgid "Go back"
 msgstr "Назад"
+
+#: src/components/discover/SeriesPreviewReader.tsx
+msgid "Go back to the series to add or request it."
+msgstr ""
 
 #: src/components/discover/RabbitHoleTrail.tsx
 #, fuzzy
@@ -17630,8 +17637,8 @@ msgstr "Загрузка глав…"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "loading search by meaning, title matches for now"
-msgstr "загружается поиск по смыслу, пока только совпадения по названию"
+msgid "Loading search by meaning, title matches for now"
+msgstr "Загружается поиск по смыслу, пока только совпадения по названию"
 
 #: src/components/pageconversion/CompareView.tsx
 #, fuzzy
@@ -21885,8 +21892,8 @@ msgstr "Нумерация конфликтует с {names}"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "obscure"
-msgstr "неизвестные"
+msgid "Obscure"
+msgstr "Неизвестные"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
@@ -23529,8 +23536,8 @@ msgstr "Польский"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "popular"
-msgstr "популярные"
+msgid "Popular"
+msgstr "Популярные"
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -27755,8 +27762,8 @@ msgstr "Поиск по номеру или названию главы"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "search by meaning is being set up, title matches for now"
-msgstr "поиск по смыслу настраивается, пока только совпадения по названию"
+msgid "Search by meaning is being set up, title matches for now"
+msgstr "Поиск по смыслу настраивается, пока только совпадения по названию"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
@@ -29135,8 +29142,8 @@ msgstr "Показано {shownQueueCount} из {totalQueueCount} элемент
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "showing results for <0>{corrected}</0>"
-msgstr "показаны результаты для <0>{corrected}</0>"
+msgid "Showing results for <0>{corrected}</0>"
+msgstr "Показаны результаты для <0>{corrected}</0>"
 
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
@@ -32546,18 +32553,18 @@ msgstr "Язык названий"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, an admin can set up search by meaning"
-msgstr "только совпадение по названию, администратор может настроить поиск по смыслу"
+msgid "Title match only, an admin can set up search by meaning"
+msgstr "Только совпадение по названию, администратор может настроить поиск по смыслу"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, search by meaning is off"
-msgstr "только совпадение по названию, поиск по смыслу выключен"
+msgid "Title match only, search by meaning is off"
+msgstr "Только совпадение по названию, поиск по смыслу выключен"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, search by meaning needs its index"
-msgstr "только совпадение по названию, для поиска по смыслу нужен его индекс"
+msgid "Title match only, search by meaning needs its index"
+msgstr "Только совпадение по названию, для поиска по смыслу нужен его индекс"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -34075,10 +34082,6 @@ msgid "Values you set here win over the provider until you reset them."
 msgstr "Значения, которые вы задали здесь, важнее данных провайдера, пока вы их не сбросите."
 
 #: src/components/discover/RecommenderDials.tsx
-#, fuzzy
-msgid "varied"
-msgstr "разнообразный"
-
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Varied"

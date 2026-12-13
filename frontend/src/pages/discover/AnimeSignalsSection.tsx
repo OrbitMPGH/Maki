@@ -429,16 +429,19 @@ export function AnimeSignalRow({ entry }: { entry: AnimeSignalEntry }) {
     <div className="signals-row">
       <SeriesThumb url={entry.mangaCoverUrl} alt={entry.mangaTitle ?? ''} large />
       <div className="signals-row-main">
-        <Group gap={8} wrap="nowrap" style={{ minWidth: 0 }}>
-          <Text size="sm" fw={600} c="var(--ink-hi)" truncate style={{ minWidth: 0 }}>{entry.title}</Text>
-          {entry.animeCount > 1 && (
-            <Text span size="sm" c="var(--ink-4)" className="tnum" style={{ flexShrink: 0 }}>
-              <Plural value={entry.animeCount} one="# season" other="# seasons" />
-            </Text>
-          )}
-        </Group>
+        <Text size="sm" fw={600} c="var(--ink-hi)" truncate>{entry.title}</Text>
         <Text size="sm" c="var(--ink-3)" truncate>
-          {supersededNote ?? entry.mangaTitle ?? t`No manga match`}
+          <MetaList
+            inline
+            items={[
+              entry.animeCount > 1 && (
+                <span key="seasons" className="tnum">
+                  <Plural value={entry.animeCount} one="# season" other="# seasons" />
+                </span>
+              ),
+              supersededNote ?? entry.mangaTitle ?? t`No manga match`,
+            ]}
+          />
         </Text>
       </div>
       <div className="signals-col signals-col-services">

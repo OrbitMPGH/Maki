@@ -60,6 +60,10 @@ msgstr "(설정되지 않으면 비어 있음)"
 msgid "(cannot be undone)"
 msgstr "(되돌릴 수 없음)"
 
+#: src/pages/CreatorPage.tsx
+msgid "(works listed below)"
+msgstr ""
+
 #. placeholder {0}: history.convertedFiles
 #. placeholder {1}: history.restorableFiles
 #. placeholder {2}: history.restorableFiles
@@ -3178,6 +3182,10 @@ msgstr "{pageCount, plural, other {다운로드 중, 페이지 #개 중 {donePag
 msgid "{pageCount, plural, one {Fetching from {source}, {readyPages} of # page} other {Fetching from {source}, {readyPages} of # pages}}"
 msgstr "{pageCount, plural, other {{source}에서 가져오는 중, 페이지 #개 중 {readyPages}개}}"
 
+#: src/components/discover/SeriesPreviewReader.tsx
+msgid "{pageCount, plural, one {Fetching, {readyPages} of # page} other {Fetching, {readyPages} of # pages}}"
+msgstr ""
+
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
 msgid "{pages, plural, one {# page, {name}} other {# pages, {name}}}"
@@ -3227,6 +3235,10 @@ msgstr "{pendingFiles, plural, other {아직 확인하지 않은 파일이 #개 
 #, fuzzy
 msgid "{pendingFiles, plural, one {Converting, # file left to check.} other {Converting, # files left to check.}}"
 msgstr "{pendingFiles, plural, other {변환 중, 확인할 파일 #개 남음.}}"
+
+#: src/components/discover/DiscoverTasteStrip.tsx
+msgid "{percent}% of your series carry {tag}"
+msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
@@ -6223,11 +6235,6 @@ msgstr "먼저 라이브러리에 시리즈를 추가하면 Maki가 비슷한 �
 msgid "Add source"
 msgstr "소스 추가"
 
-#: src/components/discover/SeriesPreviewReader.tsx
-#, fuzzy
-msgid "Add the series to your library, or request it, to keep reading."
-msgstr "계속 읽으려면 시리즈를 라이브러리에 추가하거나 요청하세요."
-
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
 msgid "Add title"
@@ -7845,10 +7852,6 @@ msgid "Badges"
 msgstr "배지"
 
 #: src/components/discover/RecommenderDials.tsx
-#, fuzzy
-msgid "balanced"
-msgstr "균형"
-
 #: src/components/pageconversion/labels.ts
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/reader/enhanceMethods.ts
@@ -9698,7 +9701,7 @@ msgstr "원본에 더 가깝게"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "closest"
+msgid "Closest"
 msgstr "가장 가까운"
 
 #: src/pages/stats/sections/ProgressSection.tsx
@@ -14475,7 +14478,7 @@ msgstr ""
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "gems"
+msgid "Gems"
 msgstr "보석"
 
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -14601,6 +14604,10 @@ msgstr "그래도 진행"
 #, fuzzy
 msgid "Go back"
 msgstr "뒤로"
+
+#: src/components/discover/SeriesPreviewReader.tsx
+msgid "Go back to the series to add or request it."
+msgstr ""
 
 #: src/components/discover/RabbitHoleTrail.tsx
 #, fuzzy
@@ -17480,7 +17487,7 @@ msgstr "챕터 불러오는 중…"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "loading search by meaning, title matches for now"
+msgid "Loading search by meaning, title matches for now"
 msgstr "의미 검색을 불러오는 중, 지금은 제목 일치만 사용"
 
 #: src/components/pageconversion/CompareView.tsx
@@ -21728,7 +21735,7 @@ msgstr "{names}과(와) 번호가 겹침"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "obscure"
+msgid "Obscure"
 msgstr "잘 알려지지 않음"
 
 #: src/components/discover/RecommenderDials.tsx
@@ -23371,7 +23378,7 @@ msgstr "폴란드어"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "popular"
+msgid "Popular"
 msgstr "인기"
 
 #: src/pages/DiscoverPage.tsx
@@ -27589,7 +27596,7 @@ msgstr "챕터 번호 또는 제목으로 검색"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "search by meaning is being set up, title matches for now"
+msgid "Search by meaning is being set up, title matches for now"
 msgstr "의미 검색을 설정하는 중입니다. 지금은 제목 일치만 사용합니다."
 
 #: src/components/CatalogueBrowser.tsx
@@ -28960,7 +28967,7 @@ msgstr "대기열에 추가된 항목 {shownQueueCount}개/{totalQueueCount}개�
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "showing results for <0>{corrected}</0>"
+msgid "Showing results for <0>{corrected}</0>"
 msgstr "<0>{corrected}</0>에 대한 결과 표시 중"
 
 #: src/components/pageconversion/ComparePicker.tsx
@@ -32336,17 +32343,17 @@ msgstr "제목 언어"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, an admin can set up search by meaning"
+msgid "Title match only, an admin can set up search by meaning"
 msgstr "제목 일치만 사용, 관리자가 의미 검색을 설정할 수 있습니다"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, search by meaning is off"
+msgid "Title match only, search by meaning is off"
 msgstr "제목 일치만 사용, 의미 검색이 꺼져 있습니다"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, search by meaning needs its index"
+msgid "Title match only, search by meaning needs its index"
 msgstr "제목 일치만 사용, 의미 검색에 인덱스가 필요합니다"
 
 #: src/components/SourceMappingsSection.tsx
@@ -33861,10 +33868,6 @@ msgid "Values you set here win over the provider until you reset them."
 msgstr "여기서 설정한 값은 초기화하기 전까지 제공자 값보다 우선합니다."
 
 #: src/components/discover/RecommenderDials.tsx
-#, fuzzy
-msgid "varied"
-msgstr "다양함"
-
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Varied"

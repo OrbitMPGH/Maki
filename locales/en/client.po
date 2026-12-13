@@ -51,6 +51,10 @@ msgstr "(blank when unset)"
 msgid "(cannot be undone)"
 msgstr "(cannot be undone)"
 
+#: src/pages/CreatorPage.tsx
+msgid "(works listed below)"
+msgstr "(works listed below)"
+
 #. placeholder {0}: history.convertedFiles
 #. placeholder {1}: history.restorableFiles
 #. placeholder {2}: history.restorableFiles
@@ -2630,6 +2634,10 @@ msgstr "{pageCount, plural, one {Downloading, {donePages} of # page} other {Down
 msgid "{pageCount, plural, one {Fetching from {source}, {readyPages} of # page} other {Fetching from {source}, {readyPages} of # pages}}"
 msgstr "{pageCount, plural, one {Fetching from {source}, {readyPages} of # page} other {Fetching from {source}, {readyPages} of # pages}}"
 
+#: src/components/discover/SeriesPreviewReader.tsx
+msgid "{pageCount, plural, one {Fetching, {readyPages} of # page} other {Fetching, {readyPages} of # pages}}"
+msgstr "{pageCount, plural, one {Fetching, {readyPages} of # page} other {Fetching, {readyPages} of # pages}}"
+
 #: src/components/pageconversion/ComparePicker.tsx
 msgid "{pages, plural, one {# page, {name}} other {# pages, {name}}}"
 msgstr "{pages, plural, one {# page, {name}} other {# pages, {name}}}"
@@ -2669,6 +2677,10 @@ msgstr "{pendingFiles, plural, one {# file has not been checked. Choose a format
 #: src/pages/settings/PageConversionSection.tsx
 msgid "{pendingFiles, plural, one {Converting, # file left to check.} other {Converting, # files left to check.}}"
 msgstr "{pendingFiles, plural, one {Converting, # file left to check.} other {Converting, # files left to check.}}"
+
+#: src/components/discover/DiscoverTasteStrip.tsx
+msgid "{percent}% of your series carry {tag}"
+msgstr "{percent}% of your series carry {tag}"
 
 #: src/pages/stats/sections/RhythmSection.tsx
 msgid "{perSitting} ch. per sitting"
@@ -5226,10 +5238,6 @@ msgstr "Add some series to your library first and Maki will suggest more like th
 msgid "Add source"
 msgstr "Add source"
 
-#: src/components/discover/SeriesPreviewReader.tsx
-msgid "Add the series to your library, or request it, to keep reading."
-msgstr "Add the series to your library, or request it, to keep reading."
-
 #: src/components/series/EditMetadataModal.tsx
 msgid "Add title"
 msgstr "Add title"
@@ -6562,9 +6570,6 @@ msgid "Badges"
 msgstr "Badges"
 
 #: src/components/discover/RecommenderDials.tsx
-msgid "balanced"
-msgstr "balanced"
-
 #: src/components/pageconversion/labels.ts
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/reader/enhanceMethods.ts
@@ -8102,8 +8107,8 @@ msgid "Closer to the original"
 msgstr "Closer to the original"
 
 #: src/components/discover/RecommenderDials.tsx
-msgid "closest"
-msgstr "closest"
+msgid "Closest"
+msgstr "Closest"
 
 #: src/pages/stats/sections/ProgressSection.tsx
 msgid "Closest badge: <0>{badge}</0>, {remaining, plural, one {# to go} other {# to go}}."
@@ -12061,8 +12066,8 @@ msgid "Gay manga about muscular, masculine men, usually made by and for gay men.
 msgstr "Gay manga about muscular, masculine men, usually made by and for gay men. The word means rose."
 
 #: src/components/discover/RecommenderDials.tsx
-msgid "gems"
-msgstr "gems"
+msgid "Gems"
+msgstr "Gems"
 
 #: src/pages/settings/CustomSourceWizard.tsx
 msgid "General"
@@ -12168,6 +12173,10 @@ msgstr "Go ahead anyway"
 #: src/components/settings/FolderBrowserModal.tsx
 msgid "Go back"
 msgstr "Go back"
+
+#: src/components/discover/SeriesPreviewReader.tsx
+msgid "Go back to the series to add or request it."
+msgstr "Go back to the series to add or request it."
 
 #: src/components/discover/RabbitHoleTrail.tsx
 msgid "Go to {title}"
@@ -14527,8 +14536,8 @@ msgid "Loading chapters…"
 msgstr "Loading chapters…"
 
 #: src/components/CatalogueBrowser.tsx
-msgid "loading search by meaning, title matches for now"
-msgstr "loading search by meaning, title matches for now"
+msgid "Loading search by meaning, title matches for now"
+msgstr "Loading search by meaning, title matches for now"
 
 #: src/components/pageconversion/CompareView.tsx
 msgid "Loading the page"
@@ -18023,8 +18032,8 @@ msgid "Numbering clashes with {names}"
 msgstr "Numbering clashes with {names}"
 
 #: src/components/discover/RecommenderDials.tsx
-msgid "obscure"
-msgstr "obscure"
+msgid "Obscure"
+msgstr "Obscure"
 
 #: src/components/discover/RecommenderDials.tsx
 msgid "Obscurity"
@@ -19374,8 +19383,8 @@ msgid "Polish"
 msgstr "Polish"
 
 #: src/components/discover/RecommenderDials.tsx
-msgid "popular"
-msgstr "popular"
+msgid "Popular"
+msgstr "Popular"
 
 #: src/pages/DiscoverPage.tsx
 msgid "Popular in {genre}"
@@ -22843,8 +22852,8 @@ msgid "Search by chapter number or title"
 msgstr "Search by chapter number or title"
 
 #: src/components/CatalogueBrowser.tsx
-msgid "search by meaning is being set up, title matches for now"
-msgstr "search by meaning is being set up, title matches for now"
+msgid "Search by meaning is being set up, title matches for now"
+msgstr "Search by meaning is being set up, title matches for now"
 
 #: src/components/CatalogueBrowser.tsx
 msgid "Search by meaning is ready"
@@ -23972,8 +23981,8 @@ msgid "Showing {shownQueueCount} of {totalQueueCount} queued items. The rest are
 msgstr "Showing {shownQueueCount} of {totalQueueCount} queued items. The rest are still queued and will download, they're just not listed here."
 
 #: src/components/CatalogueBrowser.tsx
-msgid "showing results for <0>{corrected}</0>"
-msgstr "showing results for <0>{corrected}</0>"
+msgid "Showing results for <0>{corrected}</0>"
+msgstr "Showing results for <0>{corrected}</0>"
 
 #: src/components/pageconversion/ComparePicker.tsx
 msgid "Showing the first {MAX_SERIES_ROWS}. Type more of the title to narrow it down."
@@ -26759,16 +26768,16 @@ msgid "Title language"
 msgstr "Title language"
 
 #: src/components/CatalogueBrowser.tsx
-msgid "title match only, an admin can set up search by meaning"
-msgstr "title match only, an admin can set up search by meaning"
+msgid "Title match only, an admin can set up search by meaning"
+msgstr "Title match only, an admin can set up search by meaning"
 
 #: src/components/CatalogueBrowser.tsx
-msgid "title match only, search by meaning is off"
-msgstr "title match only, search by meaning is off"
+msgid "Title match only, search by meaning is off"
+msgstr "Title match only, search by meaning is off"
 
 #: src/components/CatalogueBrowser.tsx
-msgid "title match only, search by meaning needs its index"
-msgstr "title match only, search by meaning needs its index"
+msgid "Title match only, search by meaning needs its index"
+msgstr "Title match only, search by meaning needs its index"
 
 #: src/components/SourceMappingsSection.tsx
 msgid "Title search"
@@ -28008,9 +28017,6 @@ msgid "Values you set here win over the provider until you reset them."
 msgstr "Values you set here win over the provider until you reset them."
 
 #: src/components/discover/RecommenderDials.tsx
-msgid "varied"
-msgstr "varied"
-
 #: src/pages/DiscoverPage.tsx
 msgid "Varied"
 msgstr "Varied"

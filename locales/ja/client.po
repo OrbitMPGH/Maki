@@ -60,6 +60,10 @@ msgstr "（未設定時は空白）"
 msgid "(cannot be undone)"
 msgstr "（元に戻せません）"
 
+#: src/pages/CreatorPage.tsx
+msgid "(works listed below)"
+msgstr ""
+
 #. placeholder {0}: history.convertedFiles
 #. placeholder {1}: history.restorableFiles
 #. placeholder {2}: history.restorableFiles
@@ -3178,6 +3182,10 @@ msgstr "{pageCount, plural, other {ダウンロード中、{donePages} / #ペー
 msgid "{pageCount, plural, one {Fetching from {source}, {readyPages} of # page} other {Fetching from {source}, {readyPages} of # pages}}"
 msgstr "{pageCount, plural, other {{source}から取得中、{readyPages} / #ページ}}"
 
+#: src/components/discover/SeriesPreviewReader.tsx
+msgid "{pageCount, plural, one {Fetching, {readyPages} of # page} other {Fetching, {readyPages} of # pages}}"
+msgstr ""
+
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
 msgid "{pages, plural, one {# page, {name}} other {# pages, {name}}}"
@@ -3227,6 +3235,10 @@ msgstr "{pendingFiles, plural, other {#件のファイルはまだ確認され�
 #, fuzzy
 msgid "{pendingFiles, plural, one {Converting, # file left to check.} other {Converting, # files left to check.}}"
 msgstr "{pendingFiles, plural, other {変換中、確認待ちのファイルが#件あります。}}"
+
+#: src/components/discover/DiscoverTasteStrip.tsx
+msgid "{percent}% of your series carry {tag}"
+msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
@@ -6223,11 +6235,6 @@ msgstr "まずライブラリにシリーズを追加すると、Makiが似た�
 msgid "Add source"
 msgstr "ソースを追加"
 
-#: src/components/discover/SeriesPreviewReader.tsx
-#, fuzzy
-msgid "Add the series to your library, or request it, to keep reading."
-msgstr "続きを読むには、シリーズをライブラリに追加するか、依頼してください。"
-
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
 msgid "Add title"
@@ -7845,10 +7852,6 @@ msgid "Badges"
 msgstr "バッジ"
 
 #: src/components/discover/RecommenderDials.tsx
-#, fuzzy
-msgid "balanced"
-msgstr "バランス"
-
 #: src/components/pageconversion/labels.ts
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/reader/enhanceMethods.ts
@@ -9698,7 +9701,7 @@ msgstr "元の画像に近い"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "closest"
+msgid "Closest"
 msgstr "最も近い"
 
 #: src/pages/stats/sections/ProgressSection.tsx
@@ -14475,7 +14478,7 @@ msgstr ""
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "gems"
+msgid "Gems"
 msgstr "ジェム"
 
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -14601,6 +14604,10 @@ msgstr "そのまま進める"
 #, fuzzy
 msgid "Go back"
 msgstr "戻る"
+
+#: src/components/discover/SeriesPreviewReader.tsx
+msgid "Go back to the series to add or request it."
+msgstr ""
 
 #: src/components/discover/RabbitHoleTrail.tsx
 #, fuzzy
@@ -17480,7 +17487,7 @@ msgstr "章を読み込み中…"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "loading search by meaning, title matches for now"
+msgid "Loading search by meaning, title matches for now"
 msgstr "意味による検索を読み込み中です。それまではタイトルの一致で検索します"
 
 #: src/components/pageconversion/CompareView.tsx
@@ -21728,7 +21735,7 @@ msgstr "番号が{names}と重複しています"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "obscure"
+msgid "Obscure"
 msgstr "知名度が低い"
 
 #: src/components/discover/RecommenderDials.tsx
@@ -23371,7 +23378,7 @@ msgstr "ポーランド語"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "popular"
+msgid "Popular"
 msgstr "人気"
 
 #: src/pages/DiscoverPage.tsx
@@ -27589,7 +27596,7 @@ msgstr "章番号またはタイトルで検索"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "search by meaning is being set up, title matches for now"
+msgid "Search by meaning is being set up, title matches for now"
 msgstr "意味による検索を準備中です。それまではタイトルの一致で検索します"
 
 #: src/components/CatalogueBrowser.tsx
@@ -28960,7 +28967,7 @@ msgstr "キュー済み{totalQueueCount}件中{shownQueueCount}件を表示し�
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "showing results for <0>{corrected}</0>"
+msgid "Showing results for <0>{corrected}</0>"
 msgstr "<0>{corrected}</0>の検索結果を表示"
 
 #: src/components/pageconversion/ComparePicker.tsx
@@ -32335,17 +32342,17 @@ msgstr "タイトルの言語"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, an admin can set up search by meaning"
+msgid "Title match only, an admin can set up search by meaning"
 msgstr "タイトルの一致のみ。管理者が意味による検索を設定できます"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, search by meaning is off"
+msgid "Title match only, search by meaning is off"
 msgstr "タイトルの一致のみ。意味による検索はオフです"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, search by meaning needs its index"
+msgid "Title match only, search by meaning needs its index"
 msgstr "タイトルの一致のみ。意味による検索には索引が必要です"
 
 #: src/components/SourceMappingsSection.tsx
@@ -33860,10 +33867,6 @@ msgid "Values you set here win over the provider until you reset them."
 msgstr "ここで設定した値は、リセットするまでプロバイダーの値より優先されます。"
 
 #: src/components/discover/RecommenderDials.tsx
-#, fuzzy
-msgid "varied"
-msgstr "多様"
-
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Varied"

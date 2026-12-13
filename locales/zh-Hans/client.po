@@ -60,6 +60,10 @@ msgstr "（未设置时留空）"
 msgid "(cannot be undone)"
 msgstr "（无法撤销）"
 
+#: src/pages/CreatorPage.tsx
+msgid "(works listed below)"
+msgstr ""
+
 #. placeholder {0}: history.convertedFiles
 #. placeholder {1}: history.restorableFiles
 #. placeholder {2}: history.restorableFiles
@@ -3178,6 +3182,10 @@ msgstr "{pageCount, plural, other {正在下载，已完成 {donePages}/# 页}}"
 msgid "{pageCount, plural, one {Fetching from {source}, {readyPages} of # page} other {Fetching from {source}, {readyPages} of # pages}}"
 msgstr "{pageCount, plural, other {正在从 {source} 获取，已就绪 {readyPages}/# 页}}"
 
+#: src/components/discover/SeriesPreviewReader.tsx
+msgid "{pageCount, plural, one {Fetching, {readyPages} of # page} other {Fetching, {readyPages} of # pages}}"
+msgstr ""
+
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
 msgid "{pages, plural, one {# page, {name}} other {# pages, {name}}}"
@@ -3227,6 +3235,10 @@ msgstr "{pendingFiles, plural, other {# 个文件尚未检查。请选择格式�
 #, fuzzy
 msgid "{pendingFiles, plural, one {Converting, # file left to check.} other {Converting, # files left to check.}}"
 msgstr "{pendingFiles, plural, other {正在转换，还剩 # 个文件未检查。}}"
+
+#: src/components/discover/DiscoverTasteStrip.tsx
+msgid "{percent}% of your series carry {tag}"
+msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
@@ -6223,11 +6235,6 @@ msgstr "先将一些系列添加到资料库，Maki 就会推荐更多相似内�
 msgid "Add source"
 msgstr "添加来源"
 
-#: src/components/discover/SeriesPreviewReader.tsx
-#, fuzzy
-msgid "Add the series to your library, or request it, to keep reading."
-msgstr "将此系列添加到资料库，或提出请求，即可继续阅读。"
-
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
 msgid "Add title"
@@ -7845,10 +7852,6 @@ msgid "Badges"
 msgstr "徽章"
 
 #: src/components/discover/RecommenderDials.tsx
-#, fuzzy
-msgid "balanced"
-msgstr "均衡"
-
 #: src/components/pageconversion/labels.ts
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/reader/enhanceMethods.ts
@@ -9698,7 +9701,7 @@ msgstr "更接近原图"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "closest"
+msgid "Closest"
 msgstr "最接近"
 
 #: src/pages/stats/sections/ProgressSection.tsx
@@ -14475,7 +14478,7 @@ msgstr ""
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "gems"
+msgid "Gems"
 msgstr "宝藏"
 
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -14601,6 +14604,10 @@ msgstr "仍然继续"
 #, fuzzy
 msgid "Go back"
 msgstr "返回"
+
+#: src/components/discover/SeriesPreviewReader.tsx
+msgid "Go back to the series to add or request it."
+msgstr ""
 
 #: src/components/discover/RabbitHoleTrail.tsx
 #, fuzzy
@@ -17480,7 +17487,7 @@ msgstr "正在加载章节…"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "loading search by meaning, title matches for now"
+msgid "Loading search by meaning, title matches for now"
 msgstr "正在加载按含义搜索，目前仅按标题匹配"
 
 #: src/components/pageconversion/CompareView.tsx
@@ -21728,7 +21735,7 @@ msgstr "章节编号与 {names} 冲突"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "obscure"
+msgid "Obscure"
 msgstr "冷门"
 
 #: src/components/discover/RecommenderDials.tsx
@@ -23371,7 +23378,7 @@ msgstr "波兰语"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "popular"
+msgid "Popular"
 msgstr "热门"
 
 #: src/pages/DiscoverPage.tsx
@@ -27589,7 +27596,7 @@ msgstr "按章节编号或标题搜索"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "search by meaning is being set up, title matches for now"
+msgid "Search by meaning is being set up, title matches for now"
 msgstr "按含义搜索正在设置中，目前仅按标题匹配"
 
 #: src/components/CatalogueBrowser.tsx
@@ -28960,7 +28967,7 @@ msgstr "显示 {shownQueueCount}/{totalQueueCount} 个排队项目。其余项�
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "showing results for <0>{corrected}</0>"
+msgid "Showing results for <0>{corrected}</0>"
 msgstr "显示 <0>{corrected}</0> 的结果"
 
 #: src/components/pageconversion/ComparePicker.tsx
@@ -32336,17 +32343,17 @@ msgstr "标题语言"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, an admin can set up search by meaning"
+msgid "Title match only, an admin can set up search by meaning"
 msgstr "仅按标题匹配，管理员可以设置按含义搜索"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, search by meaning is off"
+msgid "Title match only, search by meaning is off"
 msgstr "仅按标题匹配，按含义搜索已关闭"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, search by meaning needs its index"
+msgid "Title match only, search by meaning needs its index"
 msgstr "仅按标题匹配，按含义搜索需要先建立索引"
 
 #: src/components/SourceMappingsSection.tsx
@@ -33861,10 +33868,6 @@ msgid "Values you set here win over the provider until you reset them."
 msgstr "你在此设置的值会优先于提供方，直到你将其重置。"
 
 #: src/components/discover/RecommenderDials.tsx
-#, fuzzy
-msgid "varied"
-msgstr "多样"
-
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Varied"

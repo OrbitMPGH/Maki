@@ -3,6 +3,7 @@ import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState }
 import { actionFor, buildKeyMap, comboFromEvent, useShortcutBindings } from '../../lib/shortcuts'
 import { ActionIcon, Button, Center, Group, Portal, SegmentedControl, Stack, Text } from '@mantine/core'
 import { IconArrowLeft, IconX } from '../../lib/icons'
+import { MetaList } from '../ui/MetaList'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { previewPageUrl, useSeriesPreview } from '../../api/preview'
@@ -33,12 +34,15 @@ export function SeriesPreviewReader({
   coverUrl,
   seriesType,
   onClose,
+  onBackToSeries = onClose,
 }: {
   providerId: string
   title: string
   coverUrl: string | null
   seriesType: string | null
   onClose: () => void
+  /** The "Back to the series" buttons. Callers opened from a list, not the series modal, open the series here. */
+  onBackToSeries?: () => void
 }) {
   const { t } = useLingui()
   const { data: preview, error: lostError } = useSeriesPreview(providerId, true)
@@ -63,6 +67,8 @@ export function SeriesPreviewReader({
     const gap = ready.indexOf(false)
     return gap === -1 ? ready.length : gap
   }, [preview?.ready])
+  // The fetching notes count every page that has arrived, gaps included.
+  const arrivedCount = useMemo(() => (preview?.ready ?? []).filter(Boolean).length, [preview?.ready])
   const complete = pageCount > 0 && readyCount === pageCount
 
   const [urls, setUrls] = useState<string[]>([])
@@ -182,11 +188,20 @@ export function SeriesPreviewReader({
   const source = preview?.sourceDisplayName
   const chapterLabel = preview?.chapterLabel
   const pageNumber = page + 1
-  const readyPages = readyCount
+  const readyPages = arrivedCount
 
   const chapterName = chapterLabel ? t`Chapter ${chapterLabel}` : t`First chapter`
   const label = `${title}: ${chapterName}`
 
+  const waitingForPage = urls.length === 0 || (mode === 'paged' && page >= urls.length)
+  // Once pages show, the rest keep arriving; the badge says so until the chapter is all here.
+  const fetchingNote =
+    !complete && !waitingForPage
+      ? plural(pageCount, {
+          one: `Fetching, ${readyPages} of # page`,
+          other: `Fetching, ${readyPages} of # pages`,
+        })
+      : null
   let body: React.ReactNode
   if (failure) {
     body = (
@@ -195,7 +210,7 @@ export function SeriesPreviewReader({
           <Text c="var(--reader-ink-2)" ta="center" className="reader-ground-text">
             {failure}
           </Text>
-          <Button variant="light" onClick={onClose} leftSection={<IconArrowLeft size={16} />}>
+          <Button variant="light" onClick={onBackToSeries} leftSection={<IconArrowLeft size={16} />}>
             <Trans>Back to the series</Trans>
           </Button>
         </Stack>
@@ -221,10 +236,10 @@ export function SeriesPreviewReader({
           </div>
           <div className="reader-end-next">
             <span className="reader-end-note">
-              <Trans>Add the series to your library, or request it, to keep reading.</Trans>
+              <Trans>Go back to the series to add or request it.</Trans>
             </span>
             <Group gap="xs" mt="md">
-              <Button onClick={onClose} leftSection={<IconArrowLeft size={16} />}>
+              <Button onClick={onBackToSeries} leftSection={<IconArrowLeft size={16} />}>
                 <Trans>Back to the series</Trans>
               </Button>
               <Button variant="subtle" color="var(--neutral)" className="reader-end-quiet" onClick={() => setAtEnd(false)}>
@@ -235,7 +250,7 @@ export function SeriesPreviewReader({
         </div>
       </div>
     )
-  } else if (urls.length === 0 || (mode === 'paged' && page >= urls.length)) {
+  } else if (waitingForPage) {
     body = (
       <Center h="100%">
         <Stack align="center" gap="md">
@@ -345,9 +360,9 @@ export function SeriesPreviewReader({
 
         <div className="reader-preview-body">{body}</div>
 
-        {prefs.showPageNumber && pageCount > 0 && !atEnd && !failure && (
+        {(prefs.showPageNumber || fetchingNote) && pageCount > 0 && !atEnd && !failure && (
           <div className="reader-page-badge">
-            {pageNumber} / {pageCount}
+            <MetaList inline items={[prefs.showPageNumber && `${pageNumber} / ${pageCount}`, fetchingNote]} />
           </div>
         )}
       </div>

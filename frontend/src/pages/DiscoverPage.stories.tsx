@@ -9,6 +9,7 @@ import {
   tasteProfileEmpty,
 } from '../../.storybook/mocks/discover'
 import { shortlistEntries, shortlistMock } from '../../.storybook/mocks/shortlist'
+import { pastTheClaimWindow, toastsSaying } from '../../.storybook/mocks/toasts'
 import DiscoverPage from './DiscoverPage'
 
 const route = (initial: string) => ({ path: '/discover/:tab?', initialEntries: [initial] })
@@ -75,6 +76,9 @@ export const NoLocalDatabase: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Catalogue unavailable')).toBeVisible()
+    // The Callout says it; the global query toast stays quiet.
+    await pastTheClaimWindow()
+    await expect(toastsSaying('The local MangaBaka database is not installed.')).toHaveLength(0)
   },
 }
 

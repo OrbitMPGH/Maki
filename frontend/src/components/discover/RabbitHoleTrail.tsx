@@ -19,6 +19,7 @@ import { seenCount, stopSource, stripStops, type Trail, type TrailStop } from '.
 import { LENS_GLYPH } from './hopLens'
 import { thumbHashStyle } from '../../lib/thumbhash'
 import { fadeInImage } from '../../lib/useImageReveal'
+import { PanelTitle } from '../ui/PanelTitle'
 
 const PHONE = '(max-width: 47.9375em)'
 
@@ -206,9 +207,7 @@ function TrailPanelBody({
   return (
     <div className="trail-panel">
       <div className="trail-panel-head">
-        <Text fw={700} c="var(--ink-hi)" className="trail-panel-heading">
-          {t`This trail`}
-        </Text>
+        <PanelTitle className="trail-panel-heading">{t`This trail`}</PanelTitle>
         <TrailButtons trail={trail} actions={actions} seriesIdFor={seriesIdFor} onDone={onDone} />
       </div>
       <div className="trail-panel-grid">
@@ -301,7 +300,6 @@ function TrailPanel({
       offset={8}
       width={440}
       zIndex={1002}
-      shadow="lg"
       radius="lg"
       withinPortal
       trapFocus

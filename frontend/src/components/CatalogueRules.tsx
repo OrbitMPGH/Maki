@@ -613,22 +613,22 @@ function RuleBuilder({
   rowKeys.current.length = rules.length
 
   return (
-    <Stack gap="xs">
+    <Stack gap="xs" className="rule-rows">
       {rules.length === 0 && (
         <EmptyState compact mood="asleep" title={t`No rules yet`} description={t`A series has to pass every rule.`} />
       )}
       {rules.map((rule, i) => (
-        <Group key={rowKeys.current[i]} gap="xs" align="flex-start" wrap="nowrap" className="rule-row">
+        <div key={rowKeys.current[i]} className="rule-row">
           <Select
+            className="rule-row-mode"
             size="sm"
-            w={140}
             allowDeselect={false}
             value={rule.mode}
             onChange={(v) => update(i, { ...rule, mode: (v as RuleMode) ?? 'all' })}
             data={(['all', 'any', 'none'] as const).map((value) => ({ value, label: modes[value] }))}
             aria-label={t`Rule type`}
           />
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="rule-row-terms">
             <TermPicker
               kinds={['genre', 'tag']}
               tone={rule.mode === 'none' ? 'exclude' : 'include'}
@@ -639,6 +639,7 @@ function RuleBuilder({
             />
           </div>
           <ActionIcon
+            className="rule-row-remove"
             variant="subtle"
             color="var(--danger)"
             size="lg"
@@ -650,7 +651,7 @@ function RuleBuilder({
           >
             <IconTrash size={16} />
           </ActionIcon>
-        </Group>
+        </div>
       ))}
       <Group>
         <Button
