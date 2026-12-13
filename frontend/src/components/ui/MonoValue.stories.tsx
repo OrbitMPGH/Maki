@@ -80,6 +80,31 @@ export const ClippedShowsWholeInTip: Story = {
   },
 }
 
+/** Copying from the keyboard closes the path tip, so it does not sit over "Copied". */
+export const KeyboardCopyClosesTip: Story = {
+  args: { value: FILE, copy: true },
+  decorators: [
+    (Story) => (
+      <>
+        <Story />
+        <TipLayer />
+      </>
+    ),
+  ],
+  play: async ({ canvasElement, userEvent }) => {
+    const button = await waitFor(() => {
+      const el = canvasElement.querySelector<HTMLElement>('button[data-tip]')
+      if (!el) throw new Error('not clipped yet')
+      return el
+    })
+    button.focus()
+    const tip = await within(canvasElement.ownerDocument.body).findByRole('tooltip', { hidden: true })
+    await waitFor(() => expect(tip).toHaveAttribute('data-open'))
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(tip).not.toHaveAttribute('data-open'))
+  },
+}
+
 /** A value that fits carries no tip. */
 export const FitsWithoutTip: Story = {
   args: { value: '12345' },

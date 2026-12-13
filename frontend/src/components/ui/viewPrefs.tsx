@@ -161,7 +161,7 @@ export function ViewModeToggle({
       aria-label={t`View`}
       className="view-mode-toggle"
       // As tall as an input of the same size, so it lines up with the menu button and fields beside it.
-      style={{ '--view-mode-h': `var(--input-height-${size})` } as CSSProperties}
+      style={{ '--view-mode-h': `var(--control-height-${size}, var(--control-height-sm))` } as CSSProperties}
       onKeyDown={onRovingKeyDown}
     >
       {options.map(({ mode, label, icon }) => {

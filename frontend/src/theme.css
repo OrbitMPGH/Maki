@@ -100,6 +100,7 @@
   --content-prose: 42rem;
   --section-space: 44px;
   --control-height-xs: 1.875rem;
+  --control-height-sm: 2.25rem;
   --control-height-md: 2.625rem;
   --radius-control: 6px;
   --radius-surface: 9px;
@@ -4399,6 +4400,13 @@ img[data-fade] {
   flex: 0 1 auto;
 }
 .series-hint > .note .note-action {
+  margin-inline-start: 0;
+}
+/* The offline notice in a hero keeps its link beside the text, on the scrimmed side of the art. */
+.series-hero-body > .note .note-body {
+  flex: 0 1 auto;
+}
+.series-hero-body > .note .note-action {
   margin-inline-start: 0;
 }
 .series-hint .rating-scores {
@@ -12143,7 +12151,7 @@ button.import-plan-folder-head:hover {
   justify-content: center;
   width: 32px;
   /* The toggle's 2px padding and 1px border on each side. */
-  height: calc(var(--view-mode-h, var(--input-height-sm)) - 6px);
+  height: calc(var(--view-mode-h, var(--control-height-sm)) - 6px);
   padding: 0;
   border: 0;
   border-radius: calc(var(--radius-control) - 2px);
@@ -14741,6 +14749,9 @@ button.import-plan-folder-head:hover {
    and nav links. Sizes stay in rem so they grow with Text size too. */
 :root[data-targets='large'] {
   --control-height-min: 44px;
+  /* Mantine sets input heights on the input wrapper only, so a control drawn beside an input
+     (the view-mode toggle) follows this root copy of the small input height. */
+  --control-height-sm: 2.625rem;
 }
 :root[data-targets='large'] .mantine-ActionIcon-root {
   --ai-size-xs: 1.75rem;

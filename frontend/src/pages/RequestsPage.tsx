@@ -99,6 +99,8 @@ export default function RequestsPage() {
   const approvingTitle = approving?.title ?? ''
   const approvingRange = chapterRangeLabel(approving?.chapterStart ?? null, approving?.chapterEnd ?? null)
   const [rootFolderId, setRootFolderId] = useState<string | null>(null)
+  // A folder deleted elsewhere while the dialog is open leaves a stale id; it must not be submitted.
+  const rootFolderValid = rootFolderId != null && !!rootFolders?.some((f) => String(f.id) === rootFolderId)
   /** Set once the admin picks a folder, so the rule's answer arriving late can't undo it. */
   const [rootFolderPinned, setRootFolderPinned] = useState(false)
   const [approveNote, setApproveNote] = useState('')
@@ -526,7 +528,7 @@ export default function RequestsPage() {
               vars={okButtonVars}
               onClick={submitApprove}
               loading={approve.isPending}
-              disabled={needsRootFolder && !rootFolderId}
+              disabled={needsRootFolder && !rootFolderValid}
             >
               <Trans>Approve and queue</Trans>
             </Button>

@@ -9,6 +9,9 @@ const EDGE = 8
 /** How long a bubble waits after the pointer leaves its target, so the pointer can cross the gap onto it. */
 const LEAVE_GRACE_MS = 150
 const TIP_ID = 'tip-layer'
+/** After a control acts, how long its own tip stays shut against focus coming back to it. */
+const ACTED_QUIET_MS = 1000
+const ACTS_ON_CLICK = 'button, a[href], input, select, textarea, summary, [role="button"], [role="radio"], [role="tab"], [role="menuitem"], [role="switch"], [role="checkbox"]'
 
 function describe(el: Element, on: boolean) {
   const ids = (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((id) => id && id !== TIP_ID)
@@ -36,6 +39,8 @@ interface TipState {
   anchorX: number
   y: number
   below: boolean
+  /** The target's bottom edge, for flipping a bubble too tall to fit above it. */
+  targetBottom: number
   /** From `data-tip-mono`: a machine string, set in the monospace face and allowed a wider bubble. */
   mono: boolean
 }
@@ -94,6 +99,7 @@ export function TipLayer() {
         anchorX: r.left + r.width / 2,
         y: below ? r.bottom + GAP : r.top - GAP,
         below,
+        targetBottom: r.bottom,
         mono: el.hasAttribute('data-tip-mono'),
       })
       setOpen(true)
@@ -157,19 +163,44 @@ export function TipLayer() {
       e.stopPropagation()
       hide()
     }
-    // Keyboard focus only: a click also focuses its target, and the tip it dismissed on pointerdown
-    // would come straight back over whatever the click opened.
+    // Pressing a control focuses it; its tip stays shut, or it would come straight back over
+    // whatever the press opens. A tap on a focusable read-only target (a heatmap cell) still shows
+    // its tip, which is the only way to read it on touch.
+    let pressingControl = false
+    const onPointerDown = (e: PointerEvent) => {
+      dismiss()
+      pressingControl = !!(e.target as HTMLElement | null)?.closest?.(ACTS_ON_CLICK)
+    }
+    const onPointerUp = () => {
+      pressingControl = false
+    }
+    // Copying over plain HTTP goes through a hidden textarea and hands focus back to the button,
+    // which would reopen the tip the click just closed.
+    let actedOn: Element | null = null
+    let actedAt = 0
+    const justActed = (el: Element) => el === actedOn && performance.now() - actedAt < ACTED_QUIET_MS
     const onFocus = (e: Event) => {
       const el = (e.target as HTMLElement | null)?.closest?.('[data-tip]')
       cancelShow()
-      if (el && (e.target as HTMLElement).matches(':focus-visible')) show(el)
+      if (el && !pressingControl && !justActed(el)) show(el)
       else hide()
+    }
+    // Enter or Space on a focused control fires a click with no pointerdown. The control has acted,
+    // so its tip goes rather than sitting over what it opened or over a copy button's "Copied".
+    const onClick = (e: MouseEvent) => {
+      const control = (e.target as HTMLElement | null)?.closest?.(ACTS_ON_CLICK)
+      if (!control) return
+      actedOn = control.closest('[data-tip]') ?? control
+      actedAt = performance.now()
+      dismiss()
     }
 
     document.addEventListener('pointerover', onOver)
     document.addEventListener('pointerout', onOut)
     document.addEventListener('pointermove', onMove, { passive: true })
-    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('pointerup', onPointerUp)
+    document.addEventListener('click', onClick)
     document.addEventListener('keydown', onKey, { capture: true })
     document.addEventListener('focusin', onFocus)
     document.addEventListener('focusout', dismiss)
@@ -186,7 +217,9 @@ export function TipLayer() {
       cancelLeave()
       cancelShow()
       if (target.current) describe(target.current, false)
-      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('pointerup', onPointerUp)
+      document.removeEventListener('click', onClick)
       document.removeEventListener('keydown', onKey, { capture: true })
       document.removeEventListener('focusin', onFocus)
       document.removeEventListener('focusout', dismiss)
@@ -199,6 +232,11 @@ export function TipLayer() {
   // grid would otherwise centre its tooltip off-screen. The arrow keeps pointing at the target.
   useLayoutEffect(() => {
     if (!tip || !bubble.current) return
+    // A long wrapped path can be taller than the room above its target; it goes underneath instead.
+    if (!tip.below && tip.y - bubble.current.offsetHeight < EDGE) {
+      setTip({ ...tip, below: true, y: tip.targetBottom + GAP })
+      return
+    }
     const w = bubble.current.offsetWidth
     const viewportW = document.documentElement.clientWidth || window.innerWidth
     const left = Math.min(Math.max(tip.anchorX - w / 2, EDGE), viewportW - w - EDGE)
