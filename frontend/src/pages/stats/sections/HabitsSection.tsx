@@ -1,7 +1,14 @@
 import type { ReactNode } from 'react'
 import { RingProgress, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core'
 import { Trans, Plural, Select, useLingui } from '@lingui/react/macro'
-import { IconArchive, IconBooks, IconChartHistogram, IconFlame } from '../../../lib/icons'
+import {
+  IconArchive,
+  IconBooks,
+  IconChartHistogram,
+  IconFlame,
+  IconHourglass,
+  IconLightning,
+} from '../../../lib/icons'
 import { useActivityStats, useLibraryComposition } from '../../../api/hooks'
 import type { BehaviourSeries } from '../../../api/hooks'
 import { useStatsStanding } from '../../../api/stats'
@@ -102,6 +109,7 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
   // The histogram covers every unfinished series, so buckets 1..9 (10%+ in) sum to the same count
   // as "abandoned" elsewhere: unfinished but past the sampling threshold. Bucket 0 is still going.
   const abandonedCount = stopPointHistogram.slice(1).reduce((sum, n) => sum + n, 0)
+  const hasStops = stopPointHistogram.some((n) => n > 0)
   const stillGoing = Math.max(0, seriesStarted - seriesFinished - abandonedCount)
 
   let stopKind: 'early' | 'midway' | 'late' | 'none' = 'none'
@@ -172,9 +180,9 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
             />
           </Panel>
 
-          <Panel p="md">
+          <Panel p="md" className={hasStops ? 'stats-panel-fill' : 'stats-panel-start'}>
             <PanelTitle icon={IconChartHistogram}>{t`Where you stop`}</PanelTitle>
-            {stopPointHistogram.some((n) => n > 0) ? (
+            {hasStops ? (
               <StopHistogram buckets={stopPointHistogram} medianFraction={medianStopPoint} />
             ) : (
               <EmptyState compact mood="pleased" title={t`Nothing unfinished to chart.`} />
@@ -183,9 +191,9 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
         </div>
 
         {!emptyLists && (
-          <SimpleGrid cols={{ base: 1, md: 3 }} spacing="lg">
+          <SimpleGrid cols={{ base: 1, md: 3 }} spacing="lg" className="stats-grid-start">
             <Panel p="md">
-              <PanelTitle>{t`Slowest pace`}</PanelTitle>
+              <PanelTitle icon={IconHourglass}>{t`Slowest pace`}</PanelTitle>
               {behaviour.savoured.length === 0 ? (
                 <EmptyState compact mood="asleep" title={t`Not enough timed reading yet.`} />
               ) : (
@@ -207,7 +215,7 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
             </Panel>
 
             <Panel p="md">
-              <PanelTitle>{t`Fastest pace`}</PanelTitle>
+              <PanelTitle icon={IconLightning}>{t`Fastest pace`}</PanelTitle>
               {behaviour.devoured.length === 0 ? (
                 <EmptyState
                   compact

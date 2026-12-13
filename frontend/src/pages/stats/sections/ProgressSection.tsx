@@ -8,7 +8,13 @@ import {
   Table,
   Text,
 } from '@mantine/core'
-import { IconInfoCircle } from '../../../lib/icons'
+import {
+  IconCircleArrowUp,
+  IconInfoCircle,
+  IconRanking,
+  IconTarget,
+  IconTrophy,
+} from '../../../lib/icons'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { useAchievements, useProgressSummary, useLeaderboard } from '../../../api/hooks'
 import { useAuth } from '../../../auth/AuthProvider'
@@ -68,6 +74,7 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
   const { singleUser } = useAuth()
   const showLeaderboard = !userId && !singleUser
   const { data: leaderboard } = useLeaderboard(showLeaderboard)
+  const topCols = { base: 1, md: showLeaderboard ? 3 : 2 }
 
   const insight = useMemo(() => {
     if (!summary || !summary.enabled) return null
@@ -112,7 +119,10 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
   if (isLoading && !summary) {
     return (
       <>
-        <SimpleGrid cols={{ base: 1, md: 3 }} spacing="md" aria-hidden>
+        <StatsInsight>
+          <Skeleton h={16} w={320} maw="100%" />
+        </StatsInsight>
+        <SimpleGrid cols={topCols} spacing="md" aria-hidden>
           <Panel p="md">
             <Group gap="md" wrap="nowrap">
               <Skeleton h={84} w={84} circle />
@@ -126,16 +136,21 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
             <Skeleton h={12} w={64} mb="sm" />
             <Skeleton h={80} />
           </Panel>
-          <Panel p="md">
-            <Skeleton h={12} w={90} mb="sm" />
-            <Skeleton h={80} />
-          </Panel>
+          {showLeaderboard && (
+            <Panel p="md">
+              <Skeleton h={12} w={90} mb="sm" />
+              <Skeleton h={80} />
+            </Panel>
+          )}
         </SimpleGrid>
-        <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="sm" mt="lg">
-          {Array.from({ length: 8 }, (_, i) => (
-            <Skeleton key={i} h={104} radius="lg" />
-          ))}
-        </SimpleGrid>
+        <Panel p="md" aria-hidden>
+          <Skeleton h={12} w={72} mb="md" />
+          <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="sm">
+            {Array.from({ length: 8 }, (_, i) => (
+              <Skeleton key={i} h={104} radius="lg" />
+            ))}
+          </SimpleGrid>
+        </Panel>
       </>
     )
   }
@@ -178,7 +193,7 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
     <>
       {insight && <StatsInsight>{insight}</StatsInsight>}
 
-      <SimpleGrid cols={{ base: 1, md: 3 }} spacing="md">
+      <SimpleGrid cols={topCols} spacing="md">
         <Panel p="md">
           <Group gap="md" wrap="nowrap">
             <RingProgress
@@ -193,7 +208,7 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
               }
             />
             <Stack gap={2}>
-              <PanelTitle>
+              <PanelTitle icon={IconCircleArrowUp}>
                 <Trans>Level {currentLevel}</Trans>
               </PanelTitle>
               <Text size="sm" c="var(--ink-3)">
@@ -221,7 +236,7 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
         </Panel>
 
         <Panel p="md">
-          <PanelTitle>
+          <PanelTitle icon={IconTarget}>
             <Trans>Goals</Trans>
           </PanelTitle>
           {summary.goals.length > 0 ? (
@@ -231,13 +246,19 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
               ))}
             </ul>
           ) : (
-            <EmptyState compact mood="asleep" title={t`No goals set yet.`} />
+            <EmptyState
+              compact
+              mood="asleep"
+              title={t`No goals set yet.`}
+              actionLabel={userId ? undefined : t`Set a goal`}
+              actionTo={userId ? undefined : '/settings?tab=reading&s=progress'}
+            />
           )}
         </Panel>
 
         {showLeaderboard && (
           <Panel p="md">
-            <PanelTitle>
+            <PanelTitle icon={IconRanking}>
               <Trans>Leaderboard</Trans>
             </PanelTitle>
             {leaderboard && leaderboard.length >= 2 ? (
@@ -291,7 +312,7 @@ export default function ProgressSection({ userId }: StatsSectionProps) {
       {achievements && achievements.length > 0 && (
         <Panel p="md">
           <Group justify="space-between" align="baseline" mb="xs">
-            <PanelTitle>
+            <PanelTitle icon={IconTrophy}>
               <Trans>Badges</Trans>
             </PanelTitle>
             <Text size="sm" c="var(--ink-3)">

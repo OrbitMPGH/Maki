@@ -541,12 +541,13 @@ msgstr "{0, plural, one {# серия не смогла применить ме�
 msgid "{0, plural, one {# series has its own setting in its menu.} other {# series have their own setting in their menus.}}"
 msgstr "{0, plural, one {# серия имеет свою настройку в её меню.} few {# серии имеют свои настройки в их меню.} many {# серий имеют свои настройки в их меню.} other {# серии имеют свои настройки в их меню.}}"
 
+#. placeholder {0}: creator.seriesRead
 #. placeholder {0}: facet.support
 #. placeholder {0}: group.size
-#. placeholder {0}: point.seriesCount
 #: src/pages/discover/taste/TasteDrift.tsx
 #: src/pages/discover/taste/TasteReach.tsx
 #: src/pages/discover/taste/TasteThemes.tsx
+#: src/pages/stats/CreatorList.tsx
 #, fuzzy
 msgid "{0, plural, one {# series} other {# series}}"
 msgstr "{0, plural, one {# серия} few {# серии} many {# серий} other {# серии}}"
@@ -1884,6 +1885,10 @@ msgstr "{days, plural, one {Обычно каждый день.} few {Обычн
 #, fuzzy
 msgid "{daysLeft, plural, one {Removed in # day} other {Removed in # days}}"
 msgstr "{daysLeft, plural, one {Удаление через # день} few {Удаление через # дня} many {Удаление через # дней} other {Удаление через # дня}}"
+
+#: src/pages/stats/ReadingHeatmap.tsx
+msgid "{daysSoFar, plural, one {Nothing read in the last day.} other {Nothing read in the last # days.}}"
+msgstr ""
 
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
@@ -4922,6 +4927,7 @@ msgstr "2000-е"
 msgid "25 / page"
 msgstr "25 / страница"
 
+#: src/pages/stats/SourceReliability.tsx
 #: src/pages/stats/StatsRange.ts
 #, fuzzy
 msgid "30 days"
@@ -20711,6 +20717,10 @@ msgstr ""
 msgid "No sources to compare against."
 msgstr "Нет источников для сравнения."
 
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "No status, type or rating data yet."
+msgstr ""
+
 #: src/pages/CreatorPage.tsx
 #, fuzzy
 msgid "No such creator"
@@ -26099,6 +26109,14 @@ msgstr "Запрошено, администратор увидит это на 
 msgid "Requests"
 msgstr "Запросы"
 
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "Requests and monitoring"
+msgstr ""
+
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "Requests resolved in the last 90 days."
+msgstr ""
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -28575,6 +28593,10 @@ msgstr "Сеансы"
 msgid "Set"
 msgstr "Задано"
 
+#: src/pages/stats/sections/ProgressSection.tsx
+msgid "Set a goal"
+msgstr ""
+
 #: src/components/series/ReadingStatus.tsx
 msgid "Set automatically"
 msgstr ""
@@ -30352,11 +30374,6 @@ msgstr "Слабо"
 #, fuzzy
 msgid "Success"
 msgstr "Успешно"
-
-#: src/pages/stats/sections/LibrarySection.tsx
-#, fuzzy
-msgid "Success and wait cover the last 30 days."
-msgstr "Успех и ожидание за последние 30 дней."
 
 #: src/pages/stats/SourceReliability.tsx
 #, fuzzy

@@ -93,10 +93,7 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
   return (
     <Panel
       p="md"
-      style={{
-        borderColor: earned ? tierColor(achievement.tier) : undefined,
-        opacity: earned ? 1 : 0.85,
-      }}
+      style={{ borderColor: earned ? tierColor(achievement.tier) : undefined }}
     >
       <Stack gap={6}>
         <Group justify="space-between" wrap="nowrap" gap="xs">
@@ -111,6 +108,7 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
               <Badge
                 size="sm"
                 variant="light"
+                color={tierColor(achievement.tier)}
                 style={{
                   flexShrink: 0,
                   backgroundColor: tierSoftColor(achievement.tier),

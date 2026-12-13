@@ -405,7 +405,12 @@ export default function ReadingSection({ userId, range, previous, windowLabel }:
             </SimpleGrid>
           )}
           {emptyRanks.length > 0 && (
-            <SimpleGrid cols={{ base: 1, lg: emptyRanks.length }} spacing="lg" mt={filledRanks.length > 0 ? 'lg' : 0}>
+            // Empty lists sit in a row of their own, on the filled row's columns so one never spans the width.
+            <SimpleGrid
+              cols={{ base: 1, lg: Math.max(emptyRanks.length, filledRanks.length) }}
+              spacing="lg"
+              mt={filledRanks.length > 0 ? 'lg' : 0}
+            >
               {emptyRanks.map(({ key, ...rank }) => (
                 <RankList key={key} {...rank} />
               ))}
