@@ -188,7 +188,7 @@ function LibraryStep() {
   return (
     <>
       <section className="setup-section">
-        <Text className="setup-section-title">
+        <Text component="h3" className="setup-section-title">
           <IconFolder size={16} aria-hidden />
           <Trans>Library folders</Trans>
         </Text>
@@ -227,6 +227,13 @@ function LibraryStep() {
               </div>
             )
           })}
+          {rootFolders?.length === 0 && (
+            <div className="setup-folder-note">
+              <Note tone="warn">
+                <Trans>Series need a library folder to download into.</Trans>
+              </Note>
+            </div>
+          )}
           <div className="setup-add-folder">
             <TextInput
               aria-label={t`Folder path`}
@@ -290,7 +297,7 @@ function LibraryStep() {
       </ConfirmDialog>
 
       <section className="setup-section">
-        <Text className="setup-section-title">
+        <Text component="h3" className="setup-section-title">
           <IconArrowRight size={16} aria-hidden />
           <Trans>Existing folders on import</Trans>
         </Text>
@@ -450,9 +457,9 @@ function DownloadsStep() {
           />
         )}
         {noneEnabled && (
-          <Text size="sm" c="var(--danger)">
+          <Note tone="danger" role="alert" mt>
             <Trans>At least one language must stay enabled.</Trans>
-          </Text>
+          </Note>
         )}
       </SettingRow>
 

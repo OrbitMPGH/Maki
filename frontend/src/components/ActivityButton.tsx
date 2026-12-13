@@ -98,7 +98,7 @@ export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom
 
   return (
     <Popover
-      width={360}
+      width={380}
       position={position}
       withArrow
       // Same reason as the bell: the icon sits in the fixed sidebar and header.

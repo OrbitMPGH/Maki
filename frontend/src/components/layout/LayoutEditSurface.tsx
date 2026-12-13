@@ -1625,7 +1625,7 @@ function LayoutFrame({
       {visible && (
         <div className="layout-frame-body" inert={editing}>
           <div className="layout-frame-inner" data-empty={t`Nothing to show right now`}>
-            <SectionErrorBoundary>{children}</SectionErrorBoundary>
+            <SectionErrorBoundary label={label}>{children}</SectionErrorBoundary>
           </div>
         </div>
       )}

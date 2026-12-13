@@ -173,8 +173,9 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
 
         <Box px="sm" py={8} style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
           <Button
-            variant="subtle"
-            size="compact-xs"
+            variant="light"
+            size="xs"
+            fullWidth
             onClick={() => {
               close()
               navigate('/notifications')
@@ -316,15 +317,25 @@ export function InboxToastTitle({ title, count }: { title: string; count?: numbe
  * the one distinction the row's colour is carrying.
  */
 export function NotificationVisual({ item, size }: { item: InboxItem; size: number }) {
+  const thumbSize = size < 30 ? 'sm' : 'md'
+  // A badge or a bare icon sits in a slot as wide as the poster, so every row's text starts at one edge.
   if (item.badge) {
-    return <AchievementBadge icon={item.badge.icon} tier={item.badge.tier} size={size < 30 ? 'sm' : 'md'} />
+    return (
+      <span className="inbox-visual-slot" data-size={thumbSize}>
+        <AchievementBadge icon={item.badge.icon} tier={item.badge.tier} size={thumbSize} />
+      </span>
+    )
   }
   if (!item.coverUrl) {
-    return <LevelIcon level={item.level} type={item.type} />
+    return (
+      <span className="inbox-visual-slot" data-size={thumbSize}>
+        <LevelIcon level={item.level} type={item.type} />
+      </span>
+    )
   }
 
   return (
-    <Thumb src={item.coverUrl} size={size < 30 ? 'sm' : 'md'}>
+    <Thumb src={item.coverUrl} size={thumbSize}>
       {item.level !== 'info' && (
         <span className="inbox-cover-badge">
           <IconAlertTriangle

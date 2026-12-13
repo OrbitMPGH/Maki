@@ -576,6 +576,11 @@ msgstr ""
 msgid "{0, plural, one {# spoiler tag} other {# spoiler tags}}"
 msgstr "{0, plural, other {# 个剧透标签}}"
 
+#. placeholder {0}: row.children
+#: src/components/TagBrowserModal.tsx
+msgid "{0, plural, one {# tag} other {# tags}}"
+msgstr ""
+
 #. placeholder {0}: sideInterests.length
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -6156,6 +6161,10 @@ msgstr "在此添加推荐栏"
 msgid "Add a root folder first"
 msgstr "请先添加根文件夹"
 
+#: src/pages/RequestsPage.tsx
+msgid "Add a root folder first, in Settings under Library."
+msgstr ""
+
 #: src/components/SetupWizard.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -9417,6 +9426,7 @@ msgid "Choose a match"
 msgstr "选择匹配项"
 
 #: src/pages/ImportPage.tsx
+#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Choose a root folder"
 msgstr "选择根文件夹"
@@ -10558,6 +10568,10 @@ msgstr "无法应用规则"
 msgid "Couldn't be measured"
 msgstr "无法测量"
 
+#: src/components/SectionErrorBoundary.tsx
+msgid "Couldn't load {label}"
+msgstr ""
+
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 msgid "Couldn't load anime signals"
@@ -10743,7 +10757,6 @@ msgstr ""
 msgid "Couldn't load this rail"
 msgstr "无法加载此横栏"
 
-#: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
@@ -10765,6 +10778,10 @@ msgstr ""
 #, fuzzy
 msgid "Couldn't load this title"
 msgstr "无法加载此条目"
+
+#: src/components/releases/UpcomingView.tsx
+msgid "Couldn't load upcoming releases"
+msgstr ""
 
 #: src/pages/stats/sections/HabitsSection.tsx
 msgid "Couldn't load your habits"
@@ -15364,6 +15381,10 @@ msgstr "添加方式"
 #, fuzzy
 msgid "How many"
 msgstr "数量"
+
+#: src/components/releases/UpcomingView.tsx
+msgid "How many recent chapters came out inside their window"
+msgstr ""
 
 #: src/pages/discover/taste/TasteReach.tsx
 #, fuzzy
@@ -20414,6 +20435,7 @@ msgid "No results."
 msgstr "没有结果。"
 
 #: src/pages/ImportPage.tsx
+#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "No root folders yet"
 msgstr "还没有根文件夹"
@@ -26393,7 +26415,6 @@ msgstr "重试次数"
 #: src/components/pageconversion/SplitPreview.tsx
 #: src/components/QueueActions.tsx
 #: src/components/RatingImportModal.tsx
-#: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/settings/RecycleBinModal.tsx
@@ -28251,6 +28272,10 @@ msgstr "Maki 会持续检查新章节的系列。"
 #, fuzzy
 msgid "Series moved"
 msgstr "系列已移动"
+
+#: src/components/SetupWizard.tsx
+msgid "Series need a library folder to download into."
+msgstr ""
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy

@@ -19,6 +19,11 @@ export const Default: Story = {
 
 export const WithTitle: Story = {
   args: { title: true },
+  play: async ({ canvasElement }) => {
+    // The header placeholder has SectionHeader's icon, title and rule.
+    await waitFor(() => expect(canvasElement.querySelectorAll('.section-header-lead .mantine-Skeleton-root')).toHaveLength(2))
+    await expect(canvasElement.querySelector('.section-header .section-header-rule')).not.toBeNull()
+  },
 }
 
 export const Engine: Story = {

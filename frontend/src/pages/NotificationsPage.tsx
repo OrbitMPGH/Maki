@@ -437,7 +437,7 @@ function Row({
       >
         <Group gap="sm" wrap="nowrap" align="flex-start">
           {/* A fixed slot, so a row with a level icon starts its text where a row with a cover does. */}
-          <Box mt={2} w={34} style={{ flexShrink: 0, display: 'flex', justifyContent: 'center' }}>
+          <Box mt={2} w={36} style={{ flexShrink: 0, display: 'flex', justifyContent: 'center' }}>
             <NotificationVisual item={item} size={34} />
           </Box>
           <Stack gap={2} style={{ minWidth: 0 }}>

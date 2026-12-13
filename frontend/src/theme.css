@@ -1356,7 +1356,8 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   height: 40px;
   margin-inline: 2px;
 }
-.nav-collapsed .app-header-actions .mantine-ActionIcon-root svg {
+.nav-collapsed .app-header-actions .mantine-ActionIcon-root svg,
+.nav-collapsed .app-header-actions .command-palette-trigger-icon svg {
   width: 23px;
   height: 23px;
 }
@@ -1801,11 +1802,17 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   font-size: var(--type-label);
   font-weight: var(--fw-semibold);
 }
-/* The phone's top bar has room for the glass only. */
+/* The phone's top bar has room for the glass only, drawn like the bare Activity and bell icons beside it. */
 .command-palette-trigger-icon {
   justify-content: center;
   width: 34px;
   padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--neutral);
+}
+.command-palette-trigger-icon:hover {
+  border-color: transparent;
 }
 .command-palette-trigger-icon .command-palette-trigger-label,
 .command-palette-trigger-icon .command-palette-trigger-kbd {
@@ -1929,6 +1936,19 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   padding: 1px;
   border-radius: var(--mantine-radius-xs) 0 0 0;
   background: var(--surface);
+}
+/* A badge or bare icon in place of a poster: as wide as the .thumb it stands in for. */
+.inbox-visual-slot {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+}
+.inbox-visual-slot[data-size='sm'] {
+  width: 28px;
+  height: 28px;
 }
 
 /* Arriving from the command palette: the tab switches and the page scrolls, so without a marker
@@ -5353,18 +5373,6 @@ button.tag-chip.site-chip:hover {
   font-size: var(--type-meta);
   color: var(--ink-3);
 }
-.offline-banner {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  margin-bottom: var(--mantine-spacing-md);
-  padding: 8px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-overlay);
-  background: var(--surface);
-  color: var(--ink-hi);
-}
 .auth-retry-line {
   display: flex;
   align-items: flex-start;
@@ -5407,11 +5415,22 @@ button.tag-chip.site-chip:hover {
     padding-bottom: 0;
   }
 }
-/* Phones: fewer, larger covers, so the band still reads as books rather than a texture. */
+/* Phones: fewer, larger covers, so the band still reads as books rather than a texture. The mark
+   keeps one size in both art modes, so the card does not start lower under the shapes. */
 @media (max-width: 47.99em) {
   .auth-band-shapes {
     grid-template-columns: repeat(5, 1fr);
     gap: 12px;
+  }
+  .auth-frame[data-art='shapes'] .auth-brand-mark {
+    width: 84px;
+    height: 84px;
+    margin-bottom: 20px;
+    border-radius: 22px;
+  }
+  .auth-frame[data-art='shapes'] .auth-brand-mark svg {
+    width: 64px;
+    height: 64px;
   }
   .auth-band-covers {
     left: -70%;
@@ -6525,6 +6544,10 @@ button.tag-chip.site-chip:hover {
   gap: 8px 12px;
   margin-bottom: var(--mantine-spacing-md);
 }
+/* Inside a labelled field (the custom rail editor) the form's own gap spaces it. */
+.mantine-InputWrapper-root > .filter-bar {
+  margin-bottom: 0;
+}
 .filter-bar-row {
   display: flex;
   flex: 1 1 320px;
@@ -7335,9 +7358,17 @@ button.tag-chip.site-chip:hover {
   background: var(--danger-soft);
   color: var(--danger-fg);
 }
+/* One column width for the open button and a leaf row's empty slot, so every row's count ends at
+   the same edge. A longer translation of "subtags" grows the button past it. */
+.tag-browser-open,
+.tag-browser-open-slot {
+  --tag-open-w: 7rem;
+  flex-shrink: 0;
+  min-width: var(--tag-open-w);
+}
 .tag-browser-open {
   display: inline-flex;
-  flex-shrink: 0;
+  justify-content: flex-end;
   align-items: center;
   gap: 4px;
   height: 28px;
@@ -7356,6 +7387,13 @@ button.tag-chip.site-chip:hover {
 .tag-browser-open:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
+}
+/* The word is hidden here (above), so the column narrows to the count and chevron. */
+@container (max-width: 30rem) {
+  .tag-browser-open,
+  .tag-browser-open-slot {
+    --tag-open-w: 3.75rem;
+  }
 }
 .tag-browser-spacer {
   flex-shrink: 0;
@@ -7841,7 +7879,7 @@ button.tag-chip.site-chip:hover {
   height: 30px;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   background: var(--surface-raised);
   color: var(--ink-2);
   box-shadow: var(--shadow-card);
@@ -10896,7 +10934,8 @@ span.mono-value-text:focus-visible,
   display: inline-block;
   max-width: 100%;
 }
-.mono-value-tip {
+.tip[data-mono] {
+  max-width: min(520px, calc(100vw - 16px));
   font-family: var(--mantine-font-family-monospace);
   overflow-wrap: anywhere;
 }
@@ -12102,11 +12141,12 @@ button.import-plan-folder-head:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 26px;
+  width: 32px;
+  /* The toggle's 2px padding and 1px border on each side. */
+  height: calc(var(--view-mode-h, var(--input-height-sm)) - 6px);
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: calc(var(--radius-control) - 2px);
   background: transparent;
   color: var(--ink-3);
   cursor: pointer;
@@ -12131,7 +12171,7 @@ button.import-plan-folder-head:hover {
   .view-mode-option::after {
     content: '';
     position: absolute;
-    inset: -9px 0;
+    inset: -7px 0;
   }
 }
 /* Library / Archived scope switch: matches Mantine SegmentedControl without FloatingIndicator layout reads. */
@@ -12742,9 +12782,10 @@ button.import-plan-folder-head:hover {
 .notification-date-group + .notification-date-group {
   border-top: 1px solid var(--border);
 }
+/* Inline padding is the row's px="md" plus its 2px unread edge, so the label starts where row text does. */
 .notification-date-label {
   margin: 0;
-  padding: 0.8rem 1rem 0.45rem;
+  padding: 0.8rem calc(var(--mantine-spacing-md) + 2px) 0.45rem;
   color: var(--ink-3);
   font-size: var(--type-meta);
   font-weight: var(--fw-semibold);
@@ -12815,9 +12856,6 @@ button.import-plan-folder-head:hover {
   }
   .notifications-unread-switch {
     margin-inline-start: 0;
-  }
-  .notification-date-label {
-    padding-inline: 0.75rem;
   }
 }
 
@@ -13607,8 +13645,12 @@ button.import-plan-folder-head:hover {
 .select-card:disabled {
   cursor: default;
 }
-.select-card:disabled:not([data-active]) {
+/* A locked picker: the chosen tile stays the clearest, but dims too so the set reads as unavailable. */
+.select-card:disabled {
   opacity: 0.6;
+}
+.select-card:disabled[data-active] {
+  opacity: 0.8;
 }
 
 /* Each page opens the full-size view. */

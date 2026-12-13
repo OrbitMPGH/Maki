@@ -62,3 +62,53 @@ export const Disabled: Story = {
     await waitFor(() => expect(canvas.getByRole('button', { name: /Off/ })).toBeDisabled())
   },
 }
+
+/** Three tiles on a phone stack one per row instead of leaving the third alone at half width. */
+export const OddCountOnPhone: Story = {
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  decorators: [
+    (Story) => (
+      <div style={{ width: 360 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    const tiles = await canvas.findAllByRole('button')
+    await waitFor(() => expect(tiles).toHaveLength(3))
+    await waitFor(() => {
+      const widths = tiles.map((tile) => Math.round(tile.getBoundingClientRect().width))
+      expect(new Set(widths).size).toBe(1)
+    })
+  },
+}
+
+/** Four tiles on a phone sit two by two. */
+export const EvenCountOnPhone: Story = {
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  args: { options: [...options, { value: 'xl', title: 'Extra large', subtitle: 'Best matches, slowest' }] },
+  decorators: [
+    (Story) => (
+      <div style={{ width: 360 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    const tiles = await canvas.findAllByRole('button')
+    await waitFor(() => expect(tiles).toHaveLength(4))
+    await waitFor(() => expect(tiles[0].getBoundingClientRect().top).toBe(tiles[1].getBoundingClientRect().top))
+    await waitFor(() => expect(tiles[2].getBoundingClientRect().top).toBeGreaterThan(tiles[1].getBoundingClientRect().top))
+  },
+}
+
+/** A locked picker dims every tile, the chosen one a little less. */
+export const DisabledDimsTheChoiceToo: Story = {
+  args: { disabled: true },
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(getComputedStyle(canvas.getByRole('button', { name: /Base/ })).opacity).toBe('0.8'))
+    await waitFor(() => expect(getComputedStyle(canvas.getByRole('button', { name: /Off/ })).opacity).toBe('0.6'))
+  },
+}

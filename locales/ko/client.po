@@ -576,6 +576,11 @@ msgstr ""
 msgid "{0, plural, one {# spoiler tag} other {# spoiler tags}}"
 msgstr "{0, plural, other {스포일러 태그 #개}}"
 
+#. placeholder {0}: row.children
+#: src/components/TagBrowserModal.tsx
+msgid "{0, plural, one {# tag} other {# tags}}"
+msgstr ""
+
 #. placeholder {0}: sideInterests.length
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -6156,6 +6161,10 @@ msgstr "여기에 레일 추가"
 msgid "Add a root folder first"
 msgstr "먼저 루트 폴더를 추가하세요"
 
+#: src/pages/RequestsPage.tsx
+msgid "Add a root folder first, in Settings under Library."
+msgstr ""
+
 #: src/components/SetupWizard.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -9417,6 +9426,7 @@ msgid "Choose a match"
 msgstr "일치 항목 선택"
 
 #: src/pages/ImportPage.tsx
+#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Choose a root folder"
 msgstr "루트 폴더 선택"
@@ -10558,6 +10568,10 @@ msgstr "규칙을 적용하지 못했습니다"
 msgid "Couldn't be measured"
 msgstr "측정할 수 없었습니다"
 
+#: src/components/SectionErrorBoundary.tsx
+msgid "Couldn't load {label}"
+msgstr ""
+
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 msgid "Couldn't load anime signals"
@@ -10743,7 +10757,6 @@ msgstr ""
 msgid "Couldn't load this rail"
 msgstr "이 섹션을 불러오지 못했습니다"
 
-#: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
@@ -10765,6 +10778,10 @@ msgstr ""
 #, fuzzy
 msgid "Couldn't load this title"
 msgstr "이 작품을 불러오지 못했습니다"
+
+#: src/components/releases/UpcomingView.tsx
+msgid "Couldn't load upcoming releases"
+msgstr ""
 
 #: src/pages/stats/sections/HabitsSection.tsx
 msgid "Couldn't load your habits"
@@ -15364,6 +15381,10 @@ msgstr "추가된 방식"
 #, fuzzy
 msgid "How many"
 msgstr "개수"
+
+#: src/components/releases/UpcomingView.tsx
+msgid "How many recent chapters came out inside their window"
+msgstr ""
 
 #: src/pages/discover/taste/TasteReach.tsx
 #, fuzzy
@@ -20414,6 +20435,7 @@ msgid "No results."
 msgstr "결과 없음."
 
 #: src/pages/ImportPage.tsx
+#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "No root folders yet"
 msgstr "아직 루트 폴더가 없습니다"
@@ -26393,7 +26415,6 @@ msgstr "재시도"
 #: src/components/pageconversion/SplitPreview.tsx
 #: src/components/QueueActions.tsx
 #: src/components/RatingImportModal.tsx
-#: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/settings/RecycleBinModal.tsx
@@ -28251,6 +28272,10 @@ msgstr "Maki가 새 챕터를 계속 확인하는 시리즈."
 #, fuzzy
 msgid "Series moved"
 msgstr "시리즈 이동됨"
+
+#: src/components/SetupWizard.tsx
+msgid "Series need a library folder to download into."
+msgstr ""
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy

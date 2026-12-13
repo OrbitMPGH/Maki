@@ -187,6 +187,19 @@ button.series-title:hover {
 .upcoming-row + .upcoming-row {
   border-top: 1px solid var(--line-soft);
 }
+/* The names stay put while a narrow window scrolls the days under them. */
+.upcoming-timeline .upcoming-name-cell {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  align-self: stretch;
+  background: var(--surface);
+}
+.upcoming-head-skeleton {
+  display: grid;
+  gap: 14px;
+  padding: 9px 6px;
+}
 .upcoming-days,
 .upcoming-track {
   display: grid;

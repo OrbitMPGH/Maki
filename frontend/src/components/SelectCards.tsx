@@ -15,8 +15,9 @@ export function SelectCards<T extends string>({
   value,
   onChange,
   disabled,
-  // Two-up below `xs`, otherwise a phone-width column squeezes every tile below its min-content width.
-  cols = { base: 2, xs: options.length },
+  // At most two-up below `xs`, otherwise a phone-width column squeezes every tile below its
+  // min-content width. An odd count stacks one per row rather than leaving a lone half-width tile.
+  cols = { base: options.length % 2 === 0 ? 2 : 1, xs: options.length },
   fillLeft = false,
 }: {
   options: SelectCardOption<T>[]

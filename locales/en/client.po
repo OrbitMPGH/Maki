@@ -490,6 +490,11 @@ msgstr "{0, plural, one {# split chapter merged so far} other {# split chapters 
 msgid "{0, plural, one {# spoiler tag} other {# spoiler tags}}"
 msgstr "{0, plural, one {# spoiler tag} other {# spoiler tags}}"
 
+#. placeholder {0}: row.children
+#: src/components/TagBrowserModal.tsx
+msgid "{0, plural, one {# tag} other {# tags}}"
+msgstr "{0, plural, one {# tag} other {# tags}}"
+
 #. placeholder {0}: sideInterests.length
 #: src/pages/DiscoverPage.tsx
 msgid "{0, plural, one {# theme right now} other {# themes right now}}"
@@ -5174,6 +5179,10 @@ msgstr "Add a rail here"
 msgid "Add a root folder first"
 msgstr "Add a root folder first"
 
+#: src/pages/RequestsPage.tsx
+msgid "Add a root folder first, in Settings under Library."
+msgstr "Add a root folder first, in Settings under Library."
+
 #: src/components/SetupWizard.tsx
 #: src/pages/LibraryPage.tsx
 msgid "Add a series"
@@ -7869,6 +7878,7 @@ msgid "Choose a match"
 msgstr "Choose a match"
 
 #: src/pages/ImportPage.tsx
+#: src/pages/RequestsPage.tsx
 msgid "Choose a root folder"
 msgstr "Choose a root folder"
 
@@ -8813,6 +8823,10 @@ msgstr "Couldn't apply the rule"
 msgid "Couldn't be measured"
 msgstr "Couldn't be measured"
 
+#: src/components/SectionErrorBoundary.tsx
+msgid "Couldn't load {label}"
+msgstr "Couldn't load {label}"
+
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 msgid "Couldn't load anime signals"
@@ -8990,7 +9004,6 @@ msgstr "Couldn't load these picks"
 msgid "Couldn't load this rail"
 msgstr "Couldn't load this rail"
 
-#: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
@@ -9009,6 +9022,10 @@ msgstr "Couldn't load this source's pages."
 #: src/components/discover/DiscoverDetailModal.tsx
 msgid "Couldn't load this title"
 msgstr "Couldn't load this title"
+
+#: src/components/releases/UpcomingView.tsx
+msgid "Couldn't load upcoming releases"
+msgstr "Couldn't load upcoming releases"
 
 #: src/pages/stats/sections/HabitsSection.tsx
 msgid "Couldn't load your habits"
@@ -12798,6 +12815,10 @@ msgstr "How it was added"
 #: src/pages/SeriesDetailPage.tsx
 msgid "How many"
 msgstr "How many"
+
+#: src/components/releases/UpcomingView.tsx
+msgid "How many recent chapters came out inside their window"
+msgstr "How many recent chapters came out inside their window"
 
 #: src/pages/discover/taste/TasteReach.tsx
 msgid "How many times more of what you read carries each one than your shelf or the catalogue would predict."
@@ -16940,6 +16961,7 @@ msgid "No results."
 msgstr "No results."
 
 #: src/pages/ImportPage.tsx
+#: src/pages/RequestsPage.tsx
 msgid "No root folders yet"
 msgstr "No root folders yet"
 
@@ -21860,7 +21882,6 @@ msgstr "Retries"
 #: src/components/pageconversion/SplitPreview.tsx
 #: src/components/QueueActions.tsx
 #: src/components/RatingImportModal.tsx
-#: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/settings/RecycleBinModal.tsx
@@ -23390,6 +23411,10 @@ msgstr "Series Maki keeps checking for new chapters."
 #: src/pages/SeriesDetailPage.tsx
 msgid "Series moved"
 msgstr "Series moved"
+
+#: src/components/SetupWizard.tsx
+msgid "Series need a library folder to download into."
+msgstr "Series need a library folder to download into."
 
 #: src/components/CatalogueRules.tsx
 msgid "Series need all of these tags, or any one"

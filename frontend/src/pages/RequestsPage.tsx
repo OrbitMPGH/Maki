@@ -86,6 +86,7 @@ export default function RequestsPage() {
   const { data: requests, error, refetch } = requestsQuery
   const phase = listState(requestsQuery)
   const { data: rootFolders } = useRootFolders()
+  const noRootFolders = rootFolders?.length === 0
   const { data: librarySettings } = useLibrarySettings()
 
   const approve = useApproveSeriesRequest()
@@ -255,7 +256,13 @@ export default function RequestsPage() {
           <Stack gap="xs" aria-hidden>
             {[0, 1, 2].map((i) => (
               <Panel key={i} p="sm">
-                <Skeleton h={72} />
+                <div className="requests-row">
+                  <Skeleton w={56} h={84} radius="var(--radius-thumb)" />
+                  <div className="requests-row-main">
+                    <Skeleton h={18} w="45%" />
+                    <Skeleton h={14} w="65%" mt={10} />
+                  </div>
+                </div>
               </Panel>
             ))}
           </Stack>
@@ -468,7 +475,9 @@ export default function RequestsPage() {
           {needsRootFolder && (
             <Select
               label={t`Root folder`}
-              description={t`The requester doesn't choose this.`}
+              description={noRootFolders ? t`Add a root folder first, in Settings under Library.` : t`The requester doesn't choose this.`}
+              placeholder={noRootFolders ? t`No root folders yet` : t`Choose a root folder`}
+              disabled={noRootFolders}
               data={rootFolders?.map((f) => ({ value: String(f.id), label: f.path })) ?? []}
               value={rootFolderId}
               onChange={(value) => {

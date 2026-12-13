@@ -1,4 +1,4 @@
-import { type ComponentPropsWithRef, type ReactNode, useMemo, useState } from 'react'
+import { type ComponentPropsWithRef, type CSSProperties, type ReactNode, useMemo, useState } from 'react'
 import { ActionIcon, Menu, SegmentedControl, Tooltip } from '@mantine/core'
 import { IconCheck, IconDots, IconLayoutGrid, IconLayoutList, IconTable } from '../../lib/icons'
 import { onRovingKeyDown } from '../../lib/rovingFocus'
@@ -139,7 +139,7 @@ export type ViewPrefs = ReturnType<typeof useViewPrefs>
 export function ViewModeToggle({
   value,
   onChange,
-  size: _size = 'sm',
+  size = 'sm',
   withTable = false,
 }: {
   value: TableViewMode
@@ -160,6 +160,8 @@ export function ViewModeToggle({
       role="radiogroup"
       aria-label={t`View`}
       className="view-mode-toggle"
+      // As tall as an input of the same size, so it lines up with the menu button and fields beside it.
+      style={{ '--view-mode-h': `var(--input-height-${size})` } as CSSProperties}
       onKeyDown={onRovingKeyDown}
     >
       {options.map(({ mode, label, icon }) => {

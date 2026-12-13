@@ -36,6 +36,8 @@ interface TipState {
   anchorX: number
   y: number
   below: boolean
+  /** From `data-tip-mono`: a machine string, set in the monospace face and allowed a wider bubble. */
+  mono: boolean
 }
 
 /**
@@ -92,6 +94,7 @@ export function TipLayer() {
         anchorX: r.left + r.width / 2,
         y: below ? r.bottom + GAP : r.top - GAP,
         below,
+        mono: el.hasAttribute('data-tip-mono'),
       })
       setOpen(true)
     }
@@ -154,10 +157,12 @@ export function TipLayer() {
       e.stopPropagation()
       hide()
     }
+    // Keyboard focus only: a click also focuses its target, and the tip it dismissed on pointerdown
+    // would come straight back over whatever the click opened.
     const onFocus = (e: Event) => {
       const el = (e.target as HTMLElement | null)?.closest?.('[data-tip]')
       cancelShow()
-      if (el) show(el)
+      if (el && (e.target as HTMLElement).matches(':focus-visible')) show(el)
       else hide()
     }
 
@@ -212,6 +217,7 @@ export function TipLayer() {
       aria-hidden={!open}
       data-open={open || undefined}
       data-below={tip?.below || undefined}
+      data-mono={tip?.mono || undefined}
       style={{
         top: tip?.y ?? -9999,
         // Rendered off-screen for the first frame so its width can be measured without a flash
