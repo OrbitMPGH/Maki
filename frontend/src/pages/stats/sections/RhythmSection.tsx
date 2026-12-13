@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { Skeleton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { IconActivity, IconClock } from '../../../lib/icons'
 import { useActivityStats, useProgressSummary, useReadingHeatmap } from '../../../api/hooks'
 import { useStatsInsights, useStatsStanding } from '../../../api/stats'
 import { EmptyState } from '../../../components/ui/EmptyState'
@@ -91,11 +92,11 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
     return (
       <div className="stats-grid-main" aria-hidden>
         <Panel p="md">
-          <PanelTitle>{t`Hour of day and weekday`}</PanelTitle>
+          <PanelTitle icon={IconClock}>{t`Hour of day and weekday`}</PanelTitle>
           <ChartSkeleton h={243} />
         </Panel>
         <Panel p="md">
-          <PanelTitle>{t`Habits in numbers`}</PanelTitle>
+          <PanelTitle icon={IconActivity}>{t`Habits in numbers`}</PanelTitle>
           <Skeleton h={160} />
         </Panel>
       </div>
@@ -136,13 +137,13 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
       {insight && <StatsInsight>{insight}</StatsInsight>}
 
       <div className="stats-grid-main">
-        <Panel p="md">
-          <PanelTitle>{t`Hour of day and weekday`}</PanelTitle>
+        <Panel p="md" className="stats-panel-start">
+          <PanelTitle icon={IconClock}>{t`Hour of day and weekday`}</PanelTitle>
           <HourMatrix secondsByWeekdayHour={rhythm.secondsByWeekdayHour} />
         </Panel>
 
         <Panel p="md" className="stats-habits-panel">
-          <PanelTitle>{t`Habits in numbers`}</PanelTitle>
+          <PanelTitle icon={IconActivity}>{t`Habits in numbers`}</PanelTitle>
           <FigureStrip
             flush
             className="stats-habits-figures"

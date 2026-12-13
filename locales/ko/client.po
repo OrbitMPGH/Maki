@@ -542,12 +542,13 @@ msgstr "{0, plural, other {시리즈 #개에서 태그 또는 읽음 표시를 �
 msgid "{0, plural, one {# series has its own setting in its menu.} other {# series have their own setting in their menus.}}"
 msgstr "{0, plural, other {자체 설정이 있는 시리즈 #개는 각 메뉴에서 설정합니다.}}"
 
+#. placeholder {0}: creator.seriesRead
 #. placeholder {0}: facet.support
 #. placeholder {0}: group.size
-#. placeholder {0}: point.seriesCount
 #: src/pages/discover/taste/TasteDrift.tsx
 #: src/pages/discover/taste/TasteReach.tsx
 #: src/pages/discover/taste/TasteThemes.tsx
+#: src/pages/stats/CreatorList.tsx
 #, fuzzy
 msgid "{0, plural, one {# series} other {# series}}"
 msgstr "{0, plural, other {시리즈 #개}}"
@@ -18544,9 +18545,8 @@ msgid "Median"
 msgstr "중앙값"
 
 #: src/pages/stats/SourceReliability.tsx
-#, fuzzy
-msgid "Median wait"
-msgstr "중앙 대기 시간"
+msgid "Median wait (30 days)"
+msgstr ""
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -20554,6 +20554,10 @@ msgstr ""
 msgid "No sources to compare against."
 msgstr "비교할 소스가 없습니다."
 
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "No status, type or rating data yet."
+msgstr ""
+
 #: src/pages/CreatorPage.tsx
 #, fuzzy
 msgid "No such creator"
@@ -21450,6 +21454,10 @@ msgstr ""
 #, fuzzy
 msgid "Nothing queued: {displayName} doesn't list those chapters."
 msgstr "대기열에 추가된 항목 없음: {displayName}에 해당 챕터가 나열되지 않습니다."
+
+#: src/pages/stats/ReadingHeatmap.tsx
+msgid "Nothing read in the last {daysSoFar} days."
+msgstr ""
 
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
@@ -25940,6 +25948,14 @@ msgstr "요청됨. 관리자가 요청 페이지에서 확인합니다."
 msgid "Requests"
 msgstr "요청"
 
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "Requests and monitoring"
+msgstr ""
+
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "Requests resolved in the last 90 days."
+msgstr ""
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -28407,6 +28423,10 @@ msgstr "세션"
 msgid "Set"
 msgstr "설정됨"
 
+#: src/pages/stats/sections/ProgressSection.tsx
+msgid "Set a goal"
+msgstr ""
+
 #: src/components/series/ReadingStatus.tsx
 msgid "Set automatically"
 msgstr ""
@@ -30166,14 +30186,8 @@ msgid "Subtle"
 msgstr "약하게"
 
 #: src/pages/stats/SourceReliability.tsx
-#, fuzzy
-msgid "Success"
-msgstr "성공"
-
-#: src/pages/stats/sections/LibrarySection.tsx
-#, fuzzy
-msgid "Success and wait cover the last 30 days."
-msgstr "성공과 대기 시간은 지난 30일을 기준으로 합니다."
+msgid "Success (30 days)"
+msgstr ""
 
 #: src/pages/stats/SourceReliability.tsx
 #, fuzzy

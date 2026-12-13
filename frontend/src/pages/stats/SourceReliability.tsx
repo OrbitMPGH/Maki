@@ -77,8 +77,8 @@ export function SourceReliability({
             <Table.Th>{t`Source`}</Table.Th>
             <Table.Th ta="right">{t`Files`}</Table.Th>
             <Table.Th ta="right">{t`Size`}</Table.Th>
-            {showSuccess && <Table.Th ta="right">{t`Success`}</Table.Th>}
-            {showWait && <Table.Th ta="right">{t`Median wait`}</Table.Th>}
+            {showSuccess && <Table.Th ta="right">{t`Success (30 days)`}</Table.Th>}
+            {showWait && <Table.Th ta="right">{t`Median wait (30 days)`}</Table.Th>}
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>

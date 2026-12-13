@@ -1,6 +1,15 @@
 import { useMemo } from 'react'
 import { SimpleGrid } from '@mantine/core'
 import { Select, Trans, useLingui } from '@lingui/react/macro'
+import {
+  IconCalendarEvent,
+  IconCompass,
+  IconFeather,
+  IconStack,
+  IconTags,
+  IconUserCircle,
+  IconUsers,
+} from '../../../lib/icons'
 import { useActivityStats } from '../../../api/hooks'
 import { useStatsInsights, useStatsStanding } from '../../../api/stats'
 import { EmptyState } from '../../../components/ui/EmptyState'
@@ -215,9 +224,9 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
         </StatsInsight>
       )}
 
-      <div className="stats-grid-main">
+      <div className="stats-grid-main stats-grid-start">
         <Panel p="md">
-          <PanelTitle><Trans>Lean</Trans></PanelTitle>
+          <PanelTitle icon={IconCompass}><Trans>Lean</Trans></PanelTitle>
           <p className="stats-panel-sub">
             <Trans>Share of chapters read minus share of the library.</Trans>
           </p>
@@ -243,7 +252,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
         </Panel>
 
         <Panel p="md">
-          <PanelTitle><Trans>You vs the crowd</Trans></PanelTitle>
+          <PanelTitle icon={IconUsers}><Trans>You vs the crowd</Trans></PanelTitle>
           {ratings && (
             <p className="stats-panel-sub">
               {meanGapKind === 'same' ? (
@@ -283,12 +292,12 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
         </Panel>
       </div>
 
-      <SimpleGrid cols={{ base: 1, md: smallPanels }} spacing="lg">
+      <SimpleGrid cols={{ base: 1, md: smallPanels }} spacing="lg" className="stats-grid-start">
         {(showTypes || showDemographics) && (
           <Panel p="md">
             {showTypes && (
               <>
-                <PanelTitle><Trans>Type mix</Trans></PanelTitle>
+                <PanelTitle icon={IconStack}><Trans>Type mix</Trans></PanelTitle>
                 {!taste ? (
                   insightsFailed ? insightsError : <ChartSkeleton h={120} />
                 ) : typeItems.length === 0 ? (
@@ -307,7 +316,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
                     </PanelTitle>
                   </div>
                 ) : (
-                  <PanelTitle><Trans>Demographic</Trans></PanelTitle>
+                  <PanelTitle icon={IconUserCircle}><Trans>Demographic</Trans></PanelTitle>
                 )}
                 {!taste ? (
                   insightsFailed ? insightsError : <ChartSkeleton h={120} />
@@ -323,7 +332,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
 
         {showEra && (
           <Panel p="md">
-            <PanelTitle><Trans>Era</Trans></PanelTitle>
+            <PanelTitle icon={IconCalendarEvent}><Trans>Era</Trans></PanelTitle>
             {!taste ? (
               insightsFailed ? insightsError : <ChartSkeleton h={140} />
             ) : eraTotal === 0 ? (
@@ -343,7 +352,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
         )}
 
         <Panel p="md">
-          <PanelTitle><Trans>Creators you return to</Trans></PanelTitle>
+          <PanelTitle icon={IconFeather}><Trans>Creators you return to</Trans></PanelTitle>
           {standing === undefined ? (
             standingFailed ? standingError : <ChartSkeleton h={140} />
           ) : (standing.creators ?? []).length === 0 ? (
@@ -355,7 +364,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
       </SimpleGrid>
 
       <Panel p="md">
-        <PanelTitle><Trans>Tags that keep showing up</Trans></PanelTitle>
+        <PanelTitle icon={IconTags}><Trans>Tags that keep showing up</Trans></PanelTitle>
         {!activity ? (
           <ChartSkeleton h={80} />
         ) : activity.topTags.length === 0 ? (

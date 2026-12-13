@@ -85,3 +85,34 @@ export const GrowthFailed: Story = {
     await expect(canvas.queryByText('Nothing to show yet.')).toBeNull()
   },
 }
+
+/** A library with series but no status, type or rating data says so instead of three bare headings. */
+export const CompositionWithoutData: Story = {
+  parameters: {
+    msw: [
+      http.get(api('/stats/library'), () =>
+        HttpResponse.json({ ...libraryFor('rich'), byStatus: [], byType: [], byContentRating: [] }),
+      ),
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('No status, type or rating data yet.')).toBeVisible()
+    await expect(canvas.queryByText('By status')).toBeNull()
+  },
+}
+
+/** The request and monitor figures sit under their own heading, and a zero dims like any other. */
+export const NoRequestsResolved: Story = {
+  parameters: {
+    msw: [
+      http.get(api('/stats/library'), () =>
+        HttpResponse.json({ ...libraryFor('rich'), requests: { allUsers: true, open: 0, resolved90d: 0, medianResolveHours: null } }),
+      ),
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('heading', { name: 'Requests and monitoring' })).toBeVisible()
+    const cell = (await canvas.findByText('All requests')).closest('.figure-strip-item')
+    await expect(cell).toHaveAttribute('data-zero', 'true')
+  },
+}

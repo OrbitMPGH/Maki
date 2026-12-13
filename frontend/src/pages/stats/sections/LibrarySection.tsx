@@ -19,6 +19,13 @@ import { ChartSkeleton } from '../ChartSkeleton'
 import { seriesStatusVisual, statusColor } from '../../../components/ui/status'
 import { SplitBar } from '../charts/SplitBar'
 import type { SplitBarItem } from '../charts/SplitBar'
+import {
+  IconChartPie,
+  IconCloudDownload,
+  IconDatabase,
+  IconTags,
+  IconTrendingUp,
+} from '../../../lib/icons'
 import { CONTENT_RATING_LABELS, PROTOCOL_LABELS, STATUS_LABELS, TYPE_LABELS, useNameLabel } from '../labels'
 import { SeriesLink, SeriesThumb } from '../SeriesLink'
 import { SourceReliability } from '../SourceReliability'
@@ -160,6 +167,13 @@ export default function LibrarySection({ range }: StatsSectionProps) {
     color: CONTENT_RATING_COLOR[s.name.toLowerCase()],
   }))
 
+  // SplitBar draws nothing for an empty list, so a part with nothing to split leaves no bare heading.
+  const composition = [
+    { key: 'status', label: t`By status`, items: statusItems },
+    { key: 'type', label: t`By type`, items: typeItems },
+    { key: 'rating', label: t`Content rating`, items: ratingItems },
+  ].filter((part) => part.items.some((item) => item.value > 0))
+
   if (seriesCount === 0) {
     return (
       <>
@@ -201,7 +215,7 @@ export default function LibrarySection({ range }: StatsSectionProps) {
             aria-busy={growthStale || undefined}
           >
             <Group justify="space-between" align="flex-start" mb="xs">
-              <PanelTitle>{t`Growth`}</PanelTitle>
+              <PanelTitle icon={IconTrendingUp}>{t`Growth`}</PanelTitle>
               <SegmentedControl
                 aria-label={t`Growth`}
                 size="xs"
@@ -257,39 +271,32 @@ export default function LibrarySection({ range }: StatsSectionProps) {
           </Panel>
 
           <Panel p="md">
-            <PanelTitle>{t`Composition`}</PanelTitle>
-            <Stack gap="md" mt="xs">
-              <div>
-                <Text size="xs" fw={600} c="var(--ink-3)" mb={6}>
-                  {t`By status`}
-                </Text>
-                <SplitBar items={statusItems} />
-              </div>
-              <div>
-                <Text size="xs" fw={600} c="var(--ink-3)" mb={6}>
-                  {t`By type`}
-                </Text>
-                <SplitBar items={typeItems} />
-              </div>
-              <div>
-                <Text size="xs" fw={600} c="var(--ink-3)" mb={6}>
-                  {t`Content rating`}
-                </Text>
-                <SplitBar items={ratingItems} />
-              </div>
-            </Stack>
+            <PanelTitle icon={IconChartPie}>{t`Composition`}</PanelTitle>
+            {composition.length === 0 ? (
+              <EmptyState compact mood="asleep" title={t`No status, type or rating data yet.`} />
+            ) : (
+              <Stack gap="md" mt="xs">
+                {composition.map((part) => (
+                  <div key={part.key}>
+                    <Text size="xs" fw={600} c="var(--ink-3)" mb={6}>
+                      {part.label}
+                    </Text>
+                    <SplitBar items={part.items} />
+                  </div>
+                ))}
+              </Stack>
+            )}
           </Panel>
         </div>
 
-        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
+        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg" className="stats-grid-start">
           <Panel p="md">
-            <PanelTitle>{t`Sources`}</PanelTitle>
-            <p className="stats-panel-sub">{t`Success and wait cover the last 30 days.`}</p>
+            <PanelTitle icon={IconCloudDownload}>{t`Sources`}</PanelTitle>
             <SourceReliability sources={stats.bySource} reliability={stats.sourceReliability} />
           </Panel>
 
           <Panel p="md">
-            <PanelTitle>{t`Biggest on disk`}</PanelTitle>
+            <PanelTitle icon={IconDatabase}>{t`Biggest on disk`}</PanelTitle>
             {stats.largest.length === 0 ? (
               <EmptyState compact mood="asleep" title={t`Nothing downloaded yet.`} />
             ) : (
@@ -315,37 +322,39 @@ export default function LibrarySection({ range }: StatsSectionProps) {
               </ul>
             )}
 
-            <div style={{ marginTop: 16 }}>
-            <FigureStrip
-              flush
-              figures={[
-                {
-                  label: requestsLabel,
-                  value: <Plural value={resolved} one="# resolved" other="# resolved" />,
-                  zero: false,
-                  hint:
-                    resolvedHours === null ? (
-                      <Trans>{requestsOpen} open</Trans>
-                    ) : (
-                      <Trans>
-                        {requestsOpen} open, median {resolvedHours}h
-                      </Trans>
-                    ),
-                },
-                {
-                  label: t`Monitor catches`,
-                  value: stats.monitorCatches,
-                  hint: t`New chapters fetched automatically, last 30 days.`,
-                },
-              ]}
-            />
+            <div className="stats-panel-part">
+              <PanelTitle order={4}>{t`Requests and monitoring`}</PanelTitle>
+              <FigureStrip
+                flush
+                figures={[
+                  {
+                    label: requestsLabel,
+                    value: <Plural value={resolved} one="# resolved" other="# resolved" />,
+                    zero: resolved === 0,
+                    tip: t`Requests resolved in the last 90 days.`,
+                    hint:
+                      resolvedHours === null ? (
+                        <Trans>{requestsOpen} open</Trans>
+                      ) : (
+                        <Trans>
+                          {requestsOpen} open, median {resolvedHours}h
+                        </Trans>
+                      ),
+                  },
+                  {
+                    label: t`Monitor catches`,
+                    value: stats.monitorCatches,
+                    hint: t`New chapters fetched automatically, last 30 days.`,
+                  },
+                ]}
+              />
             </div>
           </Panel>
         </SimpleGrid>
 
         {stats.topGenres.length > 0 && (
           <Panel p="md">
-            <PanelTitle>{t`Genres in the library`}</PanelTitle>
+            <PanelTitle icon={IconTags}>{t`Genres in the library`}</PanelTitle>
             <TagChips>
               {stats.topGenres.map((g) => (
                 <TagChip key={g.name}>

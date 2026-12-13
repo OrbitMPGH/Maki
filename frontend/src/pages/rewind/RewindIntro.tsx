@@ -188,7 +188,7 @@ export function RewindIntro({
         className="rewind-nav"
         data-side="prev"
         variant="subtle"
-        color="gray.0"
+        color="var(--on-art-ink)"
         size="xl"
         aria-label={t`Previous slide`}
         aria-disabled={isFirst || undefined}
@@ -205,7 +205,7 @@ export function RewindIntro({
         className="rewind-nav"
         data-side="next"
         variant="subtle"
-        color="gray.0"
+        color="var(--on-art-ink)"
         size="xl"
         aria-label={t`Next slide`}
         aria-disabled={isLast || undefined}
@@ -223,7 +223,7 @@ export function RewindIntro({
           <ActionIcon
             ref={pauseRef}
             variant="subtle"
-            color="gray.0"
+            color="var(--on-art-ink)"
             size="lg"
             aria-label={paused ? t`Resume Rewind` : t`Pause Rewind`}
             aria-pressed={paused}
@@ -238,7 +238,7 @@ export function RewindIntro({
         <ActionIcon
           ref={closeRef}
           variant="subtle"
-          color="gray.0"
+          color="var(--on-art-ink)"
           size="lg"
           aria-label={t`Close Rewind`}
           onClick={(e) => {

@@ -542,12 +542,13 @@ msgstr "{0, plural, one {# Serie hatte Probleme beim Anwenden von Tags oder Lese
 msgid "{0, plural, one {# series has its own setting in its menu.} other {# series have their own setting in their menus.}}"
 msgstr "{0, plural, one {# Serie hat eine eigene Einstellung in ihrem Menü.} other {# Serien haben eine eigene Einstellung in ihren Menüs.}}"
 
+#. placeholder {0}: creator.seriesRead
 #. placeholder {0}: facet.support
 #. placeholder {0}: group.size
-#. placeholder {0}: point.seriesCount
 #: src/pages/discover/taste/TasteDrift.tsx
 #: src/pages/discover/taste/TasteReach.tsx
 #: src/pages/discover/taste/TasteThemes.tsx
+#: src/pages/stats/CreatorList.tsx
 #, fuzzy
 msgid "{0, plural, one {# series} other {# series}}"
 msgstr "{0, plural, one {# Serie} other {# Serien}}"
@@ -18700,9 +18701,8 @@ msgid "Median"
 msgstr "Median"
 
 #: src/pages/stats/SourceReliability.tsx
-#, fuzzy
-msgid "Median wait"
-msgstr "Median-Wartezeit"
+msgid "Median wait (30 days)"
+msgstr ""
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -20710,6 +20710,10 @@ msgstr ""
 msgid "No sources to compare against."
 msgstr "Keine Quellen zum Vergleichen."
 
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "No status, type or rating data yet."
+msgstr ""
+
 #: src/pages/CreatorPage.tsx
 #, fuzzy
 msgid "No such creator"
@@ -21606,6 +21610,10 @@ msgstr ""
 #, fuzzy
 msgid "Nothing queued: {displayName} doesn't list those chapters."
 msgstr "Nichts in die Warteschlange gestellt: {displayName} listet diese Kapitel nicht auf."
+
+#: src/pages/stats/ReadingHeatmap.tsx
+msgid "Nothing read in the last {daysSoFar} days."
+msgstr ""
 
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
@@ -26098,6 +26106,14 @@ msgstr "Angefordert, ein Administrator sieht dies auf der Anfrageseite"
 msgid "Requests"
 msgstr "Anfragen"
 
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "Requests and monitoring"
+msgstr ""
+
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "Requests resolved in the last 90 days."
+msgstr ""
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -28574,6 +28590,10 @@ msgstr "Sitzungen"
 msgid "Set"
 msgstr "Festgelegt"
 
+#: src/pages/stats/sections/ProgressSection.tsx
+msgid "Set a goal"
+msgstr ""
+
 #: src/components/series/ReadingStatus.tsx
 msgid "Set automatically"
 msgstr ""
@@ -30348,14 +30368,8 @@ msgid "Subtle"
 msgstr "Dezent"
 
 #: src/pages/stats/SourceReliability.tsx
-#, fuzzy
-msgid "Success"
-msgstr "Erfolgsquote"
-
-#: src/pages/stats/sections/LibrarySection.tsx
-#, fuzzy
-msgid "Success and wait cover the last 30 days."
-msgstr "Erfolge und Wartezeiten der letzten 30 Tage."
+msgid "Success (30 days)"
+msgstr ""
 
 #: src/pages/stats/SourceReliability.tsx
 #, fuzzy

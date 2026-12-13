@@ -542,12 +542,13 @@ msgstr "{0, plural, other {#件のシリーズでタグまたは既読の適用�
 msgid "{0, plural, one {# series has its own setting in its menu.} other {# series have their own setting in their menus.}}"
 msgstr "{0, plural, other {#件のシリーズには、メニューに独自の設定があります。}}"
 
+#. placeholder {0}: creator.seriesRead
 #. placeholder {0}: facet.support
 #. placeholder {0}: group.size
-#. placeholder {0}: point.seriesCount
 #: src/pages/discover/taste/TasteDrift.tsx
 #: src/pages/discover/taste/TasteReach.tsx
 #: src/pages/discover/taste/TasteThemes.tsx
+#: src/pages/stats/CreatorList.tsx
 #, fuzzy
 msgid "{0, plural, one {# series} other {# series}}"
 msgstr "{0, plural, other {#シリーズ}}"
@@ -18544,9 +18545,8 @@ msgid "Median"
 msgstr "中央値"
 
 #: src/pages/stats/SourceReliability.tsx
-#, fuzzy
-msgid "Median wait"
-msgstr "待ち時間の中央値"
+msgid "Median wait (30 days)"
+msgstr ""
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -20554,6 +20554,10 @@ msgstr ""
 msgid "No sources to compare against."
 msgstr "比較できるソースがありません。"
 
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "No status, type or rating data yet."
+msgstr ""
+
 #: src/pages/CreatorPage.tsx
 #, fuzzy
 msgid "No such creator"
@@ -21450,6 +21454,10 @@ msgstr ""
 #, fuzzy
 msgid "Nothing queued: {displayName} doesn't list those chapters."
 msgstr "キューに追加されませんでした：{displayName}にはその章が一覧表示されていません。"
+
+#: src/pages/stats/ReadingHeatmap.tsx
+msgid "Nothing read in the last {daysSoFar} days."
+msgstr ""
 
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
@@ -25940,6 +25948,14 @@ msgstr "依頼済み。管理者がRequestsページで確認します"
 msgid "Requests"
 msgstr "リクエスト"
 
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "Requests and monitoring"
+msgstr ""
+
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "Requests resolved in the last 90 days."
+msgstr ""
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -28407,6 +28423,10 @@ msgstr "セッション"
 msgid "Set"
 msgstr "設定済み"
 
+#: src/pages/stats/sections/ProgressSection.tsx
+msgid "Set a goal"
+msgstr ""
+
 #: src/components/series/ReadingStatus.tsx
 msgid "Set automatically"
 msgstr ""
@@ -30166,14 +30186,8 @@ msgid "Subtle"
 msgstr "控えめ"
 
 #: src/pages/stats/SourceReliability.tsx
-#, fuzzy
-msgid "Success"
-msgstr "成功率"
-
-#: src/pages/stats/sections/LibrarySection.tsx
-#, fuzzy
-msgid "Success and wait cover the last 30 days."
-msgstr "成功率と待ち時間は過去30日間のデータです。"
+msgid "Success (30 days)"
+msgstr ""
 
 #: src/pages/stats/SourceReliability.tsx
 #, fuzzy

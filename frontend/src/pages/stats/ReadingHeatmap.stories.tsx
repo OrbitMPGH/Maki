@@ -18,6 +18,7 @@ export const Year: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Reading days' })).toBeVisible()
     await expect(await canvas.findByText('Less')).toBeVisible()
+    await expect(canvas.queryByText(/Nothing read in the last/)).toBeNull()
   },
 }
 
@@ -30,4 +31,10 @@ export const NewReader: Story = {
   },
 }
 
-export const NothingYet: Story = { args: { days: [] } }
+/** With no reading days the grid is all empty cells, so the panel says so in words. */
+export const NothingYet: Story = {
+  args: { days: [] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/Nothing read in the last \d+ days\./)).toBeVisible()
+  },
+}

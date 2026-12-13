@@ -460,12 +460,13 @@ msgstr "{0, plural, one {# series had problems applying tags or read marks} othe
 msgid "{0, plural, one {# series has its own setting in its menu.} other {# series have their own setting in their menus.}}"
 msgstr "{0, plural, one {# series has its own setting in its menu.} other {# series have their own setting in their menus.}}"
 
+#. placeholder {0}: creator.seriesRead
 #. placeholder {0}: facet.support
 #. placeholder {0}: group.size
-#. placeholder {0}: point.seriesCount
 #: src/pages/discover/taste/TasteDrift.tsx
 #: src/pages/discover/taste/TasteReach.tsx
 #: src/pages/discover/taste/TasteThemes.tsx
+#: src/pages/stats/CreatorList.tsx
 msgid "{0, plural, one {# series} other {# series}}"
 msgstr "{0, plural, one {# series} other {# series}}"
 
@@ -15406,8 +15407,8 @@ msgid "Median"
 msgstr "Median"
 
 #: src/pages/stats/SourceReliability.tsx
-msgid "Median wait"
-msgstr "Median wait"
+msgid "Median wait (30 days)"
+msgstr "Median wait (30 days)"
 
 #: src/pages/settings/UpscalingSection.tsx
 msgid "Medium"
@@ -17056,6 +17057,10 @@ msgstr "No sources match"
 msgid "No sources to compare against."
 msgstr "No sources to compare against."
 
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "No status, type or rating data yet."
+msgstr "No status, type or rating data yet."
+
 #: src/pages/CreatorPage.tsx
 msgid "No such creator"
 msgstr "No such creator"
@@ -17801,6 +17806,10 @@ msgstr "Nothing on your shortlist matches this filter"
 #: src/components/SourceCompareModal.tsx
 msgid "Nothing queued: {displayName} doesn't list those chapters."
 msgstr "Nothing queued: {displayName} doesn't list those chapters."
+
+#: src/pages/stats/ReadingHeatmap.tsx
+msgid "Nothing read in the last {daysSoFar} days."
+msgstr "Nothing read in the last {daysSoFar} days."
 
 #: src/pages/stats/sections/TasteSection.tsx
 msgid "Nothing read in this window."
@@ -21484,6 +21493,14 @@ msgstr "Requested, an admin will see it on the Requests page"
 msgid "Requests"
 msgstr "Requests"
 
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "Requests and monitoring"
+msgstr "Requests and monitoring"
+
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "Requests resolved in the last 90 days."
+msgstr "Requests resolved in the last 90 days."
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 msgid "requests, request, single user, multi user, multi-user, household, family, sharing, leaderboard, reader picker"
@@ -23515,6 +23532,10 @@ msgstr "Sessions"
 msgid "Set"
 msgstr "Set"
 
+#: src/pages/stats/sections/ProgressSection.tsx
+msgid "Set a goal"
+msgstr "Set a goal"
+
 #: src/components/series/ReadingStatus.tsx
 msgid "Set automatically"
 msgstr "Set automatically"
@@ -24970,12 +24991,8 @@ msgid "Subtle"
 msgstr "Subtle"
 
 #: src/pages/stats/SourceReliability.tsx
-msgid "Success"
-msgstr "Success"
-
-#: src/pages/stats/sections/LibrarySection.tsx
-msgid "Success and wait cover the last 30 days."
-msgstr "Success and wait cover the last 30 days."
+msgid "Success (30 days)"
+msgstr "Success (30 days)"
 
 #: src/pages/stats/SourceReliability.tsx
 msgid "Success rate"

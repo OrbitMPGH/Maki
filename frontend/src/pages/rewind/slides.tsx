@@ -95,10 +95,16 @@ function Poster({ url, delay = 0 }: { url: string | null; delay?: number }) {
   )
 }
 
-/** A handful of covers fanned like a hand of cards, for slides about several series at once. */
+/**
+ * A handful of covers fanned like a hand of cards, for slides about several series at once. With
+ * one cover to show it stands alone, as the poster a slide about one series has.
+ */
 function CoverFan({ urls, muted }: { urls: (string | null)[]; muted?: boolean }) {
   const shown = [...new Set(urls.filter((u): u is string => !!u))].slice(0, 5)
-  if (shown.length < 2) return null
+  if (shown.length === 0) return null
+  if (shown.length === 1) {
+    return <img className="rewind-poster" data-muted={muted || undefined} src={shown[0]} alt="" />
+  }
   const mid = (shown.length - 1) / 2
   // Fewer cards fan wider, or two of them overlap into what reads as one book.
   const step = shown.length <= 3 ? 9 : 6
