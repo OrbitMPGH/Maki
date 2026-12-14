@@ -8960,6 +8960,10 @@ msgstr "Couldn't load the notes on this chapter."
 msgid "Couldn't load the page image."
 msgstr "Couldn't load the page image."
 
+#: src/components/pageconversion/TargetSheet.tsx
+msgid "Couldn't load the pages for this row. Pick a page from your library instead."
+msgstr "Couldn't load the pages for this row. Pick a page from your library instead."
+
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the preview"
 msgstr "Couldn't load the preview"
@@ -9449,10 +9453,6 @@ msgstr "Custom rail"
 #: src/api/inbox.ts
 msgid "Custom source updated by its repository"
 msgstr "Custom source updated by its repository"
-
-#: src/pages/PageConversionWizardPage.tsx
-msgid "Custom targets are set for files no rule covers; picking a place replaces them."
-msgstr "Custom targets are set for files no rule covers; picking a place replaces them."
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 msgid "Cutoff"
@@ -17740,6 +17740,10 @@ msgstr "Nothing found for that title."
 msgid "Nothing from this series. Admins still get download failures."
 msgstr "Nothing from this series. Admins still get download failures."
 
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Nothing has changed yet"
+msgstr "Nothing has changed yet"
+
 #: src/components/CatalogueBrowser.tsx
 msgid "Nothing here"
 msgstr "Nothing here"
@@ -22660,6 +22664,10 @@ msgstr "Saving for offline failed. Try again from the chapter's menu."
 msgid "Saving on this device for offline reading"
 msgstr "Saving on this device for offline reading"
 
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Saving turns conversion off, so the pass stays paused. Files already converted stay converted."
+msgstr "Saving turns conversion off, so the pass stays paused. Files already converted stay converted."
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 msgid "Scale"
@@ -25949,10 +25957,6 @@ msgstr "The page conversion rules in Settings decide."
 msgid "the page for {detail}"
 msgstr "the page for {detail}"
 
-#: src/components/pageconversion/TargetSheet.tsx
-msgid "The pages for this row could not be found. Pick a page from your library instead."
-msgstr "The pages for this row could not be found. Pick a page from your library instead."
-
 #: src/components/SourceCompareModal.tsx
 msgid "The pages look enlarged from pages about {from}px wide."
 msgstr "The pages look enlarged from pages about {from}px wide."
@@ -26188,6 +26192,10 @@ msgstr "The Suwayomi sources below are the ones it listed last time."
 #: src/lib/glossary/terms.ts
 msgid "The Taisho era (1912 to 1926), a short period of growing democracy and Western-style city life in Japan."
 msgstr "The Taisho era (1912 to 1926), a short period of growing democracy and Western-style city life in Japan."
+
+#: src/pages/PageConversionWizardPage.tsx
+msgid "The targets for files no rule covers match none of these places; picking one replaces them."
+msgstr "The targets for files no rule covers match none of these places; picking one replaces them."
 
 #: src/pages/settings/CustomSourceWizard.tsx
 msgid "The test runs against this series and chapter. Replace them if the site took them down."

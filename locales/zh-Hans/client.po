@@ -10708,6 +10708,10 @@ msgstr ""
 msgid "Couldn't load the page image."
 msgstr ""
 
+#: src/components/pageconversion/TargetSheet.tsx
+msgid "Couldn't load the pages for this row. Pick a page from your library instead."
+msgstr ""
+
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the preview"
 msgstr ""
@@ -11271,10 +11275,6 @@ msgstr "自定义推荐栏"
 #, fuzzy
 msgid "Custom source updated by its repository"
 msgstr "自定义来源已由其仓库更新"
-
-#: src/pages/PageConversionWizardPage.tsx
-msgid "Custom targets are set for files no rule covers; picking a place replaces them."
-msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -21362,6 +21362,10 @@ msgstr "未找到该条目。"
 msgid "Nothing from this series. Admins still get download failures."
 msgstr "不接收此系列的任何内容。管理员仍会收到下载失败通知。"
 
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Nothing has changed yet"
+msgstr ""
+
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
 msgid "Nothing here"
@@ -27341,6 +27345,10 @@ msgstr "离线保存失败。请从章节菜单中重试。"
 msgid "Saving on this device for offline reading"
 msgstr "正在保存到此设备以供离线阅读"
 
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Saving turns conversion off, so the pass stays paused. Files already converted stay converted."
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -31331,11 +31339,6 @@ msgstr "由设置中的页面转换规则决定。"
 msgid "the page for {detail}"
 msgstr "{detail} 的页面"
 
-#: src/components/pageconversion/TargetSheet.tsx
-#, fuzzy
-msgid "The pages for this row could not be found. Pick a page from your library instead."
-msgstr "找不到此行的页面。请改为从资料库中选择一个页面。"
-
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
 msgid "The pages look enlarged from pages about {from}px wide."
@@ -31619,6 +31622,10 @@ msgstr "以下 Suwayomi 来源是它上次列出的来源。"
 #. Glossary: what the manga term "Taisho" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "The Taisho era (1912 to 1926), a short period of growing democracy and Western-style city life in Japan."
+msgstr ""
+
+#: src/pages/PageConversionWizardPage.tsx
+msgid "The targets for files no rule covers match none of these places; picking one replaces them."
 msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx

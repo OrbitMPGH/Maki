@@ -17,6 +17,7 @@ import {
 } from '../../api/pageConversion'
 import { formatBytes, formatPercent } from '../../format'
 import { Callout } from '../ui/Callout'
+import { ListError, listState } from '../ui/ListState'
 import { SelectCards } from '../SelectCards'
 import { ComparePicker } from './ComparePicker'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
@@ -118,6 +119,7 @@ function SheetBody({
   const { t } = useLingui()
   const targetLabel = useTargetLabel()
   const samples = useRowSamples(samplesRequest)
+  const samplesPhase = samplesRequest ? listState(samples) : 'empty'
   const [custom, setCustom] = useState<PageConversionSample | null>(null)
   const [activeKey, setActiveKey] = useState<string | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -168,7 +170,7 @@ function SheetBody({
     <>
       <div className="pc-sheet">
         <Stack gap="sm" className="pc-sheet-view">
-          {samples.isLoading && <Skeleton height={64} radius="md" />}
+          {samplesPhase === 'pending' && <Skeleton height={64} radius="md" />}
           {options.length > 0 && (
             <SelectCards
               fillLeft={false}
@@ -182,12 +184,15 @@ function SheetBody({
               })}
             />
           )}
-          {samples.isError && (
-            <Text size="sm" c="var(--danger-fg)" role="alert">
-              <Trans>The pages for this row could not be found. Pick a page from your library instead.</Trans>
-            </Text>
+          {(samplesPhase === 'error' || samplesPhase === 'offline') && (
+            <ListError
+              title={t`Couldn't load the pages for this row. Pick a page from your library instead.`}
+              error={samples.error}
+              onRetry={samples.refetch}
+              retrying={samples.isFetching}
+            />
           )}
-          {!samples.isLoading && !samples.isError && options.length === 0 && (
+          {(samplesPhase === 'empty' || samplesPhase === 'ready') && options.length === 0 && (
             <Text size="sm" c="var(--ink-3)">
               <Trans>
                 Maki found no {kindName} pages in the files this row converts. Pick a page from your library to see the
@@ -201,7 +206,9 @@ function SheetBody({
             </Button>
           </Group>
 
-          {samples.isLoading && <Skeleton className="pc-compare-skeleton" radius="md" aria-label={t`Loading the page`} />}
+          {samplesPhase === 'pending' && !active && (
+            <Skeleton className="pc-compare-skeleton" radius="md" aria-label={t`Loading the page`} />
+          )}
           {active && (
             <CompareView
               key={sampleKey(active)}

@@ -23,7 +23,8 @@ export function SplitPreview({ height }: { height: number }) {
   const { t } = useLingui()
   const [settled] = useDebouncedValue(height, HEIGHT_DEBOUNCE_MS)
   const preview = usePageSplitPreview(settled)
-  const [scrollTop, setScrollTop] = useState(0)
+  // Where the strip is scrolled to, for the strip it was measured on: a new strip starts at its top.
+  const [view, setView] = useState({ key: '', top: 0, height: VIEW_HEIGHT - 2 })
   const data = preview.data
   const image = usePreviewPage(
     data
@@ -81,15 +82,21 @@ export function SplitPreview({ height }: { height: number }) {
   const pieces = data.cuts.length + 1
   const scaled = (STRIP_WIDTH * data.height) / data.width
   const overflows = scaled > VIEW_HEIGHT
-  const cutsBelow = data.cuts.filter((cut) => (cut / data.height) * scaled > scrollTop + VIEW_HEIGHT).length
+  const stripKey = `${data.sample.fileId}:${data.sample.page}:${data.height}`
+  const seen = view.key === stripKey ? view : { top: 0, height: VIEW_HEIGHT - 2 }
+  const cutsBelow = data.cuts.filter((cut) => (cut / data.height) * scaled > seen.top + seen.height).length
 
   return (
     <Group align="flex-start" gap="md" wrap="nowrap">
-      <Stack gap={4} style={{ flexShrink: 0 }}>
+      <Stack gap={4} w={STRIP_WIDTH + 2} style={{ flexShrink: 0 }}>
         <Box
+          key={stripKey}
           aria-label={t`Tallest page with its cuts`}
           role="group"
-          onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+          onScroll={(event) => {
+            const box = event.currentTarget
+            setView({ key: stripKey, top: box.scrollTop, height: box.clientHeight })
+          }}
           style={{
             width: STRIP_WIDTH + 2,
             maxHeight: VIEW_HEIGHT,

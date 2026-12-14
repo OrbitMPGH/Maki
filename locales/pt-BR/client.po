@@ -10840,6 +10840,10 @@ msgstr ""
 msgid "Couldn't load the page image."
 msgstr ""
 
+#: src/components/pageconversion/TargetSheet.tsx
+msgid "Couldn't load the pages for this row. Pick a page from your library instead."
+msgstr ""
+
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the preview"
 msgstr ""
@@ -11403,10 +11407,6 @@ msgstr "Trilho personalizado"
 #, fuzzy
 msgid "Custom source updated by its repository"
 msgstr "Fonte personalizada atualizada pelo seu repositório"
-
-#: src/pages/PageConversionWizardPage.tsx
-msgid "Custom targets are set for files no rule covers; picking a place replaces them."
-msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -21517,6 +21517,10 @@ msgstr "Nada encontrado para esse título."
 msgid "Nothing from this series. Admins still get download failures."
 msgstr "Nada desta série. Administradores ainda recebem falhas de download."
 
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Nothing has changed yet"
+msgstr ""
+
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
 msgid "Nothing here"
@@ -27505,6 +27509,10 @@ msgstr "Falha ao salvar para offline. Tente de novo pelo menu do capítulo."
 msgid "Saving on this device for offline reading"
 msgstr "Salvando neste dispositivo para leitura offline"
 
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Saving turns conversion off, so the pass stays paused. Files already converted stay converted."
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -31530,11 +31538,6 @@ msgstr "As regras de conversão de páginas nas Configurações decidem."
 msgid "the page for {detail}"
 msgstr "a página de {detail}"
 
-#: src/components/pageconversion/TargetSheet.tsx
-#, fuzzy
-msgid "The pages for this row could not be found. Pick a page from your library instead."
-msgstr "Não foi possível encontrar as páginas desta linha. Escolha uma página da sua biblioteca."
-
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
 msgid "The pages look enlarged from pages about {from}px wide."
@@ -31823,6 +31826,10 @@ msgstr "As fontes do Suwayomi abaixo são as que ele listou da última vez."
 #, fuzzy
 msgid "The Taisho era (1912 to 1926), a short period of growing democracy and Western-style city life in Japan."
 msgstr "O período Taisho (1912 a 1926), um curto período de crescimento da democracia e da vida urbana de estilo ocidental no Japão."
+
+#: src/pages/PageConversionWizardPage.tsx
+msgid "The targets for files no rule covers match none of these places; picking one replaces them."
+msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy

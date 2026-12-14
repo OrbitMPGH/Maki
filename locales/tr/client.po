@@ -10841,6 +10841,10 @@ msgstr ""
 msgid "Couldn't load the page image."
 msgstr ""
 
+#: src/components/pageconversion/TargetSheet.tsx
+msgid "Couldn't load the pages for this row. Pick a page from your library instead."
+msgstr ""
+
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the preview"
 msgstr ""
@@ -11404,10 +11408,6 @@ msgstr "Özel bölüm"
 #, fuzzy
 msgid "Custom source updated by its repository"
 msgstr "Özel kaynak, deposu tarafından güncellendi"
-
-#: src/pages/PageConversionWizardPage.tsx
-msgid "Custom targets are set for files no rule covers; picking a place replaces them."
-msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -21519,6 +21519,10 @@ msgstr "Bu eser için bir şey bulunamadı."
 msgid "Nothing from this series. Admins still get download failures."
 msgstr "Bu seriden hiçbir şey gelmez. Yöneticiler yine de indirme hatalarını görür."
 
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Nothing has changed yet"
+msgstr ""
+
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
 msgid "Nothing here"
@@ -27507,6 +27511,10 @@ msgstr "Çevrimdışı için kaydetme başarısız oldu. Bölümün menüsünden
 msgid "Saving on this device for offline reading"
 msgstr "Çevrimdışı okuma için bu cihaza kaydediliyor"
 
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Saving turns conversion off, so the pass stays paused. Files already converted stay converted."
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -31532,11 +31540,6 @@ msgstr "Ayarlar'daki sayfa dönüştürme kuralları belirler."
 msgid "the page for {detail}"
 msgstr "{detail} sayfası"
 
-#: src/components/pageconversion/TargetSheet.tsx
-#, fuzzy
-msgid "The pages for this row could not be found. Pick a page from your library instead."
-msgstr "Bu satır için sayfalar bulunamadı. Bunun yerine kitaplığınızdan bir sayfa seçin."
-
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
 msgid "The pages look enlarged from pages about {from}px wide."
@@ -31825,6 +31828,10 @@ msgstr "Aşağıdaki Suwayomi kaynakları, Suwayomi'nin son seferde listelediği
 #, fuzzy
 msgid "The Taisho era (1912 to 1926), a short period of growing democracy and Western-style city life in Japan."
 msgstr "Taisho dönemi (1912-1926): Japonya'da demokrasinin ve Batı tarzı kent yaşamının kısa süre büyüdüğü dönem."
+
+#: src/pages/PageConversionWizardPage.tsx
+msgid "The targets for files no rule covers match none of these places; picking one replaces them."
+msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy

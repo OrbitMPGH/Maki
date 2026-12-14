@@ -10841,6 +10841,10 @@ msgstr ""
 msgid "Couldn't load the page image."
 msgstr ""
 
+#: src/components/pageconversion/TargetSheet.tsx
+msgid "Couldn't load the pages for this row. Pick a page from your library instead."
+msgstr ""
+
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the preview"
 msgstr ""
@@ -11404,10 +11408,6 @@ msgstr "Rail personnalisé"
 #, fuzzy
 msgid "Custom source updated by its repository"
 msgstr "Source personnalisée mise à jour par son dépôt"
-
-#: src/pages/PageConversionWizardPage.tsx
-msgid "Custom targets are set for files no rule covers; picking a place replaces them."
-msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -21519,6 +21519,10 @@ msgstr "Aucun résultat pour ce titre."
 msgid "Nothing from this series. Admins still get download failures."
 msgstr "Rien de cette série. Les administrateurs reçoivent toujours les échecs de téléchargement."
 
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Nothing has changed yet"
+msgstr ""
+
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
 msgid "Nothing here"
@@ -27507,6 +27511,10 @@ msgstr "Échec de l'enregistrement hors ligne. Réessayez depuis le menu du chap
 msgid "Saving on this device for offline reading"
 msgstr "Enregistrement sur cet appareil pour la lecture hors ligne"
 
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Saving turns conversion off, so the pass stays paused. Files already converted stay converted."
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -31532,11 +31540,6 @@ msgstr "Ce sont les règles de conversion des pages dans Paramètres qui décide
 msgid "the page for {detail}"
 msgstr "la page de {detail}"
 
-#: src/components/pageconversion/TargetSheet.tsx
-#, fuzzy
-msgid "The pages for this row could not be found. Pick a page from your library instead."
-msgstr "Les pages de cette ligne sont introuvables. Choisissez plutôt une page de votre bibliothèque."
-
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
 msgid "The pages look enlarged from pages about {from}px wide."
@@ -31825,6 +31828,10 @@ msgstr "Les sources Suwayomi ci-dessous sont celles qu'il a listées la dernièr
 #, fuzzy
 msgid "The Taisho era (1912 to 1926), a short period of growing democracy and Western-style city life in Japan."
 msgstr "L'ère Taisho (1912 à 1926), une courte période de progression de la démocratie et de vie urbaine à l'occidentale au Japon."
+
+#: src/pages/PageConversionWizardPage.tsx
+msgid "The targets for files no rule covers match none of these places; picking one replaces them."
+msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy

@@ -210,7 +210,8 @@ function Plan({
 
   const atLimit = rules.length >= MAX_PAGE_CONVERSION_RULES
   const addRule = (rule: RuleDraft) => onRulesChange([...rules, rule])
-  const changed = planChanged(value, status.settings, rules, savedRules)
+  // With the saved rules unknown, saving replaces them, so there is always something to save.
+  const changed = rulesFailed || planChanged(value, status.settings, rules, savedRules)
 
   return (
     <Stack gap="md">
@@ -289,7 +290,7 @@ function Plan({
                   {place ? (
                     <Trans>Sets the targets for files no rule covers.</Trans>
                   ) : (
-                    <Trans>Custom targets are set for files no rule covers; picking a place replaces them.</Trans>
+                    <Trans>The targets for files no rule covers match none of these places; picking one replaces them.</Trans>
                   )}
                 </Text>
               </Stack>
