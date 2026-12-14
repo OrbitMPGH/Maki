@@ -66,10 +66,10 @@ export const ChipOverflow: Story = {
     const [sources, tags] = canvasElement.querySelectorAll<HTMLElement>('.library-table-row[data-series-id] .library-table-chips')
     await expect(sources.dataset.tip).toBe('mangadex, comick (disabled), weebcentral, mangapill (disabled)')
     await expect(tags.dataset.tip).toBe(libraryTags.map((tag) => tag.label).join(', '))
-    // A lone enabled chip needs no tip; a lone disabled one still says so.
+    // A lone chip has a tip too, since a long label can be cut; a disabled one still says so.
     const [, lone, plain] = canvasElement.querySelectorAll<HTMLElement>('.library-table-row[data-series-id]')
     await expect(lone.querySelector<HTMLElement>('.library-table-chips')!.dataset.tip).toBe('mangadex (disabled)')
-    await expect(plain.querySelector<HTMLElement>('[data-col="sources"] .library-table-chips')!.dataset.tip).toBeUndefined()
+    await expect(plain.querySelector<HTMLElement>('[data-col="sources"] .library-table-chips')!.dataset.tip).toBe('mangadex')
   },
 }
 
@@ -91,8 +91,23 @@ export const SelectedRow: Story = {
 
 /** The title stays in view while the other columns scroll sideways. */
 export const StickyTitle: Story = {
+  decorators: [
+    (Story) => (
+      <div style={{ width: 640 }}>
+        <Story />
+      </div>
+    ),
+  ],
   play: async ({ canvasElement }) => {
-    const title = canvasElement.querySelector<HTMLElement>('.library-table-row[data-series-id] .library-table-title-cell')!
-    await expect(getComputedStyle(title).position).toBe('sticky')
+    const frame = canvasElement.querySelector<HTMLElement>('.library-table')!
+    const row = canvasElement.querySelector<HTMLElement>('.library-table-row[data-series-id]')!
+    const title = row.querySelector<HTMLElement>('.library-table-title-cell')!
+    const added = row.querySelector<HTMLElement>('[data-col="added"]')!
+    await waitFor(() => expect(frame.scrollWidth).toBeGreaterThan(frame.clientWidth))
+    const titleLeft = title.getBoundingClientRect().left
+    const addedLeft = added.getBoundingClientRect().left
+    frame.scrollLeft = 200
+    await waitFor(() => expect(added.getBoundingClientRect().left).toBeLessThan(addedLeft - 100))
+    await expect(title.getBoundingClientRect().left).toBeCloseTo(titleLeft, 0)
   },
 }

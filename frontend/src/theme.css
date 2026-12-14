@@ -3798,7 +3798,9 @@ img[data-fade] {
   .reading-card:has(> .cover-card ~ .reading-card-menu) .cover-corners:has(> .cover-corner-left > .cover-chapter) {
     right: 8px;
   }
-  /* The hollow status disc already says "not monitored", and touch shows the eye all the time. */
+}
+/* The hollow status disc already says "not monitored", and without hover the eye would show all the time. */
+@media (hover: none) {
   .cover-corner-right > .cover-badge-circle[data-mark='unmonitored'] {
     display: none;
   }
@@ -10294,6 +10296,7 @@ button.upscale-device:focus-visible {
    windowing hook can treat the body like the list: one fixed-height child per row. The frame
    scrolls sideways when the picked columns are wider than the page. */
 .library-table {
+  container: library-table / inline-size;
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: var(--mantine-radius-lg);
@@ -10331,32 +10334,39 @@ button.upscale-device:focus-visible {
   background: color-mix(in srgb, var(--brand) 10%, transparent);
 }
 /* The check and the title stay in view while the other columns scroll sideways, on the row's own
-   ground so the cells passing under them do not show through. */
-.library-table-row > :is(.library-table-check-cell, .library-table-title-cell, .library-table-th[data-col='title']) {
-  position: sticky;
-  inset-inline-start: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  align-self: stretch;
-  background: var(--row-ground);
-}
-/* The first one sticks at the row's padding and its shadow paints that padding, so the cells passing
-   under it stay hidden; the check's shadow also fills the gap to the title. The boxes keep their
-   size, since the column resize measures the title cell. */
-.library-table-row > :is(.library-table-check-cell, .library-table-title-cell, .library-table-th[data-col='title']):first-child {
-  inset-inline-start: var(--mantine-spacing-sm);
-}
-.library-table-row > :is(.library-table-title-cell, .library-table-th[data-col='title']):first-child {
-  box-shadow: calc(-1 * var(--mantine-spacing-sm)) 0 0 var(--row-ground);
-}
-.library-table-row > .library-table-check-cell {
-  box-shadow:
-    calc(-1 * var(--mantine-spacing-sm)) 0 0 var(--row-ground),
-    12px 0 0 var(--row-ground);
-}
-.library-table-row:has(> .library-table-check-cell) > :is(.library-table-title-cell, .library-table-th[data-col='title']) {
-  inset-inline-start: calc(var(--mantine-spacing-sm) + 36px + 12px);
+   ground so the cells passing under them do not show through. Not in a narrow table (a phone),
+   where the title's 240px minimum would leave the other columns a slit to scroll through. */
+@container library-table (min-width: 36rem) {
+  .library-table-row > :is(.library-table-check-cell, .library-table-title-cell, .library-table-th[data-col='title']) {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    background: var(--row-ground);
+  }
+  /* The first one sticks at the row's padding and its shadow paints that padding, so the cells passing
+     under it stay hidden; the check's shadow also fills the gap to the title. The boxes keep their
+     size, since the column resize measures the title cell. */
+  .library-table-row > :is(.library-table-check-cell, .library-table-title-cell, .library-table-th[data-col='title']):first-child {
+    inset-inline-start: var(--mantine-spacing-sm);
+  }
+  .library-table-row > :is(.library-table-title-cell, .library-table-th[data-col='title']):first-child {
+    box-shadow: calc(-1 * var(--mantine-spacing-sm)) 0 0 var(--row-ground);
+  }
+  .library-table-row > .library-table-check-cell {
+    box-shadow:
+      calc(-1 * var(--mantine-spacing-sm)) 0 0 var(--row-ground),
+      12px 0 0 var(--row-ground);
+  }
+  .library-table-row:has(> .library-table-check-cell) > :is(.library-table-title-cell, .library-table-th[data-col='title']) {
+    inset-inline-start: calc(var(--mantine-spacing-sm) + 36px + 12px);
+  }
+  /* The link still fills the cell, now a flex row. */
+  .library-table-title-cell > .library-table-title {
+    flex: 1;
+  }
 }
 .library-table-row[data-offline='unavailable'] .library-table-thumb img {
   opacity: 0.55;
@@ -10443,6 +10453,7 @@ button.upscale-device:focus-visible {
 .library-table-chips {
   display: flex;
   flex-wrap: wrap;
+  align-content: start;
   gap: 4px;
   height: calc(1lh + 6px);
   overflow: hidden;
@@ -14906,6 +14917,8 @@ button.import-plan-folder-head:hover {
   --on-art-chip: rgba(0, 0, 0, 0.82);
   --on-art-scrim: rgba(0, 0, 0, 0.85);
   --on-art-scrim-strong: rgba(0, 0, 0, 0.94);
+  --on-art-button: rgba(0, 0, 0, 0.85);
+  --on-art-button-hover: rgba(0, 0, 0, 0.94);
   --cover-rim: color-mix(in srgb, var(--ink) 45%, transparent);
 }
 :root[data-theme='dark'][data-contrast='more'] {
@@ -14988,6 +15001,8 @@ button.import-plan-folder-head:hover {
   --on-art-chip: #303030;
   --on-art-scrim: rgba(0, 0, 0, 0.85);
   --on-art-scrim-strong: #000000;
+  --on-art-button: rgba(0, 0, 0, 0.85);
+  --on-art-button-hover: #000000;
   --brand-soft: color-mix(in srgb, var(--brand) 15%, var(--surface));
   --ok-soft: color-mix(in srgb, var(--ok) 15%, var(--surface));
   --warn-soft: color-mix(in srgb, var(--warn) 15%, var(--surface));

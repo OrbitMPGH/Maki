@@ -186,7 +186,15 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
             {browse.isFetching && <Loader size="xs" />}
           </Group>
           {browse.isError && (
-            <Note tone="danger" role="alert">
+            <Note
+              tone="danger"
+              role="alert"
+              action={
+                <Button size="xs" variant="default" onClick={() => void browse.refetch()}>
+                  <Trans>Retry</Trans>
+                </Button>
+              }
+            >
               {errorText(browse.error)}
             </Note>
           )}
@@ -256,7 +264,15 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
       ) : plan.isLoading ? (
         <DelayedLoader py={24} size="sm" />
       ) : plan.isError ? (
-        <Note tone="danger" role="alert">
+        <Note
+          tone="danger"
+          role="alert"
+          action={
+            <Button size="xs" variant="default" onClick={() => void plan.refetch()}>
+              <Trans>Retry</Trans>
+            </Button>
+          }
+        >
           {errorText(plan.error)}
         </Note>
       ) : plan.data?.error ? (

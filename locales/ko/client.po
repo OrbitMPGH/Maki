@@ -10958,6 +10958,10 @@ msgstr "규칙을 저장하지 못했습니다"
 msgid "Couldn't save the shortcuts"
 msgstr "단축키를 저장하지 못했습니다"
 
+#: src/pages/ImportPage.tsx
+msgid "Couldn't scan the folder"
+msgstr ""
+
 #: src/components/import/ImportMatchFinder.tsx
 msgid "Couldn't search for that title"
 msgstr ""
@@ -26415,6 +26419,7 @@ msgstr "재시도"
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/home/AnimeResumeRail.tsx
+#: src/components/import/ManualImport.tsx
 #: src/components/import/MihonImport.tsx
 #: src/components/import/RecentImports.tsx
 #: src/components/ImportListsSection.tsx

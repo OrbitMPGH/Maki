@@ -58,6 +58,7 @@ import { StepStrip, type Step } from '../components/ui/StepStrip'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
 import { EmptyState } from '../components/ui/EmptyState'
 import { TableSkeleton } from '../components/ui/TableSkeleton'
+import { ListError } from '../components/ui/ListState'
 import { PageHeader } from '../components/ui/PageHeader'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import { Panel } from '../components/ui/Panel'
@@ -327,6 +328,8 @@ function FolderImport() {
   const scan = useMutation({
     mutationFn: (folderId: number) =>
       api<ScanCandidate[]>(`/libraryimport/scan?rootFolderId=${folderId}`),
+    // A first scan that fails says so in place of the results; a rescan over results keeps the toast.
+    meta: candidates ? undefined : { silent: true },
     onSuccess: (data, folderId) => {
       setCandidates(data)
       setScannedRootFolderId(String(folderId))
@@ -701,6 +704,12 @@ function FolderImport() {
         <div className="delayed-fallback" aria-busy>
           <TableSkeleton columns={4} />
         </div>
+      ) : !visibleCandidates && scan.isError ? (
+        <ListError
+          title={t`Couldn't scan the folder`}
+          error={scan.error}
+          onRetry={() => scan.variables !== undefined && scan.mutate(scan.variables)}
+        />
       ) : (
         !visibleCandidates && (
           <EmptyState

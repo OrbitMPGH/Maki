@@ -77,6 +77,6 @@ export const DeleteFromMenu: Story = {
     const [first] = await canvas.findAllByRole('button', { name: /^Actions for / })
     await userEvent.click(first)
     await userEvent.click(await body.findByRole('menuitem', { name: 'Delete series' }))
-    await expect(args.onAction).toHaveBeenCalledWith('delete', archivedLibrarySeries[0])
+    await waitFor(() => expect(args.onAction).toHaveBeenCalledWith('delete', archivedLibrarySeries[0]))
   },
 }

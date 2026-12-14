@@ -53,6 +53,22 @@ export const Scanning: Story = {
   },
 }
 
+/** A first scan that fails says so in place of the results, with Retry. */
+export const ScanFailed: Story = {
+  parameters: {
+    msw: [http.get(api('/libraryimport/scan'), () => HttpResponse.json({ error: 'The folder is not readable.' }, { status: 500 }))],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await canvas.findByRole('button', { name: /^Root folder/ }))
+    await userEvent.click(await body.findByRole('menuitemradio', { name: '/library/manga' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Scan' }))
+    const failed = (await canvas.findByText("Couldn't scan the folder")).closest<HTMLElement>('[role="alert"]')!
+    await expect(within(failed).getByRole('button', { name: 'Retry' })).toBeVisible()
+    await expect(canvas.queryByText('Choose a root folder')).toBeNull()
+  },
+}
+
 export const NoRootFolders: Story = {
   parameters: { msw: [http.get(api('/rootfolder'), () => HttpResponse.json([]))] },
   play: async ({ canvas }) => {

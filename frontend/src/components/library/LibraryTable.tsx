@@ -275,9 +275,8 @@ export const LibraryTableRow = memo(function LibraryTableRow({
           const label = sourceLabel(key)
           return enabled.has(key) ? label : t`${label} (disabled)`
         })
-        const listed = linked.length > 1 || linked.some((key) => !enabled.has(key))
         return (
-          <span className="library-table-chips" data-tip={listed ? named.join(', ') : undefined}>
+          <span className="library-table-chips" data-tip={named.join(', ')}>
             {linked.map((key) => (
               <TagChip
                 key={key}
@@ -343,7 +342,7 @@ export const LibraryTableRow = memo(function LibraryTableRow({
         const tags = (series.tagIds ?? []).map((id) => tagsById.get(id)).filter((tag): tag is TagDto => tag != null)
         if (tags.length === 0) return <Empty />
         return (
-          <span className="library-table-chips" data-tip={tags.length > 1 ? tags.map((tag) => tag.label).join(', ') : undefined}>
+          <span className="library-table-chips" data-tip={tags.map((tag) => tag.label).join(', ')}>
             {tags.map((tag) => (
               <TagChip key={tag.id} size="sm" dot={`var(--mantine-color-${tag.color}-6)`}>
                 {tag.label}

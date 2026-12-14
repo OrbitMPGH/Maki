@@ -57,7 +57,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
-  width: 190px;
+  min-width: 190px;
   flex-shrink: 0;
 }
 /* Select mode hides the actions but keeps their width, so the columns stay where they were. Where
