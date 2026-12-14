@@ -4402,13 +4402,6 @@ img[data-fade] {
 .series-hint > .note .note-action {
   margin-inline-start: 0;
 }
-/* The offline notice in a hero keeps its link beside the text, on the scrimmed side of the art. */
-.series-hero-body > .note .note-body {
-  flex: 0 1 auto;
-}
-.series-hero-body > .note .note-action {
-  margin-inline-start: 0;
-}
 .series-hint .rating-scores {
   padding-inline-start: calc(16px + var(--mantine-spacing-xs));
 }
@@ -5380,6 +5373,18 @@ button.tag-chip.site-chip:hover {
   margin-bottom: 6px;
   font-size: var(--type-meta);
   color: var(--ink-3);
+}
+.offline-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  margin-bottom: var(--mantine-spacing-md);
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-overlay);
+  background: var(--surface);
+  color: var(--ink-hi);
 }
 .auth-retry-line {
   display: flex;
