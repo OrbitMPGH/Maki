@@ -3,10 +3,14 @@ import { Panel } from './Panel'
 
 const WIDTHS = ['72%', '48%', '60%', '38%', '54%', '66%']
 
-/** A ruled table's outline while its rows load. Same panel and row height as the real one, so nothing moves when data lands. */
+/**
+ * A ruled table's outline while its rows load. Same panel and row height as the real one, so nothing
+ * moves when data lands. On a phone, where tables stack each row into lines, it keeps two columns
+ * instead of a grid cut off at the edge.
+ */
 export function TableSkeleton({ columns, rows = 6 }: { columns: number; rows?: number }) {
   return (
-    <Panel p={0} className="table-panel" aria-hidden>
+    <Panel p={0} className="table-panel table-skeleton" aria-hidden>
       <Table className="panel-table" verticalSpacing="sm">
         <Table.Thead>
           <Table.Tr>

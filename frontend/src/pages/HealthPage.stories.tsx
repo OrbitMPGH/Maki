@@ -81,7 +81,7 @@ export const ScheduledJobs: Story = {
     await expect(await canvas.findByText('Scheduled jobs')).toBeVisible()
     await expect(await canvas.findByText('Housekeeping')).toBeVisible()
     await expect(canvas.queryByText('Import completed downloads')).toBeNull()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Show all 9 jobs' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Show all' }))
     await expect(await canvas.findByText('Import completed downloads')).toBeVisible()
     const row = (await canvas.findByText('Housekeeping')).closest('tr') as HTMLElement
     await userEvent.click(within(row).getByRole('button', { name: /^Run now: / }))
@@ -105,7 +105,7 @@ export const ScheduledJobsOnPhone: Story = {
 
 export const RunHeavyJobAsksFirst: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Show all 9 jobs' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Show all' }))
     const row = (await canvas.findByText('Build the search index')).closest('tr') as HTMLElement
     await userEvent.click(within(row).getByRole('button', { name: /^Run now: / }))
     const body = within(canvasElement.ownerDocument.body)

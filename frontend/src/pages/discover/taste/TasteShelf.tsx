@@ -9,8 +9,9 @@ import { Panel } from '../../../components/ui/Panel'
 import { formatNumber } from '../../../format'
 import { coverSrcSet, smallCoverUrl } from '../../../lib/coverSrcSet'
 
-/** The library card's poster, scrim and title, as the theme stage draws its own series. */
-function ShelfCover({ pick }: { pick: TasteShelfPick }) {
+/** The library card's poster, scrim and title, as the theme stage draws its own series. The lead
+ *  drops the title, since its heading sits beside it. */
+function ShelfCover({ pick, titled = true }: { pick: TasteShelfPick; titled?: boolean }) {
   return (
     <Link to={`/series/${pick.seriesId}`} className="cover-card">
       <div className="cover-poster">
@@ -21,10 +22,14 @@ function ShelfCover({ pick }: { pick: TasteShelfPick }) {
             {pick.title}
           </div>
         )}
-        <div className="cover-scrim" />
-        <div className="cover-meta">
-          <span className="cover-title">{pick.title}</span>
-        </div>
+        {titled && (
+          <>
+            <div className="cover-scrim" />
+            <div className="cover-meta">
+              <span className="cover-title">{pick.title}</span>
+            </div>
+          </>
+        )}
       </div>
     </Link>
   )
@@ -95,7 +100,7 @@ export function TasteShelf({ picks }: { picks: TasteShelfPick[] }) {
     <Panel className="taste-shelf">
       <div className="taste-shelf-lead">
         <div className="taste-shelf-lead-cover">
-          <ShelfCover pick={lead} />
+          <ShelfCover pick={lead} titled={false} />
         </div>
         <div className="taste-shelf-lead-text">
           <h3 className="taste-shelf-lead-title">{lead.title}</h3>

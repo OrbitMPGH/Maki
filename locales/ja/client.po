@@ -3268,11 +3268,6 @@ msgstr "1回あたり{perSitting}章"
 msgid "{pieces, plural, one {Becomes # page.} other {Becomes # pages. Each dashed line is a cut.}}"
 msgstr "{pieces, plural, other {#ページに分割します。各点線が切り目です。}}"
 
-#: src/components/discover/DiscoverTrendingChart.tsx
-#, fuzzy
-msgid "{places} places this month"
-msgstr "今月{places}順位上昇"
-
 #: src/components/layout/SectionSettings.tsx
 #, fuzzy
 msgid "{position} of {total}"
@@ -4305,11 +4300,6 @@ msgstr "{total, plural, other {# 件のソースを検索}}"
 msgid "{total, plural, one {Show all # chapter} other {Show all # chapters}}"
 msgstr "{total, plural, other {#章をすべて表示}}"
 
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{total, plural, one {Show all # job} other {Show all # jobs}}"
-msgstr "{total, plural, other {#件のジョブをすべて表示}}"
-
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
 msgid "{total, plural, one {Show all #} other {Show all #}}"
@@ -4526,6 +4516,11 @@ msgstr ""
 #: src/pages/rewind/slides.tsx
 msgid "{value, plural, one {# chapter read} other {# chapters read}}"
 msgstr ""
+
+#: src/components/discover/DiscoverTrendingChart.tsx
+#, fuzzy
+msgid "{value, plural, one {# place this month} other {# places this month}}"
+msgstr "{value, plural, one {今月#順位上昇} other {今月#順位上昇}}"
 
 #: src/pages/rewind/slides.tsx
 msgid "{value, plural, one {# series added} other {# series added}}"
@@ -17826,6 +17821,10 @@ msgstr "Mainのみ、特別編なし"
 msgid "Main stories"
 msgstr "本編"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Main story"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Main story of"
@@ -23549,6 +23548,10 @@ msgstr "章を先読み中"
 msgid "Preparing model…"
 msgstr "モデルを準備中…"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Prequel"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Prequel to"
@@ -28188,6 +28191,10 @@ msgstr "複数の名前は、カンマで区切ってください。"
 msgid "Sepia"
 msgstr "セピア"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Sequel"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Sequel to"
@@ -29069,6 +29076,10 @@ msgstr "依頼者に表示"
 msgid "Side stories"
 msgstr "外伝"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Side story"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Side story of"
@@ -29795,6 +29806,10 @@ msgstr "速度 {0} / {AUTO_SCROLL_MAX}"
 #, fuzzy
 msgid "spent in the reader"
 msgstr "リーダーで費やした時間"
+
+#: src/components/RelatedSeriesSection.tsx
+msgid "Spin-off"
+msgstr ""
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy

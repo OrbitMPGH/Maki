@@ -151,7 +151,7 @@ export function SuwayomiCard() {
           </Group>
         )}
         {connected && <ConnectionTestDetail testKey="suwayomi" mt={0} />}
-        <Group justify="space-between" wrap="wrap">
+        <Group justify="space-between" wrap="wrap" className="suwayomi-sources-row">
           <Text size="sm" c="var(--ink-3)">
             {connected && (
               <Plural

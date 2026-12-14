@@ -1,4 +1,5 @@
 import { useDeferredValue, useState } from 'react'
+import { useMediaQuery } from '@mantine/hooks'
 import { ActionIcon, Badge, Button, Checkbox, Group, Paper, Skeleton, Stack, Table, Text, Tooltip, VisuallyHidden } from '@mantine/core'
 import {
   IconFileTypePdf,
@@ -81,6 +82,7 @@ const FILE_TABLE_MIN_WIDTH = 974
 
 export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
   const { t } = useLingui()
+  const isPhone = useMediaQuery('(max-width: 47.99em)') ?? false
   const renderLabel = useLabel()
   const { can } = useAuth()
   const canLink = can('EditMetadata')
@@ -177,6 +179,11 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
     </Table.Thead>
   )
 
+  // While the missing-files banner shows, its button is the one place Relink lives.
+  const showRelink = !!files && files.length > 0 && !selectMode && canLink && !mostlyMissing
+  const showSelect = !!files && files.length > 0 && !selectMode
+  const relinkTip = t`Rebuild chapter links from the folder, volumes first`
+
   return (
     <div>
       <SectionHeader
@@ -184,40 +191,76 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
         title={t`Files`}
         count={files?.length}
         action={
-          <Group gap="xs">
-            <Button
-              size="xs"
-              variant="default"
-              leftSection={<IconRefresh size={16} />}
-              loading={isFetching && !rendering}
-              onClick={() => void refetch()}
-            >
-              <Trans>Refresh</Trans>
-            </Button>
-            {/* While the missing-files banner shows, its button is the one place this lives. */}
-            {files && files.length > 0 && !selectMode && canLink && !mostlyMissing && (
-              <Tooltip label={t`Rebuild chapter links from the folder, volumes first`} withArrow>
+          isPhone ? (
+            // Icons on a phone, as the Chapters tab does, so the actions stay on the title row.
+            <Group gap="xs" wrap="nowrap">
+              <ActionIcon
+                size="input-xs"
+                variant="default"
+                aria-label={t`Refresh`}
+                data-tip={t`Refresh`}
+                loading={isFetching && !rendering}
+                onClick={() => void refetch()}
+              >
+                <IconRefresh size={16} />
+              </ActionIcon>
+              {showRelink && (
+                <ActionIcon
+                  size="input-xs"
+                  variant="default"
+                  aria-label={t`Relink files`}
+                  data-tip={relinkTip}
+                  onClick={() => setRelinkOpen(true)}
+                >
+                  <IconWand size={16} />
+                </ActionIcon>
+              )}
+              {showSelect && (
+                <ActionIcon
+                  size="input-xs"
+                  variant="default"
+                  aria-label={t`Select`}
+                  data-tip={t`Select`}
+                  onClick={() => setSelectMode(true)}
+                >
+                  <IconListCheck size={16} />
+                </ActionIcon>
+              )}
+            </Group>
+          ) : (
+            <Group gap="xs">
+              <Button
+                size="xs"
+                variant="default"
+                leftSection={<IconRefresh size={16} />}
+                loading={isFetching && !rendering}
+                onClick={() => void refetch()}
+              >
+                <Trans>Refresh</Trans>
+              </Button>
+              {showRelink && (
                 <Button
                   size="xs"
                   variant="default"
                   leftSection={<IconWand size={16} />}
+                  data-tip={relinkTip}
                   onClick={() => setRelinkOpen(true)}
                 >
                   <Trans>Relink files</Trans>
                 </Button>
-              </Tooltip>
-            )}
-            {files && files.length > 0 && !selectMode && (
-              <Button
-                size="xs"
-                variant="default"
-                leftSection={<IconListCheck size={16} />}
-                onClick={() => setSelectMode(true)}
-              >
-                <Trans>Select</Trans>
-              </Button>
-            )}
-          </Group>
+              )}
+              {showSelect && (
+                <Button
+                  size="xs"
+                  variant="default"
+                  leftSection={<IconListCheck size={16} />}
+                  onClick={() => setSelectMode(true)}
+                >
+                  <Trans>Select</Trans>
+                </Button>
+              )}
+            </Group>
+          )
         }
       />
       {/* Hidden only while the missing-files banner shows and accounts for every problem counted here. */}

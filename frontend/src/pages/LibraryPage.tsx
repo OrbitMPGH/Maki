@@ -16,6 +16,7 @@ import {
   ActionIcon,
   Box,
   Button,
+  UnstyledButton,
   Checkbox,
   Divider,
   Group,
@@ -2384,8 +2385,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             <ArchivedSeriesCard
               key={s.id}
               series={s}
-              variant="grid"
-              density={density}
               selectMode={selectMode}
               selected={selected.has(s.id)}
               readTracking={readTracking}
@@ -2661,14 +2660,16 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                   onChange={(e) => setQuery(e.currentTarget.value)}
                 />
                 {/* The chips under the bar name each active filter, so the button carries no count. */}
-                <Button
+                {/* The same pill as the sort and Group by controls beside it. */}
+                <UnstyledButton
                   visibleFrom="sm"
-                  variant={activeFilterCount > 0 ? 'light' : 'default'}
-                  leftSection={<IconFilter size={16} />}
+                  className="filter-bar-button"
+                  data-active={activeFilterCount > 0 || undefined}
                   onClick={() => setFiltersOpen(true)}
                 >
+                  <IconFilter size={16} aria-hidden className="filter-bar-button-icon" />
                   <Trans>Filters</Trans>
-                </Button>
+                </UnstyledButton>
                 {/* On a phone the bar is one sticky line, so the button gives up its label. */}
                 <CountIndicator hiddenFrom="sm" count={activeFilterCount}>
                   <ActionIcon

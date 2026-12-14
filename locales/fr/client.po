@@ -3268,11 +3268,6 @@ msgstr "{perSitting} ch. par session"
 msgid "{pieces, plural, one {Becomes # page.} other {Becomes # pages. Each dashed line is a cut.}}"
 msgstr "{pieces, plural, one {Devient # page.} many {Devient # pages. Chaque trait en pointillés est une coupe.} other {Devient # pages. Chaque trait en pointillés est une coupe.}}"
 
-#: src/components/discover/DiscoverTrendingChart.tsx
-#, fuzzy
-msgid "{places} places this month"
-msgstr "{places} places ce mois-ci"
-
 #: src/components/layout/SectionSettings.tsx
 #, fuzzy
 msgid "{position} of {total}"
@@ -4305,11 +4300,6 @@ msgstr "{total, plural, one {Rechercher parmi # source} many {Rechercher parmi #
 msgid "{total, plural, one {Show all # chapter} other {Show all # chapters}}"
 msgstr "{total, plural, one {Afficher tout : # chapitre} many {Afficher tout : # chapitres} other {Afficher tout : # chapitres}}"
 
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{total, plural, one {Show all # job} other {Show all # jobs}}"
-msgstr "{total, plural, one {Afficher tout : # tâche} many {Afficher tout : # tâches} other {Afficher tout : # tâches}}"
-
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
 msgid "{total, plural, one {Show all #} other {Show all #}}"
@@ -4526,6 +4516,11 @@ msgstr ""
 #: src/pages/rewind/slides.tsx
 msgid "{value, plural, one {# chapter read} other {# chapters read}}"
 msgstr ""
+
+#: src/components/discover/DiscoverTrendingChart.tsx
+#, fuzzy
+msgid "{value, plural, one {# place this month} other {# places this month}}"
+msgstr "{value, plural, one {# places ce mois-ci} other {# places ce mois-ci}}"
 
 #: src/pages/rewind/slides.tsx
 msgid "{value, plural, one {# series added} other {# series added}}"
@@ -17978,6 +17973,10 @@ msgstr "Main uniquement, sans chapitres spéciaux"
 msgid "Main stories"
 msgstr "Histoires principales"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Main story"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Main story of"
@@ -23707,6 +23706,10 @@ msgstr "Préparation des chapitres à l'avance"
 msgid "Preparing model…"
 msgstr "Préparation du modèle…"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Prequel"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Prequel to"
@@ -28355,6 +28358,10 @@ msgstr "Séparez plusieurs noms par des virgules."
 msgid "Sepia"
 msgstr "Sépia"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Sequel"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Sequel to"
@@ -29244,6 +29251,10 @@ msgstr "Affiché à la personne qui l'a demandé"
 msgid "Side stories"
 msgstr "Histoires annexes"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Side story"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Side story of"
@@ -29975,6 +29986,10 @@ msgstr "Vitesse {0} sur {AUTO_SCROLL_MAX}"
 #, fuzzy
 msgid "spent in the reader"
 msgstr "passé dans le lecteur"
+
+#: src/components/RelatedSeriesSection.tsx
+msgid "Spin-off"
+msgstr ""
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy

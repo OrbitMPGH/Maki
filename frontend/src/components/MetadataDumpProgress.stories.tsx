@@ -78,6 +78,12 @@ export const BarWithoutTotal: StoryObj<typeof DumpProgressBar> = {
       progress={{ ...downloadingDump, totalBytes: null, bytesPerSecond: null, estimatedSecondsRemaining: null }}
     />
   ),
+  // With no total the bar sweeps and claims no value, so it never reads as a finished download.
+  play: async ({ canvas }) => {
+    const bar = await canvas.findByRole('progressbar', { name: 'Downloading metadata database' })
+    await expect(bar).toHaveAttribute('data-indeterminate')
+    await expect(bar).not.toHaveAttribute('aria-valuenow')
+  },
 }
 
 export const BarIndexing: StoryObj<typeof DumpProgressBar> = {

@@ -496,11 +496,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* Two on a phone, like every cover grid there: three shrank the posters until the score and the
+   add button met. */
 @media (max-width: 35.9375em) {
   .discover-theme-grid {
-    --theme-posters: 3;
+    --theme-posters: 2;
   }
-  .discover-theme-grid > :nth-child(n + 4) {
+  .discover-theme-grid > :nth-child(n + 3) {
     display: none;
   }
 }
@@ -1345,8 +1347,15 @@
     width: 104px;
     height: 156px;
   }
+  /* Two buttons share the first row and a third (the quiet More like this) takes the second, so it
+     reads as part of the set instead of a stray link indented under one button. */
   .discover-hero .discover-hero-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, max-content));
     margin-top: 16px;
+  }
+  .discover-hero .discover-hero-actions > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 }
 

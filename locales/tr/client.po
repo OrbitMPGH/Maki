@@ -3267,11 +3267,6 @@ msgstr "Oturum başına {perSitting} bl."
 msgid "{pieces, plural, one {Becomes # page.} other {Becomes # pages. Each dashed line is a cut.}}"
 msgstr "{pieces, plural, one {# sayfa olur. Her kesik çizgi bir kesimdir.} other {# sayfa olur. Her kesik çizgi bir kesimdir.}}"
 
-#: src/components/discover/DiscoverTrendingChart.tsx
-#, fuzzy
-msgid "{places} places this month"
-msgstr "Bu ay {places} sıra"
-
 #: src/components/layout/SectionSettings.tsx
 #, fuzzy
 msgid "{position} of {total}"
@@ -4304,11 +4299,6 @@ msgstr "{total, plural, one {# kaynak ara} other {# kaynak ara}}"
 msgid "{total, plural, one {Show all # chapter} other {Show all # chapters}}"
 msgstr "{total, plural, one {Tüm # bölümü göster} other {Tüm # bölümü göster}}"
 
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{total, plural, one {Show all # job} other {Show all # jobs}}"
-msgstr "{total, plural, one {Tüm # işi göster} other {Tüm # işi göster}}"
-
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
 msgid "{total, plural, one {Show all #} other {Show all #}}"
@@ -4525,6 +4515,11 @@ msgstr ""
 #: src/pages/rewind/slides.tsx
 msgid "{value, plural, one {# chapter read} other {# chapters read}}"
 msgstr ""
+
+#: src/components/discover/DiscoverTrendingChart.tsx
+#, fuzzy
+msgid "{value, plural, one {# place this month} other {# places this month}}"
+msgstr "{value, plural, one {Bu ay # sıra} other {Bu ay # sıra}}"
 
 #: src/pages/rewind/slides.tsx
 msgid "{value, plural, one {# series added} other {# series added}}"
@@ -17978,6 +17973,10 @@ msgstr "Yalnızca Main, özel bölüm yok"
 msgid "Main stories"
 msgstr "Ana hikayeler"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Main story"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Main story of"
@@ -23707,6 +23706,10 @@ msgstr "Bölümler önceden hazırlanıyor"
 msgid "Preparing model…"
 msgstr "Model hazırlanıyor…"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Prequel"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Prequel to"
@@ -28355,6 +28358,10 @@ msgstr "Birden fazla adı virgülle ayırın."
 msgid "Sepia"
 msgstr "Sepya"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Sequel"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Sequel to"
@@ -29244,6 +29251,10 @@ msgstr "İsteyen kişiye gösterilir"
 msgid "Side stories"
 msgstr "Yan hikayeler"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Side story"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Side story of"
@@ -29975,6 +29986,10 @@ msgstr "Hız {0} / {AUTO_SCROLL_MAX}"
 #, fuzzy
 msgid "spent in the reader"
 msgstr "okuyucuda harcanan"
+
+#: src/components/RelatedSeriesSection.tsx
+msgid "Spin-off"
+msgstr ""
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy

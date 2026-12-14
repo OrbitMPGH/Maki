@@ -728,6 +728,7 @@ export function DiscoverRailRow({
   onOpen,
   showReason = false,
   savedFrom,
+  reasonOf,
 }: {
   items: RecommendationItem[]
   seriesIdFor: (item: RecommendationItem) => number | null
@@ -740,6 +741,8 @@ export function DiscoverRailRow({
    * whole point is which parts of the seed a candidate picked up, opts in.
    */
   showReason?: boolean
+  /** A reason line of the rail's own, per card, in place of the default one. */
+  reasonOf?: (item: RecommendationItem) => string | null
 }) {
   const visibleItems = useProgressiveItems(items)
   return (
@@ -750,7 +753,7 @@ export function DiscoverRailRow({
             item={item}
             inLibrarySeriesId={seriesIdFor(item)}
             onOpen={onOpen}
-            reasonOverride={showReason ? undefined : null}
+            reasonOverride={reasonOf ? reasonOf(item) : showReason ? undefined : null}
             savedFrom={savedFrom}
           />
         </div>

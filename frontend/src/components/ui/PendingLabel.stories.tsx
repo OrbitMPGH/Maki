@@ -28,6 +28,9 @@ export const IdleAndLoading: Story = {
     await waitFor(() => expect(buttons).toHaveLength(2))
     await waitFor(() => expect(buttons[1]).toHaveAttribute('data-loading', 'true'))
     await waitFor(() => expect(buttons[0]).not.toHaveAttribute('data-loading'))
+    // The busy verb stays fully drawn on the button's tint, so a running save never reads as disabled.
+    const label = buttons[1].querySelector('.mantine-Button-label')
+    await expect(getComputedStyle(label!).opacity).toBe('1')
   },
 }
 

@@ -417,6 +417,12 @@ span[lang]:is(:lang(ja), :lang(ko)):not(:lang(ja-Latn), :lang(ko-Latn)) {
   background: color-mix(in srgb, var(--ink-4) 16%, transparent);
   box-shadow: none;
 }
+/* A bare glyph button has no plate when it works, so Mantine's disabled fill made it look pressed
+   (the end-of-list move arrows). Disabled, it keeps the bare ground and only its dimmed glyph. */
+:is(.mantine-ActionIcon-root, .mantine-Button-root):is(:disabled, [data-disabled]):is([data-variant='subtle'], [data-variant='transparent']):not([data-loading]) {
+  border-color: transparent;
+  background: transparent;
+}
 :root[data-accent='plum'] {
   --brand: #b84cbc;
   --brand-hover: #9e3aa3;
@@ -951,8 +957,13 @@ body {
 .mantine-Button-root[data-loading] .mantine-Button-loader {
   display: none;
 }
-.mantine-Button-root[data-loading] .mantine-Button-inner {
+/* Mantine 9 fades the label (not the inner box) to 0.2 while loading, which left the busy verb
+   unreadable on its tint and the button looking disabled. */
+.mantine-Button-root[data-loading] .mantine-Button-inner,
+.mantine-Button-root[data-loading] .mantine-Button-label {
   opacity: 1;
+}
+.mantine-Button-root[data-loading] .mantine-Button-inner {
   transform: none;
 }
 .mantine-Button-root[data-loading]:is(:not([data-variant]), [data-variant='filled']) {
@@ -2664,11 +2675,13 @@ img[data-fade] {
   padding-block: 0.2em;
   margin-block: -0.2em;
 }
-/* A lone line ("Anime ends at ch. 120") has no pill to make room for, so it wraps instead of clipping. */
+/* A lone line ("Anime ends at ch. 120") has no pill to make room for, so it wraps instead of clipping.
+   Balanced, so a wrap leaves "ch. 120" together rather than the number alone on the second line. */
 .cover-row > :only-child {
   overflow: visible;
   white-space: normal;
   line-height: 1.25;
+  text-wrap: balance;
 }
 .cover-title + .cover-row {
   margin-top: 5px;
@@ -4421,8 +4434,11 @@ img[data-fade] {
 .series-hint > .note .note-icon {
   margin-top: 0;
 }
+/* Sized to its text so the actions follow it, but never wider than the room beside the icon, so a
+   long sentence wraps there instead of dropping under the icon on a phone. */
 .series-hint > .note .note-body {
   flex: 0 1 auto;
+  max-width: calc(100% - 16px - var(--mantine-spacing-xs));
 }
 .series-hint > .note .note-action {
   margin-inline-start: 0;
@@ -9799,6 +9815,11 @@ button.upscale-device:focus-visible {
     transform: translateY(10px);
   }
 }
+.reader-end-top {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
 .reader-end-finished {
   display: flex;
   align-items: flex-end;
@@ -10927,6 +10948,11 @@ button.upscale-device:focus-visible {
 }
 
 /* MonoValue: a file name, path or id on one line that gives up its middle, never its end. */
+@media (max-width: 47.9375em) {
+  .table-skeleton :is(th, td):nth-child(n + 3) {
+    display: none;
+  }
+}
 .mono-value {
   display: inline-flex;
   align-items: center;
@@ -13133,6 +13159,9 @@ button.import-plan-folder-head:hover {
   overflow-wrap: anywhere;
 }
 .note-action {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
   margin-inline-start: auto;
 }
 
@@ -15954,8 +15983,9 @@ html[data-layout-no-anim] .layout-drop-slot {
   display: inline-flex;
 }
 .lucky-roll-cover {
+  position: relative;
   width: 96px;
-  height: 136px;
+  aspect-ratio: 2 / 3;
   overflow: hidden;
   border-radius: var(--radius-thumb);
   background: var(--surface-sunken);

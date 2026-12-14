@@ -6,6 +6,7 @@ import {
   useRootFolders,
   useSeriesDetail,
   useSeriesIdLookup,
+  useSeriesRelated,
   useSeriesSimilar,
   useUiSettings,
   type RecommendationItem,
@@ -32,6 +33,14 @@ export function SimilarSeriesSection({ seriesId }: { seriesId: number }) {
   // behave as it will once it lands (on, the default) instead of mounting a moment later.
   const enabled = ui?.seriesSections?.similar !== false
   const { data: similar } = useSeriesSimilar(seriesId, enabled)
+  // A sequel already in the Related rail above is not shown again here. Same query, so no request.
+  const relatedOn = ui?.seriesSections?.related !== false
+  const { data: related } = useSeriesRelated(seriesId, enabled && relatedOn)
+  const picks = useMemo(() => {
+    if (!similar || !related?.length) return similar
+    const shown = new Set(related.map((r) => r.providerId))
+    return similar.filter((s) => !shown.has(s.providerId))
+  }, [similar, related])
   const { data: rootFolders } = useRootFolders()
   const seriesIdFor = useSeriesIdLookup()
   const [detailItem, setDetailItem] = useState<RecommendationItem | null>(null)
@@ -52,12 +61,12 @@ export function SimilarSeriesSection({ seriesId }: { seriesId: number }) {
     [series?.mangaBakaId, series?.displayTitle, series?.coverUrl],
   )
 
-  if (!enabled || !similar || similar.length === 0) return null
+  if (!enabled || !picks || picks.length === 0) return null
 
   return (
     <>
       <SectionHeader icon={IconIntersect} title={t`More like this`} />
-      <EngineRailRow items={similar} seriesIdFor={seriesIdFor} onOpen={setDetailItem} savedFrom={SERIES_SOURCE} />
+      <EngineRailRow items={picks} seriesIdFor={seriesIdFor} onOpen={setDetailItem} savedFrom={SERIES_SOURCE} />
 
       <LazyDiscoverDetailModal
         item={detailItem}

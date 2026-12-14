@@ -77,6 +77,14 @@ export const AllLinked: Story = {
       http.get(api('/series/:id/files'), () => HttpResponse.json(filesFor(1, chaptersFor(1)).filter((f) => f.status === 'linked'))),
     ),
   },
+  // The column has room for every name, so none loses its middle: a short tail ("1.cbz") once
+  // cost its row the end of the series name while the longer "10.cbz" rows showed in full.
+  play: async ({ canvasElement, canvas }) => {
+    await canvas.findAllByText('Ch. 12')
+    const heads = [...canvasElement.querySelectorAll<HTMLElement>('.files-cell-name .mono-value-head')]
+    await expect(heads.length).toBeGreaterThan(9)
+    for (const head of heads) await expect(head.scrollWidth).toBeLessThanOrEqual(head.clientWidth)
+  },
 }
 
 /** A volume's chapters collapse into runs, so a long list never ends in a cut-off number. */

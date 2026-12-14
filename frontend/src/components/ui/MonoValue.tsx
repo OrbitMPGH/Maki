@@ -173,7 +173,7 @@ export function MonoValue({
           : head}
       </span>
       {tail && (
-        <span className="mono-value-tail" style={tailCh ? { minWidth: `min(${tailCh}ch, 100% - 6ch)` } : undefined}>
+        <span className="mono-value-tail" style={tailCh ? { width: `${tailCh}ch` } : undefined}>
           {tail}
         </span>
       )}

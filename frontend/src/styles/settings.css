@@ -320,3 +320,11 @@ button.settings-row-head:hover,
     min-width: 0;
   }
 }
+
+/* On a phone a card's Test sits at the start of its line, so Manage sources lines up under it
+   instead of across the card. */
+@media (max-width: 47.9375em) {
+  .mantine-Group-root.suwayomi-sources-row {
+    justify-content: flex-start;
+  }
+}

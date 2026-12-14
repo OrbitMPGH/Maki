@@ -151,7 +151,8 @@ function ReviewByline({ review }: { review: MangaReview }) {
   })
 
   return (
-    <Group justify="space-between" wrap="nowrap" mb={6} gap="xs">
+    // Top-aligned, so when the byline wraps the link stays on its first line instead of between two.
+    <Group justify="space-between" align="flex-start" wrap="nowrap" mb={6} gap="xs">
       <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
         <SourceMark site={review.source} />
         {review.score != null && (
@@ -182,7 +183,7 @@ function ReviewByline({ review }: { review: MangaReview }) {
           size="xs"
           c="var(--ink-3)"
           underline="hover"
-          style={{ whiteSpace: 'nowrap' }}
+          style={{ whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', minHeight: 22 }}
         >
           <Group gap={3} wrap="nowrap">
             <Trans>Full review</Trans> <IconExternalLink size={12} />
