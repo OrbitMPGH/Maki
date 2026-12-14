@@ -1856,6 +1856,10 @@ msgstr "{currentStreak, plural, other {#일 연속 기록}}"
 msgid "{currentStreak, plural, one {Current streak: # day} other {Current streak: # days}}"
 msgstr "{currentStreak, plural, other {현재 연속 기록: #일}}"
 
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "{cutsBelow, plural, one {# more cut below} other {# more cuts below}}"
+msgstr ""
+
 #: src/pages/stats/ActivityFeed.tsx
 #, fuzzy
 msgid "{cycles, plural, one {re-added #×} other {re-added #×}}"
@@ -10704,6 +10708,10 @@ msgstr ""
 msgid "Couldn't load the page image."
 msgstr ""
 
+#: src/components/pageconversion/TargetSheet.tsx
+msgid "Couldn't load the pages for this row. Pick a page from your library instead."
+msgstr ""
+
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the preview"
 msgstr ""
@@ -17525,6 +17533,7 @@ msgid "Loading search by meaning, title matches for now"
 msgstr "의미 검색을 불러오는 중, 지금은 제목 일치만 사용"
 
 #: src/components/pageconversion/CompareView.tsx
+#: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
 msgid "Loading the page"
 msgstr "페이지를 불러오는 중"
@@ -21352,6 +21361,10 @@ msgstr "그 작품에 대한 결과가 없습니다."
 #, fuzzy
 msgid "Nothing from this series. Admins still get download failures."
 msgstr "이 시리즈의 항목이 없습니다. 관리자는 여전히 다운로드 실패를 확인할 수 있습니다."
+
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Nothing has changed yet"
+msgstr ""
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
@@ -27021,6 +27034,7 @@ msgstr "연결된 모든 소스에서 페이지 몇 장을 샘플로 가져옵�
 #: src/components/EditChaptersModal.tsx
 #: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/SaveActions.tsx
 #: src/components/rails/CustomRailEditor.tsx
 #: src/components/ScanlationGroupsModal.tsx
 #: src/components/series/EditMetadataModal.tsx
@@ -27058,6 +27072,10 @@ msgstr "각 시리즈의 라이브러리 폴더에 cover.jpg 저장"
 #, fuzzy
 msgid "Save and pause"
 msgstr "저장하고 일시 정지"
+
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Save and pause saves the new plan and leaves the pass paused until you resume it in Settings. Restart saves it and runs the pass again under the new plan."
+msgstr ""
 
 #: src/components/pageconversion/SaveActions.tsx
 #, fuzzy
@@ -27326,6 +27344,10 @@ msgstr "오프라인용 저장에 실패했습니다. 챕터 메뉴에서 다시
 #, fuzzy
 msgid "Saving on this device for offline reading"
 msgstr "오프라인 읽기를 위해 이 기기에 저장 중"
+
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Saving turns conversion off, so the pass stays paused. Files already converted stay converted."
+msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -30974,11 +30996,6 @@ msgstr "추정이 실패했습니다"
 
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
-msgid "The estimate failed on this server. Try again, or check the log."
-msgstr "이 서버에서 추정이 실패했습니다. 다시 시도하거나 로그를 확인하세요."
-
-#: src/components/pageconversion/PlanEstimate.tsx
-#, fuzzy
 msgid "The estimate was cancelled"
 msgstr "추정이 취소되었습니다"
 
@@ -31322,11 +31339,6 @@ msgstr "설정의 페이지 변환 규칙에 따라 결정됩니다."
 msgid "the page for {detail}"
 msgstr "{detail} 페이지"
 
-#: src/components/pageconversion/TargetSheet.tsx
-#, fuzzy
-msgid "The pages for this row could not be found. Pick a page from your library instead."
-msgstr "이 행의 페이지를 찾지 못했습니다. 대신 라이브러리에서 페이지를 고르세요."
-
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
 msgid "The pages look enlarged from pages about {from}px wide."
@@ -31506,6 +31518,10 @@ msgstr "서버가 지금 다운로드하고 있습니다. 완료되면 이 페�
 msgid "The server keeps working through every page of the open chapter, not only the next few, so fast stretches don't catch up with it. Pages left when you leave the chapter are cancelled."
 msgstr "서버는 열린 챕터의 가까운 몇 장만이 아니라 모든 페이지를 계속 처리하므로, 빠르게 넘긴 구간이 서버를 앞지르지 않습니다. 챕터를 떠나면 남은 페이지는 취소됩니다."
 
+#: src/components/pageconversion/PlanEstimate.tsx
+msgid "The server log says why."
+msgstr ""
+
 #: src/api/client.ts
 #: src/api/reader.ts
 #, fuzzy
@@ -31606,6 +31622,10 @@ msgstr "아래 Suwayomi 소스는 Suwayomi가 지난번에 목록으로 알려�
 #. Glossary: what the manga term "Taisho" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "The Taisho era (1912 to 1926), a short period of growing democracy and Western-style city life in Japan."
+msgstr ""
+
+#: src/pages/PageConversionWizardPage.tsx
+msgid "The targets for files no rule covers match none of these places; picking one replaces them."
 msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx

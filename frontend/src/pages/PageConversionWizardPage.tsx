@@ -46,6 +46,7 @@ import { SelectCards } from '../components/SelectCards'
 import { RULE_TEMPLATES, newRuleDraft, toRuleDraft, toRuleDtos, type RuleDraft } from '../components/pageconversion/ruleTemplates'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
+import { PanelTitle } from '../components/ui/PanelTitle'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { MODAL_SIZE } from '../components/ui/modalSizes'
 import { ModalHeading } from '../components/ui/ModalShell'
@@ -209,7 +210,8 @@ function Plan({
 
   const atLimit = rules.length >= MAX_PAGE_CONVERSION_RULES
   const addRule = (rule: RuleDraft) => onRulesChange([...rules, rule])
-  const changed = planChanged(value, status.settings, rules, savedRules)
+  // With the saved rules unknown, saving replaces them, so there is always something to save.
+  const changed = rulesFailed || planChanged(value, status.settings, rules, savedRules)
 
   return (
     <Stack gap="md">
@@ -217,9 +219,9 @@ function Plan({
         <Stack gap="md">
           <Group justify="space-between" align="flex-start" wrap="nowrap" gap="md">
             <Stack gap={2}>
-              <Text fw={600}>
+              <PanelTitle order={2}>
                 <Trans>Convert pages</Trans>
-              </Text>
+              </PanelTitle>
               <Text size="sm" c="var(--ink-3)">
                 {format ? (
                   <Trans>
@@ -285,7 +287,11 @@ function Plan({
                   })}
                 />
                 <Text size="xs" c="var(--ink-3)">
-                  <Trans>Sets the targets for files no rule covers.</Trans>
+                  {place ? (
+                    <Trans>Sets the targets for files no rule covers.</Trans>
+                  ) : (
+                    <Trans>The targets for files no rule covers match none of these places; picking one replaces them.</Trans>
+                  )}
                 </Text>
               </Stack>
               <PlanTable

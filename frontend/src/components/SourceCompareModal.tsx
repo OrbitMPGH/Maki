@@ -834,9 +834,8 @@ export function SourceCompareModal({
                                   display: 'flex',
                                   alignItems: 'center',
                                   justifyContent: 'center',
-                                  border: '1px dashed var(--ink-3)',
+                                  border: '1px dashed var(--border-strong)',
                                   borderRadius: 'var(--mantine-radius-xs)',
-                                  opacity: 0.4,
                                 }}
                               >
                                 <Text size="xs" c="var(--ink-3)">

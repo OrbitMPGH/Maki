@@ -1855,6 +1855,10 @@ msgstr "{currentStreak, plural, one {# день подряд} few {# дня по
 msgid "{currentStreak, plural, one {Current streak: # day} other {Current streak: # days}}"
 msgstr "{currentStreak, plural, one {Сейчас подряд: # день} few {Сейчас подряд: # дня} many {Сейчас подряд: # дней} other {Сейчас подряд: # дня}}"
 
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "{cutsBelow, plural, one {# more cut below} other {# more cuts below}}"
+msgstr ""
+
 #: src/pages/stats/ActivityFeed.tsx
 #, fuzzy
 msgid "{cycles, plural, one {re-added #×} other {re-added #×}}"
@@ -10837,6 +10841,10 @@ msgstr ""
 msgid "Couldn't load the page image."
 msgstr ""
 
+#: src/components/pageconversion/TargetSheet.tsx
+msgid "Couldn't load the pages for this row. Pick a page from your library instead."
+msgstr ""
+
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the preview"
 msgstr ""
@@ -17675,6 +17683,7 @@ msgid "Loading search by meaning, title matches for now"
 msgstr "Загружается поиск по смыслу, пока только совпадения по названию"
 
 #: src/components/pageconversion/CompareView.tsx
+#: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
 msgid "Loading the page"
 msgstr "Загрузка страницы"
@@ -21509,6 +21518,10 @@ msgstr "По этому тайтлу ничего не найдено."
 #, fuzzy
 msgid "Nothing from this series. Admins still get download failures."
 msgstr "От этой серии ничего нет. Администраторы всё равно получают уведомления о неудачных загрузках."
+
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Nothing has changed yet"
+msgstr ""
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
@@ -27187,6 +27200,7 @@ msgstr "Берёт несколько страниц из каждого свя�
 #: src/components/EditChaptersModal.tsx
 #: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/SaveActions.tsx
 #: src/components/rails/CustomRailEditor.tsx
 #: src/components/ScanlationGroupsModal.tsx
 #: src/components/series/EditMetadataModal.tsx
@@ -27224,6 +27238,10 @@ msgstr "Сохранять cover.jpg в папке библиотеки кажд
 #, fuzzy
 msgid "Save and pause"
 msgstr "Сохранить и приостановить"
+
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Save and pause saves the new plan and leaves the pass paused until you resume it in Settings. Restart saves it and runs the pass again under the new plan."
+msgstr ""
 
 #: src/components/pageconversion/SaveActions.tsx
 #, fuzzy
@@ -27492,6 +27510,10 @@ msgstr "Не удалось сохранить для офлайн-чтения.
 #, fuzzy
 msgid "Saving on this device for offline reading"
 msgstr "Сохранение на этом устройстве для чтения офлайн"
+
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Saving turns conversion off, so the pass stays paused. Files already converted stay converted."
+msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -31166,11 +31188,6 @@ msgstr "Оценка не удалась"
 
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
-msgid "The estimate failed on this server. Try again, or check the log."
-msgstr "Оценка не удалась на этом сервере. Попробуйте снова или проверьте журнал."
-
-#: src/components/pageconversion/PlanEstimate.tsx
-#, fuzzy
 msgid "The estimate was cancelled"
 msgstr "Оценка отменена"
 
@@ -31523,11 +31540,6 @@ msgstr "Решают правила преобразования страниц 
 msgid "the page for {detail}"
 msgstr "страницы для {detail}"
 
-#: src/components/pageconversion/TargetSheet.tsx
-#, fuzzy
-msgid "The pages for this row could not be found. Pick a page from your library instead."
-msgstr "Страницы для этой строки не найдены. Выберите страницу из библиотеки."
-
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
 msgid "The pages look enlarged from pages about {from}px wide."
@@ -31708,6 +31720,10 @@ msgstr "Сервер сейчас загружает её. Эта страниц
 msgid "The server keeps working through every page of the open chapter, not only the next few, so fast stretches don't catch up with it. Pages left when you leave the chapter are cancelled."
 msgstr "Сервер обрабатывает каждую страницу открытой главы, а не только ближайшие, поэтому быстрые участки его не догоняют. Страницы, оставшиеся при выходе из главы, отменяются."
 
+#: src/components/pageconversion/PlanEstimate.tsx
+msgid "The server log says why."
+msgstr ""
+
 #: src/api/client.ts
 #: src/api/reader.ts
 #, fuzzy
@@ -31812,6 +31828,10 @@ msgstr "Ниже источники Suwayomi, которые он вернул �
 #, fuzzy
 msgid "The Taisho era (1912 to 1926), a short period of growing democracy and Western-style city life in Japan."
 msgstr "Период Тайсё (с 1912 по 1926 год), недолгий период роста демократии и городской жизни в западном стиле в Японии."
+
+#: src/pages/PageConversionWizardPage.tsx
+msgid "The targets for files no rule covers match none of these places; picking one replaces them."
+msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy

@@ -1856,6 +1856,10 @@ msgstr "{currentStreak, plural, other {连续 # 天}}"
 msgid "{currentStreak, plural, one {Current streak: # day} other {Current streak: # days}}"
 msgstr "{currentStreak, plural, other {当前连续记录：# 天}}"
 
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "{cutsBelow, plural, one {# more cut below} other {# more cuts below}}"
+msgstr ""
+
 #: src/pages/stats/ActivityFeed.tsx
 #, fuzzy
 msgid "{cycles, plural, one {re-added #×} other {re-added #×}}"
@@ -10704,6 +10708,10 @@ msgstr ""
 msgid "Couldn't load the page image."
 msgstr ""
 
+#: src/components/pageconversion/TargetSheet.tsx
+msgid "Couldn't load the pages for this row. Pick a page from your library instead."
+msgstr ""
+
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the preview"
 msgstr ""
@@ -17525,6 +17533,7 @@ msgid "Loading search by meaning, title matches for now"
 msgstr "正在加载按含义搜索，目前仅按标题匹配"
 
 #: src/components/pageconversion/CompareView.tsx
+#: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
 msgid "Loading the page"
 msgstr "正在加载页面"
@@ -21352,6 +21361,10 @@ msgstr "未找到该条目。"
 #, fuzzy
 msgid "Nothing from this series. Admins still get download failures."
 msgstr "不接收此系列的任何内容。管理员仍会收到下载失败通知。"
+
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Nothing has changed yet"
+msgstr ""
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
@@ -27021,6 +27034,7 @@ msgstr "从每个已关联的来源抽取几页作为样本。"
 #: src/components/EditChaptersModal.tsx
 #: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/SaveActions.tsx
 #: src/components/rails/CustomRailEditor.tsx
 #: src/components/ScanlationGroupsModal.tsx
 #: src/components/series/EditMetadataModal.tsx
@@ -27058,6 +27072,10 @@ msgstr "将 cover.jpg 保存到每个系列的资料库文件夹"
 #, fuzzy
 msgid "Save and pause"
 msgstr "保存并暂停"
+
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Save and pause saves the new plan and leaves the pass paused until you resume it in Settings. Restart saves it and runs the pass again under the new plan."
+msgstr ""
 
 #: src/components/pageconversion/SaveActions.tsx
 #, fuzzy
@@ -27326,6 +27344,10 @@ msgstr "离线保存失败。请从章节菜单中重试。"
 #, fuzzy
 msgid "Saving on this device for offline reading"
 msgstr "正在保存到此设备以供离线阅读"
+
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Saving turns conversion off, so the pass stays paused. Files already converted stay converted."
+msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -30974,11 +30996,6 @@ msgstr "估算失败"
 
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
-msgid "The estimate failed on this server. Try again, or check the log."
-msgstr "此服务器上的估算失败。请重试，或查看日志。"
-
-#: src/components/pageconversion/PlanEstimate.tsx
-#, fuzzy
 msgid "The estimate was cancelled"
 msgstr "估算已取消"
 
@@ -31322,11 +31339,6 @@ msgstr "由设置中的页面转换规则决定。"
 msgid "the page for {detail}"
 msgstr "{detail} 的页面"
 
-#: src/components/pageconversion/TargetSheet.tsx
-#, fuzzy
-msgid "The pages for this row could not be found. Pick a page from your library instead."
-msgstr "找不到此行的页面。请改为从资料库中选择一个页面。"
-
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
 msgid "The pages look enlarged from pages about {from}px wide."
@@ -31506,6 +31518,10 @@ msgstr "服务器正在下载。完成后，此页面会自动打开 Maki。"
 msgid "The server keeps working through every page of the open chapter, not only the next few, so fast stretches don't catch up with it. Pages left when you leave the chapter are cancelled."
 msgstr "服务器会处理已打开章节的每一页，而不只是接下来几页，因此快速翻阅时不会追不上它。离开章节时仍未处理的页面会被取消。"
 
+#: src/components/pageconversion/PlanEstimate.tsx
+msgid "The server log says why."
+msgstr ""
+
 #: src/api/client.ts
 #: src/api/reader.ts
 #, fuzzy
@@ -31606,6 +31622,10 @@ msgstr "以下 Suwayomi 来源是它上次列出的来源。"
 #. Glossary: what the manga term "Taisho" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "The Taisho era (1912 to 1926), a short period of growing democracy and Western-style city life in Japan."
+msgstr ""
+
+#: src/pages/PageConversionWizardPage.tsx
+msgid "The targets for files no rule covers match none of these places; picking one replaces them."
 msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx

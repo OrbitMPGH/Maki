@@ -1551,6 +1551,10 @@ msgstr "{currentStreak, plural, one {#-day streak} other {#-day streak}}"
 msgid "{currentStreak, plural, one {Current streak: # day} other {Current streak: # days}}"
 msgstr "{currentStreak, plural, one {Current streak: # day} other {Current streak: # days}}"
 
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "{cutsBelow, plural, one {# more cut below} other {# more cuts below}}"
+msgstr "{cutsBelow, plural, one {# more cut below} other {# more cuts below}}"
+
 #: src/pages/stats/ActivityFeed.tsx
 msgid "{cycles, plural, one {re-added #×} other {re-added #×}}"
 msgstr "{cycles, plural, one {re-added #×} other {re-added #×}}"
@@ -8956,6 +8960,10 @@ msgstr "Couldn't load the notes on this chapter."
 msgid "Couldn't load the page image."
 msgstr "Couldn't load the page image."
 
+#: src/components/pageconversion/TargetSheet.tsx
+msgid "Couldn't load the pages for this row. Pick a page from your library instead."
+msgstr "Couldn't load the pages for this row. Pick a page from your library instead."
+
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "Couldn't load the preview"
 msgstr "Couldn't load the preview"
@@ -14577,6 +14585,7 @@ msgid "Loading search by meaning, title matches for now"
 msgstr "Loading search by meaning, title matches for now"
 
 #: src/components/pageconversion/CompareView.tsx
+#: src/components/pageconversion/TargetSheet.tsx
 msgid "Loading the page"
 msgstr "Loading the page"
 
@@ -17730,6 +17739,10 @@ msgstr "Nothing found for that title."
 #: src/components/ui/seriesNotifications.ts
 msgid "Nothing from this series. Admins still get download failures."
 msgstr "Nothing from this series. Admins still get download failures."
+
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Nothing has changed yet"
+msgstr "Nothing has changed yet"
 
 #: src/components/CatalogueBrowser.tsx
 msgid "Nothing here"
@@ -22391,6 +22404,7 @@ msgstr "Samples a few pages from every linked source."
 #: src/components/EditChaptersModal.tsx
 #: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/SaveActions.tsx
 #: src/components/rails/CustomRailEditor.tsx
 #: src/components/ScanlationGroupsModal.tsx
 #: src/components/series/EditMetadataModal.tsx
@@ -22423,6 +22437,10 @@ msgstr "Save a cover.jpg into each series' library folder"
 #: src/components/pageconversion/SaveActions.tsx
 msgid "Save and pause"
 msgstr "Save and pause"
+
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Save and pause saves the new plan and leaves the pass paused until you resume it in Settings. Restart saves it and runs the pass again under the new plan."
+msgstr "Save and pause saves the new plan and leaves the pass paused until you resume it in Settings. Restart saves it and runs the pass again under the new plan."
 
 #: src/components/pageconversion/SaveActions.tsx
 msgid "Save and start"
@@ -22645,6 +22663,10 @@ msgstr "Saving for offline failed. Try again from the chapter's menu."
 #: src/components/series/ChapterTableRows.tsx
 msgid "Saving on this device for offline reading"
 msgstr "Saving on this device for offline reading"
+
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Saving turns conversion off, so the pass stays paused. Files already converted stay converted."
+msgstr "Saving turns conversion off, so the pass stays paused. Files already converted stay converted."
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -25649,10 +25671,6 @@ msgid "The estimate failed"
 msgstr "The estimate failed"
 
 #: src/components/pageconversion/PlanEstimate.tsx
-msgid "The estimate failed on this server. Try again, or check the log."
-msgstr "The estimate failed on this server. Try again, or check the log."
-
-#: src/components/pageconversion/PlanEstimate.tsx
 msgid "The estimate was cancelled"
 msgstr "The estimate was cancelled"
 
@@ -25939,10 +25957,6 @@ msgstr "The page conversion rules in Settings decide."
 msgid "the page for {detail}"
 msgstr "the page for {detail}"
 
-#: src/components/pageconversion/TargetSheet.tsx
-msgid "The pages for this row could not be found. Pick a page from your library instead."
-msgstr "The pages for this row could not be found. Pick a page from your library instead."
-
 #: src/components/SourceCompareModal.tsx
 msgid "The pages look enlarged from pages about {from}px wide."
 msgstr "The pages look enlarged from pages about {from}px wide."
@@ -26090,6 +26104,10 @@ msgstr "The server is downloading it now. This page opens Maki by itself when it
 msgid "The server keeps working through every page of the open chapter, not only the next few, so fast stretches don't catch up with it. Pages left when you leave the chapter are cancelled."
 msgstr "The server keeps working through every page of the open chapter, not only the next few, so fast stretches don't catch up with it. Pages left when you leave the chapter are cancelled."
 
+#: src/components/pageconversion/PlanEstimate.tsx
+msgid "The server log says why."
+msgstr "The server log says why."
+
 #: src/api/client.ts
 #: src/api/reader.ts
 msgid "The server returned an error ({status})."
@@ -26174,6 +26192,10 @@ msgstr "The Suwayomi sources below are the ones it listed last time."
 #: src/lib/glossary/terms.ts
 msgid "The Taisho era (1912 to 1926), a short period of growing democracy and Western-style city life in Japan."
 msgstr "The Taisho era (1912 to 1926), a short period of growing democracy and Western-style city life in Japan."
+
+#: src/pages/PageConversionWizardPage.tsx
+msgid "The targets for files no rule covers match none of these places; picking one replaces them."
+msgstr "The targets for files no rule covers match none of these places; picking one replaces them."
 
 #: src/pages/settings/CustomSourceWizard.tsx
 msgid "The test runs against this series and chapter. Replace them if the site took them down."

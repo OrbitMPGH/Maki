@@ -136,7 +136,7 @@ export function EstimateDetails({ plan, onClose }: { plan: PlanEstimate; onClose
             <Stack gap="xs" align="flex-start">
               {estimate?.state === 'failed' && (
                 <Text size="sm">
-                  <Trans>The estimate failed on this server. Try again, or check the log.</Trans>
+                  <Trans>The server log says why.</Trans>
                 </Text>
               )}
               <Button variant="default" size="xs" leftSection={<IconRefresh size={16} />} onClick={restart}>
@@ -198,9 +198,9 @@ function Overrides({ bucket, stale }: { bucket: EstimateBucket; stale: boolean }
   const time = formatReadingTime(bucket.seconds)
   return (
     <Stack gap={4} style={{ opacity: stale ? 0.55 : 1 }}>
-      <Text size="sm" fw={500}>
+      <SectionLabel>
         <Trans>Series with their own setting</Trans>
-      </Text>
+      </SectionLabel>
       <Text size="sm">
         <Plural
           value={bucket.files}
@@ -236,9 +236,9 @@ function PassedOver({ passed, stale }: { passed: EstimatePassedOver; stale: bool
 
   return (
     <Stack gap={4} style={{ opacity: stale ? 0.55 : 1 }}>
-      <Text size="sm" fw={500}>
+      <SectionLabel>
         <Trans>Passed over</Trans>
-      </Text>
+      </SectionLabel>
       <Stack component="ul" gap={2} m={0} pl="md">
         {passed.hardlinkedFiles > 0 && (
           <Line>
@@ -340,9 +340,9 @@ function ConvertedEarlier({
 
   return (
     <Stack gap={4} style={{ opacity: stale ? 0.55 : 1 }}>
-      <Text size="sm" fw={500}>
+      <SectionLabel>
         <Trans>Converted earlier</Trans>
-      </Text>
+      </SectionLabel>
       <Text size="xs" c="var(--ink-3)">
         <Trans>These are never converted again.</Trans>
       </Text>
@@ -377,6 +377,15 @@ function ConvertedEarlier({
 function Line({ children }: { children: ReactNode }) {
   return (
     <Text component="li" size="sm">
+      {children}
+    </Text>
+  )
+}
+
+/** A section's name in the details dialog, a tier above its lines. */
+function SectionLabel({ children }: { children: ReactNode }) {
+  return (
+    <Text component="h3" size="sm" fw={600} c="var(--ink-hi)">
       {children}
     </Text>
   )

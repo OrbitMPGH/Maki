@@ -139,7 +139,7 @@ export function PlanTable({
         <span role="columnheader">
           <Trans>Colour pages</Trans>
         </span>
-        <span role="columnheader">
+        <span role="columnheader" className="pc-plan-size">
           <Trans>Size</Trans>
         </span>
         <span aria-hidden />
