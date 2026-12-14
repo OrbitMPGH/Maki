@@ -23,7 +23,7 @@ export const ReadingRail = memo(function ReadingRail({ items }: { items: HomeRea
       {items.map((item) => (
         <div
           key={item.chapterId}
-          className={item.coverAccent ? 'discover-rail-item reading-card has-accent' : 'discover-rail-item reading-card'}
+          className="discover-rail-item reading-card"
           style={item.coverAccent ? ({ '--series-accent': item.coverAccent } as CSSProperties) : undefined}
         >
           <ReadingCard item={item} />

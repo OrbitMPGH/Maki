@@ -700,6 +700,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const { data: rootFolders } = useRootFolders()
   const { data: tags } = useTags(!libraryBundlePending)
   const { data: savedFilters } = useSavedFilters(!libraryBundlePending)
+  // Saved filters are presets for the library; the Archived view leaves them out.
+  const shownSavedFilters = archivedScope ? [] : (savedFilters ?? [])
   const sourceLabel = useSourceLabel(!libraryBundlePending)
   const saveFilter = useSaveFilter()
   const deleteSavedFilter = useDeleteSavedFilter()
@@ -2809,7 +2811,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         </Panel>
       )}
 
-      {showChrome && ((savedFilters ?? []).length > 0 || filtersActive || offlineSeries.size > 0) && (
+      {showChrome && (shownSavedFilters.length > 0 || filtersActive || offlineSeries.size > 0) && (
         <Group
           className="library-saved-filters"
           data-select-muted={selectMode || undefined}
@@ -2845,13 +2847,13 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               <Trans>Clear</Trans>
             </Button>
           )}
-          {(savedFilters ?? []).length > 0 && (
+          {shownSavedFilters.length > 0 && (
             <span className="library-saved-label">
               <IconBookmark size={16} />
               <Trans>Saved filters</Trans>
             </span>
           )}
-          {(savedFilters ?? []).map((f, index, all) => {
+          {shownSavedFilters.map((f, index, all) => {
             const { name } = f
             return (
               <Group key={f.id} gap={2}>
@@ -2904,7 +2906,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               </Group>
             )
           })}
-          {specActive && (
+          {specActive && !archivedScope && (
             <Button
               size="compact-xs"
               variant="subtle"

@@ -24409,7 +24409,6 @@ msgid "Read {nextChapterLabel}"
 msgstr "{nextChapterLabel} bölümünü oku"
 
 #: src/components/library/ArchivedList.tsx
-#: src/components/series/ArchivedSeriesCard.tsx
 #, fuzzy
 msgid "Read {read} of {total}"
 msgstr "{read} / {total} okundu"

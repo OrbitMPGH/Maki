@@ -3489,20 +3489,12 @@ img[data-fade] {
 }
 .next-up-item {
   --tile-accent: var(--brand);
-  --tile-accent-fg: var(--brand-fg);
   display: flex;
   flex: none;
   align-items: center;
   gap: 2px;
   border-radius: var(--radius-thumb);
   transition: background var(--dur-base) var(--ease);
-}
-.next-up-item.has-accent {
-  --tile-accent: var(--series-accent);
-  --tile-accent-fg: color-mix(in oklab, var(--series-accent) 68%, white);
-}
-:root[data-theme='light'] .next-up-item.has-accent {
-  --tile-accent-fg: color-mix(in oklab, var(--series-accent) 60%, black);
 }
 .next-up-item:hover,
 .next-up-item:has(.next-up-menu[data-expanded]) {
@@ -3604,9 +3596,9 @@ img[data-fade] {
 }
 .next-up-unread {
   margin-left: auto;
-  color: var(--tile-accent-fg);
+  color: var(--ink-2);
   font-size: var(--type-badge);
-  font-weight: var(--fw-bold);
+  font-weight: var(--fw-semibold);
   line-height: 1.2;
   white-space: nowrap;
 }
@@ -3662,12 +3654,6 @@ img[data-fade] {
   transition:
     width var(--dur-slow) var(--ease),
     background-color var(--dur-base) var(--ease);
-}
-/* A rail card whose cover lends a colour (`--series-accent`, set inline by ReadingRail) fills its
-   bar with it, matching the lead tiles above. The chapter chip stays on the theme accent: a row of
-   nine differently coloured chips would read as nine states. */
-.reading-card.has-accent .home-resume-fill {
-  background: var(--series-accent);
 }
 /* Recently added's jump-to-reader button, top-right. A sibling of the card link inside a
    .reading-card wrapper, which owns the hover lift. */
