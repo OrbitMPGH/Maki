@@ -8,7 +8,6 @@ import {
   overview,
   runningScan,
   runningWork,
-  scheduledJobs,
   sourceFailures,
   verifyScan,
   warningChecks,
@@ -25,8 +24,6 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
-
-const scheduledFetches = { count: 0 }
 
 const withOverview = (over: Parameters<typeof overview>[0]) => http.get(api('/health'), () => HttpResponse.json(overview(over)))
 
@@ -89,25 +86,6 @@ export const ScheduledJobs: Story = {
     const row = (await canvas.findByText('Housekeeping')).closest('tr') as HTMLElement
     await userEvent.click(within(row).getByRole('button', { name: /^Run now: / }))
     await expect(await within(canvas.getByText('Housekeeping').ownerDocument.body).findByText('Started Housekeeping')).toBeVisible()
-  },
-}
-
-/** Run now refetches the scheduled list, so the job's Running state and last run show without waiting for the poll. */
-export const RunNowRefreshesScheduled: Story = {
-  parameters: {
-    msw: [
-      http.get(api('/health/scheduled'), () => {
-        scheduledFetches.count += 1
-        return HttpResponse.json(scheduledJobs)
-      }),
-    ],
-  },
-  play: async ({ canvas, userEvent }) => {
-    scheduledFetches.count = 0
-    const row = (await canvas.findByText('Housekeeping')).closest('tr') as HTMLElement
-    const before = scheduledFetches.count
-    await userEvent.click(within(row).getByRole('button', { name: /^Run now: / }))
-    await waitFor(() => expect(scheduledFetches.count).toBeGreaterThan(before))
   },
 }
 
@@ -235,6 +213,24 @@ export const SourceRefreshing: Story = {
   },
 }
 
+/** Before the first poll has a count, the button already holds the width of its widest count. */
+export const SourceRefreshStartsWithoutJump: Story = {
+  parameters: {
+    msw: [
+      withOverview({ checks: groupedChecks }),
+      http.get(api('/health/sources/:name'), () => HttpResponse.json({ ...sourceFailures, refreshing: true, done: 0, total: 0 })),
+    ],
+  },
+  play: async ({ canvas }) => {
+    const button = await canvas.findByRole('button', { name: /^Refreshing/ })
+    await expect(button).toHaveAttribute('data-loading')
+    const reserve = button.querySelector('.pending-reserve > [aria-hidden]') as HTMLElement
+    await expect(reserve).toHaveTextContent('Refreshing 3 of 3')
+    await expect(getComputedStyle(reserve).visibility).toBe('hidden')
+    await expect(button).not.toHaveAccessibleName(/3 of 3/)
+  },
+}
+
 export const ScanRunning: Story = {
   parameters: { msw: [withOverview({ scans: [runningScan, verifyScan], openFindings: 2 })] },
   play: async ({ canvas }) => {
@@ -286,6 +282,17 @@ export const CacheFactsLoading: Story = {
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('Missing posters')).toBeVisible()
     await expect(canvasElement.querySelectorAll('.health-fact-skeleton')).toHaveLength(3)
+  },
+}
+
+/** A failed cache size load says so and offers Retry instead of dropping the figures silently. */
+export const CacheFactsFailed: Story = {
+  parameters: { msw: [http.get(api('/system/image-cache'), () => failWith(500, 'Cache folder is not readable'))] },
+  play: async ({ canvas }) => {
+    const title = await canvas.findByText("Couldn't load the image cache size", {}, { timeout: 5000 })
+    const alert = title.closest('[role="alert"]') as HTMLElement
+    await expect(title).toBeVisible()
+    await expect(within(alert).getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 

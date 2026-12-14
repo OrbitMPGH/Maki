@@ -527,8 +527,8 @@ msgstr "{0, plural, one {#× chapter row} other {#× chapter rows}}"
 
 #. placeholder {0}: unsettled.length
 #: src/pages/HealthPage.tsx
-msgid "{0, plural, one {Acknowledge} other {Acknowledge all #}}"
-msgstr "{0, plural, one {Acknowledge} other {Acknowledge all #}}"
+msgid "{0, plural, one {Acknowledge all #} other {Acknowledge all #}}"
+msgstr "{0, plural, one {Acknowledge all #} other {Acknowledge all #}}"
 
 #. placeholder {0}: stats.sittings
 #: src/components/series/SeriesReadingPanel.tsx
@@ -8928,6 +8928,10 @@ msgstr "Couldn't load the details for this title."
 msgid "Couldn't load the ignored folders"
 msgstr "Couldn't load the ignored folders"
 
+#: src/pages/HealthPage.tsx
+msgid "Couldn't load the image cache size"
+msgstr "Couldn't load the image cache size"
+
 #: src/components/series/CoverPicker.tsx
 msgid "Couldn't load the linked sources"
 msgstr "Couldn't load the linked sources"
@@ -8959,6 +8963,10 @@ msgstr "Couldn't load the preview"
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Couldn't load the priority order"
 msgstr "Couldn't load the priority order"
+
+#: src/components/ActivityButton.tsx
+msgid "Couldn't load the queue"
+msgstr "Couldn't load the queue"
 
 #: src/components/home/ContinueHeroViews.tsx
 msgid "Couldn't load the reading map"

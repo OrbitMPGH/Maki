@@ -618,7 +618,7 @@ msgstr "{0, plural, one {#× ligne de chapitre} many {#× lignes de chapitres} o
 
 #. placeholder {0}: unsettled.length
 #: src/pages/HealthPage.tsx
-msgid "{0, plural, one {Acknowledge} other {Acknowledge all #}}"
+msgid "{0, plural, one {Acknowledge all #} other {Acknowledge all #}}"
 msgstr ""
 
 #. placeholder {0}: stats.sittings
@@ -10809,6 +10809,10 @@ msgstr "Impossible de charger les détails de ce titre."
 msgid "Couldn't load the ignored folders"
 msgstr ""
 
+#: src/pages/HealthPage.tsx
+msgid "Couldn't load the image cache size"
+msgstr ""
+
 #: src/components/series/CoverPicker.tsx
 msgid "Couldn't load the linked sources"
 msgstr ""
@@ -10839,6 +10843,10 @@ msgstr ""
 
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Couldn't load the priority order"
+msgstr ""
+
+#: src/components/ActivityButton.tsx
+msgid "Couldn't load the queue"
 msgstr ""
 
 #: src/components/home/ContinueHeroViews.tsx

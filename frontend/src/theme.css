@@ -1017,6 +1017,16 @@ body {
   opacity: 1;
   visibility: visible;
 }
+/* A busy label whose text changes while it runs (a count) stacks a hidden copy of its widest form. */
+.pending-reserve {
+  display: inline-grid;
+}
+.pending-reserve > * {
+  grid-area: 1 / 1;
+}
+.pending-reserve > [aria-hidden] {
+  visibility: hidden;
+}
 @keyframes pending-dots {
   0%, 56%, 100% { background-position: 0 100%, 0.36em 100%, 0.72em 100%; }
   14% { background-position: 0 0, 0.36em 100%, 0.72em 100%; }

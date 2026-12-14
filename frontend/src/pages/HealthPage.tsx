@@ -110,6 +110,7 @@ import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { Note } from '../components/ui/Note'
 import { TableSkeleton } from '../components/ui/TableSkeleton'
+import { ListError } from '../components/ui/ListState'
 import { PendingLabel } from '../components/ui/PendingLabel'
 import { FigureStrip } from '../components/ui/FigureStrip'
 import { IconBrandMark } from '../components/IconBrandMark'
@@ -1797,8 +1798,10 @@ function CheckGroup({
           })
         }
       >
-        {unsettled.length > 0 ? (
-          <Plural value={unsettled.length} one="Acknowledge" other="Acknowledge all #" />
+        {unsettled.length === 1 ? (
+          <Trans>Acknowledge</Trans>
+        ) : unsettled.length > 1 ? (
+          <Plural value={unsettled.length} one="Acknowledge all #" other="Acknowledge all #" />
         ) : (
           <Trans>Reopen all</Trans>
         )}
@@ -1925,13 +1928,11 @@ function CheckRow({
         >
           <PendingLabel
             pending={
-              total > 0 ? (
-                <Trans>
-                  Refreshing {done} of {total}
-                </Trans>
-              ) : (
-                <Trans>Refreshing</Trans>
-              )
+              // The hidden copy holds the widest count from the start, so the first poll does not widen the button.
+              <span className="pending-reserve">
+                {total > 0 ? refreshingLabel(done, total) : <Trans>Refreshing</Trans>}
+                <span aria-hidden>{refreshingLabel(Math.max(total, count), Math.max(total, count))}</span>
+              </span>
             }
           >
             <Trans>Refresh</Trans>
@@ -3416,7 +3417,7 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
                     return (
                       <Panel key={candidate.chapterId} p="md">
                         <Group justify="space-between" wrap="nowrap" mb="sm">
-                          <PanelTitle order={4}>
+                          <PanelTitle>
                             <Trans>
                               Chapter {chapterId}: <Plural value={pageCount} one="# page" other="# pages" />
                             </Trans>
@@ -3995,7 +3996,6 @@ function RunNowButton({
  */
 function ScheduledPanel() {
   const { t } = useLingui()
-  const qc = useQueryClient()
   const scheduled = useHealthData<ScheduledJob[]>('/scheduled', true, 15_000)
   const run = useHealthAction()
   const [showAll, setShowAll] = useState(false)
@@ -4018,9 +4018,8 @@ function ScheduledPanel() {
       { path: `/scheduled/${encodeURIComponent(job.group)}/${encodeURIComponent(job.name)}/run` },
       {
         onSuccess: () => {
+          // useHealthAction already refetches everything under 'health-workspace', running and scheduled included.
           notifications.show({ color: 'var(--ok)', message: t`Started ${label}` })
-          void qc.invalidateQueries({ queryKey: ['health-workspace', '/running'] })
-          void qc.invalidateQueries({ queryKey: ['health-workspace', '/scheduled'] })
         },
         onError: (error) => notifications.show({ color: 'var(--danger)', message: error.message }),
       },
@@ -4144,6 +4143,16 @@ function CachePanel() {
     <Stack gap="sm">
       <SectionHeader icon={IconPhotoScan} title={t`Image cache and backups`} />
       <Panel p="lg">
+      {cache.isError && !cache.data && (
+        <Box mb="md">
+          <ListError
+            title={t`Couldn't load the image cache size`}
+            error={cache.error}
+            onRetry={cache.refetch}
+            retrying={cache.isFetching}
+          />
+        </Box>
+      )}
       <Group justify="space-between" align="center" gap="lg">
         {(cache.data || cache.isPending) && (
           <div className="health-facts" aria-busy={cache.isPending || undefined}>
@@ -4158,13 +4167,20 @@ function CachePanel() {
                 <Text size="xs" c="var(--ink-4)">
                   {label}
                 </Text>
-                {cache.data ? (
-                  <Text size="sm" c="var(--ink-2)" fw={600} className="tnum" mt={2}>
-                    {fact}
-                  </Text>
-                ) : (
-                  <Skeleton h={14} w={56} mt={5} mb={3} className="health-fact-skeleton" />
-                )}
+                <Text size="sm" c="var(--ink-2)" fw={600} className="tnum" mt={2}>
+                  {cache.data ? (
+                    fact
+                  ) : (
+                    <Skeleton
+                      component="span"
+                      display="inline-block"
+                      h={14}
+                      w={56}
+                      className="health-fact-skeleton"
+                      style={{ verticalAlign: 'middle' }}
+                    />
+                  )}
+                </Text>
               </div>
             ))}
           </div>
@@ -4189,5 +4205,13 @@ function CachePanel() {
       )}
       </Panel>
     </Stack>
+  )
+}
+
+function refreshingLabel(done: number, total: number) {
+  return (
+    <Trans>
+      Refreshing {done} of {total}
+    </Trans>
   )
 }

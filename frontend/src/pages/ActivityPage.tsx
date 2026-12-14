@@ -458,7 +458,7 @@ const QueueRow = memo(function QueueRow({
               {upgradeBadge}
             </Group>
             {transitionText && (
-              <Text size="xs" c="var(--ink-3)" lineClamp={1} data-tip={transitionText}>
+              <Text size="xs" c="var(--ink-3)" lineClamp={1} data-tip={transitionText} tabIndex={0}>
                 {transitionText}
               </Text>
             )}
