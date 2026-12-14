@@ -50,10 +50,11 @@ export const LongChapter: Story = {
 
 /** Thumbnails that never load keep a page's shape, so the strip doesn't close up around them. */
 export const ThumbnailsThatFail: Story = {
-  args: { urls: Array.from({ length: 8 }, () => 'data:image/png;base64,AAAA'), page: 2, bookmarks: new Set<number>() },
+  args: { urls: Array.from({ length: 8 }, (_, i) => `data:image/png;base64,AAAA#${i}`), page: 2, bookmarks: new Set<number>() },
   play: async ({ canvasElement }) => {
     const images = [...canvasElement.querySelectorAll<HTMLImageElement>('.reader-strip-item img')]
-    await waitFor(() => expect(images.every((img) => img.complete)).toBe(true))
+    await expect(images).toHaveLength(8)
+    await waitFor(() => expect(images.every((img) => img.complete && img.naturalWidth === 0)).toBe(true))
     for (const img of images) await expect(img.getBoundingClientRect().width).toBeCloseTo(64, 0)
   },
 }

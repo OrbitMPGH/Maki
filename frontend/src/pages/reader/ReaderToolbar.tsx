@@ -272,7 +272,7 @@ function ReaderToolbar({
         onMouseLeave={() => setHovered(false)}
         {...barFocus}
       >
-        <Group gap="sm" wrap="nowrap" px="md" h="100%">
+        <Group gap="var(--reader-top-gap)" wrap="nowrap" px={{ base: 'xs', xs: 'md' }} h="100%">
           <ActionIcon
             component={Link}
             to={back.to}
@@ -287,15 +287,15 @@ function ReaderToolbar({
             <Text fz="var(--type-body)" fw={600} truncate>
               {manifest.seriesTitle}
             </Text>
-            <Group gap={8} wrap="nowrap" align="center">
-              <Text fz="xs" c="var(--ink-3)" style={{ whiteSpace: 'nowrap' }}>
+            <Group gap={8} wrap="nowrap" align="center" className="reader-bar-subtitle" style={{ minWidth: 0 }}>
+              <Text fz="xs" c="var(--ink-3)" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
                 {serverChapterLabel(manifest.label)}
               </Text>
-              {manifest.seriesChapterCount > 0 && <Divider orientation="vertical" />}
               {manifest.seriesChapterCount > 0 && (
                 <Tooltip label={seriesProgressTooltip} withArrow zIndex={OVERLAY_Z}>
                   {/* The series meter, not the page one: the bottom bar's slider is this chapter. */}
-                  <Group gap={6} wrap="nowrap" align="center" style={{ minWidth: 0 }}>
+                  <Group gap={6} wrap="nowrap" align="center" className="reader-series-readout" style={{ minWidth: 0 }}>
+                    <Divider orientation="vertical" mr={2} />
                     {/* On a phone the count says what it counts instead: the word and a bare count
                         ran under the notes button. */}
                     <Text

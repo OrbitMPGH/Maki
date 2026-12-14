@@ -106,6 +106,15 @@ export const OnALightGround: Story = {
       </div>
     ),
   ],
+  play: async ({ canvasElement }) => {
+    // The track follows the reader's border token rather than a fixed white.
+    const track = canvasElement.querySelector<SVGCircleElement>('.reader-ring-track')!
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--reader-border-strong)'
+    track.closest('.reader-card')!.append(probe)
+    await expect(getComputedStyle(track).stroke).toBe(getComputedStyle(probe).color)
+    probe.remove()
+  },
 }
 
 export const NoNextLabel: Story = {

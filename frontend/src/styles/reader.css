@@ -1043,6 +1043,7 @@ body.reader-open {
 }
 .reader-bar {
   --reader-bar-gap: var(--mantine-spacing-xs);
+  --reader-top-gap: var(--mantine-spacing-sm);
 }
 .reader-bar .mantine-ActionIcon-root {
   --ai-size: 36px;
@@ -1067,13 +1068,27 @@ body.reader-open {
 @media (max-width: 36em) {
   .reader-bar {
     --reader-bar-gap: 4px;
+    --reader-top-gap: 6px;
   }
   .reader-bar-top .mantine-ActionIcon-root {
     --ai-size: var(--ai-size-md);
   }
+  /* With the compare button, incognito and a note count there may be no room for the series
+     readout. Rather than run under the buttons or cut the count short, it wraps onto a second line
+     that the subtitle clips. The meter takes only the room left over, up to its 64px. */
+  .reader-bar-top .reader-bar-subtitle {
+    flex-wrap: wrap;
+    max-height: 1.6em;
+    overflow: hidden;
+  }
+  .reader-series-readout {
+    flex: 1 1 auto;
+  }
   .reader-series-meter {
-    flex: 0 1 64px;
-    min-width: 24px;
+    flex: 1 1 0;
+    width: auto;
+    max-width: 64px;
+    min-width: 0;
   }
 }
 

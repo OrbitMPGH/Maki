@@ -215,11 +215,35 @@ export const Hidden: Story = {
 }
 
 export const Mobile: Story = {
-  parameters: { viewport: { defaultViewport: 'mobile1' } },
-  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  parameters: { viewport: { defaultViewport: 'mobile2' } },
+  globals: { viewport: { value: 'mobile2', isRotated: false } },
   play: async ({ canvas }) => {
     // No room for the word "Series" beside a bare count; the count carries its own unit.
-    await expect(await canvas.findByText('131/142 read')).toBeVisible()
+    const count = await canvas.findByText('131/142 read')
+    await expect(count).toBeVisible()
     await expect(canvas.getByText('Series')).not.toBeVisible()
+    // Whole, on the visible line, and clear of the notes button.
+    await expect(count.scrollWidth).toBeLessThanOrEqual(count.clientWidth)
+    await expect(count.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      count.closest('.reader-bar-subtitle')!.getBoundingClientRect().bottom,
+    )
+    await expect(count.getBoundingClientRect().right).toBeLessThanOrEqual(
+      canvas.getByRole('button', { name: 'Notes (3)' }).getBoundingClientRect().left,
+    )
+  },
+}
+
+// Compare, incognito and a note count on the narrowest phone: with no room for the whole count the
+// series readout drops out of the line, rather than running under the buttons or being cut short.
+export const CrowdedOnAPhone: Story = {
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  args: { prefs: { ...mangaPrefs, enhance: 'always' }, serverEnhancing: true, incognito: true },
+  play: async ({ canvas }) => {
+    const count = await canvas.findByText('131/142 read')
+    const compare = await canvas.findByRole('button', { name: 'Hold to compare' })
+    const subtitle = count.closest('.reader-bar-subtitle')!
+    await expect(count.getBoundingClientRect().top).toBeGreaterThanOrEqual(subtitle.getBoundingClientRect().bottom)
+    await expect(subtitle.getBoundingClientRect().right).toBeLessThanOrEqual(compare.getBoundingClientRect().left)
   },
 }

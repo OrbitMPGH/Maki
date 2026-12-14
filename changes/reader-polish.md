@@ -5,7 +5,7 @@ section: Interface
 The reader's bars and overlays read better, on a phone and on a white page.
 
 - Disabled toolbar buttons, such as the chapter arrows at either end or the bookmark while offline, still show their tooltip on hover.
-- On a phone the series progress in the top bar reads "131/142 read" and no longer runs under the notes button.
+- On a phone the series progress in the top bar reads "131/142 read" and no longer runs under the buttons beside it. When there is no room for it, it steps aside.
 - Notes beside the page use sentence case for their page heading and keep dark text on a white or grey background.
 - The tap zone preview puts its arrows on a dark chip, so they show on a white page.
 - The upscaling status pill stays on one line on a phone.
