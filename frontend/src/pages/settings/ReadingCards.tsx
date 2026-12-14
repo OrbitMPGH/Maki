@@ -524,7 +524,8 @@ function KavitaReadImportControl() {
       <Text size="xs" c="var(--ink-3)" mb="sm">
         <Trans>Safe to rerun, it never unmarks anything.</Trans>
       </Text>
-      <Group gap="sm">
+      {/* The result goes under the button whatever its length, so the card keeps one shape. */}
+      <Stack gap="xs" align="flex-start">
         <Button
           variant="light"
           loading={status?.running ?? false}
@@ -543,7 +544,7 @@ function KavitaReadImportControl() {
           </Text>
         )}
         {!status?.running && !status?.error && result && <KavitaImportResultSummary result={result} />}
-      </Group>
+      </Stack>
     </div>
   )
 }

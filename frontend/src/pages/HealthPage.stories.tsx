@@ -81,8 +81,13 @@ export const ScheduledJobs: Story = {
     await expect(await canvas.findByText('Scheduled jobs')).toBeVisible()
     await expect(await canvas.findByText('Housekeeping')).toBeVisible()
     await expect(canvas.queryByText('Import completed downloads')).toBeNull()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Show all 9 jobs' }))
+    // The visible label is "Show all"; the name carries the count, and the expanded state follows.
+    const showAll = await canvas.findByRole('button', { name: /^Show all \d+ jobs$/ })
+    await expect(showAll).toHaveTextContent('Show all')
+    await expect(showAll).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(showAll)
     await expect(await canvas.findByText('Import completed downloads')).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Show fewer' })).toHaveAttribute('aria-expanded', 'true')
     const row = (await canvas.findByText('Housekeeping')).closest('tr') as HTMLElement
     await userEvent.click(within(row).getByRole('button', { name: /^Run now: / }))
     await expect(await within(canvas.getByText('Housekeeping').ownerDocument.body).findByText('Started Housekeeping')).toBeVisible()
@@ -105,7 +110,7 @@ export const ScheduledJobsOnPhone: Story = {
 
 export const RunHeavyJobAsksFirst: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Show all 9 jobs' }))
+    await userEvent.click(await canvas.findByRole('button', { name: /^Show all \d+ jobs$/ }))
     const row = (await canvas.findByText('Build the search index')).closest('tr') as HTMLElement
     await userEvent.click(within(row).getByRole('button', { name: /^Run now: / }))
     const body = within(canvasElement.ownerDocument.body)

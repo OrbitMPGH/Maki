@@ -3268,11 +3268,6 @@ msgstr "每次阅读 {perSitting} 章"
 msgid "{pieces, plural, one {Becomes # page.} other {Becomes # pages. Each dashed line is a cut.}}"
 msgstr "{pieces, plural, other {将分成 # 页。每条虚线是一处切口。}}"
 
-#: src/components/discover/DiscoverTrendingChart.tsx
-#, fuzzy
-msgid "{places} places this month"
-msgstr "本月上升 {places} 位"
-
 #: src/components/layout/SectionSettings.tsx
 #, fuzzy
 msgid "{position} of {total}"
@@ -4306,7 +4301,6 @@ msgid "{total, plural, one {Show all # chapter} other {Show all # chapters}}"
 msgstr "{total, plural, other {显示全部 # 个章节}}"
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
 msgid "{total, plural, one {Show all # job} other {Show all # jobs}}"
 msgstr "{total, plural, other {显示全部 # 项任务}}"
 
@@ -4526,6 +4520,11 @@ msgstr ""
 #: src/pages/rewind/slides.tsx
 msgid "{value, plural, one {# chapter read} other {# chapters read}}"
 msgstr ""
+
+#: src/components/discover/DiscoverTrendingChart.tsx
+#, fuzzy
+msgid "{value, plural, one {# place this month} other {# places this month}}"
+msgstr "{value, plural, other {本月上升 # 位}}"
 
 #: src/pages/rewind/slides.tsx
 msgid "{value, plural, one {# series added} other {# series added}}"
@@ -17826,6 +17825,10 @@ msgstr "仅 Main，无特殊章节"
 msgid "Main stories"
 msgstr "主线故事"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Main story"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Main story of"
@@ -23549,6 +23552,10 @@ msgstr "正在提前准备章节"
 msgid "Preparing model…"
 msgstr "正在准备模型……"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Prequel"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Prequel to"
@@ -28188,6 +28195,10 @@ msgstr "多个名称请用逗号分隔。"
 msgid "Sepia"
 msgstr "复古棕"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Sequel"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Sequel to"
@@ -29069,6 +29080,10 @@ msgstr "显示给提出请求的人"
 msgid "Side stories"
 msgstr "外传"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Side story"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Side story of"
@@ -29795,6 +29810,10 @@ msgstr "速度 {0}/{AUTO_SCROLL_MAX}"
 #, fuzzy
 msgid "spent in the reader"
 msgstr "在阅读器中花费的时间"
+
+#: src/components/RelatedSeriesSection.tsx
+msgid "Spin-off"
+msgstr ""
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy

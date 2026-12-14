@@ -576,9 +576,9 @@ export function relatedItems(id: number): RecommendationItem[] {
   const others = catalogue.filter((s) => s.id !== id)
   const from = seriesById(id).title
   return [
-    recommendationItem(others[2], { relationKind: 'sequel', relatedToTitle: from }),
-    recommendationItem(others[5], { relationKind: 'spinoff', relatedToTitle: from }),
-    recommendationItem(others[8], { relationKind: 'side_story', relatedToTitle: from }),
+    recommendationItem(others[2], { relationKind: 'Sequel', relatedToTitle: from }),
+    recommendationItem(others[5], { relationKind: 'Spin-off', relatedToTitle: from }),
+    recommendationItem(others[8], { relationKind: 'Side story', relatedToTitle: from }),
   ]
 }
 

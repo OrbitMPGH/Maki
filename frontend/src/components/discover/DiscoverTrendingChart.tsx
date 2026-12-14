@@ -1,5 +1,5 @@
 import { Button, VisuallyHidden } from '@mantine/core'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type { RecommendationItem } from '../../api/hooks'
 import { sectionSource } from '../../api/shortlist'
 import { IconArrowRight, IconArrowUp, IconPlus } from '../../lib/icons'
@@ -139,7 +139,7 @@ function Climb({ value, long }: { value?: number | null; long?: boolean }) {
   return (
     <span className="discover-chart-climb tnum">
       <IconArrowUp size={12} />
-      {long ? <Trans>{places} places this month</Trans> : places}
+      {long ? <Plural value={value} one="# place this month" other="# places this month" /> : places}
     </span>
   )
 }

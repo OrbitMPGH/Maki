@@ -2709,10 +2709,6 @@ msgstr "{perSitting} ch. per sitting"
 msgid "{pieces, plural, one {Becomes # page.} other {Becomes # pages. Each dashed line is a cut.}}"
 msgstr "{pieces, plural, one {Becomes # page.} other {Becomes # pages. Each dashed line is a cut.}}"
 
-#: src/components/discover/DiscoverTrendingChart.tsx
-msgid "{places} places this month"
-msgstr "{places} places this month"
-
 #: src/components/layout/SectionSettings.tsx
 msgid "{position} of {total}"
 msgstr "{position} of {total}"
@@ -3745,6 +3741,10 @@ msgstr "{value, plural, one {# chapter downloaded} other {# chapters downloaded}
 #: src/pages/rewind/slides.tsx
 msgid "{value, plural, one {# chapter read} other {# chapters read}}"
 msgstr "{value, plural, one {# chapter read} other {# chapters read}}"
+
+#: src/components/discover/DiscoverTrendingChart.tsx
+msgid "{value, plural, one {# place this month} other {# places this month}}"
+msgstr "{value, plural, one {# place this month} other {# places this month}}"
 
 #: src/pages/rewind/slides.tsx
 msgid "{value, plural, one {# series added} other {# series added}}"
@@ -14826,6 +14826,10 @@ msgstr "Main only, no specials"
 msgid "Main stories"
 msgstr "Main stories"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Main story"
+msgstr "Main story"
+
 #: src/components/ui/DiscoverRail.tsx
 msgid "Main story of"
 msgstr "Main story of"
@@ -19537,6 +19541,10 @@ msgstr "Preparing chapters ahead"
 msgid "Preparing model…"
 msgstr "Preparing model…"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Prequel"
+msgstr "Prequel"
+
 #: src/components/ui/DiscoverRail.tsx
 msgid "Prequel to"
 msgstr "Prequel to"
@@ -23351,6 +23359,10 @@ msgstr "Separate several names with commas."
 msgid "Sepia"
 msgstr "Sepia"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Sequel"
+msgstr "Sequel"
+
 #: src/components/ui/DiscoverRail.tsx
 msgid "Sequel to"
 msgstr "Sequel to"
@@ -24083,6 +24095,10 @@ msgstr "Shown to whoever asked"
 msgid "Side stories"
 msgstr "Side stories"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Side story"
+msgstr "Side story"
+
 #: src/components/ui/DiscoverRail.tsx
 msgid "Side story of"
 msgstr "Side story of"
@@ -24680,6 +24696,10 @@ msgstr "Speed {0} of {AUTO_SCROLL_MAX}"
 #: src/pages/rewind/slides.tsx
 msgid "spent in the reader"
 msgstr "spent in the reader"
+
+#: src/components/RelatedSeriesSection.tsx
+msgid "Spin-off"
+msgstr "Spin-off"
 
 #: src/components/ui/DiscoverRail.tsx
 msgid "Spin-off of"

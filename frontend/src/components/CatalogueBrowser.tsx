@@ -576,7 +576,8 @@ function SmartSearchFallback({ fallback }: { fallback: SearchFallback }) {
         <Trans>Title match only, search by meaning needs its index</Trans>
       </TagChip>
       {status?.prebuiltEnabled ? (
-        <Button size="compact-sm" variant="light" loading={download.isPending} onClick={downloadIndex}>
+        // Quiet, like the links the other states put here: a tinted pill read as one more filter.
+        <Button size="compact-sm" variant="subtle" loading={download.isPending} onClick={downloadIndex}>
           <Trans>Download index</Trans>
         </Button>
       ) : (

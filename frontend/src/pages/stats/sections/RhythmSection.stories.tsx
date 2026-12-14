@@ -48,11 +48,14 @@ export const WithoutHeatmap: Story = {
   },
 }
 
-/** Chapters marked read from Kavita or OPDS carry no time, so there is no rhythm to draw. */
+/** Chapters marked read from Kavita or OPDS carry no time, so there is no rhythm to draw. Nothing
+ *  else frames that spot, so the empty state carries its own dashed frame. */
 export const NoTimedReading: Story = {
   parameters: { msw: [progressSummaryHandler(progressSummaryRich), insightsHandler('sparse'), standingHandler('sparse')] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('No timed reading yet')).toBeVisible()
+    const title = await canvas.findByText('No timed reading yet')
+    await expect(title).toBeVisible()
+    await expect(title.closest('.empty-state')).toHaveAttribute('data-framed')
   },
 }
 

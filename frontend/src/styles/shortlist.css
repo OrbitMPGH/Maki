@@ -146,6 +146,11 @@ button.shortlist-title:hover {
 .shortlist-empty-compare {
   width: min(560px, 100%);
 }
+/* A footnote under the empty state: the chevron sits by its words, not at the far end of the table's width. */
+.shortlist-empty-compare .disclosure-head {
+  width: auto;
+  max-width: 100%;
+}
 .shortlist-compare {
   width: 100%;
   border-collapse: collapse;

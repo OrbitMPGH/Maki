@@ -114,7 +114,11 @@ export function LuckyButton({
   const dropdown = (
     <Popover.Dropdown className="lucky-roll" p="xs">
       <div className="lucky-roll-cover">
-        {face?.coverUrl ? <img src={face.coverUrl} alt="" decoding="async" /> : null}
+        {face?.coverUrl ? (
+          <img src={face.coverUrl} alt="" decoding="async" />
+        ) : face ? (
+          <div className="cover-placeholder" aria-hidden />
+        ) : null}
       </div>
       <Text className="lucky-roll-title" size="xs" fw={600} lineClamp={2} data-shown={revealed || undefined}>
         {revealed && face ? face.title : ' '}

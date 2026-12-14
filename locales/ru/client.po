@@ -3267,11 +3267,6 @@ msgstr "{perSitting} гл. за раз"
 msgid "{pieces, plural, one {Becomes # page.} other {Becomes # pages. Each dashed line is a cut.}}"
 msgstr "{pieces, plural, one {Превратится в # страницу.} few {Превратится в # страницы. Каждая пунктирная линия отмечает разрез.} many {Превратится в # страниц. Каждая пунктирная линия отмечает разрез.} other {Превратится в # страницы. Каждая пунктирная линия отмечает разрез.}}"
 
-#: src/components/discover/DiscoverTrendingChart.tsx
-#, fuzzy
-msgid "{places} places this month"
-msgstr "{places} за этот месяц"
-
 #: src/components/layout/SectionSettings.tsx
 #, fuzzy
 msgid "{position} of {total}"
@@ -4305,7 +4300,6 @@ msgid "{total, plural, one {Show all # chapter} other {Show all # chapters}}"
 msgstr "{total, plural, one {Показать все # главу} few {Показать все # главы} many {Показать все # глав} other {Показать все # главы}}"
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
 msgid "{total, plural, one {Show all # job} other {Show all # jobs}}"
 msgstr "{total, plural, one {Показать все # задание} few {Показать все # задания} many {Показать все # заданий} other {Показать все # задания}}"
 
@@ -4525,6 +4519,11 @@ msgstr ""
 #: src/pages/rewind/slides.tsx
 msgid "{value, plural, one {# chapter read} other {# chapters read}}"
 msgstr ""
+
+#: src/components/discover/DiscoverTrendingChart.tsx
+#, fuzzy
+msgid "{value, plural, one {# place this month} other {# places this month}}"
+msgstr "{value, plural, one {# за этот месяц} few {# за этот месяц} many {# за этот месяц} other {# за этот месяц}}"
 
 #: src/pages/rewind/slides.tsx
 msgid "{value, plural, one {# series added} other {# series added}}"
@@ -17978,6 +17977,10 @@ msgstr "Только Main, без спецглав"
 msgid "Main stories"
 msgstr "Основные истории"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Main story"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Main story of"
@@ -23707,6 +23710,10 @@ msgstr "Подготовка глав заранее"
 msgid "Preparing model…"
 msgstr "Подготовка модели…"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Prequel"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Prequel to"
@@ -28355,6 +28362,10 @@ msgstr "Перечислите несколько названий через з
 msgid "Sepia"
 msgstr "Сепия"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Sequel"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Sequel to"
@@ -29244,6 +29255,10 @@ msgstr "Показывается тому, кто отправил запрос"
 msgid "Side stories"
 msgstr "Побочные истории"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Side story"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Side story of"
@@ -29975,6 +29990,10 @@ msgstr "Скорость {0} из {AUTO_SCROLL_MAX}"
 #, fuzzy
 msgid "spent in the reader"
 msgstr "проведено в читалке"
+
+#: src/components/RelatedSeriesSection.tsx
+msgid "Spin-off"
+msgstr ""
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy

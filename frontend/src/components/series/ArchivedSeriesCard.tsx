@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react'
-import { ActionIcon, Group, Menu, Stack, Text } from '@mantine/core'
+import { ActionIcon, Group, Menu, Text } from '@mantine/core'
 import { RatingPanelOpener } from './RatingPanelOpener'
 import { RatingPill } from './RatingPill'
 import { IconArchiveOff, IconArrowRight, IconTrash, IconTrashX, IconX } from '../../lib/icons'
@@ -12,14 +12,13 @@ import type { SeriesDto } from '../../api/types'
 import { formatDate } from '../../format'
 import { isProvisional, shownRating } from '../../lib/rating'
 import { CoverCard, type OfflineAvailability } from '../ui/CoverCard'
-import { SeriesRow } from '../ui/SeriesRow'
 import { countSkipped } from './chapterTable'
 import { LightBadge } from './lightMantine'
 
 export type ArchivedCardAction = 'restore' | 'removeFiles' | 'delete'
 
 /**
- * A library card in the Archived view: the normal poster or row, with the reader's own rating,
+ * A library poster in the Archived view: the normal poster, with the reader's own rating,
  * when it was archived and whether its files are gone, on one wrapping line. How far they read is
  * on the cover already. The actions menu is a
  * sibling of the card's link, never inside it, so picking an item does not also open the series.
@@ -28,8 +27,6 @@ export type ArchivedCardAction = 'restore' | 'removeFiles' | 'delete'
  */
 export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
   series,
-  variant,
-  density,
   selectMode,
   selected,
   readTracking,
@@ -42,8 +39,6 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
   onAction,
 }: {
   series: SeriesDto
-  variant: 'grid' | 'list'
-  density: 'compact' | 'default' | 'comfortable'
   selectMode: boolean
   selected: boolean
   readTracking: boolean
@@ -162,33 +157,6 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
       )}
     </>
   )
-
-  if (variant === 'list') {
-    return (
-      <Group gap="xs" wrap="wrap" align="center" justify="flex-end">
-        <div style={{ flex: '1 1 18rem', minWidth: 0 }}>
-          <SeriesRow
-            series={series}
-            selectMode={selectMode}
-            selected={selected}
-            readTracking={readTracking}
-            density={density}
-            onToggle={onToggle}
-            offline={offline}
-          />
-        </div>
-        <Stack gap={4} align="flex-end" style={{ flexShrink: 0 }}>
-          <Group gap={4} wrap="nowrap">
-            {rating}
-            {menu}
-          </Group>
-          <Group gap={6} wrap="wrap" justify="flex-end">
-            {facts}
-          </Group>
-        </Stack>
-      </Group>
-    )
-  }
 
   return (
     <div className="archived-card">

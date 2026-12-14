@@ -114,6 +114,7 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
       <>
         <EmptyState
           compact
+          framed
           mood="asleep"
           title={t`No timed reading yet`}
           description={t`Only Maki's reader records when you read. Chapters marked read from Kavita or OPDS apps do not carry a time.`}

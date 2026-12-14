@@ -10,14 +10,16 @@
 }
 .recycle-bin-tabs {
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
 }
 .recycle-bin-tab-count {
   color: var(--ink-3);
   font-size: var(--type-meta);
 }
+/* Starts narrow and takes the rest of the line, so it sits beside the tabs on a laptop-wide modal
+   and wraps under them only where they leave no room. */
 .recycle-bin-search {
-  flex: 0 1 260px;
+  flex: 1 1 200px;
   padding-bottom: 8px;
 }
 .recycle-bin-list {

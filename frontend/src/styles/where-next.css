@@ -37,8 +37,13 @@
 .where-next-rail[data-loading] {
   opacity: 0.55;
 }
+/* The card is too narrow for it beside Shortlist and the thumbs, so it takes its own line from the
+   same edge instead of wrapping alone to the far end. */
 .discover-card-footer .where-next-jump {
-  margin-inline-start: auto;
+  flex-basis: 100%;
+}
+.discover-card-footer .where-next-jump .mantine-Button-inner {
+  justify-content: flex-start;
 }
 @media (max-width: 47.9375em) {
   /* One scrolling line of lenses rather than three wrapped rows above the covers. */
