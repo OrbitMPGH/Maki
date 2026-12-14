@@ -749,7 +749,7 @@ body.reader-open {
   animation: none;
 }
 .reader-ring-track {
-  stroke: rgba(255, 255, 255, 0.14);
+  stroke: var(--reader-border-strong);
 }
 .reader-ring-fill {
   stroke: var(--brand);
@@ -819,6 +819,9 @@ body.reader-open {
   z-index: var(--reader-overlay-z-index);
   display: flex;
   flex-direction: column;
+  /* left: 50% would otherwise cap the shrink-to-fit width at half the screen and wrap the text. */
+  width: max-content;
+  max-width: calc(100vw - 32px);
   align-items: center;
   gap: 8px;
   padding: 10px 18px;
@@ -1034,8 +1037,13 @@ body.reader-open {
 .reader-bar .mantine-Text-root {
   color: var(--reader-ink);
 }
+.reader-series-meter {
+  flex: none;
+  width: 64px;
+}
 .reader-bar {
   --reader-bar-gap: var(--mantine-spacing-xs);
+  --reader-top-gap: var(--mantine-spacing-sm);
 }
 .reader-bar .mantine-ActionIcon-root {
   --ai-size: 36px;
@@ -1060,9 +1068,27 @@ body.reader-open {
 @media (max-width: 36em) {
   .reader-bar {
     --reader-bar-gap: 4px;
+    --reader-top-gap: 6px;
   }
   .reader-bar-top .mantine-ActionIcon-root {
     --ai-size: var(--ai-size-md);
+  }
+  /* With the compare button, incognito and a note count there may be no room for the series
+     readout. Rather than run under the buttons or cut the count short, it wraps onto a second line
+     that the subtitle clips. The meter takes only the room left over, up to its 64px. */
+  .reader-bar-top .reader-bar-subtitle {
+    flex-wrap: wrap;
+    max-height: 1.6em;
+    overflow: hidden;
+  }
+  .reader-series-readout {
+    flex: 1 1 auto;
+  }
+  .reader-series-meter {
+    flex: 1 1 0;
+    width: auto;
+    max-width: 64px;
+    min-width: 0;
   }
 }
 
@@ -1217,8 +1243,12 @@ body.reader-open {
 .reader-tap-zone[data-action='menu'] {
   background: rgba(0, 0, 0, 0.18);
 }
+/* On the name pill's chip, so the arrow reads on a white page as well as a dark one. */
 .reader-tap-zone svg {
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+  box-sizing: content-box;
+  padding: 7px;
+  border-radius: 50%;
+  background: var(--reader-chip);
 }
 .reader-tap-zone-name {
   padding: 2px 8px;

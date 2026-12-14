@@ -1468,11 +1468,6 @@ msgstr "다운로드된 챕터 {seriesChapterCount}개 중 {chaptersRead}개를 
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
 msgstr "다운로드된 챕터 {seriesChapterCount}개 중 {chaptersRead}개를 읽음, 시리즈 내 {seriesWantedCount}개"
 
-#: src/pages/reader/ReaderToolbar.tsx
-#, fuzzy
-msgid "{chaptersRead}/{seriesChapterCount}"
-msgstr "{chaptersRead}/{seriesChapterCount}"
-
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
 msgid "{clientName} has no seed limits set, so there are no targets"
@@ -3810,6 +3805,10 @@ msgstr "{seriesAdded, plural, other {시리즈 추가됨}}"
 #, fuzzy
 msgid "{seriesChapterCount, plural, one {{chaptersRead} of # read} other {{chaptersRead} of # read}}"
 msgstr "{seriesChapterCount, plural, other {#개 중 {chaptersRead}개 읽음}}"
+
+#: src/pages/reader/ReaderToolbar.tsx
+msgid "{seriesChapterCount, plural, one {{chaptersRead}/# read} other {{chaptersRead}/# read}}"
+msgstr ""
 
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy

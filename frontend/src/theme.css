@@ -9722,7 +9722,10 @@ button.upscale-device:focus-visible {
   display: block;
   height: 96px;
   width: auto;
+  /* A page's shape until it loads, so a lazy or failed thumbnail keeps its slot. */
+  aspect-ratio: auto 2 / 3;
   border-radius: var(--radius-2xs);
+  background: var(--reader-border);
 }
 .reader-strip-item span {
   position: absolute;
@@ -9998,11 +10001,11 @@ button.upscale-device:focus-visible {
   letter-spacing: -0.01em;
 }
 .reader-shortcuts-groups {
-  columns: 2 300px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   column-gap: 32px;
 }
 .reader-shortcuts-groups section {
-  break-inside: avoid;
   margin-bottom: 20px;
 }
 .reader-shortcuts-groups h3 {

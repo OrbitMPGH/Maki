@@ -549,6 +549,25 @@ export const NightReading: Story = {
   },
 }
 
+/** Notes beside the page on a white ground: the margin's own text turns dark, in sentence case. */
+export const NotesBesideOnAWhiteGround: Story = {
+  parameters: {
+    ...open(1132),
+    msw: [withManifest({ ...chapters[1132], prefs: { ...chapters[1132].prefs, background: '#ffffff' }, resumePage: 1 })],
+  },
+  play: async ({ canvasElement }) => {
+    const head = await waitFor(() => {
+      const found = canvasElement.querySelector<HTMLElement>('.notes-margin-head')
+      if (!found) throw new Error('No notes margin yet')
+      return found
+    })
+    await expect(getComputedStyle(head).textTransform).toBe('none')
+    // Dark ink on the white ground, from the reader inks the margin flips.
+    const [r, g, b] = getComputedStyle(head).color.match(/[\d.]+/g)!.map(Number)
+    await expect(Math.max(r, g, b)).toBeLessThan(80)
+  },
+}
+
 export const LeftToRightWithPageBadge: Story = {
   parameters: {
     ...open(1132),
