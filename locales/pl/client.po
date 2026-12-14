@@ -4519,7 +4519,7 @@ msgstr ""
 #: src/components/discover/DiscoverTrendingChart.tsx
 #, fuzzy
 msgid "{value, plural, one {# place this month} other {# places this month}}"
-msgstr "{value, plural, one {Miejsca w tym miesiącu: #} other {Miejsca w tym miesiącu: #}}"
+msgstr "{value, plural, one {Miejsca w tym miesiącu: #} few {Miejsca w tym miesiącu: #} many {Miejsca w tym miesiącu: #} other {Miejsca w tym miesiącu: #}}"
 
 #: src/pages/rewind/slides.tsx
 msgid "{value, plural, one {# series added} other {# series added}}"
