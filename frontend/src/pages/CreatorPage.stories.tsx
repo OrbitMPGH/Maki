@@ -141,3 +141,16 @@ export const ReaderView: Story = {
     await expect(await canvas.findByRole('heading', { name: 'Aoi Mizuhara' })).toBeVisible()
   },
 }
+
+/** Density has its own button, so the filter bar's menu is the only "..." at the right. */
+export const DensityHasItsOwnButton: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const density = await canvas.findByRole('button', { name: 'Density' })
+    await expect(canvas.getAllByRole('button', { name: /^More (options|filter actions)$/ })).toHaveLength(1)
+    await userEvent.click(density)
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await body.findByRole('menuitem', { name: 'Comfortable' }))
+    await userEvent.click(density)
+    await waitFor(() => expect(body.getByRole('menuitem', { name: 'Comfortable' })).toHaveAttribute('aria-current', 'true'))
+  },
+}

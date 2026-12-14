@@ -458,7 +458,7 @@ function ReaderToolbar({
         onMouseLeave={() => setHovered(false)}
         {...barFocus}
       >
-        <Group gap="var(--reader-bar-gap)" wrap="nowrap" px="md" h="100%">
+        <Group className="reader-bar-row" gap="var(--reader-bar-gap)" wrap="nowrap" px="md" h="100%">
           <Tooltip label={backChapterLabel} withArrow zIndex={OVERLAY_Z}>
             <ActionIcon
               variant="subtle"

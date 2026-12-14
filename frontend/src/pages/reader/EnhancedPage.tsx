@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { trackedFetch } from '../../api/client'
 import { serverEnhancedUrl, serverEnhancedUrlNow } from '../../api/reader'
+import { useReduceMotion } from '../../lib/a11yPrefs'
 import { isSoftPage, knownSoft } from '../../lib/enhance/softness'
 import { useCompareHeld } from './compareHold'
 import {
@@ -18,6 +19,8 @@ import type { Region } from './pageShape'
 import type { ServerEnhance } from './useServerEnhance'
 
 const SETTLE_MS = 300
+/** Ends a fade whose animation never reports its end, as in a hidden tab. Longer than `--dur-medium`. */
+const FADE_MAX_MS = 400
 
 export interface EnhancedPageProps {
   /** The decoded original page. It is the engine's source and stays mounted for crop and compare. */
@@ -356,13 +359,44 @@ export default function EnhancedPage({
   }, [serverShowing])
   const showing = active && drawn === identity && !held && !serverShowing
   const covering = showing || serverShowing
+
+  // An upscale that lands on a plain page already on screen fades in over it. One that is there
+  // when the page appears (a turn, a warmed page, a cache hit) and one coming back after compare
+  // swap at once, as does everything under reduced motion. The host's image stays painted
+  // underneath until the fade ends, so nothing blank shows between them.
+  const reduceMotion = useReduceMotion()
+  const [plainOnScreen, setPlainOnScreen] = useState(false)
+  const [fading, setFading] = useState(false)
+  // Decided in the render that first covers the page, so that commit already holds the fade.
+  const [wasCovering, setWasCovering] = useState(covering)
+  if (wasCovering !== covering) {
+    setWasCovering(covering)
+    setFading(covering && plainOnScreen && !reduceMotion)
+  }
+  useEffect(() => {
+    if (standby || covering || held) {
+      setPlainOnScreen(false)
+      return
+    }
+    // Plain for a whole frame, so a result drawn straight after the page mounts does not count.
+    const frame = requestAnimationFrame(() => setPlainOnScreen(true))
+    return () => cancelAnimationFrame(frame)
+  }, [standby, covering, held])
+  useEffect(() => {
+    if (!fading) return
+    const timer = setTimeout(() => setFading(false), FADE_MAX_MS)
+    return () => clearTimeout(timer)
+  }, [fading])
+  const endFade = () => setFading(false)
+  const covered = covering && !fading
+
   const reportShowing = useRef(onShowing)
   reportShowing.current = onShowing
   // Before paint: the canvas hides in this commit, and a passive effect would leave one frame with
   // neither it nor the host's image showing.
   useLayoutEffect(() => {
-    reportShowing.current(covering)
-  }, [covering])
+    reportShowing.current(covered)
+  }, [covered])
   useEffect(() => () => reportShowing.current(false), [])
 
   return (
@@ -373,6 +407,8 @@ export default function EnhancedPage({
         role="img"
         aria-label={alt}
         data-enhanced={showing}
+        data-fade={(showing && fading) || undefined}
+        onAnimationEnd={endFade}
         style={{ filter: tone, visibility: showing ? undefined : 'hidden' }}
       />
       {serverWanted && (
@@ -384,6 +420,8 @@ export default function EnhancedPage({
             overlay ? 'reader-enhanced reader-enhanced-overlay reader-enhanced-server' : 'reader-region-image reader-enhanced-server'
           }
           data-enhanced={serverShowing}
+          data-fade={(serverShowing && fading) || undefined}
+          onAnimationEnd={endFade}
           data-no-cover-fallback
           // Hidden until decoded, so this only matters on the warmed path: no blank frame while it paints.
           decoding="sync"

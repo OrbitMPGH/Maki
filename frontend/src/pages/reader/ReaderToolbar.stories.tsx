@@ -247,3 +247,65 @@ export const CrowdedOnAPhone: Story = {
     await expect(subtitle.getBoundingClientRect().right).toBeLessThanOrEqual(compare.getBoundingClientRect().left)
   },
 }
+
+const PHONE_VIEWPORTS = {
+  phone393: { name: 'Phone 393', styles: { width: '393px', height: '852px' }, type: 'mobile' },
+  phone360: { name: 'Phone 360', styles: { width: '360px', height: '780px' }, type: 'mobile' },
+} as const
+
+/** The bottom bar's buttons, all inside the screen, and the scrubber's box. */
+async function bottomBar(canvas: { findByRole: (role: string, options: { name: string }) => Promise<HTMLElement> }) {
+  const slider = await canvas.findByRole('slider', { name: 'Page' })
+  const bar = slider.closest<HTMLElement>('.reader-bar-bottom')!
+  const buttons = within(bar).getAllByRole('button')
+  for (const button of buttons) {
+    const box = button.getBoundingClientRect()
+    await expect(box.left).toBeGreaterThanOrEqual(0)
+    await expect(box.right).toBeLessThanOrEqual(window.innerWidth)
+  }
+  return { scrub: slider.closest<HTMLElement>('.reader-scrub')!.getBoundingClientRect(), bar }
+}
+
+/**
+ * On a phone the scrubber takes a full-width row of its own above the tools; beside seven buttons
+ * it was left about 80px at 393px.
+ */
+export const PhoneScrubberOnItsOwnRow: Story = {
+  parameters: { viewport: { options: PHONE_VIEWPORTS } },
+  globals: { viewport: { value: 'phone393', isRotated: false } },
+  play: async ({ canvas }) => {
+    await expect(window.innerWidth).toBe(393)
+    const { scrub, bar } = await bottomBar(canvas)
+    await expect(scrub.width).toBeGreaterThanOrEqual(window.innerWidth * 0.8)
+    // The first button is the chapter arrow that used to sit beside the scrubber.
+    const previous = within(bar).getAllByRole('button')[0].getBoundingClientRect()
+    await expect(scrub.bottom).toBeLessThanOrEqual(previous.top)
+    // Both rows sit inside the bar.
+    await expect(previous.bottom).toBeLessThanOrEqual(bar.getBoundingClientRect().bottom)
+    await expect(scrub.top).toBeGreaterThanOrEqual(bar.getBoundingClientRect().top)
+  },
+}
+
+/** The narrowest phones keep every tool on the second row inside the screen. */
+export const PhoneScrubberAt320: Story = {
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas }) => {
+    await expect(window.innerWidth).toBeLessThanOrEqual(320)
+    const { scrub } = await bottomBar(canvas)
+    await expect(scrub.width).toBeGreaterThanOrEqual(window.innerWidth * 0.8)
+  },
+}
+
+/** Tablets and up keep one row, the scrubber between the chapter buttons. */
+export const TabletScrubberInline: Story = {
+  parameters: { viewport: { defaultViewport: 'tablet' } },
+  globals: { viewport: { value: 'tablet', isRotated: false } },
+  play: async ({ canvas }) => {
+    await expect(window.innerWidth).toBeGreaterThan(576)
+    const { scrub, bar } = await bottomBar(canvas)
+    const previous = within(bar).getAllByRole('button')[0].getBoundingClientRect()
+    await expect(scrub.left).toBeGreaterThan(previous.right - 1)
+    await expect(Math.abs(scrub.top + scrub.height / 2 - (previous.top + previous.height / 2))).toBeLessThan(4)
+  },
+}

@@ -1,6 +1,6 @@
 import { type ComponentPropsWithRef, type CSSProperties, type ReactNode, useMemo, useState } from 'react'
 import { ActionIcon, Menu, SegmentedControl, Tooltip } from '@mantine/core'
-import { IconCheck, IconDots, IconLayoutGrid, IconLayoutList, IconTable } from '../../lib/icons'
+import { IconCheck, IconDots, IconDotsNine, IconLayoutGrid, IconLayoutList, IconTable } from '../../lib/icons'
 import { onRovingKeyDown } from '../../lib/rovingFocus'
 import { msg } from '@lingui/core/macro'
 import { useLingui as useLinguiMacro } from '@lingui/react/macro'
@@ -226,7 +226,19 @@ export function ToolbarMenuButton({
   )
 }
 
-/** Density behind the toolbar's "..." button, on its own for a grid with no list form. */
+/** The button that opens the density menu, named "Density" so it never reads as a second "..." menu. */
+function DensityMenuButton({ size, ...rest }: { size: string } & ComponentPropsWithRef<'button'>) {
+  const { t } = useLinguiMacro()
+  return (
+    <Tooltip label={t`Density`} withArrow>
+      <ActionIcon {...rest} variant="default" size={size} aria-label={t`Density`}>
+        <IconDotsNine size={16} />
+      </ActionIcon>
+    </Tooltip>
+  )
+}
+
+/** Density in a menu of its own, behind a button with its own glyph. */
 export function DensityMenu({
   value,
   onChange,
@@ -239,7 +251,7 @@ export function DensityMenu({
   return (
     <Menu position="bottom-end" withinPortal>
       <Menu.Target>
-        <ToolbarMenuButton size={`input-${size}`} />
+        <DensityMenuButton size={`input-${size}`} />
       </Menu.Target>
       <Menu.Dropdown>
         <DensityMenuItems value={value} onChange={onChange} />
@@ -248,7 +260,7 @@ export function DensityMenu({
   )
 }
 
-/** Grid/list toggle plus a menu holding density, the pattern every poster grid shares. */
+/** Grid/list toggle plus the density menu, the pattern every poster grid shares. */
 export function ViewPrefsControls({
   prefs,
   size = 'sm',
