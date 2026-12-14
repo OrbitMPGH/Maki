@@ -10331,7 +10331,7 @@ button.upscale-device:focus-visible {
   background: color-mix(in srgb, var(--brand) 10%, transparent);
 }
 /* The check and the title stay in view while the other columns scroll sideways, on the row's own
-   ground so the cells passing under them do not show through. The check's shadow fills the gap. */
+   ground so the cells passing under them do not show through. */
 .library-table-row > :is(.library-table-check-cell, .library-table-title-cell, .library-table-th[data-col='title']) {
   position: sticky;
   inset-inline-start: 0;
@@ -10341,13 +10341,19 @@ button.upscale-device:focus-visible {
   align-self: stretch;
   background: var(--row-ground);
 }
-/* The first one also covers the row's padding, so a stuck cell keeps its inset from the frame. */
+/* The first one sticks at the row's padding and its shadow paints that padding, so the cells passing
+   under it stay hidden; the check's shadow also fills the gap to the title. The boxes keep their
+   size, since the column resize measures the title cell. */
 .library-table-row > :is(.library-table-check-cell, .library-table-title-cell, .library-table-th[data-col='title']):first-child {
-  margin-inline-start: calc(-1 * var(--mantine-spacing-sm));
-  padding-inline-start: var(--mantine-spacing-sm);
+  inset-inline-start: var(--mantine-spacing-sm);
+}
+.library-table-row > :is(.library-table-title-cell, .library-table-th[data-col='title']):first-child {
+  box-shadow: calc(-1 * var(--mantine-spacing-sm)) 0 0 var(--row-ground);
 }
 .library-table-row > .library-table-check-cell {
-  box-shadow: 12px 0 0 var(--row-ground);
+  box-shadow:
+    calc(-1 * var(--mantine-spacing-sm)) 0 0 var(--row-ground),
+    12px 0 0 var(--row-ground);
 }
 .library-table-row:has(> .library-table-check-cell) > :is(.library-table-title-cell, .library-table-th[data-col='title']) {
   inset-inline-start: calc(var(--mantine-spacing-sm) + 36px + 12px);
