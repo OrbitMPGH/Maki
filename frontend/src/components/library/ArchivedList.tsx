@@ -1,6 +1,6 @@
 import { forwardRef, memo, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { ActionIcon, Button, Tooltip } from '@mantine/core'
+import { ActionIcon, Button, Menu } from '@mantine/core'
 import { RatingPanelOpener } from '../series/RatingPanelOpener'
 import { RatingPill } from '../series/RatingPill'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -13,6 +13,7 @@ import { isProvisional, shownRating } from '../../lib/rating'
 import { SignalStatus } from '../../pages/discover/SignalStatus'
 import { countSkipped } from '../series/chapterTable'
 import type { ArchivedCardAction } from '../series/ArchivedSeriesCard'
+import { OverflowButton } from '../ui/OverflowButton'
 import { Panel } from '../ui/Panel'
 import { Thumb } from '../ui/Thumb'
 
@@ -173,29 +174,30 @@ const ArchivedRow = memo(function ArchivedRow({
             <Trans context="series">Restore</Trans>
           </Button>
         )}
-        {canRemoveFiles && kept && (
-          <Button
-            size="compact-sm"
-            variant="subtle"
-            color="var(--danger)"
-            leftSection={<IconTrashX size={16} />}
-            aria-label={t`Delete files for ${displayTitle}`}
-            onClick={() => onAction('removeFiles', series)}
-          >
-            <Trans>Delete files</Trans>
-          </Button>
-        )}
-        {canDelete && (
-          <Tooltip label={t`Delete series`} withArrow>
-            <ActionIcon
-              variant="subtle"
-              color="var(--danger)"
-              aria-label={t`Delete ${displayTitle}`}
-              onClick={() => onAction('delete', series)}
-            >
-              <IconTrash size={16} />
-            </ActionIcon>
-          </Tooltip>
+        {/* The two permanent actions wait in a menu, as on the archived card, so the row shows no red. */}
+        {((canRemoveFiles && kept) || canDelete) && (
+          <Menu withinPortal position="bottom-end" shadow="md">
+            <Menu.Target>
+              <OverflowButton aria-label={t`Actions for ${displayTitle}`} />
+            </Menu.Target>
+            <Menu.Dropdown>
+              {canRemoveFiles && kept && (
+                <Menu.Item leftSection={<IconTrashX size={16} />} onClick={() => onAction('removeFiles', series)}>
+                  <Trans>Delete files</Trans>
+                </Menu.Item>
+              )}
+              {canRemoveFiles && kept && canDelete && <Menu.Divider />}
+              {canDelete && (
+                <Menu.Item
+                  color="var(--danger)"
+                  leftSection={<IconTrash size={16} />}
+                  onClick={() => onAction('delete', series)}
+                >
+                  <Trans>Delete series</Trans>
+                </Menu.Item>
+              )}
+            </Menu.Dropdown>
+          </Menu>
         )}
       </div>
     </div>

@@ -38,17 +38,27 @@ export const Grid: Story = {
   },
 }
 
-/** The Archived view: three archived cards, one with files removed and one with chapters read past. */
+/**
+ * The Archived view: three archived cards, one with files removed and one with chapters read past.
+ * Each card keeps its rating, date and badges on one wrapping line, and the library's saved filters
+ * stay out of this view.
+ */
 export const ArchivedView: Story = {
   args: { scope: 'archived' },
   parameters: { router: { path: '/library/archived', initialEntries: ['/library/archived'] }, msw: archivedLibraryHandlers },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByRole('link', { name: /The Ninth Kitchen/ })).toBeVisible()
     await expect(await canvas.findByRole('link', { name: /Paper Moon Detective/ })).toBeVisible()
     await expect(canvas.queryByRole('link', { name: /Lanterns Over Kasumi/ })).toBeNull()
     await waitFor(() => expect(canvas.getAllByText(/^Archived \w+ \d+, \d{4}$/)).toHaveLength(3))
     await expect(await canvas.findByText('Files removed', { selector: '.mantine-Badge-label' })).toBeVisible()
     await expect(await canvas.findByText('2 skipped')).toBeVisible()
+    const facts = [...canvasElement.querySelectorAll('.archived-card-facts')]
+    await expect(facts).toHaveLength(3)
+    for (const line of facts) await expect(line.textContent).toMatch(/Archived \w+ \d+, \d{4}/)
+    await expect(canvas.queryByText(/^Read \d+ of \d+$/)).toBeNull()
+    await expect(canvasElement.querySelector('.library-saved-label')).toBeNull()
+    await expect(canvas.queryByText('Ongoing and behind')).toBeNull()
   },
 }
 

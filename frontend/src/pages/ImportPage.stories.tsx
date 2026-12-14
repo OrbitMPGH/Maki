@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { adminMe, api, signedInAs } from '../../.storybook/mocks/api'
 import { rootFolders } from '../../.storybook/mocks/operations/common'
 import { scanCandidates } from '../../.storybook/mocks/operations/import'
@@ -30,6 +30,42 @@ export const BeforeScanning: Story = {
     await expect(await canvas.findByRole('button', { name: /^Root folder/ })).toBeVisible()
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Scan' })).toHaveAttribute('aria-disabled', 'true'))
     await expect(await canvas.findByText('Choose a root folder')).toBeVisible()
+  },
+}
+
+/** While the first scan runs, the table's outline holds its place instead of the "Choose a root folder" prompt. */
+export const Scanning: Story = {
+  parameters: {
+    msw: [
+      http.get(api('/libraryimport/scan'), async () => {
+        await delay(60_000)
+        return HttpResponse.json([])
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await canvas.findByRole('button', { name: /^Root folder/ }))
+    await userEvent.click(await body.findByRole('menuitemradio', { name: '/library/manga' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Scan' }))
+    await waitFor(() => expect(canvas.queryByText('Choose a root folder')).toBeNull())
+    await waitFor(() => expect(canvasElement.querySelector('[aria-busy] .table-panel')).not.toBeNull())
+  },
+}
+
+/** A first scan that fails says so in place of the results, with Retry. */
+export const ScanFailed: Story = {
+  parameters: {
+    msw: [http.get(api('/libraryimport/scan'), () => HttpResponse.json({ error: 'The folder is not readable.' }, { status: 500 }))],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await canvas.findByRole('button', { name: /^Root folder/ }))
+    await userEvent.click(await body.findByRole('menuitemradio', { name: '/library/manga' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Scan' }))
+    const failed = (await canvas.findByText("Couldn't scan the folder")).closest<HTMLElement>('[role="alert"]')!
+    await expect(within(failed).getByRole('button', { name: 'Retry' })).toBeVisible()
+    await expect(canvas.queryByText('Choose a root folder')).toBeNull()
   },
 }
 

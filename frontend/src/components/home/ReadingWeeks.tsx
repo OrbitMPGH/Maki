@@ -135,6 +135,7 @@ export function ReadingWeeks({
                   The phone heading is read but not seen, so it holds no link: the count line links instead. */}
               <Link to={STATS_RHYTHM} className="reading-weeks-title-weeks">
                 <Trans>Last 5 weeks</Trans>
+                <IconChevronRight size={12} aria-hidden />
               </Link>
               <span className="reading-weeks-title-week">
                 <Trans>This week</Trans>

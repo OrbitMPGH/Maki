@@ -114,19 +114,15 @@
   flex-direction: column;
   align-items: flex-start;
 }
-/* A cover that lends a colour (`--series-accent`, set inline by ContinueHero) tints the bar and
-   the unread count; Resume stays on the brand so the primary action reads the same everywhere. */
+/* A cover that lends a colour (`--series-accent`, set inline by ContinueHero) tints only the
+   hero's ground. The bar, label and pages-left chip are reading progress, so they keep the accent,
+   as everywhere else. */
 .continue-hero {
   --tile-accent: var(--brand);
   --tile-accent-fg: var(--brand-fg);
 }
 .continue-hero.has-accent {
   --hero-tint: var(--series-accent);
-  --tile-accent: var(--series-accent);
-  --tile-accent-fg: color-mix(in oklab, var(--series-accent) 68%, white);
-}
-:root[data-theme='light'] .continue-hero.has-accent {
-  --tile-accent-fg: color-mix(in oklab, var(--series-accent) 60%, black);
 }
 /* Says which of the two cards this is: part-way through a chapter, or the next one not started. */
 .continue-hero-label {

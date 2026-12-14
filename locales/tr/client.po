@@ -2484,6 +2484,10 @@ msgstr "{label} - sayfa {pageNumber}"
 msgid "{label} ({key})"
 msgstr "{label} ({key})"
 
+#: src/components/library/LibraryTable.tsx
+msgid "{label} (disabled)"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{label} already has a file. Compare the two before deciding: importing this archive links it alongside the existing one, it does not replace it. To swap them, delete the file you do not want first."
@@ -6148,6 +6152,7 @@ msgstr "Kural {number} için işlem"
 msgid "Actions"
 msgstr "İşlemler"
 
+#: src/components/library/ArchivedList.tsx
 #: src/components/series/ArchivedSeriesCard.tsx
 #, fuzzy
 msgid "Actions for {displayTitle}"
@@ -11086,6 +11091,10 @@ msgstr "Kural kaydedilemedi"
 msgid "Couldn't save the shortcuts"
 msgstr "Kısayollar kaydedilemedi"
 
+#: src/pages/ImportPage.tsx
+msgid "Couldn't scan the folder"
+msgstr ""
+
 #: src/components/import/ImportMatchFinder.tsx
 msgid "Couldn't search for that title"
 msgstr ""
@@ -11627,11 +11636,6 @@ msgstr ""
 msgid "Delete {deletingName}?"
 msgstr "{deletingName} silinsin mi?"
 
-#: src/components/library/ArchivedList.tsx
-#, fuzzy
-msgid "Delete {displayTitle}"
-msgstr "{displayTitle} sil"
-
 #: src/components/SeriesFilesSection.tsx
 #, fuzzy
 msgid "Delete {fileName}"
@@ -11695,11 +11699,6 @@ msgstr "Dosyayı sil"
 #, fuzzy
 msgid "Delete files"
 msgstr "Dosyaları sil"
-
-#: src/components/library/ArchivedList.tsx
-#, fuzzy
-msgid "Delete files for {displayTitle}"
-msgstr "{displayTitle} için dosyaları sil"
 
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -21602,6 +21601,10 @@ msgstr "Eşleşen bir şey yok"
 msgid "Nothing matches these filters"
 msgstr "Hiçbir şey bu filtrelerle eşleşmiyor"
 
+#: src/components/import/MihonReview.tsx
+msgid "Nothing matches this filter"
+msgstr ""
+
 #: src/components/rails/CustomRailSection.tsx
 msgid "Nothing matches this rail right now"
 msgstr ""
@@ -24406,7 +24409,6 @@ msgid "Read {nextChapterLabel}"
 msgstr "{nextChapterLabel} bölümünü oku"
 
 #: src/components/library/ArchivedList.tsx
-#: src/components/series/ArchivedSeriesCard.tsx
 #, fuzzy
 msgid "Read {read} of {total}"
 msgstr "{read} / {total} okundu"
@@ -26567,6 +26569,7 @@ msgstr "Yeniden denemeler"
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/home/AnimeResumeRail.tsx
+#: src/components/import/ManualImport.tsx
 #: src/components/import/MihonImport.tsx
 #: src/components/import/RecentImports.tsx
 #: src/components/ImportListsSection.tsx

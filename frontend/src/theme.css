@@ -169,6 +169,10 @@
   --on-art-chip: rgba(255, 255, 255, 0.18);
   --on-art-scrim: rgba(0, 0, 0, 0.55);
   --on-art-scrim-strong: rgba(0, 0, 0, 0.8);
+  /* The solid disc under a cover's eye and bell, and the plate under a card's own buttons. */
+  --on-art-plate: #000;
+  --on-art-button: rgba(6, 7, 11, 0.62);
+  --on-art-button-hover: rgba(6, 7, 11, 0.85);
   --z-sticky: 20;
   --z-nav-scrim: 99;
   --z-float: 100;
@@ -2308,7 +2312,7 @@ img[data-fade] {
   font-weight: var(--fw-bold);
   line-height: 1;
   white-space: nowrap;
-  color: #fff;
+  color: var(--on-art-ink);
   background: var(--on-art-scrim);
 }
 .cover-badge-circle {
@@ -2316,11 +2320,11 @@ img[data-fade] {
   padding: 0;
   justify-content: center;
   border-radius: 50%;
-  background: #000;
+  background: var(--on-art-plate);
   opacity: 0.9;
 }
 .cover-badge-circle[data-dim] {
-  background: #000;
+  background: var(--on-art-plate);
   opacity: 0.7;
 }
 .cover-corner-right > .cover-badge-circle {
@@ -2606,7 +2610,7 @@ img[data-fade] {
   font-weight: var(--fw-strong);
   line-height: 1.25;
   text-wrap: pretty;
-  color: #fff;
+  color: var(--on-art-ink);
   /* Over pale art the scrim alone let titles drop to 2.9:1. */
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
 }
@@ -2701,7 +2705,7 @@ img[data-fade] {
   /* Neutral, not the accent: a solid brand pill read as a button, and Home's chapter pill already
      carries the accent on its cards. */
   background: var(--on-art-chip);
-  color: #fff;
+  color: var(--on-art-ink);
   flex-shrink: 0;
   font-size: var(--type-micro);
   font-weight: var(--fw-bold);
@@ -2948,7 +2952,7 @@ img[data-fade] {
   padding: 16px 18px;
   border-radius: var(--radius-hero);
   background: var(--surface-2);
-  box-shadow: var(--shadow-card), 0 18px 40px -18px rgba(0, 0, 0, 0.8);
+  box-shadow: var(--shadow-object);
 }
 .reading-weeks[data-loading] :is(.reading-weeks-head, .reading-weeks-weekday, .reading-weeks-month, .reading-weeks-figures, .reading-weeks-week) {
   visibility: hidden;
@@ -2975,12 +2979,21 @@ img[data-fade] {
   color: var(--ink-hi);
   text-decoration: none;
 }
+/* The chevron says the heading opens Stats before a hover does. */
+.reading-weeks-title-weeks {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.reading-weeks-title-weeks > svg {
+  color: var(--ink-3);
+}
 .reading-weeks-title a:hover {
   text-decoration: underline;
 }
 .reading-weeks-sub,
 .reading-weeks-l {
-  color: var(--ink-4);
+  color: var(--ink-3);
   font-size: var(--type-micro);
   line-height: 1.3;
 }
@@ -3014,7 +3027,7 @@ img[data-fade] {
 .reading-weeks-month {
   align-self: center;
   padding-right: 2px;
-  color: var(--ink-4);
+  color: var(--ink-3);
   font-size: var(--type-badge);
   font-weight: var(--fw-semibold);
   line-height: 1;
@@ -3023,7 +3036,7 @@ img[data-fade] {
 }
 .reading-weeks-weekday {
   padding-bottom: 2px;
-  color: var(--ink-4);
+  color: var(--ink-3);
   font-size: var(--type-badge);
   font-weight: var(--fw-semibold);
   text-align: center;
@@ -3087,7 +3100,7 @@ img[data-fade] {
   gap: 6px;
 }
 .reading-weeks-goal-t {
-  color: var(--ink-4);
+  color: var(--ink-3);
   font-size: var(--type-micro);
   text-decoration: none;
 }
@@ -3418,7 +3431,7 @@ img[data-fade] {
   padding: 10px 6px 4px 12px;
   border-radius: var(--radius-hero);
   background: var(--surface-2);
-  box-shadow: var(--shadow-card), 0 18px 40px -18px rgba(0, 0, 0, 0.8);
+  box-shadow: var(--shadow-object);
 }
 .next-up-head {
   display: flex;
@@ -3476,20 +3489,12 @@ img[data-fade] {
 }
 .next-up-item {
   --tile-accent: var(--brand);
-  --tile-accent-fg: var(--brand-fg);
   display: flex;
   flex: none;
   align-items: center;
   gap: 2px;
   border-radius: var(--radius-thumb);
   transition: background var(--dur-base) var(--ease);
-}
-.next-up-item.has-accent {
-  --tile-accent: var(--series-accent);
-  --tile-accent-fg: color-mix(in oklab, var(--series-accent) 68%, white);
-}
-:root[data-theme='light'] .next-up-item.has-accent {
-  --tile-accent-fg: color-mix(in oklab, var(--series-accent) 60%, black);
 }
 .next-up-item:hover,
 .next-up-item:has(.next-up-menu[data-expanded]) {
@@ -3591,9 +3596,9 @@ img[data-fade] {
 }
 .next-up-unread {
   margin-left: auto;
-  color: var(--tile-accent-fg);
+  color: var(--ink-2);
   font-size: var(--type-badge);
-  font-weight: var(--fw-bold);
+  font-weight: var(--fw-semibold);
   line-height: 1.2;
   white-space: nowrap;
 }
@@ -3639,6 +3644,9 @@ img[data-fade] {
   background: var(--on-art-chip);
   overflow: hidden;
 }
+.home-resume-bar[data-empty] {
+  visibility: hidden;
+}
 .home-resume-fill {
   height: 100%;
   border-radius: var(--radius-pill);
@@ -3646,12 +3654,6 @@ img[data-fade] {
   transition:
     width var(--dur-slow) var(--ease),
     background-color var(--dur-base) var(--ease);
-}
-/* A rail card whose cover lends a colour (`--series-accent`, set inline by ReadingRail) fills its
-   bar with it, matching the lead tiles above. The chapter chip stays on the theme accent: a row of
-   nine differently coloured chips would read as nine states. */
-.reading-card.has-accent .home-resume-fill {
-  background: var(--series-accent);
 }
 /* Recently added's jump-to-reader button, top-right. A sibling of the card link inside a
    .reading-card wrapper, which owns the hover lift. */
@@ -3669,8 +3671,8 @@ img[data-fade] {
   height: 20px;
   border-radius: 50%;
   cursor: pointer;
-  color: #fff;
-  background: rgba(6, 7, 11, 0.62);
+  color: var(--on-art-ink);
+  background: var(--on-art-button);
   box-shadow: var(--shadow-chip);
   transition: opacity var(--dur-base) var(--ease), transform var(--dur-base) var(--ease), background var(--dur-base) var(--ease), color var(--dur-base) var(--ease);
 }
@@ -3748,14 +3750,14 @@ img[data-fade] {
 .reading-card-menu {
   position: absolute;
   z-index: 3;
-  color: #fff;
-  background: rgba(6, 7, 11, 0.62);
+  color: var(--on-art-ink);
+  background: var(--on-art-button);
   box-shadow: var(--shadow-chip);
   transition: opacity var(--dur-base) var(--ease), transform var(--dur-medium) var(--ease), background var(--dur-base) var(--ease),
     scale var(--dur-fast) var(--ease);
 }
 .reading-card-menu:hover {
-  background: rgba(6, 7, 11, 0.85);
+  background: var(--on-art-button-hover);
 }
 .reading-card-menu {
   top: 8px;
@@ -3774,6 +3776,19 @@ img[data-fade] {
   }
   .reading-card:has(> .cover-card ~ .reading-card-menu) .cover-row {
     padding-inline-end: 28px;
+  }
+  .reading-card:has(> .cover-card ~ .reading-card-menu) .home-resume-bar {
+    margin-inline-end: 28px;
+  }
+  /* The top corner is free, so the chapter pill can use the card's width. */
+  .reading-card:has(> .cover-card ~ .reading-card-menu) .cover-corners:has(> .cover-corner-left > .cover-chapter) {
+    right: 8px;
+  }
+}
+/* The hollow status disc already says "not monitored", and without hover the eye would show all the time. */
+@media (hover: none) {
+  .cover-corner-right > .cover-badge-circle[data-mark='unmonitored'] {
+    display: none;
   }
 }
 @media (hover: hover) and (pointer: fine) {
@@ -10267,6 +10282,7 @@ button.upscale-device:focus-visible {
    windowing hook can treat the body like the list: one fixed-height child per row. The frame
    scrolls sideways when the picked columns are wider than the page. */
 .library-table {
+  container: library-table / inline-size;
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: var(--mantine-radius-lg);
@@ -10277,6 +10293,7 @@ button.upscale-device:focus-visible {
   min-width: var(--library-table-min);
 }
 .library-table-row {
+  --row-ground: var(--surface);
   display: grid;
   grid-template-columns: var(--library-table-cols);
   column-gap: 12px;
@@ -10286,6 +10303,7 @@ button.upscale-device:focus-visible {
   border-bottom: 1px solid var(--hairline);
 }
 .library-table-head .library-table-row {
+  --row-ground: var(--surface-2);
   height: 40px;
   background: var(--surface-2);
   border-bottom-color: var(--border);
@@ -10294,11 +10312,47 @@ button.upscale-device:focus-visible {
   border-bottom: none;
 }
 .library-table-body > .library-table-row:hover {
+  --row-ground: var(--surface-hover);
   background: var(--surface-hover);
 }
 .library-table-row[data-selected] {
+  --row-ground: color-mix(in srgb, var(--brand) 10%, var(--surface));
   background: color-mix(in srgb, var(--brand) 10%, transparent);
-  box-shadow: inset 3px 0 0 var(--brand);
+}
+/* The check and the title stay in view while the other columns scroll sideways, on the row's own
+   ground so the cells passing under them do not show through. Not in a narrow table (a phone),
+   where the title's 240px minimum would leave the other columns a slit to scroll through. */
+@container library-table (min-width: 36rem) {
+  .library-table-row > :is(.library-table-check-cell, .library-table-title-cell, .library-table-th[data-col='title']) {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    background: var(--row-ground);
+  }
+  /* The first one sticks at the row's padding and its shadow paints that padding, so the cells passing
+     under it stay hidden; the check's shadow also fills the gap to the title. The boxes keep their
+     size, since the column resize measures the title cell. */
+  .library-table-row > :is(.library-table-check-cell, .library-table-title-cell, .library-table-th[data-col='title']):first-child {
+    inset-inline-start: var(--mantine-spacing-sm);
+  }
+  .library-table-row > :is(.library-table-title-cell, .library-table-th[data-col='title']):first-child {
+    box-shadow: calc(-1 * var(--mantine-spacing-sm)) 0 0 var(--row-ground);
+  }
+  .library-table-row > .library-table-check-cell {
+    box-shadow:
+      calc(-1 * var(--mantine-spacing-sm)) 0 0 var(--row-ground),
+      12px 0 0 var(--row-ground);
+  }
+  .library-table-row:has(> .library-table-check-cell) > :is(.library-table-title-cell, .library-table-th[data-col='title']) {
+    inset-inline-start: calc(var(--mantine-spacing-sm) + 36px + 12px);
+  }
+  /* The link still fills the cell, now a flex row. */
+  .library-table-title-cell > .library-table-title {
+    flex: 1;
+  }
 }
 .library-table-row[data-offline='unavailable'] .library-table-thumb img {
   opacity: 0.55;
@@ -10381,10 +10435,17 @@ button.upscale-device:focus-visible {
 .library-table-title:hover .library-table-name {
   text-decoration: underline;
 }
+/* One line of chips. A chip cut at the edge stays partly readable, the cell scrolls sideways to the
+   rest, and its tip names them all. */
 .library-table-chips {
   display: flex;
   gap: 4px;
-  overflow: hidden;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.library-table-chips::-webkit-scrollbar {
+  display: none;
 }
 .library-table-chips > .tag-chip {
   flex-shrink: 0;
@@ -11408,7 +11469,8 @@ button.step-strip-item:disabled {
 .import-table .mantine-Table-td {
   vertical-align: middle;
 }
-.import-table .mantine-Table-td:last-child {
+/* The folder scan's last column is the match picker. Mihon's review ends on a narrow actions column. */
+.import-table:not([data-actions-last]) .mantine-Table-td:last-child {
   min-width: 22rem;
 }
 @media (max-width: 47.9375em) {
@@ -14835,6 +14897,8 @@ button.import-plan-folder-head:hover {
   --on-art-chip: rgba(0, 0, 0, 0.82);
   --on-art-scrim: rgba(0, 0, 0, 0.85);
   --on-art-scrim-strong: rgba(0, 0, 0, 0.94);
+  --on-art-button: rgba(0, 0, 0, 0.85);
+  --on-art-button-hover: rgba(0, 0, 0, 0.94);
   --cover-rim: color-mix(in srgb, var(--ink) 45%, transparent);
 }
 :root[data-theme='dark'][data-contrast='more'] {
@@ -14917,6 +14981,8 @@ button.import-plan-folder-head:hover {
   --on-art-chip: #303030;
   --on-art-scrim: rgba(0, 0, 0, 0.85);
   --on-art-scrim-strong: #000000;
+  --on-art-button: rgba(0, 0, 0, 0.85);
+  --on-art-button-hover: #000000;
   --brand-soft: color-mix(in srgb, var(--brand) 15%, var(--surface));
   --ok-soft: color-mix(in srgb, var(--ok) 15%, var(--surface));
   --warn-soft: color-mix(in srgb, var(--warn) 15%, var(--surface));

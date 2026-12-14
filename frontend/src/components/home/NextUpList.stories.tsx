@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, waitFor, within } from 'storybook/test'
 import { continueReading } from '../../../.storybook/mocks/home'
 import { NextUpList } from './NextUpList'
 
@@ -33,5 +33,22 @@ export const ScrollsInsideTheCard: Story = {
   play: async ({ canvas }) => {
     const list = await canvas.findByRole('region', { name: 'Next up' })
     await expect(list).toBeVisible()
+  },
+}
+
+/** Progress is the reader's own, so every bar takes the accent whatever the cover's colour; the unread counts stay neutral. */
+export const ProgressUsesTheAccent: Story = {
+  play: async ({ canvas, canvasElement }) => {
+    await canvas.findByRole('region', { name: 'Next up' })
+    const fills = [...canvasElement.querySelectorAll<HTMLElement>('.next-up-bar > span')]
+    const counts = [...canvasElement.querySelectorAll<HTMLElement>('.next-up-unread')]
+    await waitFor(() => expect(fills.length).toBeGreaterThan(1))
+    const probe = document.createElement('span')
+    probe.style.background = 'var(--brand)'
+    canvasElement.appendChild(probe)
+    const brand = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    for (const fill of fills) await expect(getComputedStyle(fill).backgroundColor).toBe(brand)
+    await expect(new Set(counts.map((c) => getComputedStyle(c).color)).size).toBe(1)
   },
 }

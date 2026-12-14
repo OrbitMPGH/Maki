@@ -20,7 +20,8 @@ export type ArchivedCardAction = 'restore' | 'removeFiles' | 'delete'
 
 /**
  * A library card in the Archived view: the normal poster or row, with the reader's own rating,
- * how far they read, when it was archived and whether its files are gone. The actions menu is a
+ * when it was archived and whether its files are gone, on one wrapping line. How far they read is
+ * on the cover already. The actions menu is a
  * sibling of the card's link, never inside it, so picking an item does not also open the series.
  *
  * Memoized like the cards it wraps; keep `onRate` and `onAction` stable at the call site.
@@ -57,7 +58,6 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
   const { t } = useLingui()
   const { displayTitle } = series
   const read = series.readChapterCount ?? 0
-  const total = series.wantedChapterCount || series.knownChapterCount || 0
   const date = series.archivedAt ? formatDate(series.archivedAt) : ''
   const filesRemoved = series.chapterFileCount === 0 && series.removedChapterCount > 0
 
@@ -145,28 +145,21 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
 
   const facts = (
     <>
-      {readTracking && total > 0 && (
-        <Text size="xs" c="var(--ink-3)" className="tnum">
-          {t`Read ${read} of ${total}`}
+      {date && (
+        <Text size="xs" c="var(--ink-3)">
+          {t({ message: `Archived ${date}`, context: 'series' })}
         </Text>
       )}
-      <Group gap={6} wrap="wrap">
-        {date && (
-          <Text size="xs" c="var(--ink-3)">
-            {t({ message: `Archived ${date}`, context: 'series' })}
-          </Text>
-        )}
-        {filesRemoved && (
-          <LightBadge color="var(--neutral)">
-            <Trans>Files removed</Trans>
-          </LightBadge>
-        )}
-        {skipped > 0 && (
-          <LightBadge color="var(--neutral)">
-            <Plural value={skipped} one="# skipped" other="# skipped" />
-          </LightBadge>
-        )}
-      </Group>
+      {filesRemoved && (
+        <LightBadge color="var(--neutral)">
+          <Trans>Files removed</Trans>
+        </LightBadge>
+      )}
+      {skipped > 0 && (
+        <LightBadge color="var(--neutral)">
+          <Plural value={skipped} one="# skipped" other="# skipped" />
+        </LightBadge>
+      )}
     </>
   )
 
@@ -189,7 +182,9 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
             {rating}
             {menu}
           </Group>
-          {facts}
+          <Group gap={6} wrap="wrap" justify="flex-end">
+            {facts}
+          </Group>
         </Stack>
       </Group>
     )
@@ -205,13 +200,13 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
         onToggle={onToggle}
         offline={offline}
       />
-      <Stack gap={4} mt={8}>
-        <Group justify="space-between" wrap="nowrap" gap={4}>
+      <Group mt={8} gap={4} wrap="nowrap" align="flex-start" justify="space-between">
+        <Group className="archived-card-facts" gap={6} wrap="wrap" mih={26} style={{ minWidth: 0, rowGap: 2 }}>
           {rating}
-          {menu}
+          {facts}
         </Group>
-        {facts}
-      </Stack>
+        {menu}
+      </Group>
     </div>
   )
 })

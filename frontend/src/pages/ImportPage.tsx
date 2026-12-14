@@ -17,8 +17,8 @@ import {
   VisuallyHidden,
 } from '@mantine/core'
 import {
+  IconBan,
   IconEye,
-  IconEyeOff,
   IconFolder,
   IconFolders,
   IconFolderSearch,
@@ -57,6 +57,8 @@ import { RecentImports, UndoBatchButton } from '../components/import/RecentImpor
 import { StepStrip, type Step } from '../components/ui/StepStrip'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
 import { EmptyState } from '../components/ui/EmptyState'
+import { TableSkeleton } from '../components/ui/TableSkeleton'
+import { ListError } from '../components/ui/ListState'
 import { PageHeader } from '../components/ui/PageHeader'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import { Panel } from '../components/ui/Panel'
@@ -326,6 +328,8 @@ function FolderImport() {
   const scan = useMutation({
     mutationFn: (folderId: number) =>
       api<ScanCandidate[]>(`/libraryimport/scan?rootFolderId=${folderId}`),
+    // A first scan that fails says so in place of the results; a rescan over results keeps the toast.
+    meta: candidates ? undefined : { silent: true },
     onSuccess: (data, folderId) => {
       setCandidates(data)
       setScannedRootFolderId(String(folderId))
@@ -696,6 +700,16 @@ function FolderImport() {
           actionLabel={t`Open settings`}
           actionTo="/settings?tab=library&s=root-folders"
         />
+      ) : !visibleCandidates && scan.isPending ? (
+        <div className="delayed-fallback" aria-busy>
+          <TableSkeleton columns={4} />
+        </div>
+      ) : !visibleCandidates && scan.isError ? (
+        <ListError
+          title={t`Couldn't scan the folder`}
+          error={scan.error}
+          onRetry={() => scan.variables !== undefined && scan.mutate(scan.variables)}
+        />
       ) : (
         !visibleCandidates && (
           <EmptyState
@@ -834,32 +848,30 @@ function FolderImport() {
                           </Text>
                           <Group gap={2} wrap="nowrap">
                             {selected !== '' && (
-                              <Tooltip label={t`Preview the import`}>
-                                <ActionIcon
-                                  variant="subtle"
-                                  size="sm"
-                                  color="var(--ink-3)"
-                                  aria-label={t`Preview the import of ${folderName}`}
-                                  onClick={() => setPreviewItems([itemFor(c, selected)])}
-                                  disabled={doImport.isPending || (local && localTitle.trim() === '')}
-                                >
-                                  <IconEye size={16} />
-                                </ActionIcon>
-                              </Tooltip>
+                              <ActionIcon
+                                variant="subtle"
+                                size="sm"
+                                color="var(--ink-3)"
+                                aria-label={t`Preview the import of ${folderName}`}
+                                data-tip={t`Preview the import`}
+                                onClick={() => setPreviewItems([itemFor(c, selected)])}
+                                disabled={doImport.isPending || (local && localTitle.trim() === '')}
+                              >
+                                <IconEye size={16} />
+                              </ActionIcon>
                             )}
                             {c.existingSeriesId === null && !c.looseFiles && (
-                              <Tooltip label={t`Ignore this folder`}>
-                                <ActionIcon
-                                  variant="subtle"
-                                  size="sm"
-                                  color="var(--ink-3)"
-                                  aria-label={t`Ignore ${folderName}`}
-                                  onClick={() => ignore(c.folderName)}
-                                  disabled={doImport.isPending || !!rowProgress}
-                                >
-                                  <IconEyeOff size={16} />
-                                </ActionIcon>
-                              </Tooltip>
+                              <ActionIcon
+                                variant="subtle"
+                                size="sm"
+                                color="var(--ink-3)"
+                                aria-label={t`Ignore ${folderName}`}
+                                data-tip={t`Ignore this folder`}
+                                onClick={() => ignore(c.folderName)}
+                                disabled={doImport.isPending || !!rowProgress}
+                              >
+                                <IconBan size={16} />
+                              </ActionIcon>
                             )}
                           </Group>
                         </Group>

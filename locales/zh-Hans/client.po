@@ -2485,6 +2485,10 @@ msgstr "{label} - 第 {pageNumber} 页"
 msgid "{label} ({key})"
 msgstr "{label}（{key}）"
 
+#: src/components/library/LibraryTable.tsx
+msgid "{label} (disabled)"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{label} already has a file. Compare the two before deciding: importing this archive links it alongside the existing one, it does not replace it. To swap them, delete the file you do not want first."
@@ -6039,6 +6043,7 @@ msgstr "规则 {number} 的操作"
 msgid "Actions"
 msgstr "操作"
 
+#: src/components/library/ArchivedList.tsx
 #: src/components/series/ArchivedSeriesCard.tsx
 #, fuzzy
 msgid "Actions for {displayTitle}"
@@ -10953,6 +10958,10 @@ msgstr "无法保存规则"
 msgid "Couldn't save the shortcuts"
 msgstr "无法保存快捷键"
 
+#: src/pages/ImportPage.tsx
+msgid "Couldn't scan the folder"
+msgstr ""
+
 #: src/components/import/ImportMatchFinder.tsx
 msgid "Couldn't search for that title"
 msgstr ""
@@ -11494,11 +11503,6 @@ msgstr ""
 msgid "Delete {deletingName}?"
 msgstr "删除 {deletingName}？"
 
-#: src/components/library/ArchivedList.tsx
-#, fuzzy
-msgid "Delete {displayTitle}"
-msgstr "删除 {displayTitle}"
-
 #: src/components/SeriesFilesSection.tsx
 #, fuzzy
 msgid "Delete {fileName}"
@@ -11562,11 +11566,6 @@ msgstr "删除文件"
 #, fuzzy
 msgid "Delete files"
 msgstr "删除文件"
-
-#: src/components/library/ArchivedList.tsx
-#, fuzzy
-msgid "Delete files for {displayTitle}"
-msgstr "删除 {displayTitle} 的文件"
 
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -21445,6 +21444,10 @@ msgstr "没有匹配项"
 msgid "Nothing matches these filters"
 msgstr "没有内容符合这些筛选条件"
 
+#: src/components/import/MihonReview.tsx
+msgid "Nothing matches this filter"
+msgstr ""
+
 #: src/components/rails/CustomRailSection.tsx
 msgid "Nothing matches this rail right now"
 msgstr ""
@@ -24248,7 +24251,6 @@ msgid "Read {nextChapterLabel}"
 msgstr "阅读 {nextChapterLabel}"
 
 #: src/components/library/ArchivedList.tsx
-#: src/components/series/ArchivedSeriesCard.tsx
 #, fuzzy
 msgid "Read {read} of {total}"
 msgstr "已读 {read}/{total}"
@@ -26408,6 +26410,7 @@ msgstr "重试次数"
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/home/AnimeResumeRail.tsx
+#: src/components/import/ManualImport.tsx
 #: src/components/import/MihonImport.tsx
 #: src/components/import/RecentImports.tsx
 #: src/components/ImportListsSection.tsx

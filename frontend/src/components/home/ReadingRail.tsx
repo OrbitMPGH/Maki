@@ -23,7 +23,7 @@ export const ReadingRail = memo(function ReadingRail({ items }: { items: HomeRea
       {items.map((item) => (
         <div
           key={item.chapterId}
-          className={item.coverAccent ? 'discover-rail-item reading-card has-accent' : 'discover-rail-item reading-card'}
+          className="discover-rail-item reading-card"
           style={item.coverAccent ? ({ '--series-accent': item.coverAccent } as CSSProperties) : undefined}
         >
           <ReadingCard item={item} />
@@ -93,10 +93,13 @@ export const ReadingCard = memo(function ReadingCard({ item, note }: { item: Hom
               )
             )}
           </div>
-          {resumePct !== null && (
+          {resumePct !== null ? (
             <div className="home-resume-bar" data-tip={t`Page ${pageNumber} of ${pageCount}`}>
               <div className="home-resume-fill" style={{ width: `${resumePct}%` }} />
             </div>
+          ) : (
+            // Holds the bar's height, so this card's pills line up with its neighbours'.
+            <div className="home-resume-bar" data-empty aria-hidden />
           )}
         </div>
       </div>

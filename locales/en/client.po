@@ -2064,6 +2064,10 @@ msgstr "{label} - page {pageNumber}"
 msgid "{label} ({key})"
 msgstr "{label} ({key})"
 
+#: src/components/library/LibraryTable.tsx
+msgid "{label} (disabled)"
+msgstr "{label} (disabled)"
+
 #: src/pages/HealthPage.tsx
 msgid "{label} already has a file. Compare the two before deciding: importing this archive links it alongside the existing one, it does not replace it. To swap them, delete the file you do not want first."
 msgstr "{label} already has a file. Compare the two before deciding: importing this archive links it alongside the existing one, it does not replace it. To swap them, delete the file you do not want first."
@@ -5078,6 +5082,7 @@ msgstr "Action for rule {number}"
 msgid "Actions"
 msgstr "Actions"
 
+#: src/components/library/ArchivedList.tsx
 #: src/components/series/ArchivedSeriesCard.tsx
 msgid "Actions for {displayTitle}"
 msgstr "Actions for {displayTitle}"
@@ -9183,6 +9188,10 @@ msgstr "Couldn't save the rule"
 msgid "Couldn't save the shortcuts"
 msgstr "Couldn't save the shortcuts"
 
+#: src/pages/ImportPage.tsx
+msgid "Couldn't scan the folder"
+msgstr "Couldn't scan the folder"
+
 #: src/components/import/ImportMatchFinder.tsx
 msgid "Couldn't search for that title"
 msgstr "Couldn't search for that title"
@@ -9628,10 +9637,6 @@ msgstr "Delete {deletingLabel}?"
 msgid "Delete {deletingName}?"
 msgstr "Delete {deletingName}?"
 
-#: src/components/library/ArchivedList.tsx
-msgid "Delete {displayTitle}"
-msgstr "Delete {displayTitle}"
-
 #: src/components/SeriesFilesSection.tsx
 msgid "Delete {fileName}"
 msgstr "Delete {fileName}"
@@ -9683,10 +9688,6 @@ msgstr "Delete file"
 #: src/pages/SeriesDetailPage.tsx
 msgid "Delete files"
 msgstr "Delete files"
-
-#: src/components/library/ArchivedList.tsx
-msgid "Delete files for {displayTitle}"
-msgstr "Delete files for {displayTitle}"
 
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -17802,6 +17803,10 @@ msgstr "Nothing matches"
 msgid "Nothing matches these filters"
 msgstr "Nothing matches these filters"
 
+#: src/components/import/MihonReview.tsx
+msgid "Nothing matches this filter"
+msgstr "Nothing matches this filter"
+
 #: src/components/rails/CustomRailSection.tsx
 msgid "Nothing matches this rail right now"
 msgstr "Nothing matches this rail right now"
@@ -20105,7 +20110,6 @@ msgid "Read {nextChapterLabel}"
 msgstr "Read {nextChapterLabel}"
 
 #: src/components/library/ArchivedList.tsx
-#: src/components/series/ArchivedSeriesCard.tsx
 msgid "Read {read} of {total}"
 msgstr "Read {read} of {total}"
 
@@ -21875,6 +21879,7 @@ msgstr "Retries"
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/home/AnimeResumeRail.tsx
+#: src/components/import/ManualImport.tsx
 #: src/components/import/MihonImport.tsx
 #: src/components/import/RecentImports.tsx
 #: src/components/ImportListsSection.tsx

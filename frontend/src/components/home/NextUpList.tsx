@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Skeleton, VisuallyHidden } from '@mantine/core'
 import { IconBookFilled } from '../../lib/icons'
@@ -79,10 +79,8 @@ const NextUpRow = memo(function NextUpRow({ item }: { item: HomeReadingItem }) {
   const lastRead = relativeTime(item.lastReadAt, 'narrow')
   const { seriesTitle, unreadChapters } = item
   const chapterLabel = serverChapterLabel(item.chapterLabel)
-  const style = item.coverAccent ? ({ '--series-accent': item.coverAccent } as CSSProperties) : undefined
-
   return (
-    <div className={item.coverAccent ? 'next-up-item has-accent' : 'next-up-item'} style={style}>
+    <div className="next-up-item">
       <Link
         to={`/read/${item.chapterId}`}
         className="next-up-row"

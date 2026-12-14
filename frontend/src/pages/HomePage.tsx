@@ -593,8 +593,10 @@ function ReadingErrorPrompt({ onRetry }: { onRetry: () => void }) {
 function StartReadingPrompt({ tracking }: { tracking: boolean }) {
   const { t } = useLingui()
   return (
-    <Box mt="xl">
+    <Box mt="md">
       <EmptyState
+        compact
+        mood="asleep"
         title={t`Nothing to pick up yet`}
         description={
           tracking ? undefined : (

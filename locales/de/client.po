@@ -2484,6 +2484,10 @@ msgstr "{label} - Seite {pageNumber}"
 msgid "{label} ({key})"
 msgstr "{label} ({key})"
 
+#: src/components/library/LibraryTable.tsx
+msgid "{label} (disabled)"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{label} already has a file. Compare the two before deciding: importing this archive links it alongside the existing one, it does not replace it. To swap them, delete the file you do not want first."
@@ -6148,6 +6152,7 @@ msgstr "Aktion für Regel {number}"
 msgid "Actions"
 msgstr "Aktionen"
 
+#: src/components/library/ArchivedList.tsx
 #: src/components/series/ArchivedSeriesCard.tsx
 #, fuzzy
 msgid "Actions for {displayTitle}"
@@ -11085,6 +11090,10 @@ msgstr "Regel konnte nicht gespeichert werden"
 msgid "Couldn't save the shortcuts"
 msgstr "Tastenkombinationen konnten nicht gespeichert werden"
 
+#: src/pages/ImportPage.tsx
+msgid "Couldn't scan the folder"
+msgstr ""
+
 #: src/components/import/ImportMatchFinder.tsx
 msgid "Couldn't search for that title"
 msgstr ""
@@ -11626,11 +11635,6 @@ msgstr ""
 msgid "Delete {deletingName}?"
 msgstr "{deletingName} löschen?"
 
-#: src/components/library/ArchivedList.tsx
-#, fuzzy
-msgid "Delete {displayTitle}"
-msgstr "{displayTitle} löschen"
-
 #: src/components/SeriesFilesSection.tsx
 #, fuzzy
 msgid "Delete {fileName}"
@@ -11694,11 +11698,6 @@ msgstr "Datei löschen"
 #, fuzzy
 msgid "Delete files"
 msgstr "Dateien löschen"
-
-#: src/components/library/ArchivedList.tsx
-#, fuzzy
-msgid "Delete files for {displayTitle}"
-msgstr "Dateien für {displayTitle} löschen"
 
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -21601,6 +21600,10 @@ msgstr "Nichts entspricht den Kriterien"
 msgid "Nothing matches these filters"
 msgstr "Nichts passt zu diesen Filtern"
 
+#: src/components/import/MihonReview.tsx
+msgid "Nothing matches this filter"
+msgstr ""
+
 #: src/components/rails/CustomRailSection.tsx
 msgid "Nothing matches this rail right now"
 msgstr ""
@@ -24405,7 +24408,6 @@ msgid "Read {nextChapterLabel}"
 msgstr "{nextChapterLabel} lesen"
 
 #: src/components/library/ArchivedList.tsx
-#: src/components/series/ArchivedSeriesCard.tsx
 #, fuzzy
 msgid "Read {read} of {total}"
 msgstr "{read} von {total} gelesen"
@@ -26566,6 +26568,7 @@ msgstr "Wiederholungen"
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/home/AnimeResumeRail.tsx
+#: src/components/import/ManualImport.tsx
 #: src/components/import/MihonImport.tsx
 #: src/components/import/RecentImports.tsx
 #: src/components/ImportListsSection.tsx
