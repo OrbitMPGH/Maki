@@ -576,6 +576,11 @@ msgstr ""
 msgid "{0, plural, one {# spoiler tag} other {# spoiler tags}}"
 msgstr "{0, plural, one {# etiqueta de spoiler} many {# etiquetas de spoiler} other {# etiquetas de spoiler}}"
 
+#. placeholder {0}: row.children
+#: src/components/TagBrowserModal.tsx
+msgid "{0, plural, one {# tag} other {# tags}}"
+msgstr ""
+
 #. placeholder {0}: sideInterests.length
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -6266,6 +6271,10 @@ msgstr "Añadir una franja aquí"
 msgid "Add a root folder first"
 msgstr "Añade primero una carpeta raíz"
 
+#: src/pages/RequestsPage.tsx
+msgid "Add a root folder first, in Settings under Library."
+msgstr ""
+
 #: src/components/SetupWizard.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -9547,6 +9556,7 @@ msgid "Choose a match"
 msgstr "Elige una coincidencia"
 
 #: src/pages/ImportPage.tsx
+#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Choose a root folder"
 msgstr "Elige una carpeta raíz"
@@ -10692,6 +10702,10 @@ msgstr "No se pudo aplicar la regla"
 msgid "Couldn't be measured"
 msgstr "No se pudo medir"
 
+#: src/components/SectionErrorBoundary.tsx
+msgid "Couldn't load {label}"
+msgstr ""
+
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 msgid "Couldn't load anime signals"
@@ -10877,7 +10891,6 @@ msgstr ""
 msgid "Couldn't load this rail"
 msgstr "No se pudo cargar esta sección"
 
-#: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
@@ -10899,6 +10912,10 @@ msgstr ""
 #, fuzzy
 msgid "Couldn't load this title"
 msgstr "No se pudo cargar este título"
+
+#: src/components/releases/UpcomingView.tsx
+msgid "Couldn't load upcoming releases"
+msgstr ""
 
 #: src/pages/stats/sections/HabitsSection.tsx
 msgid "Couldn't load your habits"
@@ -15508,6 +15525,10 @@ msgstr "Cómo se añadió"
 #, fuzzy
 msgid "How many"
 msgstr "Cuántos"
+
+#: src/components/releases/UpcomingView.tsx
+msgid "How many recent chapters came out inside their window"
+msgstr ""
 
 #: src/pages/discover/taste/TasteReach.tsx
 #, fuzzy
@@ -20572,6 +20593,7 @@ msgid "No results."
 msgstr "Sin resultados."
 
 #: src/pages/ImportPage.tsx
+#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "No root folders yet"
 msgstr "Todavía no hay carpetas raíz"
@@ -26553,7 +26575,6 @@ msgstr "Reintentos"
 #: src/components/pageconversion/SplitPreview.tsx
 #: src/components/QueueActions.tsx
 #: src/components/RatingImportModal.tsx
-#: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/settings/RecycleBinModal.tsx
@@ -28419,6 +28440,10 @@ msgstr "Series que Maki sigue revisando por si hay capítulos nuevos."
 #, fuzzy
 msgid "Series moved"
 msgstr "Serie movida"
+
+#: src/components/SetupWizard.tsx
+msgid "Series need a library folder to download into."
+msgstr ""
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy

@@ -209,7 +209,7 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
       )}
       <Menu position="bottom-end" withinPortal>
         <Menu.Target>
-          <ActionIcon variant="default" size="lg" aria-label={t`More queue actions`}>
+          <ActionIcon variant="default" size="input-sm" aria-label={t`More queue actions`}>
             <IconDots size={18} />
           </ActionIcon>
         </Menu.Target>

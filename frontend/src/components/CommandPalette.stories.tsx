@@ -204,3 +204,18 @@ export const ReboundKeysLeaveTypingAndButtonsAlone: Story = {
     await expect(body.queryByRole('combobox', { name: INPUT_NAME })).toBeNull()
   },
 }
+
+/** Once there is text, a clear button empties the field and hands focus back to it. */
+export const ClearsTheQuery: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Search/ }))
+    const body = within(canvasElement.ownerDocument.body)
+    const input = await body.findByRole('combobox', { name: INPUT_NAME })
+    await expect(body.queryByRole('button', { name: 'Clear search' })).toBeNull()
+    await userEvent.type(input, 'moon')
+    await userEvent.click(await body.findByRole('button', { name: 'Clear search' }))
+    await waitFor(() => expect(input).toHaveValue(''))
+    await waitFor(() => expect(input).toHaveFocus())
+    await waitFor(() => expect(body.getAllByRole('option')).toHaveLength(ALL_ITEMS.length + 1))
+  },
+}

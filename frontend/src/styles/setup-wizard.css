@@ -124,6 +124,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  margin: 0;
   font-size: var(--type-subhead);
   font-weight: var(--fw-semibold);
   color: var(--ink-hi);
@@ -145,6 +146,13 @@
   gap: 8px;
   padding: 10px 18px;
   border-top: 1px solid var(--hairline);
+}
+.setup-folder-note {
+  padding: 12px 18px 2px;
+}
+.setup-add-folder:first-child,
+.setup-folder-note + .setup-add-folder {
+  border-top: 0;
 }
 .setup-row-head {
   display: flex;
@@ -285,7 +293,7 @@
   flex-shrink: 0;
   width: 22px;
   height: 22px;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   background: var(--ok-soft);
   color: var(--ok);
 }

@@ -166,6 +166,8 @@ button.series-title:hover {
    Opacity carries the confidence so a guess never looks as solid as an announcement. */
 .upcoming-panel {
   overflow-x: auto;
+  /* Keyboard focus scrolls a bar clear of the sticky name column (at most 240px) rather than under it. */
+  scroll-padding-inline-start: 240px;
 }
 .upcoming-timeline {
   --upcoming-name: minmax(180px, 240px);
@@ -182,10 +184,24 @@ button.series-title:hover {
   top: 0;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  z-index: 1;
+  /* Above the sticky name cells of the rows scrolling under it. */
+  z-index: 3;
 }
 .upcoming-row + .upcoming-row {
   border-top: 1px solid var(--line-soft);
+}
+/* The names stay put while a narrow window scrolls the days under them. */
+.upcoming-timeline .upcoming-name-cell {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  align-self: stretch;
+  background: var(--surface);
+}
+.upcoming-head-skeleton {
+  display: grid;
+  gap: 14px;
+  padding: 9px 6px;
 }
 .upcoming-days,
 .upcoming-track {
@@ -333,6 +349,7 @@ button.series-title:hover {
     width: 100%;
   }
   .upcoming-line-text {
+    align-self: stretch;
     padding: 0 12px 10px;
   }
 }

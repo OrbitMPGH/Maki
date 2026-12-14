@@ -41,6 +41,8 @@ export const GridToList: Story = {
     await userEvent.click(await canvas.findByRole('radio', { name: 'List view' }))
     await waitFor(() => expect(args.onChange).toHaveBeenCalledWith('list'))
     await waitFor(() => expect(canvas.getByRole('radio', { name: 'List view' })).toBeChecked())
+    // As tall as a small input (36px) less the toggle's padding and border, not collapsed to the icon.
+    await waitFor(() => expect(canvas.getByRole('radio', { name: 'Grid view' }).getBoundingClientRect().height).toBe(30))
   },
 }
 

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Box, Button, Group, Title, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
+import { useLabel } from '../i18n-context'
 import {
   IconBookmarks,
   IconDeviceTv,
@@ -87,6 +88,7 @@ const LIBRARY_SECTIONS: HomeSectionKey[] = ['continue', 'recent']
 
 export default function HomePage({ separation = 'none' }: { separation?: HomeSeparation }) {
   const { t } = useLingui()
+  const renderLabel = useLabel()
   const {
     data: libraryKnown,
     error: seriesError,
@@ -474,8 +476,23 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
 
   const separatedBody = (() => {
     if (separation === 'none') return null
-    const rendered = visible.map((s) => ({ key: s.key, node: renderSection(s.key), library: inLibraryZone(s.key) }))
-    const plain = (r: (typeof rendered)[number]) => <SectionErrorBoundary key={r.key}>{r.node}</SectionErrorBoundary>
+    const labelOf = (key: HomeLayoutKey) =>
+      isRailKey(key)
+        ? homeRails?.find((r) => r.id === railIdOf(key))?.name
+        : HOME_SECTION_DEFS[key]
+          ? renderLabel(HOME_SECTION_DEFS[key].label)
+          : undefined
+    const rendered = visible.map((s) => ({
+      key: s.key,
+      label: labelOf(s.key),
+      node: renderSection(s.key),
+      library: inLibraryZone(s.key),
+    }))
+    const plain = (r: (typeof rendered)[number]) => (
+      <SectionErrorBoundary key={r.key} label={r.label}>
+        {r.node}
+      </SectionErrorBoundary>
+    )
     const catalogue = rendered.filter((r) => !r.library)
     return separation === 'tagged' ? (
       rendered.map((r) =>
@@ -483,7 +500,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
           plain(r)
         ) : (
           <SectionTagContext.Provider key={r.key} value={t`Not in your library`}>
-            <SectionErrorBoundary>{r.node}</SectionErrorBoundary>
+            <SectionErrorBoundary label={r.label}>{r.node}</SectionErrorBoundary>
           </SectionTagContext.Provider>
         ),
       )

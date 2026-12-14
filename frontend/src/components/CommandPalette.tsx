@@ -1,6 +1,6 @@
-import { Box, Group, Modal, ScrollArea, Stack, Text, TextInput } from '@mantine/core'
+import { Box, Group, Modal, ScrollArea, Stack, Text } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
-import { IconAdjustments, IconArchive, IconBell, IconBooks, IconPlus, IconSearch, IconSend } from '../lib/icons'
+import { IconAdjustments, IconArchive, IconBell, IconBooks, IconPlus, IconSend } from '../lib/icons'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
 import { DUR, EASE_CSS, pacedMs } from '../lib/motion'
@@ -18,6 +18,7 @@ import { seriesStatusVisual } from './ui/status'
 import { Thumb } from './ui/Thumb'
 import { EmptyState } from './ui/EmptyState'
 import { Note } from './ui/Note'
+import { SearchInput } from './ui/SearchInput'
 import { ListError, SkeletonRows, listState } from './ui/ListState'
 import type { SettingsTabKey } from '../pages/settings/registry'
 import type { NavItem } from '../nav'
@@ -112,6 +113,7 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
   const renderLabel = useLabel()
   const canAdd = can('AddSeries')
   const listRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const keyboardMoved = useRef(false)
   const listId = useId()
   const optionId = (i: number) => `${listId}-option-${i}`
@@ -429,11 +431,16 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
         attributes={{ content: { 'aria-label': t`Search` } }}
       >
         <Stack gap={0}>
-          <TextInput
+          <SearchInput
+            ref={inputRef}
             aria-label={t`Jump to a series, page or setting…`}
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.currentTarget.value)}
+            onClear={() => {
+              setQuery('')
+              inputRef.current?.focus()
+            }}
             onKeyDown={onKeyDown}
             placeholder={t`Jump to a series, page or setting…`}
             role="combobox"
@@ -441,7 +448,6 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
             aria-controls={listId}
             aria-autocomplete="list"
             aria-activedescendant={results.length > 0 ? optionId(selected) : undefined}
-            leftSection={<IconSearch size={16} />}
             variant="unstyled"
             size="lg"
             px="md"

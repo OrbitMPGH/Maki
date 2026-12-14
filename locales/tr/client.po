@@ -575,6 +575,11 @@ msgstr ""
 msgid "{0, plural, one {# spoiler tag} other {# spoiler tags}}"
 msgstr "{0, plural, one {# spoiler etiketi} other {# spoiler etiketi}}"
 
+#. placeholder {0}: row.children
+#: src/components/TagBrowserModal.tsx
+msgid "{0, plural, one {# tag} other {# tags}}"
+msgstr ""
+
 #. placeholder {0}: sideInterests.length
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -6265,6 +6270,10 @@ msgstr "Buraya bir raf ekle"
 msgid "Add a root folder first"
 msgstr "Önce bir kök klasör ekleyin"
 
+#: src/pages/RequestsPage.tsx
+msgid "Add a root folder first, in Settings under Library."
+msgstr ""
+
 #: src/components/SetupWizard.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -9546,6 +9555,7 @@ msgid "Choose a match"
 msgstr "Bir eşleşme seçin"
 
 #: src/pages/ImportPage.tsx
+#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Choose a root folder"
 msgstr "Kök klasör seçin"
@@ -10691,6 +10701,10 @@ msgstr "Kural uygulanamadı"
 msgid "Couldn't be measured"
 msgstr "Ölçülemedi"
 
+#: src/components/SectionErrorBoundary.tsx
+msgid "Couldn't load {label}"
+msgstr ""
+
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 msgid "Couldn't load anime signals"
@@ -10876,7 +10890,6 @@ msgstr ""
 msgid "Couldn't load this rail"
 msgstr "Bu bölümü yükleyemedik"
 
-#: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
@@ -10898,6 +10911,10 @@ msgstr ""
 #, fuzzy
 msgid "Couldn't load this title"
 msgstr "Bu eser yüklenemedi"
+
+#: src/components/releases/UpcomingView.tsx
+msgid "Couldn't load upcoming releases"
+msgstr ""
 
 #: src/pages/stats/sections/HabitsSection.tsx
 msgid "Couldn't load your habits"
@@ -15507,6 +15524,10 @@ msgstr "Nasıl eklendiği"
 #, fuzzy
 msgid "How many"
 msgstr "Kaç tane"
+
+#: src/components/releases/UpcomingView.tsx
+msgid "How many recent chapters came out inside their window"
+msgstr ""
 
 #: src/pages/discover/taste/TasteReach.tsx
 #, fuzzy
@@ -20571,6 +20592,7 @@ msgid "No results."
 msgstr "Sonuç yok."
 
 #: src/pages/ImportPage.tsx
+#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "No root folders yet"
 msgstr "Henüz kök klasör yok"
@@ -26552,7 +26574,6 @@ msgstr "Yeniden denemeler"
 #: src/components/pageconversion/SplitPreview.tsx
 #: src/components/QueueActions.tsx
 #: src/components/RatingImportModal.tsx
-#: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/settings/RecycleBinModal.tsx
@@ -28418,6 +28439,10 @@ msgstr "Maki'nin yeni bölümler için kontrol etmeye devam ettiği seriler."
 #, fuzzy
 msgid "Series moved"
 msgstr "Seri taşındı"
+
+#: src/components/SetupWizard.tsx
+msgid "Series need a library folder to download into."
+msgstr ""
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy

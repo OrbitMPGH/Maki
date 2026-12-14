@@ -168,6 +168,26 @@ export const NoRequestsAtAll: Story = {
 
 export const Loading: Story = {
   parameters: { msw: [http.get(api('/requests'), () => neverResolve())] },
+  play: async ({ canvasElement }) => {
+    // Each placeholder row holds a cover block and two text lines, like a loaded request.
+    await waitFor(() => expect(canvasElement.querySelectorAll('.requests-row')).toHaveLength(3))
+    await waitFor(() => expect(canvasElement.querySelectorAll('.requests-row .mantine-Skeleton-root')).toHaveLength(9))
+  },
+}
+
+/** Without a root folder the picker says so and approving stays off. */
+export const ApproveWithoutRootFolders: Story = {
+  parameters: { msw: [http.get(api('/rootfolder'), () => HttpResponse.json([]))] },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click((await canvas.findAllByRole('button', { name: /^Approve / }))[0])
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await body.findByRole('dialog', { name: 'Approve request' })
+    await waitFor(() =>
+      expect(within(dialog).getByRole('combobox', { name: 'Root folder' })).toHaveAttribute('placeholder', 'No root folders yet'),
+    )
+    await expect(await within(dialog).findByText('Add a root folder first, in Settings under Library.')).toBeVisible()
+    await expect(within(dialog).getByRole('button', { name: 'Approve and queue' })).toBeDisabled()
+  },
 }
 
 export const LoadFailed: Story = {
