@@ -22,12 +22,16 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('How you read', {}, { timeout: 8000 })).toBeVisible()
     await expect(await canvas.findByRole('heading', { level: 3, name: 'Found Family + Travel' })).toBeVisible()
     await expect(await canvas.findByText('The odd one out')).toBeVisible()
     await expect(await canvas.findByText('Outside your core')).toBeVisible()
     await expect(await canvas.findByText('From your own shelf')).toBeVisible()
+    // The lead poster drops its caption, so the link carries the title as its name.
+    const lead = canvasElement.querySelector<HTMLAnchorElement>('.taste-shelf-lead-cover a.cover-card')
+    await expect(lead).not.toBeNull()
+    await expect(lead!.getAttribute('aria-label')?.length ?? 0).toBeGreaterThan(0)
     await expect(await canvas.findByText("More than you'd expect")).toBeVisible()
     await expect(await canvas.findByText('How deep you go')).toBeVisible()
     await expect(await canvas.findByText('You collect these, but rarely open them')).toBeVisible()

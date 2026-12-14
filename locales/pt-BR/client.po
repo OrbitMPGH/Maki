@@ -4299,6 +4299,10 @@ msgstr "{total, plural, one {Pesquisar # fonte} many {Pesquisar # fontes} other 
 msgid "{total, plural, one {Show all # chapter} other {Show all # chapters}}"
 msgstr "{total, plural, one {Mostrar todo # capítulo} many {Mostrar todos os # capítulos} other {Mostrar todos os # capítulos}}"
 
+#: src/pages/HealthPage.tsx
+msgid "{total, plural, one {Show all # job} other {Show all # jobs}}"
+msgstr "{total, plural, one {Mostrar todo # trabalho} many {Mostrar todos os # trabalhos} other {Mostrar todos os # trabalhos}}"
+
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
 msgid "{total, plural, one {Show all #} other {Show all #}}"

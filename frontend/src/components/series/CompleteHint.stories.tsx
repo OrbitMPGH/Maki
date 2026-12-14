@@ -42,6 +42,11 @@ export const Phone: Story = {
     const action = await canvas.findByRole('button', { name: 'Mark completed' })
     const dismiss = await canvas.findByRole('button', { name: 'Not yet' })
     await expect(dismiss.parentElement).toBe(action.parentElement?.closest('.note-action'))
+    // Same row: the dismiss never drops below the action on its own.
+    const a = action.getBoundingClientRect()
+    const d = dismiss.getBoundingClientRect()
+    await expect(Math.abs((a.top + a.bottom) / 2 - (d.top + d.bottom) / 2)).toBeLessThanOrEqual(4)
+    await expect(d.left).toBeGreaterThan(a.left)
     const icon = canvasElement.querySelector('.note-icon')!.getBoundingClientRect()
     const body = canvasElement.querySelector('.note-body')!.getBoundingClientRect()
     await expect(icon.top).toBeGreaterThanOrEqual(body.top)

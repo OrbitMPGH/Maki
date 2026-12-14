@@ -3560,6 +3560,10 @@ msgstr "{total, plural, one {Search # source} other {Search # sources}}"
 msgid "{total, plural, one {Show all # chapter} other {Show all # chapters}}"
 msgstr "{total, plural, one {Show all # chapter} other {Show all # chapters}}"
 
+#: src/pages/HealthPage.tsx
+msgid "{total, plural, one {Show all # job} other {Show all # jobs}}"
+msgstr "{total, plural, one {Show all # job} other {Show all # jobs}}"
+
 #: src/pages/discover/AnimeSignalsSection.tsx
 msgid "{total, plural, one {Show all #} other {Show all #}}"
 msgstr "{total, plural, one {Show all #} other {Show all #}}"

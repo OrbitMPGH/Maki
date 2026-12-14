@@ -1349,6 +1349,12 @@
     bottom: 34px;
     right: 8px;
   }
+  /* The controls sit at the bottom here, so the band behind them does too. */
+  .rewind-stage::after {
+    inset: auto 0 0;
+    height: calc(96px + env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(0deg, rgba(11, 13, 18, 0.75), rgba(11, 13, 18, 0));
+  }
   .rewind-slide[data-wall] {
     bottom: 64px;
   }

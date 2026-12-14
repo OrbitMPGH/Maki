@@ -4034,8 +4034,15 @@ function ScheduledPanel() {
         count={jobs.length > 0 ? jobs.length : undefined}
         action={
           total > short.length && (
-            <Button size="compact-sm" variant="subtle" color="var(--ink-3)" onClick={() => setShowAll((v) => !v)}>
-              {/* The count sits beside the title, so the action does not repeat it and the title keeps its line on a phone. */}
+            <Button
+              size="compact-sm"
+              variant="subtle"
+              color="var(--ink-3)"
+              aria-expanded={showAll}
+              aria-label={showAll ? undefined : plural(total, { one: 'Show all # job', other: 'Show all # jobs' })}
+              onClick={() => setShowAll((v) => !v)}
+            >
+              {/* The count sits beside the title, so the visible label does not repeat it and the title keeps its line on a phone. */}
               {showAll ? <Trans>Show fewer</Trans> : <Trans>Show all</Trans>}
             </Button>
           )

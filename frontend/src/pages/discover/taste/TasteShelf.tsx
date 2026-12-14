@@ -13,13 +13,13 @@ import { coverSrcSet, smallCoverUrl } from '../../../lib/coverSrcSet'
  *  drops the title, since its heading sits beside it. */
 function ShelfCover({ pick, titled = true }: { pick: TasteShelfPick; titled?: boolean }) {
   return (
-    <Link to={`/series/${pick.seriesId}`} className="cover-card">
+    <Link to={`/series/${pick.seriesId}`} className="cover-card" aria-label={titled ? undefined : pick.title}>
       <div className="cover-poster">
         {pick.coverUrl ? (
           <img src={smallCoverUrl(pick.coverUrl)} srcSet={coverSrcSet(pick.coverUrl)} sizes="180px" alt="" loading="lazy" decoding="async" />
         ) : (
           <div className="cover-placeholder" aria-hidden>
-            {pick.title}
+            {titled && pick.title}
           </div>
         )}
         {titled && (

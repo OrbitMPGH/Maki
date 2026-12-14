@@ -87,6 +87,28 @@ export const AllLinked: Story = {
   },
 }
 
+/** Japanese names: a wide character takes about two columns, so the reserved end of the name still
+ *  fits its whole tail. */
+export const JapaneseNames: Story = {
+  parameters: {
+    msw: seriesMsw(
+      http.get(api('/series/:id/files'), () =>
+        HttpResponse.json(
+          filesFor(1, chaptersFor(1))
+            .filter((f) => f.status === 'linked')
+            .map((f, i) => ({ ...f, fileName: `よふかしのうた 第${i + 1}話.cbz`, relativePath: `よふかしのうた 第${i + 1}話.cbz` })),
+        ),
+      ),
+    ),
+  },
+  play: async ({ canvasElement, canvas }) => {
+    await canvas.findAllByText('Ch. 12')
+    const tails = [...canvasElement.querySelectorAll<HTMLElement>('.files-cell-name .mono-value-tail')]
+    await expect(tails.length).toBeGreaterThan(9)
+    for (const tail of tails) await expect(tail.scrollWidth).toBeLessThanOrEqual(tail.clientWidth)
+  },
+}
+
 /** A volume's chapters collapse into runs, so a long list never ends in a cut-off number. */
 export const VolumeChapterRuns: Story = {
   parameters: {

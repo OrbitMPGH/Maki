@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { api, failWith } from '../../.storybook/mocks/api'
+import { similarItems } from '../../.storybook/mocks/series/fixtures'
 import { seriesMsw } from '../../.storybook/mocks/series'
 import { uiSettings } from '../../.storybook/mocks/shared'
 import { SimilarSeriesSection } from './SimilarSeriesSection'
@@ -19,6 +20,37 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'More like this' })).toBeVisible()
+  },
+}
+
+/** A title the Related rail above already shows is not repeated here. */
+export const SkipsWhatRelatedShows: Story = {
+  parameters: {
+    msw: seriesMsw(http.get(api('/series/:id/related'), ({ params }) => HttpResponse.json(similarItems(Number(params.id)).slice(0, 1)))),
+  },
+  play: async ({ canvas }) => {
+    const [first, second] = similarItems(1)
+    await expect(await canvas.findByRole('heading', { name: 'More like this' })).toBeVisible()
+    await expect(await canvas.findAllByText(second.title)).not.toHaveLength(0)
+    await expect(canvas.queryByText(first.title)).toBeNull()
+  },
+}
+
+/** While Related loads, the rail waits, so a duplicate never shows and then vanishes. */
+export const WaitsForRelated: Story = {
+  parameters: {
+    msw: seriesMsw(
+      http.get(api('/series/:id/related'), async ({ params }) => {
+        await delay(800)
+        return HttpResponse.json(similarItems(Number(params.id)).slice(0, 1))
+      }),
+    ),
+  },
+  play: async ({ canvas }) => {
+    await new Promise((r) => setTimeout(r, 400))
+    await expect(canvas.queryByRole('heading', { name: 'More like this' })).toBeNull()
+    await expect(await canvas.findByRole('heading', { name: 'More like this' }, { timeout: 3000 })).toBeVisible()
+    await expect(canvas.queryByText(similarItems(1)[0].title)).toBeNull()
   },
 }
 

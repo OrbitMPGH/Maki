@@ -29,7 +29,7 @@ import { plural, t as now } from '@lingui/core/macro'
 import { useLabel } from '../i18n-context'
 import { isPdfFile } from '../lib/files'
 import { fileStatusVisual } from './ui/status'
-import { MonoValue, sharedPrefixLength, splitForTruncation } from './ui/MonoValue'
+import { MonoValue, sharedPrefixLength, splitForTruncation, textWidthCh } from './ui/MonoValue'
 import { Callout } from './ui/Callout'
 import { Panel } from './ui/Panel'
 import { useAuth } from '../auth/AuthProvider'
@@ -145,7 +145,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
   const fileNameTailCh = Math.max(
     0,
     ...(files ?? []).map((f) =>
-      sharedPrefix ? f.fileName.length - sharedPrefix : splitForTruncation(f.fileName)[1].length,
+      textWidthCh(sharedPrefix ? f.fileName.slice(sharedPrefix) : splitForTruncation(f.fileName)[1]),
     ),
   )
   // When most of the folder is gone it is one problem, not twenty: one banner says so.

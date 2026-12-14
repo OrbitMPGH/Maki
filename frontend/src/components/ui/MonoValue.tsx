@@ -95,6 +95,15 @@ function watchSize(el: Element, onResize: () => void) {
  * as a whole. `full` is what the tooltip shows and the button copies when the label is shorter, a
  * file name standing for its path. `minWidth` stops a table column collapsing to the tail.
  */
+/** Width of `text` in `ch` for a tail reserve: East Asian wide and full-width characters take about
+ *  two, so a Japanese tail like "第01巻.cbz" gets the room it needs instead of its string length. */
+const WIDE = /[\u1100-\u115F\u2E80-\u303E\u3041-\u33FF\u3400-\u4DBF\u4E00-\u9FFF\uA960-\uA97F\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6\u{1F300}-\u{1FAFF}\u{20000}-\u{3FFFD}]/u
+export function textWidthCh(text: string): number {
+  let ch = 0
+  for (const c of text) ch += WIDE.test(c) ? 2 : 1
+  return ch
+}
+
 export function MonoValue({
   value,
   full,
