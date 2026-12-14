@@ -55,7 +55,8 @@ export function DiscoverCohortColumns({
             key={group.key}
             group={group}
             genres={names[i]}
-            rows={cohortRows(group, byId).slice(0, ROWS)}
+            // The backend picks the rows by damped lift; shown by the share on screen so the column reads top-down.
+            rows={cohortRows(group, byId).slice(0, ROWS).sort((a, b) => b.share - a.share)}
             top={top}
             seriesIdFor={seriesIdFor}
             onOpen={onOpen}

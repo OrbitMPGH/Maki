@@ -15,3 +15,4 @@ Discover and the Taste tab read more evenly.
 - A narrow genres-and-tags editor keeps each tag's remove button on its row, and a rule's terms move under its type instead of being squeezed beside it.
 - Anime signals show the number of seasons under the title, so the title is not cut short for it.
 - The genre wall shows placeholder tiles while it loads.
+- Each group in Readers like you also finished lists its titles from most finished to least.
