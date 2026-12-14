@@ -617,9 +617,8 @@ msgstr "{0, plural, one {#× wiersz rozdziału} few {#× wiersze rozdziałów} m
 
 #. placeholder {0}: unsettled.length
 #: src/pages/HealthPage.tsx
-#, fuzzy
 msgid "{0, plural, one {Acknowledge} other {Acknowledge all #}}"
-msgstr "Potwierdź wszystkie"
+msgstr ""
 
 #. placeholder {0}: stats.sittings
 #: src/components/series/SeriesReadingPanel.tsx

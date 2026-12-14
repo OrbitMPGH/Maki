@@ -618,9 +618,8 @@ msgstr "{0, plural, other {#× 챕터 행}}"
 
 #. placeholder {0}: unsettled.length
 #: src/pages/HealthPage.tsx
-#, fuzzy
 msgid "{0, plural, one {Acknowledge} other {Acknowledge all #}}"
-msgstr "모두 확인"
+msgstr ""
 
 #. placeholder {0}: stats.sittings
 #: src/components/series/SeriesReadingPanel.tsx
