@@ -72,11 +72,6 @@ msgstr "{0, plural, one {{chapters} ch. in # day} other {{chapters} ch. in # day
 msgid "{0, plural, one {{chapters} ch. over # day} other {{chapters} ch. over # days}}"
 msgstr "{0, plural, one {{chapters} ch. over # day} other {{chapters} ch. over # days}}"
 
-#. placeholder {0}: item.total ?? 0
-#: src/pages/HealthPage.tsx
-msgid "{0, plural, one {{doneText} of # file searched} other {{doneText} of # files searched}}"
-msgstr "{0, plural, one {{doneText} of # file searched} other {{doneText} of # files searched}}"
-
 #. placeholder {0}: Number(proposalExpiryDays)
 #: src/pages/settings/DownloadCards.tsx
 msgid "{0, plural, one {{missingText} missing, {perRunText} a run, proposals kept # day} other {{missingText} missing, {perRunText} a run, proposals kept # days}}"
@@ -529,6 +524,11 @@ msgstr "{0, plural, one {# unsaved change} other {# unsaved changes}}"
 #: src/components/SourceMappingsSection.tsx
 msgid "{0, plural, one {#× chapter row} other {#× chapter rows}}"
 msgstr "{0, plural, one {#× chapter row} other {#× chapter rows}}"
+
+#. placeholder {0}: unsettled.length
+#: src/pages/HealthPage.tsx
+msgid "{0, plural, one {Acknowledge all #} other {Acknowledge all #}}"
+msgstr "{0, plural, one {Acknowledge all #} other {Acknowledge all #}}"
 
 #. placeholder {0}: stats.sittings
 #: src/components/series/SeriesReadingPanel.tsx
@@ -1638,6 +1638,11 @@ msgstr "{done} of {total}"
 #: src/components/import/MihonImport.tsx
 msgid "{done} of {total} matched before this stopped. Retry to carry on, or review what matched so far. The rest will show as not found, and you can match them by hand."
 msgstr "{done} of {total} matched before this stopped. Retry to carry on, or review what matched so far. The rest will show as not found, and you can match them by hand."
+
+#. placeholder {0}: item.total ?? 0
+#: src/pages/HealthPage.tsx
+msgid "{doneText} of {0, plural, one {# file searched} other {# files searched}}"
+msgstr "{doneText} of {0, plural, one {# file searched} other {# files searched}}"
 
 #: src/pages/HealthPage.tsx
 msgid "{doneText} of {totalText}"
@@ -5040,10 +5045,6 @@ msgstr "achievement, badge, level, xp, streak, goal, leaderboard, gamification, 
 #: src/pages/HealthPage.tsx
 msgid "Acknowledge"
 msgstr "Acknowledge"
-
-#: src/pages/HealthPage.tsx
-msgid "Acknowledge all"
-msgstr "Acknowledge all"
 
 #: src/pages/HealthPage.tsx
 msgid "Acknowledge all issues"
@@ -8927,6 +8928,10 @@ msgstr "Couldn't load the details for this title."
 msgid "Couldn't load the ignored folders"
 msgstr "Couldn't load the ignored folders"
 
+#: src/pages/HealthPage.tsx
+msgid "Couldn't load the image cache size"
+msgstr "Couldn't load the image cache size"
+
 #: src/components/series/CoverPicker.tsx
 msgid "Couldn't load the linked sources"
 msgstr "Couldn't load the linked sources"
@@ -8958,6 +8963,10 @@ msgstr "Couldn't load the preview"
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Couldn't load the priority order"
 msgstr "Couldn't load the priority order"
+
+#: src/components/ActivityButton.tsx
+msgid "Couldn't load the queue"
+msgstr "Couldn't load the queue"
 
 #: src/components/home/ContinueHeroViews.tsx
 msgid "Couldn't load the reading map"

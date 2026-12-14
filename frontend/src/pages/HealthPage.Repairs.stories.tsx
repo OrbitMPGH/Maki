@@ -313,6 +313,51 @@ export const HistoryTab: Story = {
   },
 }
 
+/**
+ * On a phone a long unbroken name wraps inside the row and the time goes under the message. A
+ * transition to Disabled reads as a word, not the wire value.
+ */
+export const HistoryOnPhone: Story = {
+  parameters: {
+    ...tab('history'),
+    viewport: { defaultViewport: 'mobile1' },
+    msw: [
+      http.get(api('/health/history'), () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: 11,
+              createdAt: new Date().toISOString(),
+              kind: 'transition',
+              status: 'error',
+              from: 'healthy',
+              message: 'The database names a migration this build does not know: 20261205093000_AddChapterFileConversionStateAndRetries',
+            },
+            {
+              id: 12,
+              createdAt: new Date().toISOString(),
+              kind: 'transition',
+              status: 'disabled',
+              from: 'healthy',
+              message: 'Scrobble sync is switched off',
+            },
+          ],
+          total: 2,
+        }),
+      ),
+    ],
+  },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas }) => {
+    const message = await canvas.findByText(/AddChapterFileConversionStateAndRetries/)
+    const row = message.closest('.health-history-row') as HTMLElement
+    await expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth)
+    const time = row.querySelector('.health-history-time') as HTMLElement
+    await expect(time.getBoundingClientRect().top).toBeGreaterThanOrEqual(message.getBoundingClientRect().bottom)
+    await expect(await canvas.findByText('Disabled')).toBeVisible()
+  },
+}
+
 export const HistoryEmpty: Story = {
   parameters: { ...tab('history'), msw: [http.get(api('/health/history'), () => HttpResponse.json(emptyList))] },
   play: async ({ canvas }) => {

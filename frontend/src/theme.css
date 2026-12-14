@@ -1017,6 +1017,16 @@ body {
   opacity: 1;
   visibility: visible;
 }
+/* A busy label whose text changes while it runs (a count) stacks a hidden copy of its widest form. */
+.pending-reserve {
+  display: inline-grid;
+}
+.pending-reserve > * {
+  grid-area: 1 / 1;
+}
+.pending-reserve > [aria-hidden] {
+  visibility: hidden;
+}
 @keyframes pending-dots {
   0%, 56%, 100% { background-position: 0 100%, 0.36em 100%, 0.72em 100%; }
   14% { background-position: 0 0, 0.36em 100%, 0.72em 100%; }
@@ -14206,7 +14216,7 @@ button.import-plan-folder-head:hover {
   position: relative;
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr) auto;
-  align-items: center;
+  align-items: start;
   gap: var(--mantine-spacing-sm) var(--mantine-spacing-md);
   padding: 8px var(--mantine-spacing-md);
 }
@@ -14215,7 +14225,8 @@ button.import-plan-folder-head:hover {
 .health-history-row[data-tone='danger'] { --tone: var(--danger); }
 .health-history-row[data-tone='info'] { --tone: var(--info); }
 /* The rail joining one day's entries runs behind the opaque icons, first icon to last, whatever
-   height a wrapped message gives its row. */
+   height a wrapped message gives its row. 22px is the icon's centre: the row's 8px padding plus
+   half the 28px icon. */
 .health-history-row::before {
   content: '';
   position: absolute;
@@ -14226,10 +14237,11 @@ button.import-plan-folder-head:hover {
   background: var(--border);
 }
 .health-history-row:first-child::before {
-  top: 50%;
+  top: 22px;
 }
 .health-history-row:last-child::before {
-  bottom: 50%;
+  bottom: auto;
+  height: 22px;
 }
 .health-history-row:only-child::before {
   display: none;
@@ -14272,6 +14284,19 @@ button.import-plan-folder-head:hover {
   font-size: var(--type-meta);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  /* On the message's first line rather than the icon's centre. */
+  padding-top: 2px;
+}
+/* On a phone the time goes under the message, so the message keeps the row's width. */
+@media (max-width: 600px) {
+  .health-history-row {
+    grid-template-columns: 28px minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .health-history-time {
+    grid-column: 2;
+    padding-top: 0;
+  }
 }
 
 

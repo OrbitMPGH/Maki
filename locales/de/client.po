@@ -84,12 +84,6 @@ msgstr "{0, plural, one {{chapters} Kap. in # Tag} other {{chapters} Kap. in # T
 msgid "{0, plural, one {{chapters} ch. over # day} other {{chapters} ch. over # days}}"
 msgstr "{0, plural, one {{chapters} Kap. über # Tag} other {{chapters} Kap. über # Tage}}"
 
-#. placeholder {0}: item.total ?? 0
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{0, plural, one {{doneText} of # file searched} other {{doneText} of # files searched}}"
-msgstr "{0, plural, one {{doneText} von # Datei durchsucht} other {{doneText} von # Dateien durchsucht}}"
-
 #. placeholder {0}: Number(proposalExpiryDays)
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -621,6 +615,11 @@ msgstr "{0, plural, one {# ungespeicherte Änderung} other {# ungespeicherte Än
 #, fuzzy
 msgid "{0, plural, one {#× chapter row} other {#× chapter rows}}"
 msgstr "{0, plural, one {#× Kapitelzeile} other {#× Kapitelzeilen}}"
+
+#. placeholder {0}: unsettled.length
+#: src/pages/HealthPage.tsx
+msgid "{0, plural, one {Acknowledge all #} other {Acknowledge all #}}"
+msgstr ""
 
 #. placeholder {0}: stats.sittings
 #: src/components/series/SeriesReadingPanel.tsx
@@ -1962,6 +1961,12 @@ msgstr "{done} von {total}"
 #, fuzzy
 msgid "{done} of {total} matched before this stopped. Retry to carry on, or review what matched so far. The rest will show as not found, and you can match them by hand."
 msgstr "{done} von {total} wurden zugeordnet, bevor es stoppte. Versuche es erneut, um fortzufahren, oder prüfe, was bisher zugeordnet wurde. Der Rest wird als nicht gefunden angezeigt, und du kannst ihn von Hand zuordnen."
+
+#. placeholder {0}: item.total ?? 0
+#: src/pages/HealthPage.tsx
+#, fuzzy
+msgid "{doneText} of {0, plural, one {# file searched} other {# files searched}}"
+msgstr "{0, plural, one {{doneText} von # Datei durchsucht} other {{doneText} von # Dateien durchsucht}}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -6103,11 +6108,6 @@ msgstr "Auszeichnung, Abzeichen, Level, XP, Streak, Ziel, Rangliste, Gamificatio
 #, fuzzy
 msgid "Acknowledge"
 msgstr "Bestätigen"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Acknowledge all"
-msgstr "Alle bestätigen"
 
 #: src/pages/HealthPage.tsx
 msgid "Acknowledge all issues"
@@ -10808,6 +10808,10 @@ msgstr "Die Details zu diesem Titel konnten nicht geladen werden."
 msgid "Couldn't load the ignored folders"
 msgstr ""
 
+#: src/pages/HealthPage.tsx
+msgid "Couldn't load the image cache size"
+msgstr ""
+
 #: src/components/series/CoverPicker.tsx
 msgid "Couldn't load the linked sources"
 msgstr ""
@@ -10838,6 +10842,10 @@ msgstr ""
 
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Couldn't load the priority order"
+msgstr ""
+
+#: src/components/ActivityButton.tsx
+msgid "Couldn't load the queue"
 msgstr ""
 
 #: src/components/home/ContinueHeroViews.tsx

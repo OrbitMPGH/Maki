@@ -84,12 +84,6 @@ msgstr "{0, plural, one {{chapters} cap. en # día} many {{chapters} cap. en # d
 msgid "{0, plural, one {{chapters} ch. over # day} other {{chapters} ch. over # days}}"
 msgstr "{0, plural, one {{chapters} cap. en más de # día} many {{chapters} cap. en más de # días} other {{chapters} cap. en más de # días}}"
 
-#. placeholder {0}: item.total ?? 0
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{0, plural, one {{doneText} of # file searched} other {{doneText} of # files searched}}"
-msgstr "{0, plural, one {{doneText} de # archivo buscado} many {{doneText} de # archivos buscados} other {{doneText} de # archivos buscados}}"
-
 #. placeholder {0}: Number(proposalExpiryDays)
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -621,6 +615,11 @@ msgstr "{0, plural, one {# cambio sin guardar} many {# cambios sin guardar} othe
 #, fuzzy
 msgid "{0, plural, one {#× chapter row} other {#× chapter rows}}"
 msgstr "{0, plural, one {#× fila de capítulos} many {#× filas de capítulos} other {#× filas de capítulos}}"
+
+#. placeholder {0}: unsettled.length
+#: src/pages/HealthPage.tsx
+msgid "{0, plural, one {Acknowledge all #} other {Acknowledge all #}}"
+msgstr ""
 
 #. placeholder {0}: stats.sittings
 #: src/components/series/SeriesReadingPanel.tsx
@@ -1963,6 +1962,12 @@ msgstr "{done} de {total}"
 #, fuzzy
 msgid "{done} of {total} matched before this stopped. Retry to carry on, or review what matched so far. The rest will show as not found, and you can match them by hand."
 msgstr "{done} de {total} vinculados antes de que se detuviera. Reintenta para continuar, o revisa lo vinculado hasta ahora. El resto aparecerá como no encontrado, y podrás vincularlos a mano."
+
+#. placeholder {0}: item.total ?? 0
+#: src/pages/HealthPage.tsx
+#, fuzzy
+msgid "{doneText} of {0, plural, one {# file searched} other {# files searched}}"
+msgstr "{0, plural, one {{doneText} de # archivo buscado} many {{doneText} de # archivos buscados} other {{doneText} de # archivos buscados}}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -6104,11 +6109,6 @@ msgstr "logros, insignia, nivel, xp, racha, objetivo, clasificación, gamificaci
 #, fuzzy
 msgid "Acknowledge"
 msgstr "Reconocer"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Acknowledge all"
-msgstr "Reconocer todo"
 
 #: src/pages/HealthPage.tsx
 msgid "Acknowledge all issues"
@@ -10810,6 +10810,10 @@ msgstr "No se pudieron cargar los detalles de este título."
 msgid "Couldn't load the ignored folders"
 msgstr ""
 
+#: src/pages/HealthPage.tsx
+msgid "Couldn't load the image cache size"
+msgstr ""
+
 #: src/components/series/CoverPicker.tsx
 msgid "Couldn't load the linked sources"
 msgstr ""
@@ -10840,6 +10844,10 @@ msgstr ""
 
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Couldn't load the priority order"
+msgstr ""
+
+#: src/components/ActivityButton.tsx
+msgid "Couldn't load the queue"
 msgstr ""
 
 #: src/components/home/ContinueHeroViews.tsx

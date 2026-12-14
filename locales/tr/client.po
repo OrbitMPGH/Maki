@@ -84,12 +84,6 @@ msgstr "{0, plural, one {{chapters} bl., # günde} other {{chapters} bl., # gün
 msgid "{0, plural, one {{chapters} ch. over # day} other {{chapters} ch. over # days}}"
 msgstr "{0, plural, one {{chapters} bl., # gün boyunca} other {{chapters} bl., # gün boyunca}}"
 
-#. placeholder {0}: item.total ?? 0
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{0, plural, one {{doneText} of # file searched} other {{doneText} of # files searched}}"
-msgstr "{0, plural, one {{doneText}, # dosya tarandı} other {{doneText}, # dosya tarandı}}"
-
 #. placeholder {0}: Number(proposalExpiryDays)
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -620,6 +614,11 @@ msgstr "{0, plural, one {# kaydedilmemiş değişiklik} other {# kaydedilmemiş 
 #, fuzzy
 msgid "{0, plural, one {#× chapter row} other {#× chapter rows}}"
 msgstr "{0, plural, one {#× bölüm satırı} other {#× bölüm satırı}}"
+
+#. placeholder {0}: unsettled.length
+#: src/pages/HealthPage.tsx
+msgid "{0, plural, one {Acknowledge all #} other {Acknowledge all #}}"
+msgstr ""
 
 #. placeholder {0}: stats.sittings
 #: src/components/series/SeriesReadingPanel.tsx
@@ -1962,6 +1961,12 @@ msgstr "{done} / {total}"
 #, fuzzy
 msgid "{done} of {total} matched before this stopped. Retry to carry on, or review what matched so far. The rest will show as not found, and you can match them by hand."
 msgstr "Durmadan önce {done} / {total} eşleşti. Devam etmek için yeniden deneyin ya da şimdiye kadar eşleşenleri gözden geçirin. Geri kalanlar bulunamadı olarak görünür ve bunları elle eşleştirebilirsiniz."
+
+#. placeholder {0}: item.total ?? 0
+#: src/pages/HealthPage.tsx
+#, fuzzy
+msgid "{doneText} of {0, plural, one {# file searched} other {# files searched}}"
+msgstr "{0, plural, one {{doneText}, # dosya tarandı} other {{doneText}, # dosya tarandı}}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -6103,11 +6108,6 @@ msgstr "başarım, rozet, seviye, xp, okuma zinciri, hedef, lider tablosu, oyunl
 #, fuzzy
 msgid "Acknowledge"
 msgstr "Onayla"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Acknowledge all"
-msgstr "Tümünü onayla"
 
 #: src/pages/HealthPage.tsx
 msgid "Acknowledge all issues"
@@ -10809,6 +10809,10 @@ msgstr "Bu eserin ayrıntıları yüklenemedi."
 msgid "Couldn't load the ignored folders"
 msgstr ""
 
+#: src/pages/HealthPage.tsx
+msgid "Couldn't load the image cache size"
+msgstr ""
+
 #: src/components/series/CoverPicker.tsx
 msgid "Couldn't load the linked sources"
 msgstr ""
@@ -10839,6 +10843,10 @@ msgstr ""
 
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Couldn't load the priority order"
+msgstr ""
+
+#: src/components/ActivityButton.tsx
+msgid "Couldn't load the queue"
 msgstr ""
 
 #: src/components/home/ContinueHeroViews.tsx

@@ -130,6 +130,13 @@
 .panel-table td.series-cell-indent {
   padding-inline-start: calc(var(--table-horizontal-spacing, var(--mantine-spacing-xs)) + 44px);
 }
+/* A queue row's time left, under the series title: the thumb's width plus the cell's gap. */
+.queue-eta {
+  padding-inline-start: 48px;
+}
+.queue-upgrade-phone {
+  display: none;
+}
 .series-cell-text {
   min-width: 0;
 }
@@ -371,6 +378,13 @@ button.series-title:hover {
   .activity-queue-table [data-priority='low'],
   .activity-history-table [data-priority='low'] {
     display: none;
+  }
+  .queue-upgrade-phone {
+    display: block;
+    margin-top: 2px;
+  }
+  .queue-eta {
+    padding-inline-start: 36px;
   }
   .activity-queue-table tbody td,
   .activity-history-table tbody td {

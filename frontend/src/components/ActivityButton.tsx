@@ -14,7 +14,7 @@ import { useSourceLabel } from '../sourceLabels'
 import { CountIndicator } from './ui/CountIndicator'
 import { isQueueActive, needsImportReview, queueStatusVisual } from './ui/status'
 import { MetaList } from './ui/MetaList'
-import { SkeletonRows } from './ui/ListState'
+import { ListError, SkeletonRows } from './ui/ListState'
 
 const WORKING = new Set(['FetchingPages', 'Downloading', 'Validating', 'Packaging', 'Importing'])
 const MAX_ROWS = 8
@@ -116,8 +116,10 @@ export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom
 
 /** Its own component so the queue page and pause state are only fetched while the dropdown is open. */
 function ActivityDropdown({ active, failed, onClose }: { active: number; failed: number; onClose: () => void }) {
+  const { t } = useLingui()
   const navigate = useNavigate()
-  const { data: queue, isPending } = useQueue()
+  const queueQuery = useQueue()
+  const { data: queue, isPending } = queueQuery
   const pause = useQueuePause().data
 
   const items = useMemo(() => {
@@ -153,12 +155,21 @@ function ActivityDropdown({ active, failed, onClose }: { active: number; failed:
           </VisuallyHidden>
           <SkeletonRows rows={3} height={52} gap={6} />
         </Box>
+      ) : queueQuery.isError && !queue ? (
+        <Box px="sm" pb="sm">
+          <ListError
+            title={t`Couldn't load the queue`}
+            error={queueQuery.error}
+            onRetry={queueQuery.refetch}
+            retrying={queueQuery.isFetching}
+          />
+        </Box>
       ) : shown.length === 0 ? (
         <Stack align="center" gap={6} px="sm" py="lg" className="activity-settled">
           {failed > 0 ? (
             <>
               <IconAlertOctagon size={22} color="var(--danger)" aria-hidden />
-              <Text size="xs" c="var(--ink-3)">
+              <Text size="xs" c="var(--danger)">
                 <Plural value={failed} one="# download failed" other="# downloads failed" />
               </Text>
             </>

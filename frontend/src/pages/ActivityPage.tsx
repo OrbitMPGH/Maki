@@ -406,6 +406,11 @@ const QueueRow = memo(function QueueRow({
   const rejectionText = q.upgrade ? upgradeRejectionText(renderLabel, q.upgrade) : null
   const statusTip = (failure || retryInfo || diskHoldText) && !rejectionText ? tooltipLabel : undefined
   const transitionText = q.upgrade ? upgradeTransitionLabel(renderLabel, sourceLabel, q.upgrade) : null
+  const upgradeBadge = q.upgrade && (isUpgradeOrigin || q.upgrade.force) && (
+    <Badge size="sm" variant="light" color="var(--info)">
+      {isUpgradeOrigin ? <Trans>Upgrade</Trans> : <Trans>Replace</Trans>}
+    </Badge>
+  )
 
   return (
     <Table.Tr
@@ -431,7 +436,7 @@ const QueueRow = memo(function QueueRow({
       <Table.Td>
         <QueueSeriesCell item={q} />
         {etaSeconds != null && etaSeconds > 0 && (
-          <Text size="xs" c="var(--ink-3)" className="series-cell-indent">
+          <Text size="xs" c="var(--ink-3)" className="queue-eta">
             {queueEtaText(etaSeconds)}
           </Text>
         )}
@@ -450,14 +455,10 @@ const QueueRow = memo(function QueueRow({
               <Text size="sm" c="var(--ink-3)">
                 {sourceLabel(q.sourceName)}
               </Text>
-              {q.upgrade && (isUpgradeOrigin || q.upgrade.force) && (
-                <Badge size="sm" variant="light" color="var(--info)">
-                  {isUpgradeOrigin ? <Trans>Upgrade</Trans> : <Trans>Replace</Trans>}
-                </Badge>
-              )}
+              {upgradeBadge}
             </Group>
             {transitionText && (
-              <Text size="xs" c="var(--ink-3)">
+              <Text size="xs" c="var(--ink-3)" lineClamp={1} data-tip={transitionText} tabIndex={0}>
                 {transitionText}
               </Text>
             )}
@@ -497,6 +498,8 @@ const QueueRow = memo(function QueueRow({
                 ? t`Waiting for disk space`
                 : renderLabel(visual.label))}
         </StatusDot>
+        {/* The source column is hidden on a phone; the badge is the one part of it a phone keeps. */}
+        {upgradeBadge && <span className="queue-upgrade-phone">{upgradeBadge}</span>}
         {(q.status === 'Failed' || q.status === 'Waiting') && failure && !rejectionText && (
           <Text size="xs" c="var(--ink-3)" lineClamp={2} maw={320}>
             {failure}
