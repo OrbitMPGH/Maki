@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Group, Modal } from '@mantine/core'
+import { Button, Group, Modal, Text } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { Trans } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
@@ -79,8 +79,9 @@ export function SaveActions({
   return (
     <>
       <Group gap="sm" justify="flex-end">
-        <Button variant="default" disabled={busy} onClick={() => request('save')}>
-          <Trans>Save only</Trans>
+        {/* With nothing to start, saving is the panel's one action. */}
+        <Button variant={value.format ? 'default' : 'filled'} disabled={busy || !changed} onClick={() => request('save')}>
+          {value.format ? <Trans>Save only</Trans> : <Trans>Save</Trans>}
         </Button>
         {value.format && (
           <Button loading={busy && asking === null} disabled={busy} onClick={() => request('start')}>
@@ -95,6 +96,12 @@ export function SaveActions({
         title={<ModalHeading title={<Trans>Pause the running pass?</Trans>} />}
         centered
       >
+        <Text size="sm">
+          <Trans>
+            Save and pause saves the new plan and leaves the pass paused until you resume it in Settings. Restart saves
+            it and runs the pass again under the new plan.
+          </Trans>
+        </Text>
         <ModalFooter>
           <Button variant="default" onClick={() => setAsking(null)}>
             <Trans>Cancel</Trans>

@@ -201,6 +201,7 @@ function SheetBody({
             </Button>
           </Group>
 
+          {samples.isLoading && <Skeleton className="pc-compare-skeleton" radius="md" aria-label={t`Loading the page`} />}
           {active && (
             <CompareView
               key={sampleKey(active)}
@@ -256,7 +257,7 @@ function SheetBody({
                 <Trans>Quality</Trans>
               </Text>
               <Group gap={6} wrap="nowrap" aria-live="polite">
-                <Text size="sm" fw={600} c="var(--brand)">
+                <Text size="sm" fw={600} c="var(--brand-fg)">
                   {t(STOP_LABELS[shown.stop])}
                 </Text>
                 {onRecommendedStop && (

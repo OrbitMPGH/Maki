@@ -1855,6 +1855,10 @@ msgstr "{currentStreak, plural, one {# günlük okuma zinciri} other {# günlük
 msgid "{currentStreak, plural, one {Current streak: # day} other {Current streak: # days}}"
 msgstr "{currentStreak, plural, one {Mevcut okuma zinciri: # gün} other {Mevcut okuma zinciri: # gün}}"
 
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "{cutsBelow, plural, one {# more cut below} other {# more cuts below}}"
+msgstr ""
+
 #: src/pages/stats/ActivityFeed.tsx
 #, fuzzy
 msgid "{cycles, plural, one {re-added #×} other {re-added #×}}"
@@ -11401,6 +11405,10 @@ msgstr "Özel bölüm"
 msgid "Custom source updated by its repository"
 msgstr "Özel kaynak, deposu tarafından güncellendi"
 
+#: src/pages/PageConversionWizardPage.tsx
+msgid "Custom targets are set for files no rule covers; picking a place replaces them."
+msgstr ""
+
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
 msgid "Cutoff"
@@ -17675,6 +17683,7 @@ msgid "Loading search by meaning, title matches for now"
 msgstr "Anlama göre arama yükleniyor, şimdilik yalnızca başlık eşleşmeleri"
 
 #: src/components/pageconversion/CompareView.tsx
+#: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
 msgid "Loading the page"
 msgstr "Sayfa yükleniyor"
@@ -27187,6 +27196,7 @@ msgstr "Bağlı her kaynaktan birkaç sayfa örnekler."
 #: src/components/EditChaptersModal.tsx
 #: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/SaveActions.tsx
 #: src/components/rails/CustomRailEditor.tsx
 #: src/components/ScanlationGroupsModal.tsx
 #: src/components/series/EditMetadataModal.tsx
@@ -27224,6 +27234,10 @@ msgstr "Her serinin kitaplık klasörüne bir cover.jpg kaydet"
 #, fuzzy
 msgid "Save and pause"
 msgstr "Kaydet ve duraklat"
+
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Save and pause saves the new plan and leaves the pass paused until you resume it in Settings. Restart saves it and runs the pass again under the new plan."
+msgstr ""
 
 #: src/components/pageconversion/SaveActions.tsx
 #, fuzzy
@@ -31166,11 +31180,6 @@ msgstr "Tahmin başarısız oldu"
 
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
-msgid "The estimate failed on this server. Try again, or check the log."
-msgstr "Tahmin bu sunucuda başarısız oldu. Yeniden deneyin ya da günlüğe bakın."
-
-#: src/components/pageconversion/PlanEstimate.tsx
-#, fuzzy
 msgid "The estimate was cancelled"
 msgstr "Tahmin iptal edildi"
 
@@ -31707,6 +31716,10 @@ msgstr "Sunucu şimdi indiriyor. Bu sayfa bittiğinde Maki'yi kendiliğinden aç
 #, fuzzy
 msgid "The server keeps working through every page of the open chapter, not only the next few, so fast stretches don't catch up with it. Pages left when you leave the chapter are cancelled."
 msgstr "Sunucu, açık bölümün yalnızca birkaç sonrakisini değil, her sayfasını işlemeye devam eder; böylece hızlı bölümler onu yakalayamaz. Bölümden çıktığınızda kalan sayfalar iptal edilir."
+
+#: src/components/pageconversion/PlanEstimate.tsx
+msgid "The server log says why."
+msgstr ""
 
 #: src/api/client.ts
 #: src/api/reader.ts

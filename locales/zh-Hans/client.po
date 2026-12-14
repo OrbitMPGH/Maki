@@ -1856,6 +1856,10 @@ msgstr "{currentStreak, plural, other {连续 # 天}}"
 msgid "{currentStreak, plural, one {Current streak: # day} other {Current streak: # days}}"
 msgstr "{currentStreak, plural, other {当前连续记录：# 天}}"
 
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "{cutsBelow, plural, one {# more cut below} other {# more cuts below}}"
+msgstr ""
+
 #: src/pages/stats/ActivityFeed.tsx
 #, fuzzy
 msgid "{cycles, plural, one {re-added #×} other {re-added #×}}"
@@ -11268,6 +11272,10 @@ msgstr "自定义推荐栏"
 msgid "Custom source updated by its repository"
 msgstr "自定义来源已由其仓库更新"
 
+#: src/pages/PageConversionWizardPage.tsx
+msgid "Custom targets are set for files no rule covers; picking a place replaces them."
+msgstr ""
+
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
 msgid "Cutoff"
@@ -17525,6 +17533,7 @@ msgid "Loading search by meaning, title matches for now"
 msgstr "正在加载按含义搜索，目前仅按标题匹配"
 
 #: src/components/pageconversion/CompareView.tsx
+#: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
 msgid "Loading the page"
 msgstr "正在加载页面"
@@ -27021,6 +27030,7 @@ msgstr "从每个已关联的来源抽取几页作为样本。"
 #: src/components/EditChaptersModal.tsx
 #: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/SaveActions.tsx
 #: src/components/rails/CustomRailEditor.tsx
 #: src/components/ScanlationGroupsModal.tsx
 #: src/components/series/EditMetadataModal.tsx
@@ -27058,6 +27068,10 @@ msgstr "将 cover.jpg 保存到每个系列的资料库文件夹"
 #, fuzzy
 msgid "Save and pause"
 msgstr "保存并暂停"
+
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Save and pause saves the new plan and leaves the pass paused until you resume it in Settings. Restart saves it and runs the pass again under the new plan."
+msgstr ""
 
 #: src/components/pageconversion/SaveActions.tsx
 #, fuzzy
@@ -30974,11 +30988,6 @@ msgstr "估算失败"
 
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
-msgid "The estimate failed on this server. Try again, or check the log."
-msgstr "此服务器上的估算失败。请重试，或查看日志。"
-
-#: src/components/pageconversion/PlanEstimate.tsx
-#, fuzzy
 msgid "The estimate was cancelled"
 msgstr "估算已取消"
 
@@ -31505,6 +31514,10 @@ msgstr "服务器正在下载。完成后，此页面会自动打开 Maki。"
 #, fuzzy
 msgid "The server keeps working through every page of the open chapter, not only the next few, so fast stretches don't catch up with it. Pages left when you leave the chapter are cancelled."
 msgstr "服务器会处理已打开章节的每一页，而不只是接下来几页，因此快速翻阅时不会追不上它。离开章节时仍未处理的页面会被取消。"
+
+#: src/components/pageconversion/PlanEstimate.tsx
+msgid "The server log says why."
+msgstr ""
 
 #: src/api/client.ts
 #: src/api/reader.ts

@@ -227,11 +227,14 @@ export const SaveOnly: Story = {
   parameters: { msw: settingsMsw(recordSave) },
   play: async ({ canvas, canvasElement, userEvent }) => {
     saved = null
+    // Nothing to save until the plan differs from the saved one.
+    await expect(await canvas.findByRole('button', { name: 'Save only' })).toBeDisabled()
     await userEvent.click(await canvas.findByRole('button', { name: chipName('Colour pages, Everything else') }))
     const dialog = within(await body(canvasElement).findByRole('dialog'))
     await userEvent.click(dialog.getByRole('radio', { name: /^AVIF/ }))
     await userEvent.click(dialog.getByRole('button', { name: 'Done' }))
 
+    await expect(canvas.getByRole('button', { name: 'Save only' })).toBeEnabled()
     await userEvent.click(canvas.getByRole('button', { name: 'Save only' }))
     await expect(await body(canvasElement).findByText('Saved')).toBeVisible()
     expect(saved!.settings).toMatchObject({ format: 'webp', stop: 'balanced', colourFormat: 'avif', colourStop: 'balanced' })
@@ -293,8 +296,10 @@ export const ConversionOff: Story = {
     await expect(canvas.queryByRole('table', { name: 'Conversion plan' })).toBeNull()
     await expect(canvas.getByText('Conversion is off. Files converted earlier stay as they are.')).toBeVisible()
     await expect(canvas.queryByRole('button', { name: 'Save and start' })).toBeNull()
+    // With nothing to start beside it, the button just saves.
+    await expect(canvas.queryByRole('button', { name: 'Save only' })).toBeNull()
 
-    await userEvent.click(canvas.getByRole('button', { name: 'Save only' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Save' }))
     await expect(await body(canvasElement).findByText('Saved')).toBeVisible()
     expect(saved!.settings.format).toBeNull()
   },
@@ -315,6 +320,22 @@ export const SaveWhilePassRunsAsksFirst: Story = {
     const dialog = within(await body(canvasElement).findByRole('dialog', { name: 'Pause the running pass?' }))
     await userEvent.click(dialog.getByRole('button', { name: 'Restart' }))
     await waitFor(() => expect(starts).toBe(1))
+  },
+}
+
+/** The question says what each of its answers does to the running pass. */
+export const PauseQuestionExplainsTheChoices: Story = {
+  parameters: { msw: settingsMsw(http.get(api('/pageconversion'), () => HttpResponse.json(pageConversionRunning))) },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: chipName('Black-and-white pages, Everything else') }))
+    const sheet = within(await body(canvasElement).findByRole('dialog'))
+    await userEvent.click(sheet.getByRole('radio', { name: 'WebP' }))
+    await userEvent.click(sheet.getByRole('button', { name: 'Done' }))
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Save only' }))
+    const dialog = within(await body(canvasElement).findByRole('dialog', { name: 'Pause the running pass?' }))
+    await expect(dialog.getByText(/^Save and pause saves the new plan and leaves the pass paused until you resume it in Settings\./)).toBeVisible()
+    await expect(dialog.getByText(/Restart saves it and runs the pass again under the new plan\.$/)).toBeVisible()
   },
 }
 
@@ -426,18 +447,31 @@ export const RulesFailToLoad: Story = {
   },
 }
 
-/** The page's own status failing used to leave the skeleton up for good. */
+let statusAsked = 0
+
+/** The page's own status failing used to leave the skeleton up for good. Retry asks again and shows the plan. */
 export const StatusFailsToLoad: Story = {
   parameters: {
     msw: settingsMsw(
-      http.get(api('/pageconversion'), () => HttpResponse.json({ error: 'Page conversion is unavailable' }, { status: 500 })),
+      http.get(api('/pageconversion'), () => {
+        statusAsked += 1
+        return statusAsked === 1
+          ? HttpResponse.json({ error: 'Page conversion is unavailable' }, { status: 500 })
+          : HttpResponse.json(pageConversionIdle)
+      }),
     ),
   },
-  play: async ({ canvas }) => {
+  beforeEach: () => {
+    statusAsked = 0
+  },
+  play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText("Couldn't load page conversion")).toBeVisible()
-    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
     await pastTheClaimWindow()
     await expect(toastsSaying('Page conversion is unavailable')).toHaveLength(0)
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Retry' }))
+    await expect(await canvas.findByRole('table', { name: 'Conversion plan' })).toBeVisible()
+    expect(statusAsked).toBe(2)
   },
 }
 
@@ -465,5 +499,28 @@ export const SlowCounts: Story = {
   },
   play: async ({ canvas }) => {
     await expect((await canvas.findAllByText('Counting files')).length).toBeGreaterThan(0)
+  },
+}
+
+/** Targets set by hand match no place, so no card is picked and the line under the cards says so. */
+export const CustomTargets: Story = {
+  parameters: { msw: settingsMsw(settingsHandler(colourAvif)) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Custom targets are set for files no rule covers; picking a place replaces them.')).toBeVisible()
+    for (const name of [/^Only in Maki/, /^Also in apps like Mihon/, /^Also in KOReader/]) {
+      await expect(canvas.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'false')
+    }
+    await expect(canvas.queryByText('Sets the targets for files no rule covers.')).toBeNull()
+  },
+}
+
+/** While the row's pages are found, the sheet holds the compare view's height so nothing jumps when they arrive. */
+export const SheetHoldsTheCompareHeight: Story = {
+  parameters: { msw: settingsMsw(http.post(api('/pageconversion/samples/row'), () => new Promise<never>(() => {}))) },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: chipName('Black-and-white pages, Everything else') }))
+    const dialog = within(await body(canvasElement).findByRole('dialog'))
+    const held = await dialog.findByLabelText('Loading the page')
+    expect(held.getBoundingClientRect().height).toBeGreaterThanOrEqual(320)
   },
 }

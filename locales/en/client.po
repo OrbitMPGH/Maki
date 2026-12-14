@@ -1551,6 +1551,10 @@ msgstr "{currentStreak, plural, one {#-day streak} other {#-day streak}}"
 msgid "{currentStreak, plural, one {Current streak: # day} other {Current streak: # days}}"
 msgstr "{currentStreak, plural, one {Current streak: # day} other {Current streak: # days}}"
 
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "{cutsBelow, plural, one {# more cut below} other {# more cuts below}}"
+msgstr "{cutsBelow, plural, one {# more cut below} other {# more cuts below}}"
+
 #: src/pages/stats/ActivityFeed.tsx
 msgid "{cycles, plural, one {re-added #×} other {re-added #×}}"
 msgstr "{cycles, plural, one {re-added #×} other {re-added #×}}"
@@ -9446,6 +9450,10 @@ msgstr "Custom rail"
 msgid "Custom source updated by its repository"
 msgstr "Custom source updated by its repository"
 
+#: src/pages/PageConversionWizardPage.tsx
+msgid "Custom targets are set for files no rule covers; picking a place replaces them."
+msgstr "Custom targets are set for files no rule covers; picking a place replaces them."
+
 #: src/components/settings/UpgradeProfilesSection.tsx
 msgid "Cutoff"
 msgstr "Cutoff"
@@ -14577,6 +14585,7 @@ msgid "Loading search by meaning, title matches for now"
 msgstr "Loading search by meaning, title matches for now"
 
 #: src/components/pageconversion/CompareView.tsx
+#: src/components/pageconversion/TargetSheet.tsx
 msgid "Loading the page"
 msgstr "Loading the page"
 
@@ -22391,6 +22400,7 @@ msgstr "Samples a few pages from every linked source."
 #: src/components/EditChaptersModal.tsx
 #: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/SaveActions.tsx
 #: src/components/rails/CustomRailEditor.tsx
 #: src/components/ScanlationGroupsModal.tsx
 #: src/components/series/EditMetadataModal.tsx
@@ -22423,6 +22433,10 @@ msgstr "Save a cover.jpg into each series' library folder"
 #: src/components/pageconversion/SaveActions.tsx
 msgid "Save and pause"
 msgstr "Save and pause"
+
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Save and pause saves the new plan and leaves the pass paused until you resume it in Settings. Restart saves it and runs the pass again under the new plan."
+msgstr "Save and pause saves the new plan and leaves the pass paused until you resume it in Settings. Restart saves it and runs the pass again under the new plan."
 
 #: src/components/pageconversion/SaveActions.tsx
 msgid "Save and start"
@@ -25649,10 +25663,6 @@ msgid "The estimate failed"
 msgstr "The estimate failed"
 
 #: src/components/pageconversion/PlanEstimate.tsx
-msgid "The estimate failed on this server. Try again, or check the log."
-msgstr "The estimate failed on this server. Try again, or check the log."
-
-#: src/components/pageconversion/PlanEstimate.tsx
 msgid "The estimate was cancelled"
 msgstr "The estimate was cancelled"
 
@@ -26089,6 +26099,10 @@ msgstr "The server is downloading it now. This page opens Maki by itself when it
 #: src/components/settings/ReadingProfilesSection.tsx
 msgid "The server keeps working through every page of the open chapter, not only the next few, so fast stretches don't catch up with it. Pages left when you leave the chapter are cancelled."
 msgstr "The server keeps working through every page of the open chapter, not only the next few, so fast stretches don't catch up with it. Pages left when you leave the chapter are cancelled."
+
+#: src/components/pageconversion/PlanEstimate.tsx
+msgid "The server log says why."
+msgstr "The server log says why."
 
 #: src/api/client.ts
 #: src/api/reader.ts

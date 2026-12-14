@@ -25,6 +25,22 @@ export const CutsInTheGutters: Story = {
   },
 }
 
+/** The strip is taller than its view, so a line under it counts the cuts still out of sight. */
+export const CutsBelowTheFold: Story = {
+  play: async ({ canvas }) => {
+    const strip = await canvas.findByRole('group', { name: 'Tallest page with its cuts' })
+    await expect(await canvas.findByText('3 more cuts below')).toBeVisible()
+
+    strip.scrollTop = 1000
+    strip.dispatchEvent(new Event('scroll'))
+    await expect(await canvas.findByText('2 more cuts below')).toBeVisible()
+
+    strip.scrollTop = strip.scrollHeight
+    strip.dispatchEvent(new Event('scroll'))
+    await waitFor(() => expect(canvas.getByText(/more cuts? below/)).not.toBeVisible())
+  },
+}
+
 export const OneCutAtTheMaximum: Story = {
   args: { height: 13000 },
   play: async ({ canvas }) => {

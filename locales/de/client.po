@@ -1855,6 +1855,10 @@ msgstr "{currentStreak, plural, one {#-Tage-Streak} other {#-Tage-Streak}}"
 msgid "{currentStreak, plural, one {Current streak: # day} other {Current streak: # days}}"
 msgstr "{currentStreak, plural, one {Aktueller Streak: # Tag} other {Aktueller Streak: # Tage}}"
 
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "{cutsBelow, plural, one {# more cut below} other {# more cuts below}}"
+msgstr ""
+
 #: src/pages/stats/ActivityFeed.tsx
 #, fuzzy
 msgid "{cycles, plural, one {re-added #×} other {re-added #×}}"
@@ -11400,6 +11404,10 @@ msgstr "Eigene Rail"
 msgid "Custom source updated by its repository"
 msgstr "Eigene Quelle durch ihr Repository aktualisiert"
 
+#: src/pages/PageConversionWizardPage.tsx
+msgid "Custom targets are set for files no rule covers; picking a place replaces them."
+msgstr ""
+
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
 msgid "Cutoff"
@@ -17674,6 +17682,7 @@ msgid "Loading search by meaning, title matches for now"
 msgstr "Suche nach Bedeutung wird geladen, vorerst nur Titeltreffer"
 
 #: src/components/pageconversion/CompareView.tsx
+#: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
 msgid "Loading the page"
 msgstr "Seite wird geladen"
@@ -27186,6 +27195,7 @@ msgstr "Prüft ein paar Seiten aus jeder verknüpften Quelle."
 #: src/components/EditChaptersModal.tsx
 #: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/SaveActions.tsx
 #: src/components/rails/CustomRailEditor.tsx
 #: src/components/ScanlationGroupsModal.tsx
 #: src/components/series/EditMetadataModal.tsx
@@ -27223,6 +27233,10 @@ msgstr "Eine cover.jpg in jedem Serienordner der Bibliothek speichern"
 #, fuzzy
 msgid "Save and pause"
 msgstr "Speichern und pausieren"
+
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Save and pause saves the new plan and leaves the pass paused until you resume it in Settings. Restart saves it and runs the pass again under the new plan."
+msgstr ""
 
 #: src/components/pageconversion/SaveActions.tsx
 #, fuzzy
@@ -31165,11 +31179,6 @@ msgstr "Die Schätzung ist fehlgeschlagen"
 
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
-msgid "The estimate failed on this server. Try again, or check the log."
-msgstr "Die Schätzung ist auf diesem Server fehlgeschlagen. Versuche es erneut oder sieh im Log nach."
-
-#: src/components/pageconversion/PlanEstimate.tsx
-#, fuzzy
 msgid "The estimate was cancelled"
 msgstr "Die Schätzung wurde abgebrochen"
 
@@ -31706,6 +31715,10 @@ msgstr "Der Server lädt sie gerade herunter. Diese Seite öffnet Maki automatis
 #, fuzzy
 msgid "The server keeps working through every page of the open chapter, not only the next few, so fast stretches don't catch up with it. Pages left when you leave the chapter are cancelled."
 msgstr "Der Server arbeitet alle Seiten des geöffneten Kapitels ab, nicht nur die nächsten paar, damit schnelle Abschnitte ihn nicht überholen. Seiten, die beim Verlassen des Kapitels noch offen sind, werden abgebrochen."
+
+#: src/components/pageconversion/PlanEstimate.tsx
+msgid "The server log says why."
+msgstr ""
 
 #: src/api/client.ts
 #: src/api/reader.ts

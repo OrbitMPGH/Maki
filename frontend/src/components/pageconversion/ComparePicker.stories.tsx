@@ -3,6 +3,7 @@ import { expect, fn, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { api, failWith } from '../../../.storybook/mocks/api'
+import { chaptersFor } from '../../../.storybook/mocks/series/fixtures'
 import { ComparePicker } from './ComparePicker'
 
 const series = [
@@ -61,5 +62,29 @@ export const SeriesFailToLoad: Story = {
   play: async ({ canvasElement }) => {
     const modal = await modalOf(canvasElement)
     await expect(await modal.findByText("Couldn't load your series")).toBeVisible()
+  },
+}
+
+/** Clearing the page number leaves the field empty, with the suggested page as its placeholder. */
+export const ClearedPageStaysEmpty: Story = {
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/series'), () => HttpResponse.json(series)),
+      http.get(api('/chapter'), () => HttpResponse.json(chaptersFor(1, { limit: 3, trailingMissing: 0 }))),
+    ),
+  },
+  play: async ({ canvasElement, userEvent }) => {
+    const modal = await modalOf(canvasElement)
+    await userEvent.click(await modal.findByRole('button', { name: 'Starlit Ferry' }))
+    await userEvent.click(await modal.findByRole('button', { name: /Ch\. ?1\b/ }))
+    const page = await modal.findByRole('textbox', { name: 'Page' })
+    await expect(page).toHaveValue('')
+    await expect(page).toHaveAttribute('placeholder', '12')
+
+    await userEvent.type(page, '5')
+    await expect(page).toHaveValue('5')
+    await userEvent.clear(page)
+    await expect(page).toHaveValue('')
+    await expect(modal.getByRole('button', { name: 'Compare this page' })).toBeEnabled()
   },
 }

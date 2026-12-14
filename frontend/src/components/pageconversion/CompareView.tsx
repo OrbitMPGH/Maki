@@ -121,7 +121,7 @@ export function CompareView({
   }
 
   if (!originalUrl) {
-    return <Skeleton height={360} radius="md" aria-label={t`Loading the page`} />
+    return <Skeleton className="pc-compare-skeleton" radius="md" aria-label={t`Loading the page`} />
   }
 
   return (
