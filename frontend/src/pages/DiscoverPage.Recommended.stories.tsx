@@ -182,7 +182,9 @@ export const YourTasteEmpty: Story = {
 export const RecommendedDensityMenu: Story = {
   parameters: { router: route('/discover/recommended') },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'More options' }))
+    // Nothing to edit off Browse, so Density has its own button and there is no "..." menu.
+    await userEvent.click(await canvas.findByRole('button', { name: 'Density' }))
+    await expect(canvas.queryByRole('button', { name: 'More options' })).toBeNull()
     const body = within(canvasElement.ownerDocument.body)
     await expect(await body.findByRole('menuitem', { name: 'Compact' })).toBeVisible()
     await expect(body.queryByRole('menuitem', { name: 'Edit layout' })).toBeNull()

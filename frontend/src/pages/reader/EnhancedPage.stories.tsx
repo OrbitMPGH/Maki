@@ -2,6 +2,8 @@ import '../../styles/reader.css'
 import { useEffect, useMemo, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor } from 'storybook/test'
+import { delay, http, HttpResponse } from 'msw'
+import { api } from '../../../.storybook/mocks/api'
 import { serverEnhancedUrl } from '../../api/reader'
 import { applyA11yAttributes, setA11yPref } from '../../lib/a11yPrefs'
 import EnhancedPage from './EnhancedPage'
@@ -200,20 +202,26 @@ function allowMotion() {
   }
 }
 
-/** Records `fade` in `events` whenever an upscale starts fading in. */
+/**
+ * Records `fade` in `events` whenever an upscale starts fading in, and `fade:<animation>` with the
+ * animation reader.css runs for it. The runner zeroes animation durations, so the fallback timer
+ * would end a fade with no CSS behind it; the name shows the CSS is there.
+ */
 function watchFades(root: HTMLElement) {
   const observer = new MutationObserver((records) => {
     for (const record of records) {
-      if ((record.target as HTMLElement).dataset.fade !== undefined) events.push('fade')
+      const target = record.target as HTMLElement
+      if (target.dataset.fade === undefined) continue
+      events.push('fade', `fade:${getComputedStyle(target).animationName}`)
     }
   })
   observer.observe(root, { subtree: true, attributes: true, attributeFilter: ['data-fade'] })
   return observer
 }
 
-/** The plain page has been painted for a few frames. A loaded run can hold frames back for a while. */
+/** The plain page has been on screen longer than EnhancedPage's PLAIN_MS (250 ms). */
 async function plainPainted() {
-  for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve))
+  await new Promise((resolve) => setTimeout(resolve, 400))
 }
 
 const serverImage = (root: HTMLElement) => root.querySelector<HTMLImageElement>('img.reader-enhanced-server')
@@ -234,6 +242,7 @@ export const UpscaleFadesInOnAPageOnScreen: Story = {
     await waitFor(() => expect(events).toContain('showing:true'))
     observer.disconnect()
     await expect(events).toContain('fade')
+    await expect(events).toContain('fade:reader-enhanced-in')
     await expect(events.indexOf('fade')).toBeLessThan(events.indexOf('showing:true'))
     await waitFor(() => expect(serverImage(canvasElement)?.dataset.fade).toBeUndefined())
   },
@@ -256,6 +265,37 @@ export const ReadyUpscaleOnATurnDoesNotFade: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Show page' }))
     await waitFor(() => expect(serverImage(canvasElement)?.dataset.enhanced).toBe('true'))
     await new Promise((resolve) => setTimeout(resolve, 300))
+    observer.disconnect()
+    await expect(events).not.toContain('fade')
+    await expect(events).toContain('showing:true')
+  },
+}
+
+/**
+ * A turn onto a page whose upscale the server already made, but which still has to load (preload
+ * off, or a jump past the preload window), swaps it in at once when it arrives.
+ */
+export const ReadyUpscaleStillLoadingOnATurnDoesNotFade: Story = {
+  // Its own page version, so the browser has no copy of the image from another story.
+  args: { standby: true, server: { ...READY, pageVersion: 'slow' } },
+  beforeEach: allowMotion,
+  parameters: {
+    msw: [
+      http.get(api('/reader/chapter/:id/page/:n/enhanced'), async () => {
+        await delay(700)
+        return new HttpResponse(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="#ddd"/></svg>',
+          { headers: { 'Content-Type': 'image/svg+xml' } },
+        )
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await waitFor(() => expect(canvasElement.querySelector('canvas.reader-enhanced')).not.toBeNull())
+    const observer = watchFades(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Show page' }))
+    await waitFor(() => expect(serverImage(canvasElement)?.dataset.enhanced).toBe('true'), { timeout: 3000 })
+    await new Promise((resolve) => setTimeout(resolve, 100))
     observer.disconnect()
     await expect(events).not.toContain('fade')
     await expect(events).toContain('showing:true')

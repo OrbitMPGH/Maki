@@ -15,6 +15,6 @@ Smaller layout fixes found by checking the app page by page.
 - The Library's Filters button matches the sort and Group by buttons beside it.
 - Rewind darkens the top edge behind its progress bar and controls, and the chapter end screen puts the rating question under the cover and title.
 - Trending now says "1 place this month" instead of "1 places".
-- The density menu beside cover grids (Add series, a creator's page, Discover's lists and rails) has its own button, named Density, so on Add series and a creator's page the filter bar's menu is the only "..." left.
+- The density menu beside cover grids (Add series, a creator's page, Discover's lists and rails, Home's rails) has its own button, named Density, so on Add series and a creator's page the filter bar's menu is the only "..." left.
 - An upscaled page that finishes while you are looking at the page fades in over the original instead of swapping in one frame. Turning to a page whose upscale is ready still shows it at once, and nothing fades with reduced motion on.
-- On a phone the reader's page scrubber has a full-width row of its own above the toolbar buttons.
+- On a phone the reader's page scrubber has a full-width row of its own above the toolbar buttons. When auto-scroll or reset zoom crowds the buttons, they wrap onto another row and the bar grows.

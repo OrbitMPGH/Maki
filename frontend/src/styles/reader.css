@@ -1007,9 +1007,12 @@ body.reader-open {
 }
 
 /* The bottom bar's height above the safe area. What sits above the bar (the thumbnail strip, the
-   rail, the next chapter meter) clears it by this. */
+   rail, the next chapter meter) clears it by --reader-bottom-bar, which ReaderToolbar sets to the
+   bar's measured height: on a phone a crowded tools row wraps and the bar grows. The bar itself
+   sizes from the -min value so the measurement never feeds back into it. */
 :root {
-  --reader-bottom-bar: 56px;
+  --reader-bottom-bar-min: 56px;
+  --reader-bottom-bar: var(--reader-bottom-bar-min);
 }
 
 /* Auto-hiding chrome. Pointer events are dropped when hidden so the bars never eat a tap
@@ -1041,7 +1044,7 @@ body.reader-open {
 }
 .reader-bar-bottom {
   bottom: 0;
-  height: calc(var(--reader-bottom-bar) + env(safe-area-inset-bottom, 0px));
+  height: calc(var(--reader-bottom-bar-min) + env(safe-area-inset-bottom, 0px));
   padding-bottom: env(safe-area-inset-bottom, 0px);
   border-top: 1px solid var(--reader-border);
   transform: translateY(8px);
@@ -1112,18 +1115,25 @@ body.reader-open {
     min-width: 0;
   }
   /* The scrubber takes a full-width row of its own above the tools, which spread across theirs:
-     beside seven buttons it was left about 80px. */
+     beside seven buttons it was left about 80px. ReaderToolbar renders it first here, so Tab
+     order follows the rows. Tools that still do not fit (auto-scroll, reset zoom) wrap onto
+     another row and the bar grows rather than running off the screen. */
   :root {
-    --reader-bottom-bar: 92px;
+    --reader-bottom-bar-min: 92px;
+  }
+  .reader-bar-bottom {
+    height: auto;
+    min-height: calc(var(--reader-bottom-bar-min) + env(safe-area-inset-bottom, 0px));
   }
   .reader-bar-bottom .reader-bar-row {
     flex-wrap: wrap;
     align-content: space-evenly;
     justify-content: space-between;
     row-gap: 0;
+    /* Less the bar's top border, so an uncrowded bar is exactly the -min height. */
+    min-height: calc(var(--reader-bottom-bar-min) - 1px);
   }
   .reader-bar-bottom .reader-scrub {
-    order: -1;
     flex: 1 0 100%;
     padding-block: 14px;
   }

@@ -253,17 +253,32 @@ const PHONE_VIEWPORTS = {
   phone360: { name: 'Phone 360', styles: { width: '360px', height: '780px' }, type: 'mobile' },
 } as const
 
-/** The bottom bar's buttons, all inside the screen, and the scrubber's box. */
+/**
+ * The bottom bar's buttons, every one inside the bar and the screen, and the scrubber's box. What
+ * sits above the bar clears it by --reader-bottom-bar, so that has to match the bar's height.
+ */
 async function bottomBar(canvas: { findByRole: (role: string, options: { name: string }) => Promise<HTMLElement> }) {
   const slider = await canvas.findByRole('slider', { name: 'Page' })
   const bar = slider.closest<HTMLElement>('.reader-bar-bottom')!
+  const barBox = bar.getBoundingClientRect()
   const buttons = within(bar).getAllByRole('button')
   for (const button of buttons) {
     const box = button.getBoundingClientRect()
     await expect(box.left).toBeGreaterThanOrEqual(0)
     await expect(box.right).toBeLessThanOrEqual(window.innerWidth)
+    await expect(box.top).toBeGreaterThanOrEqual(barBox.top)
+    await expect(box.bottom).toBeLessThanOrEqual(barBox.bottom)
   }
-  return { scrub: slider.closest<HTMLElement>('.reader-scrub')!.getBoundingClientRect(), bar }
+  await waitFor(() =>
+    expect(getComputedStyle(bar).getPropertyValue('--reader-bottom-bar').trim()).toBe(`${Math.round(bar.offsetHeight)}px`),
+  )
+  return { scrub: slider.closest<HTMLElement>('.reader-scrub')!.getBoundingClientRect(), bar, slider }
+}
+
+/** On a phone the scrubber comes first in Tab order, as it is the row on top. */
+async function scrubberFirst(bar: HTMLElement, slider: HTMLElement) {
+  const first = within(bar).getAllByRole('button')[0]
+  await expect(slider.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 }
 
 /**
@@ -275,8 +290,9 @@ export const PhoneScrubberOnItsOwnRow: Story = {
   globals: { viewport: { value: 'phone393', isRotated: false } },
   play: async ({ canvas }) => {
     await expect(window.innerWidth).toBe(393)
-    const { scrub, bar } = await bottomBar(canvas)
+    const { scrub, bar, slider } = await bottomBar(canvas)
     await expect(scrub.width).toBeGreaterThanOrEqual(window.innerWidth * 0.8)
+    await scrubberFirst(bar, slider)
     // The first button is the chapter arrow that used to sit beside the scrubber.
     const previous = within(bar).getAllByRole('button')[0].getBoundingClientRect()
     await expect(scrub.bottom).toBeLessThanOrEqual(previous.top)
@@ -294,6 +310,34 @@ export const PhoneScrubberAt320: Story = {
     await expect(window.innerWidth).toBeLessThanOrEqual(320)
     const { scrub } = await bottomBar(canvas)
     await expect(scrub.width).toBeGreaterThanOrEqual(window.innerWidth * 0.8)
+  },
+}
+
+/** Zoomed in at 320px, Reset zoom joins the row and the tools wrap; the bar grows to hold them. */
+export const PhoneZoomedAt320: Story = {
+  args: { zoom: 2.5 },
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas }) => {
+    await expect(window.innerWidth).toBeLessThanOrEqual(320)
+    await canvas.findByRole('button', { name: 'Reset zoom' })
+    await bottomBar(canvas)
+  },
+}
+
+/** Continuous mode with auto-scroll running adds its speed controls to the tools row. */
+export const PhoneAutoScrollRunning: Story = {
+  args: {
+    prefs: webtoonPrefs,
+    autoScroll: { on: true, level: 3, onToggle: fn(), onLevel: fn() },
+  },
+  parameters: { viewport: { options: PHONE_VIEWPORTS } },
+  globals: { viewport: { value: 'phone393', isRotated: false } },
+  play: async ({ canvas }) => {
+    await expect(window.innerWidth).toBe(393)
+    await canvas.findByRole('button', { name: 'Scroll faster' })
+    const { bar, slider } = await bottomBar(canvas)
+    await scrubberFirst(bar, slider)
   },
 }
 
