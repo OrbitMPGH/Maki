@@ -141,9 +141,10 @@ export function UpscalingSetupWizard({
     onClose()
   }
   const recommended = device === 'gpu:discrete' ? GPU_MODEL : DEFAULT_MODEL
-  const ticked = models ?? [
-    ...new Set([DEFAULT_MODEL, recommended, ...(rerun ? state.settings.models : [])]),
-  ].filter((id) => state.catalog.some((m) => m.id === id))
+  // A GPU-only model is neither shown nor saved after a CPU measure, so a rerun on the CPU can't keep it hidden.
+  const ticked = (
+    models ?? [...new Set([DEFAULT_MODEL, recommended, ...(rerun ? state.settings.models : [])])]
+  ).filter((id) => state.catalog.some((m) => m.id === id && (!m.gpuOnly || device !== 'cpu')))
   const result = measure?.state === 'done' ? measure.result : null
 
   const goMeasure = (next: UpscaleSetupDevice) => {
@@ -851,7 +852,7 @@ function ModelsStep({
       </Text>
       <Note tone="info">{why}</Note>
       <div className="upscale-setup-models">
-        {state.catalog.map((model) => {
+        {state.catalog.filter((model) => !model.gpuOnly || result.device !== 'cpu').map((model) => {
           const info = enhanceMethodInfo(`server:${model.id}`)
           const name = info ? label(info.label) : model.id
           const on = ticked.includes(model.id)

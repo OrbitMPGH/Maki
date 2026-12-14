@@ -23,6 +23,12 @@ public interface IPageUpscaler
     /// tiles run and hand it over through <see cref="UpscaleRun.Decoded"/>. Null when this upscaler cannot.
     /// </summary>
     Task<DecodedPage?> DecodeAsync(byte[] page, CancellationToken ct) => Task.FromResult<DecodedPage?>(null);
+
+    /// <summary>
+    /// Why a page for <paramref name="modelId"/> would be skipped whatever it holds, asked before the page is read; null when
+    /// it may run. A GPU-only model the GPU can't take now answers here, so a whole chapter is not read only to be skipped.
+    /// </summary>
+    Task<UpscaleResult?> PrecheckAsync(string modelId, UpscaleRun run, CancellationToken ct) => Task.FromResult<UpscaleResult?>(null);
 }
 
 /// <summary>A page decoded for upscaling: the pixels, or why the page cannot be upscaled.</summary>

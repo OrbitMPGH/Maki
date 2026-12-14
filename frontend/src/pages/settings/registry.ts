@@ -719,6 +719,18 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     }),
   },
   {
+    id: 'upscaling-artscan-n2',
+    tab: 'library',
+    since: 'next',
+    title: msg`waifu2x ArtScan N2`,
+    admin: true,
+    within: 'upscaling',
+    keywords: msg({
+      message: `waifu2x, artscan, swin, upscaling model, gpu model, faithful, closest to the original`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
     id: 'credit-scan',
     tab: 'library',
     since: '0.37.0',

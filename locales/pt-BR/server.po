@@ -3367,6 +3367,11 @@ msgstr "Este modelo de melhoria não está disponível no servidor."
 msgid "error.upscaling.benchmarkFailed"
 msgstr "O teste de velocidade não conseguiu passar a página de amostra por este modelo."
 
+#. English: This model runs only on an Intel GPU, and the GPU can't take it yet.
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.gpuRequired"
+msgstr ""
+
 #. English: The downloaded model did not match its checksum, so it was deleted. Try the download again.
 #: src/Maki.Api/Services/Upscaling/UpscaleModelStore.cs
 #, fuzzy

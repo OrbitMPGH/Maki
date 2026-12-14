@@ -453,6 +453,30 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
     }
 
     [Fact]
+    public async Task A_lattice_model_checks_its_one_shape_with_one_reference_worker_and_half_a_page()
+    {
+        Listed();
+        var (engines, gpu) = New();
+        var n2 = _catalog.Get(UpscaleModelId.ArtScanN2);
+
+        Assert.Equal(UpscaleEngineKind.OnnxCpu, engines.Choose(n2, threads: 8, cpuEngine: "onnxruntime", Page()).Kind);
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var run = Assert.Single(_probe.Requests, r => r.Kind == UpscaleProbeRequest.RunKind);
+        Assert.True(run.Half);
+        var verify = Assert.Single(_probe.Requests, r => r.Kind == UpscaleProbeRequest.VerifyKind);
+        Assert.Equal((280, 280, 1), (verify.ContextWidth, verify.ContextHeight, verify.Threads));
+        Assert.Null(verify.Shapes);
+        Assert.Equal([(280, 280)], UpscaleGpu.PrewarmShapes(n2));
+        Assert.True(UpscaleModelPlans.LatticeContext <= GpuTileMap.MaxContext, "the lattice shape must fit a GPU map slot");
+        foreach (var (width, height) in new[] { (720, 52), (1080, 1500), (720, 16000) })
+        {
+            Assert.Equal((280, 280), UpscaleGpu.Shape(n2, width, height));
+            Assert.Equal(UpscaleEngineKind.OpenVinoGpu, engines.Choose(n2, threads: 8, cpuEngine: "onnxruntime", Page(width: width, height: height)).Kind);
+        }
+    }
+
+    [Fact]
     public async Task A_shape_the_batch_finds_wrong_runs_on_the_cpu_and_the_rest_on_the_gpu()
     {
         Listed();

@@ -1165,6 +1165,15 @@ const upscaleCatalog = {
     source: 'https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0',
     status: 'missing',
   },
+  artScanN2: {
+    id: 'waifu2x-artscan-n2',
+    bytes: 18.9 * MB,
+    license: 'MIT',
+    author: 'nagadomi (waifu2x, nunif)',
+    source: 'https://github.com/nagadomi/nunif',
+    status: 'missing',
+    gpuOnly: true,
+  },
 } satisfies Record<string, UpscaleCatalogEntry>
 
 const setupNone = {
@@ -1607,3 +1616,41 @@ export const setupGpuMeasured = withMeasure(setupGpuAvailable, {
   problem: null,
   result: { device: 'gpu:discrete', engine: null, seconds: 0.31, ratio: null, openVinoFailed: false, pending: false, gpuName: ARC },
 })
+
+/** waifu2x ArtScan N2 on a CPU-only server: it can't be ticked. */
+export const upscalingArtScanNoGpu = {
+  ...upscalingOn,
+  catalog: [...upscalingOn.catalog, upscaleCatalog.artScanN2],
+} satisfies UpscalingState
+
+/** waifu2x ArtScan N2 ticked and downloaded on the Arc while its GPU checks run. */
+export const upscalingArtScanChecking = {
+  ...upscalingGpu,
+  settings: { ...upscalingGpu.settings, models: [...upscalingGpu.settings.models, 'waifu2x-artscan-n2'] },
+  catalog: [...upscalingGpu.catalog, { ...upscaleCatalog.artScanN2, status: 'ready' }],
+  engine: {
+    ...upscalingGpu.engine,
+    models: [
+      ...upscalingGpu.engine.models,
+      { model: 'waifu2x-artscan-n2', engine: 'none', device: '', streams: null, pinned: null, measured: null, waiting: 'checking' },
+    ],
+  },
+} satisfies UpscalingState
+
+/** The same, after the Arc failed one of its checks. */
+export const upscalingArtScanFailed = {
+  ...upscalingArtScanChecking,
+  engine: {
+    ...upscalingArtScanChecking.engine,
+    models: [
+      ...upscalingGpu.engine.models,
+      { model: 'waifu2x-artscan-n2', engine: 'none', device: '', streams: null, pinned: null, measured: null, waiting: 'failed' },
+    ],
+  },
+} satisfies UpscalingState
+
+/** ArtScan N2 on the Arc, its checks passed. */
+export const upscalingArtScanOnGpu = {
+  ...upscalingArtScanChecking,
+  engine: { ...upscalingArtScanChecking.engine, models: [...upscalingGpu.engine.models, onGpu('waifu2x-artscan-n2')] },
+} satisfies UpscalingState

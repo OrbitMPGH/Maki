@@ -19,6 +19,9 @@ public static class UpscaleReasons
     public const string EncodeFailed = "encodeFailed";
     public const string CacheWriteFailed = "cacheWriteFailed";
     public const string Abandoned = "abandoned";
+
+    /// <summary>A GPU-only model's page the GPU could not take now. Not remembered, so the page is asked for again.</summary>
+    public const string GpuUnavailable = "gpuUnavailable";
 }
 
 /// <param name="Extension">"webp", "jxl" or "jpg", without the dot. Null unless Ready.</param>

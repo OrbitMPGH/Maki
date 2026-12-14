@@ -42,6 +42,16 @@ the release carries a `LICENSES.txt` with the full licence texts. The same texts
 - Converted from the original `.pth` file to ONNX (opset 17, fp32, dynamic height and width) by
   `distribution/upscale-models/prepare.py`. The weights are unchanged.
 
+### waifu2x ArtScan N2 (Swin-UNet art_scan noise2 2x)
+
+- File: `waifu2x-artscan-n2-2x.onnx`
+- Author: nagadomi (waifu2x, nunif)
+- Licence: MIT. The maintainer confirmed that MIT covers the released weights and ONNX files:
+  https://github.com/nagadomi/waifu2x/issues/478
+- Source: `swin_unet/art_scan/noise2_scale2x.onnx` from `waifu2x_onnx_models_20250502.zip` at
+  https://github.com/nagadomi/nunif/releases/tag/0.0.0. `distribution/upscale-models/prepare.py` adds one
+  metadata entry (`maki.context_crop`); the weights are unchanged.
+
 ## Server upscaling runtime
 
 ### OpenVINO 2026.4.1 and oneTBB

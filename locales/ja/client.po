@@ -9737,6 +9737,10 @@ msgstr "最も近いバッジ: <0>{badge}</0>、あと{remaining, plural, other 
 msgid "Closest badge: <0>{badge}</0>, {remainingDuration} to go."
 msgstr "最も近いバッジ: <0>{badge}</0>、あと{remainingDuration}"
 
+#: src/pages/reader/enhanceMethods.ts
+msgid "Closest to the original page; Intel GPU only"
+msgstr ""
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -26924,6 +26928,14 @@ msgstr "ONNX RuntimeでCPU上で実行"
 msgid "Runs on the CPU with OpenVINO"
 msgstr "OpenVINOでCPU上で実行"
 
+#: src/pages/settings/UpscalingSection.tsx
+msgid "Runs only on an Intel GPU, and Runs on is set to CPU."
+msgstr ""
+
+#: src/pages/settings/UpscalingSection.tsx
+msgid "Runs only on an Intel GPU, and this server has none Maki can use."
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
@@ -31098,6 +31110,14 @@ msgstr "フォルダーとすべてのファイルはすでに現在の名前付
 msgid "The folder will be renamed"
 msgstr "フォルダーの名前が変更されます"
 
+#: src/pages/settings/UpscalingSection.tsx
+msgid "The GPU checks for this model have not passed yet. They start with the first page or a speed test, and readers get the browser fallback until then."
+msgstr ""
+
+#: src/pages/settings/UpscalingSection.tsx
+msgid "The GPU failed a check for this model, so readers get the browser fallback."
+msgstr ""
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "The GPU test failed"
@@ -34284,6 +34304,16 @@ msgstr "章を含む巻ファイルも、引き続き1つのファイルとし�
 #, fuzzy
 msgid "vs {fromLabel} to {toLabel}"
 msgstr "比較: {fromLabel}～{toLabel}"
+
+#: src/pages/reader/enhanceMethods.ts
+#: src/pages/settings/registry.ts
+msgid "waifu2x ArtScan N2"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "waifu2x, artscan, swin, upscaling model, gpu model, faithful, closest to the original"
+msgstr ""
 
 #: src/components/settings/OfflineReadingSection.tsx
 #: src/components/SourceMeasurePanel.tsx

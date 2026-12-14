@@ -2333,6 +2333,10 @@ msgstr "This enhancement model is not available on the server."
 msgid "error.upscaling.benchmarkFailed"
 msgstr "The speed test could not run the sample page through this model."
 
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.gpuRequired"
+msgstr "This model runs only on an Intel GPU, and the GPU can't take it yet."
+
 #: src/Maki.Api/Services/Upscaling/UpscaleModelStore.cs
 msgid "error.upscaling.checksumMismatch"
 msgstr "The downloaded model did not match its checksum, so it was deleted. Try the download again."

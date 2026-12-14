@@ -290,7 +290,9 @@ public class UpscaleModelStoreTests : IDisposable
         Assert.False(UpscaleModelId.TryParse("waifu2x-art", out _));
         Assert.False(UpscaleModelId.TryParse("bogus", out _));
         Assert.False(UpscaleModelId.TryParse(null, out _));
-        Assert.Equal(3, new UpscaleModelCatalog().All.Count);
+        Assert.Equal(4, new UpscaleModelCatalog().All.Count);
+        Assert.True(UpscaleModelId.TryParse("waifu2x-artscan-n2", out var n2));
+        Assert.True(new UpscaleModelCatalog().Get(n2).GpuOnly);
     }
 
     [Fact]
