@@ -2484,6 +2484,10 @@ msgstr "{label} - страница {pageNumber}"
 msgid "{label} ({key})"
 msgstr "{label} ({key})"
 
+#: src/components/library/LibraryTable.tsx
+msgid "{label} (disabled)"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{label} already has a file. Compare the two before deciding: importing this archive links it alongside the existing one, it does not replace it. To swap them, delete the file you do not want first."
@@ -6148,6 +6152,7 @@ msgstr "Действие для правила {number}"
 msgid "Actions"
 msgstr "Действия"
 
+#: src/components/library/ArchivedList.tsx
 #: src/components/series/ArchivedSeriesCard.tsx
 #, fuzzy
 msgid "Actions for {displayTitle}"
@@ -11627,11 +11632,6 @@ msgstr ""
 msgid "Delete {deletingName}?"
 msgstr "Удалить {deletingName}?"
 
-#: src/components/library/ArchivedList.tsx
-#, fuzzy
-msgid "Delete {displayTitle}"
-msgstr "Удалить {displayTitle}"
-
 #: src/components/SeriesFilesSection.tsx
 #, fuzzy
 msgid "Delete {fileName}"
@@ -11695,11 +11695,6 @@ msgstr "Удалить файл"
 #, fuzzy
 msgid "Delete files"
 msgstr "Удалить файлы"
-
-#: src/components/library/ArchivedList.tsx
-#, fuzzy
-msgid "Delete files for {displayTitle}"
-msgstr "Удалить файлы для {displayTitle}"
 
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -21602,6 +21597,10 @@ msgstr "Совпадений нет"
 msgid "Nothing matches these filters"
 msgstr "Ничего не подходит под эти фильтры"
 
+#: src/components/import/MihonReview.tsx
+msgid "Nothing matches this filter"
+msgstr ""
+
 #: src/components/rails/CustomRailSection.tsx
 msgid "Nothing matches this rail right now"
 msgstr ""
@@ -24655,9 +24654,17 @@ msgid "Readers like you"
 msgstr "Читатели, похожие на вас"
 
 #: src/components/ui/DiscoverRail.tsx
+msgid "Readers like you also finished these"
+msgstr ""
+
+#: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Readers like you also finished this"
 msgstr "Читатели вроде вас тоже завершили эту серию"
+
+#: src/components/ui/DiscoverRail.tsx
+msgid "Readers like you also recommended these"
+msgstr ""
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy

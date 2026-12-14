@@ -2485,6 +2485,10 @@ msgstr "{label} - 페이지 {pageNumber}"
 msgid "{label} ({key})"
 msgstr "{label} ({key})"
 
+#: src/components/library/LibraryTable.tsx
+msgid "{label} (disabled)"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{label} already has a file. Compare the two before deciding: importing this archive links it alongside the existing one, it does not replace it. To swap them, delete the file you do not want first."
@@ -6039,6 +6043,7 @@ msgstr "규칙 {number}의 동작"
 msgid "Actions"
 msgstr "작업"
 
+#: src/components/library/ArchivedList.tsx
 #: src/components/series/ArchivedSeriesCard.tsx
 #, fuzzy
 msgid "Actions for {displayTitle}"
@@ -11494,11 +11499,6 @@ msgstr ""
 msgid "Delete {deletingName}?"
 msgstr "{deletingName}을(를) 삭제할까요?"
 
-#: src/components/library/ArchivedList.tsx
-#, fuzzy
-msgid "Delete {displayTitle}"
-msgstr "{displayTitle} 삭제"
-
 #: src/components/SeriesFilesSection.tsx
 #, fuzzy
 msgid "Delete {fileName}"
@@ -11562,11 +11562,6 @@ msgstr "파일 삭제"
 #, fuzzy
 msgid "Delete files"
 msgstr "파일 삭제"
-
-#: src/components/library/ArchivedList.tsx
-#, fuzzy
-msgid "Delete files for {displayTitle}"
-msgstr "{displayTitle}의 파일 삭제"
 
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -21445,6 +21440,10 @@ msgstr "일치하는 항목 없음"
 msgid "Nothing matches these filters"
 msgstr "이 필터에 맞는 항목이 없습니다"
 
+#: src/components/import/MihonReview.tsx
+msgid "Nothing matches this filter"
+msgstr ""
+
 #: src/components/rails/CustomRailSection.tsx
 msgid "Nothing matches this rail right now"
 msgstr ""
@@ -24497,9 +24496,17 @@ msgid "Readers like you"
 msgstr "나와 비슷한 독자"
 
 #: src/components/ui/DiscoverRail.tsx
+msgid "Readers like you also finished these"
+msgstr ""
+
+#: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Readers like you also finished this"
 msgstr "나와 비슷한 독자도 이 항목을 완료함"
+
+#: src/components/ui/DiscoverRail.tsx
+msgid "Readers like you also recommended these"
+msgstr ""
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy

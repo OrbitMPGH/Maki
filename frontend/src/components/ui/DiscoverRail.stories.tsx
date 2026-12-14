@@ -275,3 +275,18 @@ export const EngineRailSharedReason: Story = {
     await waitFor(() => expect(canvasElement.querySelectorAll('.engine-why-chips .tag-chip').length).toBeGreaterThan(0))
   },
 }
+
+const seedlessCrowdPicks = [50, 51, 52, 53, 54].map((n) =>
+  catalogueItem(n, { coRead: true, coReadWithTitle: null, becauseOfTitle: null, authorMatch: false, relationKind: null }),
+)
+
+/** The crowd reason names no series, and every pick carries it: the rail says it once, not under each card. */
+export const EngineRailSharedSeedlessReason: Story = {
+  parameters: { layout: 'padded' },
+  decorators: [(Story) => <div style={{ width: '100%' }}><Story /></div>],
+  render: (args) => <EngineRailRow items={seedlessCrowdPicks} seriesIdFor={() => null} onOpen={args.onOpen} />,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Readers like you also finished these')).toBeVisible()
+    await expect(canvas.queryByText('Similar readers finished it')).toBeNull()
+  },
+}

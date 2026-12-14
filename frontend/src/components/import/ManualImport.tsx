@@ -27,8 +27,10 @@ import { errorText } from '../../api/errorText'
 import { formatBytes } from '../../format'
 import { IconArrowUp, IconFileImport, IconFileZip, IconFolder, IconInbox } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
+import { useShownInline } from '../../lib/inlineErrors'
 import { DelayedLoader } from '../ui/DelayedLoader'
 import { EmptyState } from '../ui/EmptyState'
+import { Note } from '../ui/Note'
 import { Panel } from '../ui/Panel'
 import { SectionHeader } from '../ui/SectionHeader'
 import { okButtonVars } from '../ui/status'
@@ -106,6 +108,8 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
   const { data: series } = useSeries()
   const plan = useManualImportPlan(picked, seriesId === null ? null : Number(seriesId))
   const doImport = useManualImport()
+  useShownInline(browse.error, browse.isError)
+  useShownInline(plan.error, plan.isError && picked !== null && seriesId !== null)
 
   useEffect(() => setSkipped(new Set()), [plan.data])
 
@@ -182,9 +186,9 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
             {browse.isFetching && <Loader size="xs" />}
           </Group>
           {browse.isError && (
-            <Text size="sm" c="var(--danger)">
+            <Note tone="danger" role="alert">
               {errorText(browse.error)}
-            </Text>
+            </Note>
           )}
           <Stack gap={2} className="manual-import-browser" style={{ maxHeight: 320, overflowY: 'auto' }}>
             {listing?.folders.map((f) => (
@@ -252,13 +256,13 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
       ) : plan.isLoading ? (
         <DelayedLoader py={24} size="sm" />
       ) : plan.isError ? (
-        <Text size="sm" c="var(--danger)">
+        <Note tone="danger" role="alert">
           {errorText(plan.error)}
-        </Text>
+        </Note>
       ) : plan.data?.error ? (
-        <Text size="sm" c="var(--danger)">
+        <Note tone="danger" role="alert">
           {plan.data.error}
-        </Text>
+        </Note>
       ) : (
         plan.data && (
           <Panel p="md">

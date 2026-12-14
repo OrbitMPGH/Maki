@@ -93,10 +93,13 @@ export const ReadingCard = memo(function ReadingCard({ item, note }: { item: Hom
               )
             )}
           </div>
-          {resumePct !== null && (
+          {resumePct !== null ? (
             <div className="home-resume-bar" data-tip={t`Page ${pageNumber} of ${pageCount}`}>
               <div className="home-resume-fill" style={{ width: `${resumePct}%` }} />
             </div>
+          ) : (
+            // Holds the bar's height, so this card's pills line up with its neighbours'.
+            <div className="home-resume-bar" data-empty aria-hidden />
           )}
         </div>
       </div>

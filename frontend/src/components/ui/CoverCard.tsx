@@ -237,6 +237,7 @@ export const CoverCard = memo(function CoverCard({
             {!series.monitored && (
               <span
                 className="cover-badge cover-badge-circle"
+                data-mark="unmonitored"
                 data-tip={notMonitoredTip}
                 role="img"
                 aria-label={notMonitoredTip}

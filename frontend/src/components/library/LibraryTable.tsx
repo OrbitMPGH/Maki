@@ -1,5 +1,6 @@
 import { type CSSProperties, type ReactNode, type Ref, createContext, memo, useContext, useRef } from 'react'
 import { Link } from 'react-router-dom'
+import { VisuallyHidden } from '@mantine/core'
 import { useLingui } from '@lingui/react'
 import { Trans, useLingui as useLinguiMacro } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -152,7 +153,7 @@ export function LibraryTableHeader({
   return (
     <div role="rowgroup" className="library-table-head">
       <div role="row" className="library-table-row">
-        {selectMode && <div role="columnheader" className="library-table-th" aria-label={t`Selected`} />}
+        {selectMode && <div role="columnheader" className="library-table-th library-table-check-cell" aria-label={t`Selected`} />}
         {header('title', t`Title`)}
         {columns.map((c) => header(c, _(LIBRARY_COLUMN_LABELS[c])))}
       </div>
@@ -270,17 +271,27 @@ export const LibraryTableRow = memo(function LibraryTableRow({
         const linked = series.sources ?? []
         if (linked.length === 0) return <Empty />
         const enabled = new Set(series.enabledSources ?? [])
+        const named = linked.map((key) => {
+          const label = sourceLabel(key)
+          return enabled.has(key) ? label : t`${label} (disabled)`
+        })
+        const listed = linked.length > 1 || linked.some((key) => !enabled.has(key))
         return (
-          <span className="library-table-chips">
+          <span className="library-table-chips" data-tip={listed ? named.join(', ') : undefined}>
             {linked.map((key) => (
               <TagChip
                 key={key}
                 size="sm"
                 dot={enabled.has(key) ? 'var(--ok)' : 'var(--ink-4)'}
-                title={enabled.has(key) ? undefined : t`Disabled`}
                 className={enabled.has(key) ? undefined : 'library-table-chip-off'}
               >
                 {sourceLabel(key)}
+                {!enabled.has(key) && (
+                  <VisuallyHidden>
+                    {' '}
+                    <Trans>Disabled</Trans>
+                  </VisuallyHidden>
+                )}
               </TagChip>
             ))}
           </span>
@@ -332,7 +343,7 @@ export const LibraryTableRow = memo(function LibraryTableRow({
         const tags = (series.tagIds ?? []).map((id) => tagsById.get(id)).filter((tag): tag is TagDto => tag != null)
         if (tags.length === 0) return <Empty />
         return (
-          <span className="library-table-chips">
+          <span className="library-table-chips" data-tip={tags.length > 1 ? tags.map((tag) => tag.label).join(', ') : undefined}>
             {tags.map((tag) => (
               <TagChip key={tag.id} size="sm" dot={`var(--mantine-color-${tag.color}-6)`}>
                 {tag.label}
@@ -358,7 +369,7 @@ export const LibraryTableRow = memo(function LibraryTableRow({
       }}
     >
       {selectMode && (
-        <div role="cell" className="library-table-td">
+        <div role="cell" className="library-table-td library-table-check-cell">
           <span className="row-check library-table-check" data-visible data-checked={selected || undefined} aria-hidden />
         </div>
       )}

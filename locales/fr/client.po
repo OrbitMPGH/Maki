@@ -2485,6 +2485,10 @@ msgstr "{label} - page {pageNumber}"
 msgid "{label} ({key})"
 msgstr "{label} ({key})"
 
+#: src/components/library/LibraryTable.tsx
+msgid "{label} (disabled)"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{label} already has a file. Compare the two before deciding: importing this archive links it alongside the existing one, it does not replace it. To swap them, delete the file you do not want first."
@@ -6149,6 +6153,7 @@ msgstr "Action pour la règle {number}"
 msgid "Actions"
 msgstr "Actions"
 
+#: src/components/library/ArchivedList.tsx
 #: src/components/series/ArchivedSeriesCard.tsx
 #, fuzzy
 msgid "Actions for {displayTitle}"
@@ -11627,11 +11632,6 @@ msgstr ""
 msgid "Delete {deletingName}?"
 msgstr "Supprimer {deletingName} ?"
 
-#: src/components/library/ArchivedList.tsx
-#, fuzzy
-msgid "Delete {displayTitle}"
-msgstr "Supprimer {displayTitle}"
-
 #: src/components/SeriesFilesSection.tsx
 #, fuzzy
 msgid "Delete {fileName}"
@@ -11695,11 +11695,6 @@ msgstr "Supprimer le fichier"
 #, fuzzy
 msgid "Delete files"
 msgstr "Supprimer les fichiers"
-
-#: src/components/library/ArchivedList.tsx
-#, fuzzy
-msgid "Delete files for {displayTitle}"
-msgstr "Supprimer les fichiers de {displayTitle}"
 
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -21602,6 +21597,10 @@ msgstr "Aucune correspondance"
 msgid "Nothing matches these filters"
 msgstr "Aucun résultat pour ces filtres"
 
+#: src/components/import/MihonReview.tsx
+msgid "Nothing matches this filter"
+msgstr ""
+
 #: src/components/rails/CustomRailSection.tsx
 msgid "Nothing matches this rail right now"
 msgstr ""
@@ -24655,9 +24654,17 @@ msgid "Readers like you"
 msgstr "Des lecteurs comme vous"
 
 #: src/components/ui/DiscoverRail.tsx
+msgid "Readers like you also finished these"
+msgstr ""
+
+#: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Readers like you also finished this"
 msgstr "Les lecteurs comme vous ont aussi terminé ceci"
+
+#: src/components/ui/DiscoverRail.tsx
+msgid "Readers like you also recommended these"
+msgstr ""
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
