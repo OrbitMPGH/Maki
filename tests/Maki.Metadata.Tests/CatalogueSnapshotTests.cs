@@ -634,6 +634,53 @@ public class CatalogueSnapshotTests : IDisposable
     }
 
     [Fact]
+    public async Task Read_error_from_a_dump_replaced_mid_build_retries_instead_of_giving_up()
+    {
+        Seed();
+        var v2Dir = Directory.CreateTempSubdirectory("maki-cat-v2-").FullName;
+        var v2Path = Path.Combine(v2Dir, "v2.db");
+        try
+        {
+            using (var v2 = new DumpDbBuilder())
+            {
+                v2.AddSeries(10, "Chainsaw Man", authorsJson: """["Tatsuki Fujimoto"]""", popularity: 1)
+                    .BuildSearchIndex();
+                Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+                File.Copy(v2.Path, v2Path, overwrite: true);
+            }
+
+            // An overwrite in place under an open reader, as on Linux: the first scan reads a broken
+            // file and the stamp has moved; the retry finds the finished replacement.
+            var calls = 0;
+            var cache = Cache();
+            cache.BeforeCreditsScanForTest = () =>
+            {
+                if (++calls == 1)
+                {
+                    File.WriteAllBytes(_db.Path, new byte[8192]);
+                    File.SetLastWriteTimeUtc(_db.Path, DateTime.UtcNow.AddMinutes(2));
+                }
+                else if (calls == 2)
+                {
+                    File.Copy(v2Path, _db.Path, overwrite: true);
+                    File.SetLastWriteTimeUtc(_db.Path, DateTime.UtcNow.AddMinutes(4));
+                }
+            };
+
+            var built = await cache.GetAsync();
+            Assert.NotNull(built);
+            Assert.Equal(2, calls);
+            Assert.True(built.Credits.TryResolve("Tatsuki Fujimoto", CreditRole.Author, out _));
+            Assert.True(built.Terms.Contains("chainsaw"));
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(v2Dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    [Fact]
     public async Task Credit_scan_failure_drains_concurrent_fuzzy_task_cleanly_and_missing_fuzzy_path_returns_null()
     {
         Assert.Null(FuzzyTermIndex.ScanAndSortFromPath(

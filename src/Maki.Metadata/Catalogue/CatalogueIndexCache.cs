@@ -288,7 +288,7 @@ public sealed class CatalogueIndexCache(
 
             if (dumpChanged)
             {
-                logger.LogInformation("Dump file changed during concurrent catalogue build; retrying on one connection");
+                logger.LogInformation("Dump file changed during the catalogue build; retrying on one connection");
                 continue;
             }
 
@@ -486,6 +486,12 @@ public sealed class CatalogueIndexCache(
 
             return loaded is not null ? (true, loaded, false) : (false, null, false);
         }
+        catch (SqliteException ex) when (StampChanged(ticks, length))
+        {
+            // The dump was replaced mid-read, so the error is about the old file, not the new one.
+            logger.LogInformation(ex, "Dump file changed while the catalogue indexes were read; retrying");
+            return (false, null, true);
+        }
         catch (SqliteException ex)
         {
             // An older or half-written dump missing a column this needs. Creator search and typo
@@ -585,6 +591,11 @@ public sealed class CatalogueIndexCache(
             }
 
             return (new CatalogueIndexes(credits, terms), false);
+        }
+        catch (SqliteException ex) when (StampChanged(ticks, length))
+        {
+            logger.LogInformation(ex, "Dump file changed while the catalogue indexes were read; retrying");
+            return (null, true);
         }
         catch (SqliteException ex)
         {
