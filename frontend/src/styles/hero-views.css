@@ -887,19 +887,20 @@ button.run-c {
 
 /* The band's layout with the strip in it, from where the card sits beside the title. The card keeps
    its 0.6fr column, and the map widens that column (to 23rem below 1440px, 440px from there and
-   520px from 1680px), never so far that the action row wraps. The map's box takes its open width
-   at once, so its cells lay out once rather than on every frame of the widening. */
+   520px from 1680px), never so far that the action row wraps. The map's box keeps its open width
+   while hidden too (the collapsed view clips it), so its cells lay out once. Back to the bars the
+   column narrows at once: narrowing while the map collapsed rewrapped the bars and the footer
+   midway, so the card shrank, grew again and the page below bounced. */
 @media (min-width: 68.8125em) {
   .series-page .series-hero:not([data-compact]) .series-hero-content {
     --open-w: 0px;
     grid-template-rows: auto auto auto 1fr;
-    transition: grid-template-columns var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1);
   }
   .series-page .series-hero:not([data-compact]) .series-hero-content:has(> .series-progress[data-map]) {
     grid-template-columns: minmax(0, 2fr) minmax(max(18rem, var(--open-w)), 0.6fr);
     transition: grid-template-columns 300ms var(--ease);
   }
-  .series-page .series-hero:not([data-compact]) .series-progress[data-map] .cmap-host {
+  .series-page .series-hero:not([data-compact]) .series-progress .cmap-host {
     min-width: calc(var(--open-w) - 42px);
   }
   .series-page .series-hero:not([data-compact]) .dstrip-wrap {
