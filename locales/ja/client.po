@@ -84,12 +84,6 @@ msgstr "{0, plural, other {#日で{chapters}章}}"
 msgid "{0, plural, one {{chapters} ch. over # day} other {{chapters} ch. over # days}}"
 msgstr "{0, plural, other {#日間で{chapters}章}}"
 
-#. placeholder {0}: item.total ?? 0
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{0, plural, one {{doneText} of # file searched} other {{doneText} of # files searched}}"
-msgstr "{0, plural, other {#件のファイルを検索済み（{doneText}）}}"
-
 #. placeholder {0}: Number(proposalExpiryDays)
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -621,6 +615,12 @@ msgstr "{0, plural, other {#件の未保存の変更}}"
 #, fuzzy
 msgid "{0, plural, one {#× chapter row} other {#× chapter rows}}"
 msgstr "{0, plural, other {#×章の行}}"
+
+#. placeholder {0}: unsettled.length
+#: src/pages/HealthPage.tsx
+#, fuzzy
+msgid "{0, plural, one {Acknowledge} other {Acknowledge all #}}"
+msgstr "すべて確認済みにする"
 
 #. placeholder {0}: stats.sittings
 #: src/components/series/SeriesReadingPanel.tsx
@@ -1963,6 +1963,12 @@ msgstr "{done} / {total}"
 #, fuzzy
 msgid "{done} of {total} matched before this stopped. Retry to carry on, or review what matched so far. The rest will show as not found, and you can match them by hand."
 msgstr "{done} / {total}件は、停止前に照合されました。再試行して続行するか、ここまでの照合結果を確認してください。残りは見つからないと表示され、手動で照合できます。"
+
+#. placeholder {0}: item.total ?? 0
+#: src/pages/HealthPage.tsx
+#, fuzzy
+msgid "{doneText} of {0, plural, one {# file searched} other {# files searched}}"
+msgstr "{0, plural, other {#件のファイルを検索済み（{doneText}）}}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -5994,11 +6000,6 @@ msgstr "実績、バッジ、レベル、XP、連続記録、目標、ランキ�
 #, fuzzy
 msgid "Acknowledge"
 msgstr "確認"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Acknowledge all"
-msgstr "すべて確認済みにする"
 
 #: src/pages/HealthPage.tsx
 msgid "Acknowledge all issues"

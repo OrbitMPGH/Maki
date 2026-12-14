@@ -84,12 +84,6 @@ msgstr "{0, plural, one {{chapters} rozdz. w ciągu # dnia} few {{chapters} rozd
 msgid "{0, plural, one {{chapters} ch. over # day} other {{chapters} ch. over # days}}"
 msgstr "{0, plural, one {{chapters} rozdz. w ciągu # dnia} few {{chapters} rozdz. w ciągu # dni} many {{chapters} rozdz. w ciągu # dni} other {{chapters} rozdz. w ciągu # dnia}}"
 
-#. placeholder {0}: item.total ?? 0
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{0, plural, one {{doneText} of # file searched} other {{doneText} of # files searched}}"
-msgstr "{0, plural, one {{doneText} przeszukanego z # pliku} few {{doneText} przeszukanych z # plików} many {{doneText} przeszukanych z # plików} other {{doneText} przeszukanego z # pliku}}"
-
 #. placeholder {0}: Number(proposalExpiryDays)
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -620,6 +614,12 @@ msgstr "{0, plural, one {# niezapisana zmiana} few {# niezapisane zmiany} many {
 #, fuzzy
 msgid "{0, plural, one {#× chapter row} other {#× chapter rows}}"
 msgstr "{0, plural, one {#× wiersz rozdziału} few {#× wiersze rozdziałów} many {#× wierszy rozdziałów} other {#× wiersza rozdziału}}"
+
+#. placeholder {0}: unsettled.length
+#: src/pages/HealthPage.tsx
+#, fuzzy
+msgid "{0, plural, one {Acknowledge} other {Acknowledge all #}}"
+msgstr "Potwierdź wszystkie"
 
 #. placeholder {0}: stats.sittings
 #: src/components/series/SeriesReadingPanel.tsx
@@ -1962,6 +1962,12 @@ msgstr "{done} z {total}"
 #, fuzzy
 msgid "{done} of {total} matched before this stopped. Retry to carry on, or review what matched so far. The rest will show as not found, and you can match them by hand."
 msgstr "Dopasowano {done} z {total} przed zatrzymaniem. Ponów, aby kontynuować, albo sprawdź, co udało się dopasować. Pozostałe pokażą się jako nieznalezione, a dopasujesz je ręcznie."
+
+#. placeholder {0}: item.total ?? 0
+#: src/pages/HealthPage.tsx
+#, fuzzy
+msgid "{doneText} of {0, plural, one {# file searched} other {# files searched}}"
+msgstr "{0, plural, one {{doneText} przeszukanego z # pliku} few {{doneText} przeszukanych z # plików} many {{doneText} przeszukanych z # plików} other {{doneText} przeszukanego z # pliku}}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -6103,11 +6109,6 @@ msgstr "osiągnięcie, odznaka, poziom, xp, seria, cel, ranking, grywalizacja, s
 #, fuzzy
 msgid "Acknowledge"
 msgstr "Potwierdź"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Acknowledge all"
-msgstr "Potwierdź wszystkie"
 
 #: src/pages/HealthPage.tsx
 msgid "Acknowledge all issues"

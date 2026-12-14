@@ -158,7 +158,7 @@ function ActivityDropdown({ active, failed, onClose }: { active: number; failed:
           {failed > 0 ? (
             <>
               <IconAlertOctagon size={22} color="var(--danger)" aria-hidden />
-              <Text size="xs" c="var(--ink-3)">
+              <Text size="xs" c="var(--danger)">
                 <Plural value={failed} one="# download failed" other="# downloads failed" />
               </Text>
             </>

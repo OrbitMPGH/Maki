@@ -84,12 +84,6 @@ msgstr "{0, plural, one {{chapters} гл. за # день} few {{chapters} гл.
 msgid "{0, plural, one {{chapters} ch. over # day} other {{chapters} ch. over # days}}"
 msgstr "{0, plural, one {{chapters} гл. за # день} few {{chapters} гл. за # дня} many {{chapters} гл. за # дней} other {{chapters} гл. за # дня}}"
 
-#. placeholder {0}: item.total ?? 0
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{0, plural, one {{doneText} of # file searched} other {{doneText} of # files searched}}"
-msgstr "{0, plural, one {Проверено {doneText} из # файла} few {Проверено {doneText} из # файлов} many {Проверено {doneText} из # файлов} other {Проверено {doneText} из # файла}}"
-
 #. placeholder {0}: Number(proposalExpiryDays)
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -620,6 +614,12 @@ msgstr "{0, plural, one {# несохранённое изменение} few {#
 #, fuzzy
 msgid "{0, plural, one {#× chapter row} other {#× chapter rows}}"
 msgstr "{0, plural, one {#× строка главы} few {#× строки главы} many {#× строк глав} other {#× строки главы}}"
+
+#. placeholder {0}: unsettled.length
+#: src/pages/HealthPage.tsx
+#, fuzzy
+msgid "{0, plural, one {Acknowledge} other {Acknowledge all #}}"
+msgstr "Подтвердить все"
 
 #. placeholder {0}: stats.sittings
 #: src/components/series/SeriesReadingPanel.tsx
@@ -1962,6 +1962,12 @@ msgstr "{done} из {total}"
 #, fuzzy
 msgid "{done} of {total} matched before this stopped. Retry to carry on, or review what matched so far. The rest will show as not found, and you can match them by hand."
 msgstr "Сопоставлено {done} из {total}, прежде чем процесс остановился. Повторите попытку, чтобы продолжить, или проверьте, что уже сопоставлено. Остальные будут помечены как не найденные, их можно сопоставить вручную."
+
+#. placeholder {0}: item.total ?? 0
+#: src/pages/HealthPage.tsx
+#, fuzzy
+msgid "{doneText} of {0, plural, one {# file searched} other {# files searched}}"
+msgstr "{0, plural, one {Проверено {doneText} из # файла} few {Проверено {doneText} из # файлов} many {Проверено {doneText} из # файлов} other {Проверено {doneText} из # файла}}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -6103,11 +6109,6 @@ msgstr "достижение, значок, уровень, опыт, серия
 #, fuzzy
 msgid "Acknowledge"
 msgstr "Подтвердить"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Acknowledge all"
-msgstr "Подтвердить все"
 
 #: src/pages/HealthPage.tsx
 msgid "Acknowledge all issues"

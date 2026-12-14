@@ -110,6 +110,7 @@ import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { Note } from '../components/ui/Note'
 import { TableSkeleton } from '../components/ui/TableSkeleton'
+import { PendingLabel } from '../components/ui/PendingLabel'
 import { FigureStrip } from '../components/ui/FigureStrip'
 import { IconBrandMark } from '../components/IconBrandMark'
 import { StatusDot } from '../components/ui/StatusDot'
@@ -1796,7 +1797,11 @@ function CheckGroup({
           })
         }
       >
-        {unsettled.length > 0 ? <Trans>Acknowledge all</Trans> : <Trans>Reopen all</Trans>}
+        {unsettled.length > 0 ? (
+          <Plural value={unsettled.length} one="Acknowledge" other="Acknowledge all #" />
+        ) : (
+          <Trans>Reopen all</Trans>
+        )}
       </Button>
     </div>
   )
@@ -1804,7 +1809,7 @@ function CheckGroup({
     <Collapse expanded={open} keepMounted={false} className="health-check-group-collapse">
       <div className="health-check-group-body">
         {checks.map((check) => (
-          <CheckRow key={check.id} check={check} run={run} variant="row" />
+          <CheckRow key={check.id} check={check} run={run} variant="row" groupStatus={worst.status} />
         ))}
       </div>
     </Collapse>
@@ -1840,11 +1845,14 @@ function CheckRow({
   run,
   variant,
   primary = false,
+  groupStatus,
 }: {
   check: HealthCheck
   run: (path: string, body?: object) => void
   variant: CheckVariant
   primary?: boolean
+  /** Set on a grouped type's own rows: the status the group already shows, which a row only repeats when it differs. */
+  groupStatus?: string
 }) {
   const renderLabel = useLabel()
   const [open, setOpen] = useState(false)
@@ -1910,18 +1918,24 @@ function CheckRow({
           size="xs"
           variant={style('refresh')}
           leftSection={<IconRefresh size={16} />}
-          disabled={failures.data?.refreshing || count === 0}
+          className="tnum"
+          loading={failures.data?.refreshing}
+          disabled={count === 0}
           onClick={() => run(`/sources/${source}/refresh`)}
         >
-          {!failures.data?.refreshing ? (
+          <PendingLabel
+            pending={
+              total > 0 ? (
+                <Trans>
+                  Refreshing {done} of {total}
+                </Trans>
+              ) : (
+                <Trans>Refreshing</Trans>
+              )
+            }
+          >
             <Trans>Refresh</Trans>
-          ) : total > 0 ? (
-            <Trans>
-              Refreshing {done} of {total}
-            </Trans>
-          ) : (
-            <Trans>Refreshing</Trans>
-          )}
+          </PendingLabel>
         </Button>
       )}
       {check.url && (
@@ -1968,9 +1982,13 @@ function CheckRow({
     )
   }
   return (
-    <div className="health-check" data-acknowledged={check.acknowledged || undefined}>
+    <div
+      className="health-check"
+      data-acknowledged={check.acknowledged || undefined}
+      data-own-status={(groupStatus !== undefined && check.status !== groupStatus) || undefined}
+    >
       {message}
-      <Status value={check.status} />
+      {(groupStatus === undefined || check.status !== groupStatus) && <Status value={check.status} />}
       {actions}
       {series}
     </div>
@@ -3164,7 +3182,7 @@ function CompareArchives({
 
       {comparable ? (
         <>
-          <SimpleGrid cols={2} mt="md">
+          <SimpleGrid cols={{ base: 1, sm: 2 }} mt="md">
             {[
               { id: file.id, version: file.version, total: analysis.pages.length, alt: t`This archive` },
               {
@@ -3182,6 +3200,7 @@ function CompareArchives({
                   alt={t`${alt}, page ${page}`}
                   h={300}
                   fit="contain"
+                  className="health-page-preview"
                 />
               ) : (
                 <Text key={sideId} size="sm" c="var(--ink-4)" ta="center">
@@ -3397,11 +3416,11 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
                     return (
                       <Panel key={candidate.chapterId} p="md">
                         <Group justify="space-between" wrap="nowrap" mb="sm">
-                          <Text fw={600}>
+                          <PanelTitle order={4}>
                             <Trans>
                               Chapter {chapterId}: <Plural value={pageCount} one="# page" other="# pages" />
                             </Trans>
-                          </Text>
+                          </PanelTitle>
                           <Status value={candidate.analysis.status} />
                         </Group>
                         {candidate.analysis.problems.map((p, i) => (
@@ -3409,7 +3428,7 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
                             {p.message}
                           </Text>
                         ))}
-                        <SimpleGrid cols={2}>
+                        <SimpleGrid cols={{ base: 1, sm: 2 }}>
                           {candidate.analysis.pages.slice(0, 4).map((p, index) => {
                             const pageNumber = index + 1
                             return (
@@ -3417,6 +3436,7 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
                                 key={p.name}
                                 h={200}
                                 fit="contain"
+                                className="health-page-preview"
                                 src={`/api/v1/health/operations/${id}/candidates/${candidate.chapterId}/pages/${index}`}
                                 alt={t`Candidate page ${pageNumber}`}
                               />
@@ -3649,12 +3669,9 @@ function RunningRow({ item }: { item: RunningItem }) {
       title = t`Finding watermarks`
       const doneText = formatNumber(done)
       facts.push(
-        <Plural
-          key="progress"
-          value={item.total ?? 0}
-          one={`${doneText} of # file searched`}
-          other={`${doneText} of # files searched`}
-        />,
+        <Trans key="progress">
+          {doneText} of <Plural value={item.total ?? 0} one="# file searched" other="# files searched" />
+        </Trans>,
       )
       if (item.phase === 'learning') facts.push(<Trans key="phase">Learning the series' stamp</Trans>)
       if (item.phase === 'holding') facts.push(<Trans key="phase">Waiting while pages are read or enhanced</Trans>)
@@ -3710,7 +3727,7 @@ function RunningRow({ item }: { item: RunningItem }) {
           </Text>
         )}
       </div>
-      <Group gap={4} wrap="nowrap" className="health-running-actions">
+      <Group gap={4} className="health-running-actions">
         {link && (
           <Button component={Link} to={link} size="compact-xs" variant="subtle" color="var(--ink-3)">
             {item.kind === 'downloads' ? <Trans>Open activity</Trans> : <Trans>Settings</Trans>}
@@ -4003,6 +4020,7 @@ function ScheduledPanel() {
         onSuccess: () => {
           notifications.show({ color: 'var(--ok)', message: t`Started ${label}` })
           void qc.invalidateQueries({ queryKey: ['health-workspace', '/running'] })
+          void qc.invalidateQueries({ queryKey: ['health-workspace', '/scheduled'] })
         },
         onError: (error) => notifications.show({ color: 'var(--danger)', message: error.message }),
       },
@@ -4127,22 +4145,26 @@ function CachePanel() {
       <SectionHeader icon={IconPhotoScan} title={t`Image cache and backups`} />
       <Panel p="lg">
       <Group justify="space-between" align="center" gap="lg">
-        {cache.data && (
-          <div className="health-facts">
+        {(cache.data || cache.isPending) && (
+          <div className="health-facts" aria-busy={cache.isPending || undefined}>
             {(
               [
-                [t`Posters`, bytes(cache.data.usage.coverBytes, t`Missing`)],
-                [t`Thumbnails`, bytes(cache.data.usage.thumbnailBytes, t`Missing`)],
-                [t`Missing posters`, cache.data.usage.coversMissing],
+                [t`Posters`, cache.data && bytes(cache.data.usage.coverBytes, t`Missing`)],
+                [t`Thumbnails`, cache.data && bytes(cache.data.usage.thumbnailBytes, t`Missing`)],
+                [t`Missing posters`, cache.data?.usage.coversMissing],
               ] as const
             ).map(([label, fact]) => (
               <div key={label}>
                 <Text size="xs" c="var(--ink-4)">
                   {label}
                 </Text>
-                <Text size="sm" c="var(--ink-2)" fw={600} className="tnum" mt={2}>
-                  {fact}
-                </Text>
+                {cache.data ? (
+                  <Text size="sm" c="var(--ink-2)" fw={600} className="tnum" mt={2}>
+                    {fact}
+                  </Text>
+                ) : (
+                  <Skeleton h={14} w={56} mt={5} mb={3} className="health-fact-skeleton" />
+                )}
               </div>
             ))}
           </div>

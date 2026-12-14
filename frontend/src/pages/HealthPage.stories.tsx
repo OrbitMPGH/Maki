@@ -8,6 +8,8 @@ import {
   overview,
   runningScan,
   runningWork,
+  scheduledJobs,
+  sourceFailures,
   verifyScan,
   warningChecks,
 } from '../../.storybook/mocks/operations/health'
@@ -23,6 +25,8 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
+
+const scheduledFetches = { count: 0 }
 
 const withOverview = (over: Parameters<typeof overview>[0]) => http.get(api('/health'), () => HttpResponse.json(overview(over)))
 
@@ -54,6 +58,20 @@ export const RunningWork: Story = {
   },
 }
 
+/** On a phone a running row's controls take their own line under its text and stay on screen. */
+export const RunningWorkOnPhone: Story = {
+  parameters: { viewport: { defaultViewport: 'mobile1' }, msw: [http.get(api('/health/running'), () => HttpResponse.json(runningWork))] },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas }) => {
+    const pause = await canvas.findByRole('button', { name: 'Pause pass' })
+    const row = pause.closest('.health-running-row') as HTMLElement
+    const title = within(row).getByText('Converting pages')
+    await expect(pause.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
+    await expect(pause.getBoundingClientRect().top).toBeGreaterThanOrEqual(title.getBoundingClientRect().bottom)
+    await expect(await canvas.findByText('1,204 of 5,318 files searched')).toBeVisible()
+  },
+}
+
 export const NothingRunning: Story = {
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('Running now')).toBeVisible()
@@ -74,6 +92,24 @@ export const ScheduledJobs: Story = {
   },
 }
 
+/** Run now refetches the scheduled list, so the job's Running state and last run show without waiting for the poll. */
+export const RunNowRefreshesScheduled: Story = {
+  parameters: {
+    msw: [
+      http.get(api('/health/scheduled'), () => {
+        scheduledFetches.count += 1
+        return HttpResponse.json(scheduledJobs)
+      }),
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    scheduledFetches.count = 0
+    const row = (await canvas.findByText('Housekeeping')).closest('tr') as HTMLElement
+    const before = scheduledFetches.count
+    await userEvent.click(within(row).getByRole('button', { name: /^Run now: / }))
+    await waitFor(() => expect(scheduledFetches.count).toBeGreaterThan(before))
+  },
+}
 
 /** On a phone every job keeps its Run now, with how often it repeats and its last and next run under the name. */
 export const ScheduledJobsOnPhone: Story = {
@@ -140,8 +176,39 @@ export const GroupedWarnings: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText('4 monitored series have no enabled sources')).toBeVisible()
     await expect(await canvas.findByText('3 series are failing to refresh from their sources')).toBeVisible()
+    // The header counts what the panel lists: eight issues, not the passing check it hides.
+    const header = canvas.getByText('System checks').closest('.section-header') as HTMLElement
+    await expect(header.querySelector('.section-header-count')).toHaveTextContent('8')
+    // The header acts on every issue; a group's button names how many of its own it covers.
+    await expect(canvas.getByRole('button', { name: 'Acknowledge all issues' })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Acknowledge all 4' })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Acknowledge all 2' })).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: 'Show all 4 checks' }))
     await expect(await canvas.findByText('Bluefin Boys is monitored but has no enabled sources')).toBeVisible()
+  },
+}
+
+/** A grouped row repeats no status the group shows, and keeps its own when it differs: one error makes the group an error, and the warnings under it say so. */
+export const GroupedRowWithItsOwnStatus: Story = {
+  parameters: {
+    msw: [
+      withOverview({
+        checks: groupedChecks.map((c) =>
+          c.id === 'legacy:mapping:3'
+            ? { ...c, status: 'error', message: 'Under the Willow Gate was removed from Comick' }
+            : c,
+        ),
+      }),
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Show all 3 checks' }))
+    const matching = (await canvas.findByText('Under the Willow Gate was removed from Comick')).closest('.health-check') as HTMLElement
+    const differing = canvas.getByText('Neon Shrine Maiden is failing to refresh from Comick').closest('.health-check') as HTMLElement
+    await expect(matching).not.toHaveAttribute('data-own-status')
+    await expect(matching.querySelector('.status-dot')).toBeNull()
+    await expect(differing).toHaveAttribute('data-own-status')
+    await expect(within(differing).getByText('Warning')).toBeVisible()
   },
 }
 
@@ -151,6 +218,20 @@ export const SourceWithAffectedSeries: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Show 3 affected series' }))
     await expect(await canvas.findByText('HTTP 403 while loading the chapter list')).toBeVisible()
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Refresh' })).toBeEnabled())
+  },
+}
+
+/** While a source refreshes, the button keeps its width and counts the series it has done. */
+export const SourceRefreshing: Story = {
+  parameters: {
+    msw: [
+      withOverview({ checks: groupedChecks }),
+      http.get(api('/health/sources/:name'), () => HttpResponse.json({ ...sourceFailures, refreshing: true, done: 1, total: 3 })),
+    ],
+  },
+  play: async ({ canvas }) => {
+    const button = await canvas.findByRole('button', { name: /Refreshing 1 of 3/ })
+    await expect(button).toHaveAttribute('data-loading')
   },
 }
 
@@ -196,6 +277,15 @@ export const ScanMenu: Story = {
     const body = within(canvasElement.ownerDocument.body)
     await waitFor(async () => expect(await body.findByRole('menuitem', { name: /Index/ })).toBeVisible())
     await waitFor(() => expect(body.getByRole('menuitem', { name: /Verify/ })).toBeVisible())
+  },
+}
+
+/** The cache facts hold their place while the cache size loads. */
+export const CacheFactsLoading: Story = {
+  parameters: { msw: [http.get(api('/system/image-cache'), () => neverResolve())] },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByText('Missing posters')).toBeVisible()
+    await expect(canvasElement.querySelectorAll('.health-fact-skeleton')).toHaveLength(3)
   },
 }
 

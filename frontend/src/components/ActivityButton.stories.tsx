@@ -54,6 +54,21 @@ export const WaitingForImport: Story = {
   },
 }
 
+/** The last download settles while the dropdown is open: failures are counted in the danger tone. */
+export const SettledWithFailures: Story = {
+  parameters: { msw: withQueue({ active: 1, awaitingImport: 0, failed: 2 }, []) },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Activity, 1 download in progress' }))
+    const dropdown = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Activity' })
+    const line = await within(dropdown).findByText('2 downloads failed')
+    const probe = canvasElement.ownerDocument.createElement('span')
+    probe.style.color = 'var(--danger)'
+    dropdown.append(probe)
+    await expect(getComputedStyle(line).color).toBe(getComputedStyle(probe).color)
+    probe.remove()
+  },
+}
+
 export const Idle: Story = {
   parameters: { msw: withQueue({ active: 0, awaitingImport: 0, failed: 3 }, []) },
   play: async ({ canvas }) => {

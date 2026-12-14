@@ -84,12 +84,6 @@ msgstr "{0, plural, other {{chapters} 章，用时 # 天}}"
 msgid "{0, plural, one {{chapters} ch. over # day} other {{chapters} ch. over # days}}"
 msgstr "{0, plural, other {{chapters} 章，跨越 # 天}}"
 
-#. placeholder {0}: item.total ?? 0
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{0, plural, one {{doneText} of # file searched} other {{doneText} of # files searched}}"
-msgstr "{0, plural, other {已搜索 {doneText}，共 # 个文件}}"
-
 #. placeholder {0}: Number(proposalExpiryDays)
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -621,6 +615,12 @@ msgstr "{0, plural, other {# 处未保存的更改}}"
 #, fuzzy
 msgid "{0, plural, one {#× chapter row} other {#× chapter rows}}"
 msgstr "{0, plural, other {#× 个章节行}}"
+
+#. placeholder {0}: unsettled.length
+#: src/pages/HealthPage.tsx
+#, fuzzy
+msgid "{0, plural, one {Acknowledge} other {Acknowledge all #}}"
+msgstr "全部确认"
 
 #. placeholder {0}: stats.sittings
 #: src/components/series/SeriesReadingPanel.tsx
@@ -1963,6 +1963,12 @@ msgstr "{done} / {total}"
 #, fuzzy
 msgid "{done} of {total} matched before this stopped. Retry to carry on, or review what matched so far. The rest will show as not found, and you can match them by hand."
 msgstr "停止前已匹配 {done}/{total}。可以重试以继续，也可以先检查已匹配的结果。未完成的项目会显示为未找到，你可以手动匹配。"
+
+#. placeholder {0}: item.total ?? 0
+#: src/pages/HealthPage.tsx
+#, fuzzy
+msgid "{doneText} of {0, plural, one {# file searched} other {# files searched}}"
+msgstr "{0, plural, other {已搜索 {doneText}，共 # 个文件}}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -5994,11 +6000,6 @@ msgstr "成就，徽章，等级，经验值，连续记录，目标，排行榜
 #, fuzzy
 msgid "Acknowledge"
 msgstr "确认"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Acknowledge all"
-msgstr "全部确认"
 
 #: src/pages/HealthPage.tsx
 msgid "Acknowledge all issues"

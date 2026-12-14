@@ -175,6 +175,27 @@ export const TimeLeft: Story = {
   },
 }
 
+/** A row's time left sits under the series title, lined up with its text rather than its cover. */
+export const TimeLeftLinesUpWithTheTitle: Story = {
+  play: async ({ canvas }) => {
+    const eta = (await canvas.findAllByText(/^About .+ left$/, { selector: 'td .queue-eta' }))[0]
+    const title = (eta.closest('td') as HTMLElement).querySelector('.series-cell-text') as HTMLElement
+    const text = eta.ownerDocument.createRange()
+    text.selectNodeContents(eta)
+    await expect(Math.abs(text.getBoundingClientRect().left - title.getBoundingClientRect().left)).toBeLessThanOrEqual(2)
+  },
+}
+
+/** On a phone the source column is hidden, and an upgrade keeps its badge under the status. */
+export const UpgradeBadgeOnPhone: Story = {
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(canvas.getAllByText('Upgrade').some((badge) => badge.checkVisibility())).toBe(true))
+    await expect(canvas.getAllByText('Replace').some((badge) => badge.checkVisibility())).toBe(true)
+  },
+}
+
 export const TimeLeftHiddenWithoutHistory: Story = {
   parameters: {
     msw: [http.get(api('/queue/eta'), () => HttpResponse.json({ queueSeconds: null, series: [], held: false }))],

@@ -84,12 +84,6 @@ msgstr "{0, plural, other {#일 동안 {chapters}챕터}}"
 msgid "{0, plural, one {{chapters} ch. over # day} other {{chapters} ch. over # days}}"
 msgstr "{0, plural, other {#일 동안 {chapters}챕터}}"
 
-#. placeholder {0}: item.total ?? 0
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{0, plural, one {{doneText} of # file searched} other {{doneText} of # files searched}}"
-msgstr "{0, plural, other {#개 파일 중 {doneText}개 검색함}}"
-
 #. placeholder {0}: Number(proposalExpiryDays)
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -621,6 +615,12 @@ msgstr "{0, plural, other {저장하지 않은 변경 #개}}"
 #, fuzzy
 msgid "{0, plural, one {#× chapter row} other {#× chapter rows}}"
 msgstr "{0, plural, other {#× 챕터 행}}"
+
+#. placeholder {0}: unsettled.length
+#: src/pages/HealthPage.tsx
+#, fuzzy
+msgid "{0, plural, one {Acknowledge} other {Acknowledge all #}}"
+msgstr "모두 확인"
 
 #. placeholder {0}: stats.sittings
 #: src/components/series/SeriesReadingPanel.tsx
@@ -1963,6 +1963,12 @@ msgstr "{done}/{total}"
 #, fuzzy
 msgid "{done} of {total} matched before this stopped. Retry to carry on, or review what matched so far. The rest will show as not found, and you can match them by hand."
 msgstr "중단되기 전에 {done}/{total}개가 일치했습니다. 다시 시도해 계속하거나, 지금까지 일치한 항목을 검토하세요. 나머지는 찾을 수 없음으로 표시되며, 직접 일치시킬 수 있습니다."
+
+#. placeholder {0}: item.total ?? 0
+#: src/pages/HealthPage.tsx
+#, fuzzy
+msgid "{doneText} of {0, plural, one {# file searched} other {# files searched}}"
+msgstr "{0, plural, other {#개 파일 중 {doneText}개 검색함}}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -5994,11 +6000,6 @@ msgstr "업적, 배지, 레벨, XP, 연속 기록, 목표, 순위표, 게임화,
 #, fuzzy
 msgid "Acknowledge"
 msgstr "확인"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Acknowledge all"
-msgstr "모두 확인"
 
 #: src/pages/HealthPage.tsx
 msgid "Acknowledge all issues"
