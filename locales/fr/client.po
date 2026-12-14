@@ -1468,11 +1468,6 @@ msgstr "{chaptersRead} sur {seriesChapterCount} chapitres téléchargés lus"
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
 msgstr "{chaptersRead} sur {seriesChapterCount} chapitres téléchargés lus, {seriesWantedCount} dans la série"
 
-#: src/pages/reader/ReaderToolbar.tsx
-#, fuzzy
-msgid "{chaptersRead}/{seriesChapterCount}"
-msgstr "{chaptersRead}/{seriesChapterCount}"
-
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
 msgid "{clientName} has no seed limits set, so there are no targets"
@@ -3810,6 +3805,10 @@ msgstr "{seriesAdded, plural, one {série ajoutée} many {séries ajoutées} oth
 #, fuzzy
 msgid "{seriesChapterCount, plural, one {{chaptersRead} of # read} other {{chaptersRead} of # read}}"
 msgstr "{seriesChapterCount, plural, one {{chaptersRead} sur # lu} many {{chaptersRead} sur # lus} other {{chaptersRead} sur # lus}}"
+
+#: src/pages/reader/ReaderToolbar.tsx
+msgid "{seriesChapterCount, plural, one {{chaptersRead}/# read} other {{chaptersRead}/# read}}"
+msgstr ""
 
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy

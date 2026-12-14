@@ -5,7 +5,13 @@ import { useEffect, useMemo } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { DUR, pacedMs } from '../../lib/motion'
-import { SHORTCUT_ACTIONS, SHORTCUT_GROUP_LABELS, SHORTCUT_GROUPS, useShortcutBindings } from '../../lib/shortcuts'
+import {
+  SHORTCUT_ACTIONS,
+  SHORTCUT_GROUP_LABELS,
+  SHORTCUT_GROUPS,
+  useShortcutBindings,
+  type ShortcutGroup,
+} from '../../lib/shortcuts'
 import { useFormatCombo } from '../../lib/shortcutLabels'
 import { useLinger } from './useLinger'
 
@@ -16,6 +22,10 @@ interface Shortcut {
 }
 
 const GROUPS = SHORTCUT_GROUPS.filter((group) => group !== 'app')
+// Two stacks of about the same length. CSS columns can't split a group, so the sheet came out with
+// one column nearly twice the other.
+const LEFT: ShortcutGroup[] = ['pages', 'layout']
+const COLUMNS = [GROUPS.filter((group) => LEFT.includes(group)), GROUPS.filter((group) => !LEFT.includes(group))]
 
 function ShortcutSheetContent({
   opened,
@@ -37,24 +47,23 @@ function ShortcutSheetContent({
     return () => opener?.focus?.()
   }, [opened])
 
-  const groups = useMemo(
-    () =>
-      GROUPS.map((group) => {
-        const items: Shortcut[] = SHORTCUT_ACTIONS.filter((action) => action.group === group).map((action) => ({
-          id: action.id,
-          label: i18n._(action.label),
-          keys: bindings[action.id].map((combo) => formatCombo(combo, { rtl })),
-        }))
-        if (group === 'other')
-          items.push({
-            id: 'escape',
-            label: t`Leave the reader`,
-            keys: [formatCombo('Escape')],
-          })
-        return { title: i18n._(SHORTCUT_GROUP_LABELS[group]), items }
-      }),
-    [bindings, formatCombo, rtl, i18n, i18n.locale, t],
-  )
+  const columns = useMemo(() => {
+    const groupOf = (group: ShortcutGroup) => {
+      const items: Shortcut[] = SHORTCUT_ACTIONS.filter((action) => action.group === group).map((action) => ({
+        id: action.id,
+        label: i18n._(action.label),
+        keys: bindings[action.id].map((combo) => formatCombo(combo, { rtl })),
+      }))
+      if (group === 'other')
+        items.push({
+          id: 'escape',
+          label: t`Leave the reader`,
+          keys: [formatCombo('Escape')],
+        })
+      return { title: i18n._(SHORTCUT_GROUP_LABELS[group]), items }
+    }
+    return COLUMNS.map((column) => column.map(groupOf))
+  }, [bindings, formatCombo, rtl, i18n, i18n.locale, t])
 
   return (
     <div
@@ -82,26 +91,30 @@ function ShortcutSheetContent({
             </ActionIcon>
           </div>
           <div className="reader-shortcuts-groups">
-            {groups.map((group) => (
-              <section key={group.title}>
-                <h3>{group.title}</h3>
-                <dl>
-                  {group.items.map((item) => (
-                    <div key={item.id} className="reader-shortcuts-row">
-                      <dt>{item.label}</dt>
-                      <dd>
-                        {item.keys.length === 0 ? (
-                          <span className="reader-shortcuts-none">
-                            <Trans>No key</Trans>
-                          </span>
-                        ) : (
-                          item.keys.map((key) => <kbd key={key}>{key}</kbd>)
-                        )}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
+            {columns.map((groups, index) => (
+              <div key={index} className="reader-shortcuts-column">
+                {groups.map((group) => (
+                  <section key={group.title}>
+                    <h3>{group.title}</h3>
+                    <dl>
+                      {group.items.map((item) => (
+                        <div key={item.id} className="reader-shortcuts-row">
+                          <dt>{item.label}</dt>
+                          <dd>
+                            {item.keys.length === 0 ? (
+                              <span className="reader-shortcuts-none">
+                                <Trans>No key</Trans>
+                              </span>
+                            ) : (
+                              item.keys.map((key) => <kbd key={key}>{key}</kbd>)
+                            )}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </section>
+                ))}
+              </div>
             ))}
           </div>
           <div className="reader-shortcuts-foot">

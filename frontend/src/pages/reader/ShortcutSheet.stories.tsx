@@ -67,3 +67,19 @@ export const ClosesFromTheButton: Story = {
     await expect(args.onClose).toHaveBeenCalledOnce()
   },
 }
+
+/** The groups split into two stacks of about the same height, whatever the browser's column balancing would do. */
+export const EvenColumns: Story = {
+  play: async ({ canvas, canvasElement }) => {
+    await waitFor(() => expect(canvas.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible())
+    const heights = new Map<number, number>()
+    for (const section of canvasElement.querySelectorAll<HTMLElement>('.reader-shortcuts-groups section')) {
+      const box = section.getBoundingClientRect()
+      const x = Math.round(box.left)
+      heights.set(x, (heights.get(x) ?? 0) + box.height)
+    }
+    const [a, b] = [...heights.values()]
+    await expect(heights.size).toBe(2)
+    await expect(Math.min(a, b) / Math.max(a, b)).toBeGreaterThan(0.7)
+  },
+}

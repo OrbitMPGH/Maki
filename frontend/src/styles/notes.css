@@ -168,17 +168,17 @@
   justify-items: start;
   gap: 10px;
   padding-top: 22px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid var(--reader-border);
 }
 .reader-end-note-item {
   display: grid;
   gap: 2px;
   max-width: 52ch;
-  color: rgba(255, 255, 255, 0.82);
+  color: var(--reader-ink-2);
 }
 .reader-end-note-head {
   font-size: var(--type-micro);
-  color: rgba(255, 255, 255, 0.5);
+  color: var(--reader-ink-3);
 }
 .reader-end-note-text {
   display: -webkit-box;
@@ -190,10 +190,10 @@
   color: inherit;
 }
 .reader-end-notes .note-content a {
-  color: #fff;
+  color: var(--reader-ink);
 }
 .reader-end-notes .note-spoiler:not([data-revealed]) {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--reader-border-strong);
 }
 
 /* Notes outside the bottom sheet: the reader's dropdown, the series page popover, the margin beside
@@ -260,9 +260,9 @@
   white-space: nowrap;
 }
 
-/* The margin sits on the reader's own background, which is dark in every theme, so its loose text
-   takes fixed light colours; the cards are app surfaces like the reader's other popovers. Empty
-   margin lets taps through to the page. */
+/* The margin's loose text sits straight on the reader's ground, so it takes the reader inks, which
+   turn dark on a white or grey ground; the cards are app surfaces like the reader's other popovers.
+   Empty margin lets taps through to the page. */
 .notes-margin {
   position: absolute;
   z-index: 2;
@@ -330,28 +330,24 @@
   gap: 8px;
   min-height: 30px;
   font-size: var(--type-micro);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.55);
+  color: var(--reader-ink-3);
 }
 .notes-margin-add {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 4px 8px;
-  border: 1px dashed rgba(255, 255, 255, 0.24);
+  border: 1px dashed color-mix(in srgb, var(--reader-ink) 26%, transparent);
   border-radius: var(--radius-control);
   background: none;
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--reader-ink-2);
   font: inherit;
   font-size: var(--type-meta);
-  letter-spacing: 0;
-  text-transform: none;
   cursor: pointer;
 }
 .notes-margin-add:hover {
-  border-color: rgba(255, 255, 255, 0.45);
-  color: #fff;
+  border-color: var(--reader-ink-4);
+  color: var(--reader-ink);
 }
 .notes-margin-card {
   position: relative;
@@ -426,7 +422,7 @@
   border-color: color-mix(in srgb, var(--brand) 55%, var(--border));
 }
 .notes-margin-less {
-  color: rgba(255, 255, 255, 0.7);
+  color: var(--reader-ink-2);
 }
 .notes-margin-compose {
   padding: 10px 12px;
@@ -442,38 +438,22 @@
   width: 100%;
   padding: 10px 0 0;
   border: 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: 1px solid var(--reader-border);
   background: none;
-  color: rgba(255, 255, 255, 0.68);
+  color: var(--reader-ink-2);
   font: inherit;
   font-size: var(--type-meta);
   cursor: pointer;
 }
 .notes-margin-section:hover {
-  color: #fff;
+  color: var(--reader-ink);
 }
-/* On a white or grey reader ground the margin's loose text takes dark ink; the cards keep their
-   own surfaces. */
-.reader-root[data-ground='light'] .notes-margin-head {
-  color: rgba(0, 0, 0, 0.6);
-}
-.reader-root[data-ground='light'] .notes-margin-add {
-  border-color: rgba(0, 0, 0, 0.3);
-  color: rgba(0, 0, 0, 0.72);
-}
-.reader-root[data-ground='light'] .notes-margin-add:hover {
-  border-color: rgba(0, 0, 0, 0.55);
-  color: #000;
-}
-.reader-root[data-ground='light'] .notes-margin-less,
-.reader-root[data-ground='light'] .notes-margin-section {
-  color: rgba(0, 0, 0, 0.7);
-}
-.reader-root[data-ground='light'] .notes-margin-section {
-  border-top-color: rgba(0, 0, 0, 0.16);
-}
-.reader-root[data-ground='light'] .notes-margin-section:hover {
-  color: #000;
+.reader-root[data-ground='light'] :is(.notes-margin, .notes-strip-column, .notes-strip-add) {
+  --reader-ink: #000;
+  --reader-ink-2: rgba(0, 0, 0, 0.72);
+  --reader-ink-3: rgba(0, 0, 0, 0.6);
+  --reader-ink-4: rgba(0, 0, 0, 0.5);
+  --reader-border: rgba(0, 0, 0, 0.16);
 }
 .notes-margin-add:focus-visible,
 .notes-margin-card-head:focus-visible,

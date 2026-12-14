@@ -127,9 +127,15 @@ export const FirstChapterOfSeries: Story = {
     manifest: makeManifest({ ...chapters[1132], previousChapterId: null }),
     prefs: { ...mangaPrefs, direction: 'ltr' },
   },
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Previous chapter' })).toBeDisabled())
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Next chapter' })).toBeEnabled())
+  play: async ({ args, canvas, userEvent }) => {
+    const previous = canvas.getByRole('button', { name: 'Previous chapter' })
+    await waitFor(() => expect(previous).toHaveAttribute('aria-disabled', 'true'))
+    await expect(canvas.getByRole('button', { name: 'Next chapter' })).not.toHaveAttribute('aria-disabled')
+    // Still hoverable, so its tooltip opens; a press does nothing.
+    await userEvent.hover(previous)
+    await expect(await within(document.body).findByRole('tooltip')).toHaveTextContent('Previous chapter')
+    await userEvent.click(previous)
+    await expect(args.onPrevChapter).not.toHaveBeenCalled()
   },
 }
 
@@ -137,7 +143,7 @@ export const LastChapterOnDisk: Story = {
   args: { manifest: chapters[1142], page: 11, pageLabel: '12' },
   play: async ({ canvas }) => {
     // Right to left mirrors the chevrons, so the left one is the (missing) next chapter.
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Next chapter' })).toBeDisabled())
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Next chapter' })).toHaveAttribute('aria-disabled', 'true'))
   },
 }
 
@@ -151,7 +157,9 @@ export const NextChapterFromTheToolbar: Story = {
 export const EverythingRead: Story = {
   args: { manifest: chapters[2096], readingCounted: true, page: 23, pageLabel: '24' },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/^all \d+ read/)).toBeVisible()
+    // The phone and wide readouts both say it; one shows at a time.
+    const shown = (await canvas.findAllByText(/^all \d+ read/)).filter((el) => el.checkVisibility())
+    await expect(shown).toHaveLength(1)
   },
 }
 
@@ -161,8 +169,17 @@ export const Bookmarked: Story = {
 
 export const BookmarksNeedConnection: Story = {
   args: { bookmarkDisabled: true },
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Toggle bookmark' })).toBeDisabled())
+  play: async ({ args, canvas, userEvent }) => {
+    const bookmark = canvas.getByRole('button', { name: 'Toggle bookmark' })
+    await waitFor(() => expect(bookmark).toHaveAttribute('aria-disabled', 'true'))
+    // The tooltip is the only place that says why, so hover and keyboard focus must still reach it.
+    await userEvent.hover(bookmark)
+    await expect(await within(document.body).findByRole('tooltip')).toHaveTextContent('Bookmarks need a connection')
+    bookmark.focus()
+    await expect(bookmark).toHaveFocus()
+    await userEvent.click(bookmark)
+    await userEvent.keyboard('{Enter}')
+    await expect(args.onToggleBookmark).not.toHaveBeenCalled()
   },
 }
 
@@ -200,4 +217,9 @@ export const Hidden: Story = {
 export const Mobile: Story = {
   parameters: { viewport: { defaultViewport: 'mobile1' } },
   globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas }) => {
+    // No room for the word "Series" beside a bare count; the count carries its own unit.
+    await expect(await canvas.findByText('131/142 read')).toBeVisible()
+    await expect(canvas.getByText('Series')).not.toBeVisible()
+  },
 }
