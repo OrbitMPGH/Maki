@@ -449,6 +449,13 @@ public sealed class UpscaleWorker(
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, job.Abandoned);
         try
         {
+            // A page that would be skipped whatever it holds is not read; a prefetch made for it is dropped unused.
+            if (await upscaler.PrecheckAsync(job.Key.Model, run, linked.Token) is { } skipped)
+            {
+                Drop(prefetched);
+                return (PendingUpscale.Done(skipped), job.Key.Marks);
+            }
+
             if (prefetched is not null && await UsePrefetchAsync(prefetched, linked.Token) is var (bytes, decoded, marks))
             {
                 if (decoded is not null)

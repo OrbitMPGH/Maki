@@ -16,7 +16,10 @@ What it does:
      model with an input named "input". The release holds the first Maki 2x (distill/export_onnx.py),
      uncropped, for older versions that download it. The bundled file is a different model, built by
      crop_maki_2x.py from the distill branch's fr4-w5-c export, not from this release file.
-  5. Writes manifest.json (sha256 and size of each file) and LICENSES.txt into --out.
+  5. Extracts waifu2x ArtScan N2 (Swin-UNet, art_scan noise2 2x) from nunif's ONNX zip (about 700 MB,
+     kept in --work), records its own 8 px crop as maki.context_crop, names it waifu2x-artscan-n2-2x.onnx
+     and checks a 280x280 tile comes back 528x528 with a flat grey kept exact. Maki runs it on the GPU only.
+  6. Writes manifest.json (sha256 and size of each file) and LICENSES.txt into --out.
 
 Upload the result with distribution/publish-upscale-models.ps1.
 
@@ -49,6 +52,17 @@ SPAN_MEMBER = {
     "name": "2x_IllustrationJaNai_V3denoise_SPAN_S_30k_fp16_1x3xHxW_dyn-HW_strong_fp16_op23.onnx",
     "sha256": "cd0344ebae36281206827954b730e0f944ce961dbbe059a41a083014f3e7c03a",
 }
+WAIFU2X_ZIP = {
+    "name": "waifu2x_onnx_models_20250502.zip",
+    "url": "https://github.com/nagadomi/nunif/releases/download/0.0.0/waifu2x_onnx_models_20250502.zip",
+    "sha256": "4d531e299884f8895df82947939f85c5ff6fca15236b9b72f1aa8ea476132e08",
+}
+WAIFU2X_MEMBER = {
+    "name": "onnx_models/swin_unet/art_scan/noise2_scale2x.onnx",
+    "sha256": "16bc23b871c459a506e1335a4595a841f7a4bd562a26fbab85d3371491035fa2",
+}
+# The Swin-UNet's output is cut by 8 px a side of its input; Maki reads that from the file.
+WAIFU2X_CROP = 8
 REALESRGAN = {
     "name": "realesr-animevideov3.pth",
     "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-animevideov3.pth",
@@ -69,6 +83,13 @@ MODELS = [
         "license": "BSD-3-Clause",
         "author": "Xintao Wang et al. (Real-ESRGAN animevideov3)",
         "source": "https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0",
+    },
+    {
+        "id": "waifu2x-artscan-n2",
+        "file": "waifu2x-artscan-n2-2x.onnx",
+        "license": "MIT",
+        "author": "nagadomi (waifu2x, nunif)",
+        "source": "https://github.com/nagadomi/nunif",
     },
     {
         "id": "maki-2x",
@@ -186,6 +207,35 @@ def copy_maki(source: Path, target: Path) -> None:
     print("copied maki-2x.onnx")
 
 
+def copy_waifu2x(zip_path: Path, target: Path) -> None:
+    import onnx
+
+    with zipfile.ZipFile(zip_path) as archive, archive.open(WAIFU2X_MEMBER["name"]) as src, target.open("wb") as dst:
+        shutil.copyfileobj(src, dst)
+    if sha256_of(target) != WAIFU2X_MEMBER["sha256"]:
+        fail(f"extracted ArtScan N2 sha256 {sha256_of(target)} does not match the pinned {WAIFU2X_MEMBER['sha256']}")
+    model = onnx.load(str(target))
+    if any(p.key == "maki.context_crop" for p in model.metadata_props):
+        fail("the upstream ArtScan N2 already carries maki.context_crop")
+    onnx.helper.set_model_props(model, {"maki.context_crop": str(WAIFU2X_CROP)})
+    onnx.save(model, str(target))
+
+    session = ort.InferenceSession(str(target), ort.SessionOptions(), providers=["CPUExecutionProvider"])
+    if session.get_modelmeta().custom_metadata_map.get("maki.context_crop") != str(WAIFU2X_CROP):
+        fail("maki.context_crop did not survive the save")
+    first = session.get_inputs()[0]
+    if first.name != "x" or first.type != "tensor(float)":
+        fail(f"ArtScan N2: input is {first.name} {first.type}, expected x tensor(float)")
+    side = 280
+    out = session.run(None, {"x": np.full((1, 3, side, side), 128 / 255, dtype=np.float32)})[0]
+    if out.shape != (1, 3, 2 * (side - 2 * WAIFU2X_CROP), 2 * (side - 2 * WAIFU2X_CROP)):
+        fail(f"ArtScan N2: a {side}x{side} tile came back {out.shape}")
+    levels = np.rint(np.clip(out, 0, 1) * 255)
+    if levels.min() != 128 or levels.max() != 128:
+        fail(f"ArtScan N2: a flat 128 tile came back {levels.min()} to {levels.max()}")
+    print("extracted waifu2x-artscan-n2-2x.onnx")
+
+
 def licenses_text() -> str:
     def read(name: str) -> str:
         return (HERE / "licenses" / name).read_text(encoding="utf-8").strip()
@@ -212,6 +262,18 @@ def licenses_text() -> str:
         "   Maki's own 2x model, trained to reproduce Real-ESRGAN animevideov3's output on manga pages.",
         "   It contains none of Real-ESRGAN's weights. Training code: distribution/upscale-models/distill.",
         "   Licence: GPL-3.0, the same as Maki's code.",
+        "",
+        "4. waifu2x-artscan-n2-2x.onnx",
+        "   waifu2x Swin-UNet art_scan noise2 2x, by nagadomi (nunif), from waifu2x_onnx_models_20250502.zip.",
+        "   The weights are unchanged; Maki adds one metadata entry (maki.context_crop = 8).",
+        "   Source: https://github.com/nagadomi/nunif",
+        "   Licence: MIT (full text below). The maintainer confirmed that MIT covers the released weights and",
+        "   ONNX files: https://github.com/nagadomi/waifu2x/issues/478",
+        "",
+        "-" * 70,
+        "waifu2x / nunif: MIT",
+        "-" * 70,
+        read("MIT-nunif.txt"),
         "",
         "-" * 70,
         "Real-ESRGAN: BSD 3-Clause",
@@ -241,6 +303,7 @@ def main() -> None:
 
     zip_path = fetch(SPAN_ZIP, work)
     pth_path = fetch(REALESRGAN, work)
+    waifu2x_zip = fetch(WAIFU2X_ZIP, work)
 
     span_out = out / "span-s-2x.onnx"
     with zipfile.ZipFile(zip_path) as archive:
@@ -254,6 +317,7 @@ def main() -> None:
     print("extracted span-s-2x.onnx")
 
     export_realesrgan(pth_path, out / "realesrgan-av3-4x.onnx")
+    copy_waifu2x(waifu2x_zip, out / "waifu2x-artscan-n2-2x.onnx")
 
     models = MODELS
     if args.maki:

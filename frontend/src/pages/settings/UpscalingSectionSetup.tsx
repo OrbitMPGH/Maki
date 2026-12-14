@@ -851,7 +851,7 @@ function ModelsStep({
       </Text>
       <Note tone="info">{why}</Note>
       <div className="upscale-setup-models">
-        {state.catalog.map((model) => {
+        {state.catalog.filter((model) => !model.gpuOnly || result.device !== 'cpu').map((model) => {
           const info = enhanceMethodInfo(`server:${model.id}`)
           const name = info ? label(info.label) : model.id
           const on = ticked.includes(model.id)

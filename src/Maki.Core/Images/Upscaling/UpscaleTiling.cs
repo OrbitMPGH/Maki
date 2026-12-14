@@ -113,6 +113,50 @@ public static class UpscaleTiling
     }
 
     /// <summary>
+    /// Tiles for a model with a window lattice (waifu2x's Swin-UNet: 24 px windows): every interior starts on a multiple
+    /// of <paramref name="lattice"/>, so each tile's windows fall where an untiled run puts them, and every tile has the
+    /// one <paramref name="context"/> square. Interiors are at most <paramref name="maxInterior"/>, the axis split into as
+    /// few as that allows, each rounded up to the lattice, the last shorter.
+    /// </summary>
+    /// <remarks>
+    /// <paramref name="pad"/> minus the model's crop must be a multiple of <paramref name="lattice"/> and
+    /// <paramref name="context"/> minus twice the crop too, or the windows shift and tiles seam. Off the lattice the
+    /// Swin-UNet seamed by up to 134 levels on colour pages (43 to 48 dB against an untiled run); on it, 66 to 69 dB.
+    /// </remarks>
+    public static IReadOnlyList<UpscaleTile> PlanLattice(int width, int height, int lattice, int maxInterior, int pad, int context)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(lattice, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxInterior, lattice);
+        ArgumentOutOfRangeException.ThrowIfLessThan(context, maxInterior + 2 * pad);
+        var columns = LatticeSpans(width, maxInterior, lattice);
+        var rows = LatticeSpans(height, maxInterior, lattice);
+        var tiles = new List<UpscaleTile>(columns.Count * rows.Count);
+        foreach (var (y, th) in rows)
+        foreach (var (x, tw) in columns)
+        {
+            tiles.Add(new UpscaleTile(x, y, tw, th, pad, context, context));
+        }
+
+        return tiles;
+    }
+
+    private static List<(int Start, int Length)> LatticeSpans(int length, int maxInterior, int lattice)
+    {
+        var tile = maxInterior / lattice * lattice;
+        var count = (length + tile - 1) / tile;
+        var size = RoundUp((length + count - 1) / count, lattice);
+        var spans = new List<(int, int)>(count);
+        for (var start = 0; start < length; start += size)
+        {
+            spans.Add((start, Math.Min(size, length - start)));
+        }
+
+        return spans;
+    }
+
+    /// <summary>
     /// The smallest of <see cref="GpuContextSides"/> that holds <paramref name="side"/> and is a multiple of
     /// <paramref name="multiple"/>; <paramref name="side"/> itself when none is.
     /// </summary>

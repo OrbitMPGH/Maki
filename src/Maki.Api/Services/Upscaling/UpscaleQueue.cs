@@ -723,7 +723,7 @@ public sealed class UpscaleQueue(TimeProvider? time = null)
 
             if (outcome == UpscaleOutcome.Ready
                 || reason is UpscaleReasons.ModelUnavailable or UpscaleReasons.UnknownModel or UpscaleReasons.CacheWriteFailed
-                    or UpscaleReasons.Abandoned)
+                    or UpscaleReasons.Abandoned or UpscaleReasons.GpuUnavailable)
             {
                 _memo.Remove(job.Key);
             }

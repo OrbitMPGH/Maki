@@ -3367,6 +3367,11 @@ msgstr "この強化モデルはサーバーで利用できません。管理者
 msgid "error.upscaling.benchmarkFailed"
 msgstr "速度テストで、このモデルによるサンプルページの処理を実行できませんでした。"
 
+#. English: This model runs only on an Intel GPU, and the GPU can't take it yet.
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.gpuRequired"
+msgstr ""
+
 #. English: The downloaded model did not match its checksum, so it was deleted. Try the download again.
 #: src/Maki.Api/Services/Upscaling/UpscaleModelStore.cs
 #, fuzzy
