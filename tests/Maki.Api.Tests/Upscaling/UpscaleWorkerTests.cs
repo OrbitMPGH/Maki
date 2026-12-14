@@ -96,7 +96,7 @@ public sealed class UpscaleWorkerTests : IDisposable
         Assert.True(await RunJobAsync(NewWorker(upscaler)));
 
         Assert.Equal(0, upscaler.Starts);
-        Assert.Equal([(1, 7, 1, "span-s", "working"), (1, 7, 1, "span-s", "skipped")], _broadcaster.Sent);
+        Assert.Equal([(1, 7, 1, "span-s", "working"), (1, 7, 1, "span-s", "unavailable")], _broadcaster.Sent);
         Assert.Null(_queue.RecentOutcome(Item(1).Key));
         Assert.Null(_cache.TryGet(Item(1).Key));
     }

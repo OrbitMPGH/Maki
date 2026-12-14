@@ -21,7 +21,8 @@ export function isPendingPhase(phase: EnhancePhase | null): boolean {
 /** Where the pages on screen stand with the server, or null when it was not asked about any of them. */
 function phaseOf(server: ServerEnhance | null, pages: number[]): EnhancePhase | null {
   if (!server) return null
-  const asked = pages.filter((page) => server.states.has(page))
+  // A page the GPU can't take now shows its fallback quietly: nothing failed that the reader could act on.
+  const asked = pages.filter((page) => server.states.has(page) && server.states.get(page) !== 'unavailable')
   if (asked.length === 0) return null
   const states = asked.map((page) => server.states.get(page))
   if (states.includes('working')) return 'working'

@@ -777,7 +777,10 @@ function ModelRow({
       tone: 'quiet',
     }
   } else if (gpu?.waiting === 'checking') {
-    gpuNote = { text: t`Checking the GPU for this model. Readers get the browser fallback until it passes.`, tone: 'quiet' }
+    gpuNote = {
+      text: t`The GPU checks for this model have not passed yet. They start with the first page or a speed test, and readers get the browser fallback until then.`,
+      tone: 'quiet',
+    }
   } else if (gpu?.waiting === 'failed') {
     gpuNote = { text: t`The GPU failed a check for this model, so readers get the browser fallback.`, tone: 'danger' }
   }
@@ -816,7 +819,7 @@ function ModelRow({
             variant={seconds ? 'subtle' : 'default'}
             size="xs"
             leftSection={<IconGauge size={16} />}
-            disabled={!ready || (gpu !== null && gpu.waiting !== null)}
+            disabled={!ready || (gpu !== null && (!gpu.usable || (gpu.waiting !== null && gpu.waiting !== 'checking')))}
             loading={benchmark.isPending}
             onClick={() => benchmark.mutate(model.id)}
             aria-label={seconds ? testedLabel : t`Test speed of ${name}`}

@@ -774,8 +774,8 @@ export const ArtScanCheckingTheGpu: Story = {
   play: async ({ canvas, userEvent }) => {
     const models = await openModels(canvas, userEvent)
     await expect(await models.findByRole('checkbox', { name: /waifu2x ArtScan N2/ })).toBeChecked()
-    await expect(models.getByText(/^Checking the GPU for this model/)).toBeVisible()
-    await expect(models.getByRole('button', { name: 'Test speed of waifu2x ArtScan N2' })).toBeDisabled()
+    await expect(models.getByText(/^The GPU checks for this model have not passed yet/)).toBeVisible()
+    await expect(models.getByRole('button', { name: 'Test speed of waifu2x ArtScan N2' })).toBeEnabled()
   },
 }
 
@@ -792,6 +792,6 @@ export const ArtScanOnGpu: Story = {
   play: async ({ canvas, userEvent }) => {
     const models = await openModels(canvas, userEvent)
     await expect(await models.findByRole('button', { name: 'Test speed of waifu2x ArtScan N2' })).toBeEnabled()
-    await expect(models.queryByText(/^Checking the GPU/)).toBeNull()
+    await expect(models.queryByText(/^The GPU checks for this model/)).toBeNull()
   },
 }

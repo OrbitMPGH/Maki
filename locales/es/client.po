@@ -9487,10 +9487,6 @@ msgstr "Comprobando de nuevo cada 30 segundos"
 msgid "Checking for a new metadata snapshot"
 msgstr "Buscando una nueva instantánea de metadatos"
 
-#: src/pages/settings/UpscalingSection.tsx
-msgid "Checking the GPU for this model. Readers get the browser fallback until it passes."
-msgstr ""
-
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
 msgid "Checking the rules…"
@@ -31306,6 +31302,10 @@ msgstr "La carpeta y todos los archivos ya coinciden con los formatos de nomencl
 #, fuzzy
 msgid "The folder will be renamed"
 msgstr "La carpeta se renombrará"
+
+#: src/pages/settings/UpscalingSection.tsx
+msgid "The GPU checks for this model have not passed yet. They start with the first page or a speed test, and readers get the browser fallback until then."
+msgstr ""
 
 #: src/pages/settings/UpscalingSection.tsx
 msgid "The GPU failed a check for this model, so readers get the browser fallback."

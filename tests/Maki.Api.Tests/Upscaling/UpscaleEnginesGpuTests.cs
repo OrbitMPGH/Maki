@@ -468,6 +468,7 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
         Assert.Equal((280, 280, 1), (verify.ContextWidth, verify.ContextHeight, verify.Threads));
         Assert.Null(verify.Shapes);
         Assert.Equal([(280, 280)], UpscaleGpu.PrewarmShapes(n2));
+        Assert.True(UpscaleModelPlans.LatticeContext <= GpuTileMap.MaxContext, "the lattice shape must fit a GPU map slot");
         foreach (var (width, height) in new[] { (720, 52), (1080, 1500), (720, 16000) })
         {
             Assert.Equal((280, 280), UpscaleGpu.Shape(n2, width, height));

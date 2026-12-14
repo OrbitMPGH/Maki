@@ -30,7 +30,11 @@ const MAX_CHAPTER_PAGES = 1000
 const DEBOUNCE_MS = 250
 const HUB_GRACE_MS = 10_000
 const POLL_MS = 5_000
-const SETTLED: ReadonlySet<ServerPageState | undefined> = new Set<ServerPageState>(['ready', 'failed', 'skipped'])
+/** Pages the server is done with for this visit: never asked for again. */
+const DONE_STATES: ServerPageState[] = ['ready', 'failed', 'skipped']
+const DONE: ReadonlySet<ServerPageState | undefined> = new Set<ServerPageState>(DONE_STATES)
+/** Pages nothing is running for. An `unavailable` page shows its fallback and is asked for again with the next request. */
+const SETTLED: ReadonlySet<ServerPageState | undefined> = new Set<ServerPageState>([...DONE_STATES, 'unavailable'])
 const NONE: ReadonlyMap<number, ServerPageState> = new Map()
 const NO_PAGES: ReadonlySet<number> = new Set()
 
@@ -118,7 +122,7 @@ export function useServerEnhance(
       for (const { page, state } of updates) {
         const known = base.states.get(page)
         // A late response must not walk a page back from a push that already started or settled it.
-        if (known === state || (SETTLED.has(known) && !SETTLED.has(state)) || (known === 'working' && state === 'queued')) continue
+        if (known === state || (DONE.has(known) && !SETTLED.has(state)) || (known === 'working' && state === 'queued')) continue
         next ??= new Map(base.states)
         next.set(page, state)
       }
@@ -175,7 +179,7 @@ export function useServerEnhance(
     if (!active || !scope || !model) return
     const timer = setTimeout(() => {
       const asked = [windowKey, restKey].filter(Boolean).join(',')
-      const wanted = asked ? asked.split(',').map(Number).filter((page) => !SETTLED.has(statesRef.current.get(page))) : []
+      const wanted = asked ? asked.split(',').map(Number).filter((page) => !DONE.has(statesRef.current.get(page))) : []
       const ahead =
         nextChapterId !== null && (nextKey || (wholeOn && (!autoOn || windowKey)))
           ? { chapterId: nextChapterId, pages: nextKey ? nextKey.split(',').map(Number) : [] }
@@ -184,7 +188,7 @@ export function useServerEnhance(
       if (wanted.length === 0 && !ahead && told.current === said) return
       told.current = said
       const plain = plainKey ? plainKey.split(',').map(Number) : []
-      const inWindow = windowKey ? windowKey.split(',').filter((page) => !SETTLED.has(statesRef.current.get(Number(page)))).length : 0
+      const inWindow = windowKey ? windowKey.split(',').filter((page) => !DONE.has(statesRef.current.get(Number(page)))).length : 0
       requestServerEnhance(chapterId, model, wanted, ahead, wholeOn, plain, inWindow).then(
         (response) => merge(scope, response.pages),
         (error: unknown) => {

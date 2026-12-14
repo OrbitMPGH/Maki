@@ -212,7 +212,8 @@ export function useUpscaling(wizardOpen = false) {
         data?.catalog.some((m) => m.status === 'downloading') ||
         data?.engine?.calibration === 'running' ||
         data?.engine?.calibration === 'due' ||
-        data?.engine?.gpuRuntime?.state === 'installing'
+        data?.engine?.gpuRuntime?.state === 'installing' ||
+        data?.engine?.models.some((m) => m.waiting === 'checking')
       const measuring = data?.setup?.measure?.state === 'running' || data?.setup?.measure?.state === 'paused'
       return wizardOpen && measuring ? 1000 : busy ? 3000 : false
     },

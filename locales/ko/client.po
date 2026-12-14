@@ -9364,10 +9364,6 @@ msgstr "30초마다 다시 검사합니다"
 msgid "Checking for a new metadata snapshot"
 msgstr "새 메타데이터 스냅샷 확인 중"
 
-#: src/pages/settings/UpscalingSection.tsx
-msgid "Checking the GPU for this model. Readers get the browser fallback until it passes."
-msgstr ""
-
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
 msgid "Checking the rules…"
@@ -31113,6 +31109,10 @@ msgstr "폴더와 모든 파일이 이미 현재 이름 지정 형식과 일치�
 #, fuzzy
 msgid "The folder will be renamed"
 msgstr "폴더 이름이 바뀝니다"
+
+#: src/pages/settings/UpscalingSection.tsx
+msgid "The GPU checks for this model have not passed yet. They start with the first page or a speed test, and readers get the browser fallback until then."
+msgstr ""
 
 #: src/pages/settings/UpscalingSection.tsx
 msgid "The GPU failed a check for this model, so readers get the browser fallback."
