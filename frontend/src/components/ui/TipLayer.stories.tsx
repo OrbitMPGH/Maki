@@ -93,6 +93,11 @@ export const DelayedShowsAfterItsWait: Story = {
   render: delayed,
   play: async ({ canvas, canvasElement, userEvent }) => {
     const tip = await within(canvasElement.ownerDocument.body).findByRole('tooltip', { hidden: true })
+    await waitFor(() => expect(tip).toHaveAttribute('aria-hidden', 'true'))
+    // Focus and pointer carry over from earlier stories and files. A focusout or a pointer already
+    // resting on the target inside the wait would cancel the show, so start from a known place.
+    ;(canvasElement.ownerDocument.activeElement as HTMLElement | null)?.blur?.()
+    await userEvent.hover(await canvas.findByRole('button', { name: 'No tip' }))
     await userEvent.hover(await canvas.findByRole('button', { name: '4m ago' }))
     await expect(tip).not.toHaveAttribute('data-open')
     await waitFor(() => expect(tip).toHaveTextContent('Tuesday 9 December 2026, 14:02'))
