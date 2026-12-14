@@ -20312,16 +20312,8 @@ msgid "Readers like you"
 msgstr "Readers like you"
 
 #: src/components/ui/DiscoverRail.tsx
-msgid "Readers like you also finished these"
-msgstr "Readers like you also finished these"
-
-#: src/components/ui/DiscoverRail.tsx
 msgid "Readers like you also finished this"
 msgstr "Readers like you also finished this"
-
-#: src/components/ui/DiscoverRail.tsx
-msgid "Readers like you also recommended these"
-msgstr "Readers like you also recommended these"
 
 #: src/components/ui/DiscoverRail.tsx
 msgid "Readers like you also recommended this"

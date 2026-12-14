@@ -24659,17 +24659,9 @@ msgid "Readers like you"
 msgstr "Lectores como tú"
 
 #: src/components/ui/DiscoverRail.tsx
-msgid "Readers like you also finished these"
-msgstr ""
-
-#: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Readers like you also finished this"
 msgstr "Lectores como tú también terminaron esto"
-
-#: src/components/ui/DiscoverRail.tsx
-msgid "Readers like you also recommended these"
-msgstr ""
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy

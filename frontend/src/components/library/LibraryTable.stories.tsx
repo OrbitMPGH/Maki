@@ -60,10 +60,15 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** More chips than the column holds: whole chips only, and the cell's tip lists every one. */
+/** More chips than the column holds: the cut chip stays, the cell scrolls sideways to the rest, and its tip lists every one. */
 export const ChipOverflow: Story = {
   play: async ({ canvasElement }) => {
     const [sources, tags] = canvasElement.querySelectorAll<HTMLElement>('.library-table-row[data-series-id] .library-table-chips')
+    await waitFor(() => expect(tags.scrollWidth).toBeGreaterThan(tags.clientWidth))
+    const last = tags.lastElementChild as HTMLElement
+    await expect(last.getBoundingClientRect().right).toBeGreaterThan(tags.getBoundingClientRect().right)
+    tags.scrollLeft = tags.scrollWidth
+    await waitFor(() => expect(last.getBoundingClientRect().right).toBeLessThanOrEqual(tags.getBoundingClientRect().right + 1))
     await expect(sources.dataset.tip).toBe('mangadex, comick (disabled), weebcentral, mangapill (disabled)')
     await expect(tags.dataset.tip).toBe(libraryTags.map((tag) => tag.label).join(', '))
     // A lone chip has a tip too, since a long label can be cut; a disabled one still says so.

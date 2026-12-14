@@ -24500,17 +24500,9 @@ msgid "Readers like you"
 msgstr "나와 비슷한 독자"
 
 #: src/components/ui/DiscoverRail.tsx
-msgid "Readers like you also finished these"
-msgstr ""
-
-#: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Readers like you also finished this"
 msgstr "나와 비슷한 독자도 이 항목을 완료함"
-
-#: src/components/ui/DiscoverRail.tsx
-msgid "Readers like you also recommended these"
-msgstr ""
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy

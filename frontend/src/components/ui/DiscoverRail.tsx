@@ -458,7 +458,6 @@ function engineWhy(item: RecommendationItem): EngineWhy {
       Glyph: IconUsers,
       text: coReadPhrase(item),
       brief: now`Similar readers finished it`,
-      rail: now`Readers like you also finished these`,
     }
   }
   if (item.coRecommended) {
@@ -466,7 +465,6 @@ function engineWhy(item: RecommendationItem): EngineWhy {
       Glyph: IconUsers,
       text: now`Readers like you also recommended this`,
       brief: now`Similar readers recommend it`,
-      rail: now`Readers like you also recommended these`,
     }
   }
   if (item.tasteMatch) return { Glyph: IconHeartFilled, text: now`Close to your taste` }
@@ -490,13 +488,12 @@ export function engineReason(item: RecommendationItem): Pick<EngineWhy, 'Glyph' 
 
 /**
  * The reason every card in a rail shares, or null when any card differs. A rail seeded from one
- * title (or one where the crowd pairs every pick with the same series, or with none) would otherwise
- * print the same "Fans of X" or "Similar readers finished it" under every poster.
+ * title (or one where the crowd pairs every pick with the same series) would otherwise print the
+ * same "Fans of X" under every poster.
  */
 function sharedWhy(items: RecommendationItem[]): EngineWhy | null {
   if (items.length < 2) return null
-  const key = (why: EngineWhy) =>
-    !why.rail ? null : why.seed ? `${why.seed.label}|${why.seed.id ?? why.seed.title}` : `rail|${why.rail}`
+  const key = (why: EngineWhy) => (why.seed && why.rail ? `${why.seed.label}|${why.seed.id ?? why.seed.title}` : null)
   const first = engineWhy(items[0])
   const firstKey = key(first)
   if (firstKey == null) return null

@@ -10449,26 +10449,20 @@ button.upscale-device:focus-visible {
 .library-table-title:hover .library-table-name {
   text-decoration: underline;
 }
-/* One line of whole chips: the rest wrap out of sight, and the cell's tip names them all. */
+/* One line of chips. A chip cut at the edge stays partly readable, the cell scrolls sideways to the
+   rest, and its tip names them all. */
 .library-table-chips {
   display: flex;
-  flex-wrap: wrap;
-  align-content: start;
   gap: 4px;
-  height: calc(1lh + 6px);
-  overflow: hidden;
-  font-size: var(--type-micro);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.library-table-chips::-webkit-scrollbar {
+  display: none;
 }
 .library-table-chips > .tag-chip {
-  flex: none;
-  max-width: 100%;
-  overflow: hidden;
-}
-.library-table-chips > .tag-chip > .tag-chip-body {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex-shrink: 0;
 }
 .library-table-chip-off {
   color: var(--ink-3);
