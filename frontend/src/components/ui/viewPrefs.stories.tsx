@@ -114,8 +114,13 @@ export const WithStoredPrefs: Story = {
       </Group>
     )
   },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('radio', { name: 'List view' }))
     await expect(await canvas.findByText(/^list \//)).toBeVisible()
+    // Density sits behind its own named button, never a second "More options".
+    await expect(canvas.queryByRole('button', { name: 'More options' })).toBeNull()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Density' }))
+    await userEvent.click(await within(canvasElement.ownerDocument.body).findByRole('menuitem', { name: 'Compact' }))
+    await expect(await canvas.findByText(/\/ compact$/)).toBeVisible()
   },
 }

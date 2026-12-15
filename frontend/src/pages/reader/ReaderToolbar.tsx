@@ -22,7 +22,8 @@ import {
   IconZoomOut,
   IconZoomReset,
 } from '../../lib/icons'
-import { memo, Suspense, useEffect, useMemo, useState } from 'react'
+import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useMediaQuery } from '@mantine/hooks'
 import { Link } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -225,6 +226,29 @@ function ReaderToolbar({
     onHold(hovered || focused || settingsOpen)
   }, [hovered, focused, settingsOpen, onHold])
 
+  // On a phone the scrubber has a row of its own above the tools (reader.css). It renders first
+  // there so Tab order matches the rows.
+  const stacked = useMediaQuery('(max-width: 36em)')
+  // What sits above the bottom bar clears it by --reader-bottom-bar. On a phone a crowded tools
+  // row wraps and the bar grows, so the variable follows the bar's measured height.
+  const bottomBar = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const bar = bottomBar.current
+    if (!bar || typeof ResizeObserver === 'undefined') return
+    const root = document.documentElement
+    const publish = () => {
+      const below = parseFloat(getComputedStyle(bar).paddingBottom) || 0
+      root.style.setProperty('--reader-bottom-bar', `${Math.round(bar.offsetHeight - below)}px`)
+    }
+    publish()
+    const observer = new ResizeObserver(publish)
+    observer.observe(bar)
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty('--reader-bottom-bar')
+    }
+  }, [])
+
   // Only keyboard focus counts: a button clicked with the mouse keeps focus, and holding the chrome
   // for that would stop it ever auto-hiding again.
   const barFocus = {
@@ -261,6 +285,22 @@ function ReaderToolbar({
 
   // Clicks on the bars must not fall through to the page-turn zones behind them.
   const stop = (event: React.MouseEvent) => event.stopPropagation()
+
+  const scrubber = (
+    <PageScrubber
+      count={pageWindow?.count ?? manifest.pageCount}
+      first={pageWindow?.first}
+      page={page}
+      shownTo={shownTo ?? page}
+      rtl={rtl}
+      onSeek={onSeek}
+      enhanced={enhancedPages}
+      upscaling={upscalingPages}
+      noted={notedPages}
+      bookmarked={bookmarkedPages}
+      thumbs={thumbs}
+    />
+  )
 
   return (
     <>
@@ -451,6 +491,7 @@ function ReaderToolbar({
       </div>
 
       <div
+        ref={bottomBar}
         className="reader-bar reader-bar-bottom"
         data-visible={visible}
         onClick={stop}
@@ -458,7 +499,8 @@ function ReaderToolbar({
         onMouseLeave={() => setHovered(false)}
         {...barFocus}
       >
-        <Group gap="var(--reader-bar-gap)" wrap="nowrap" px="md" h="100%">
+        <Group className="reader-bar-row" gap="var(--reader-bar-gap)" wrap="nowrap" px="md" h="100%">
+          {stacked && scrubber}
           <Tooltip label={backChapterLabel} withArrow zIndex={OVERLAY_Z}>
             <ActionIcon
               variant="subtle"
@@ -473,22 +515,10 @@ function ReaderToolbar({
             </ActionIcon>
           </Tooltip>
 
-          <PageScrubber
-            count={pageWindow?.count ?? manifest.pageCount}
-            first={pageWindow?.first}
-            page={page}
-            shownTo={shownTo ?? page}
-            rtl={rtl}
-            onSeek={onSeek}
-            enhanced={enhancedPages}
-            upscaling={upscalingPages}
-            noted={notedPages}
-            bookmarked={bookmarkedPages}
-            thumbs={thumbs}
-          />
+          {!stacked && scrubber}
 
-          {/* Dropped on a phone only when the zoom pair is up: seven controls plus this counter
-              leave the slider almost no track. */}
+          {/* Hidden on a phone when the zoom pair is up: the tools row has no room left for it, and
+              the scrubber row above already shows the page. */}
           <Tooltip
             label={
               left && (

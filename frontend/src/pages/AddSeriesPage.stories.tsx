@@ -425,3 +425,18 @@ export const RequestFails: Story = {
 
 const catalogueItemFor = (id: number) => catalogueItem(catalogue[id - 1])
 const detailFor = (id: number) => catalogueDetail(catalogue[id - 1])
+
+/** Density has its own button, so the filter bar's menu is the only "..." at the right. */
+export const DensityHasItsOwnButton: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const density = await canvas.findByRole('button', { name: 'Density' })
+    const more = canvas.getAllByRole('button', { name: /^More (options|filter actions)$/ })
+    await expect(more).toHaveLength(1)
+    // Its own glyph too, not a second "..." that only its name tells apart.
+    const glyph = (button: HTMLElement) => button.querySelector('svg path')?.getAttribute('d')
+    await expect(glyph(density)).toBeTruthy()
+    await expect(glyph(density)).not.toBe(glyph(more[0]))
+    await userEvent.click(density)
+    await expect(await modalOf(canvasElement).findByRole('menuitem', { name: 'Compact' })).toBeVisible()
+  },
+}

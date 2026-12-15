@@ -138,6 +138,7 @@ import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { usePageState } from '../lib/pageState'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import {
+  DensityMenu,
   DensityMenuItems,
   POSTER_COLS_BY_DENSITY,
   ToolbarMenuButton,
@@ -2046,22 +2047,23 @@ export default function DiscoverPage() {
                   </ActionIcon>
                 </Tooltip>
               )}
-              <Menu position="bottom-end" withinPortal>
-                <Menu.Target>
-                  <ToolbarMenuButton />
-                </Menu.Target>
-                <Menu.Dropdown>
-                  {active === 'browse' && (
-                    <>
-                      <Menu.Item leftSection={<IconLayoutDashboard size={16} />} onClick={enterEditing}>
-                        <Trans>Edit layout</Trans>
-                      </Menu.Item>
-                      <Menu.Divider />
-                    </>
-                  )}
-                  <DensityMenuItems value={viewPrefs.density} onChange={viewPrefs.setDensity} />
-                </Menu.Dropdown>
-              </Menu>
+              {/* Off Browse there is nothing to edit, so Density has its own button, not a "..." menu. */}
+              {active === 'browse' ? (
+                <Menu position="bottom-end" withinPortal>
+                  <Menu.Target>
+                    <ToolbarMenuButton />
+                  </Menu.Target>
+                  <Menu.Dropdown>
+                    <Menu.Item leftSection={<IconLayoutDashboard size={16} />} onClick={enterEditing}>
+                      <Trans>Edit layout</Trans>
+                    </Menu.Item>
+                    <Menu.Divider />
+                    <DensityMenuItems value={viewPrefs.density} onChange={viewPrefs.setDensity} />
+                  </Menu.Dropdown>
+                </Menu>
+              ) : (
+                <DensityMenu value={viewPrefs.density} onChange={viewPrefs.setDensity} />
+              )}
             </Group>
           ) : undefined
         }

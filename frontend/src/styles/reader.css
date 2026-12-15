@@ -342,6 +342,21 @@ body.reader-open {
 .reader-enhanced-overlay {
   inset: auto;
 }
+/* An upscale landing on a page already on screen fades in over the original, which EnhancedPage
+   keeps painted underneath until the animation ends. */
+.reader-enhanced[data-fade],
+.reader-enhanced-server[data-fade] {
+  animation: reader-enhanced-in var(--dur-medium) ease-out;
+}
+@keyframes reader-enhanced-in {
+  from {
+    opacity: 0;
+  }
+}
+:root[data-reduce-motion] .reader-enhanced[data-fade],
+:root[data-reduce-motion] .reader-enhanced-server[data-fade] {
+  animation: none;
+}
 
 /* The page scrubber (PageScrubber): one segment per page, lit up to the page on screen, which
    takes the full accent. Upscaled pages ahead show lighter, like a video's buffer. The padding is the hit
@@ -543,7 +558,7 @@ body.reader-open {
   position: absolute;
   right: calc(env(safe-area-inset-right, 0px) + 2px);
   top: calc(var(--safe-top, 0px) + 56px + 12px);
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 56px + 12px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--reader-bottom-bar) + 12px);
   z-index: 3;
   display: flex;
   justify-content: center;
@@ -562,7 +577,7 @@ body.reader-open {
   display: none;
 }
 .reader-rail[data-strip] {
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 56px + 117px + 12px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--reader-bottom-bar) + 117px + 12px);
 }
 .reader-rail[data-active] {
   pointer-events: auto;
@@ -714,7 +729,7 @@ body.reader-open {
 }
 /* Clears the bottom bar while it is up. */
 .reader-root:has(.reader-bar-bottom[data-visible='true']) .reader-next-chapter-hint {
-  bottom: calc(56px + 16px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--reader-bottom-bar) + 16px + env(safe-area-inset-bottom, 0px));
 }
 /* Held still first, then faded, ending with HINT_LINGER_MS in ContinuousView. */
 .reader-next-chapter-hint[data-leaving] {
@@ -991,6 +1006,15 @@ body.reader-open {
   border-color: var(--brand);
 }
 
+/* The bottom bar's height above the safe area. What sits above the bar (the thumbnail strip, the
+   rail, the next chapter meter) clears it by --reader-bottom-bar, which ReaderToolbar sets to the
+   bar's measured height: on a phone a crowded tools row wraps and the bar grows. The bar itself
+   sizes from the -min value so the measurement never feeds back into it. */
+:root {
+  --reader-bottom-bar-min: 56px;
+  --reader-bottom-bar: var(--reader-bottom-bar-min);
+}
+
 /* Auto-hiding chrome. Pointer events are dropped when hidden so the bars never eat a tap
    meant for the page-turn zones underneath. */
 .reader-bar {
@@ -1020,7 +1044,7 @@ body.reader-open {
 }
 .reader-bar-bottom {
   bottom: 0;
-  height: calc(56px + env(safe-area-inset-bottom, 0px));
+  height: calc(var(--reader-bottom-bar-min) + env(safe-area-inset-bottom, 0px));
   padding-bottom: env(safe-area-inset-bottom, 0px);
   border-top: 1px solid var(--reader-border);
   transform: translateY(8px);
@@ -1089,6 +1113,29 @@ body.reader-open {
     width: auto;
     max-width: 64px;
     min-width: 0;
+  }
+  /* The scrubber takes a full-width row of its own above the tools, which spread across theirs:
+     beside seven buttons it was left about 80px. ReaderToolbar renders it first here, so Tab
+     order follows the rows. Tools that still do not fit (auto-scroll, reset zoom) wrap onto
+     another row and the bar grows rather than running off the screen. */
+  :root {
+    --reader-bottom-bar-min: 92px;
+  }
+  .reader-bar-bottom {
+    height: auto;
+    min-height: calc(var(--reader-bottom-bar-min) + env(safe-area-inset-bottom, 0px));
+  }
+  .reader-bar-bottom .reader-bar-row {
+    flex-wrap: wrap;
+    align-content: space-evenly;
+    justify-content: space-between;
+    row-gap: 0;
+    /* Less the bar's top border, so an uncrowded bar is exactly the -min height. */
+    min-height: calc(var(--reader-bottom-bar-min) - 1px);
+  }
+  .reader-bar-bottom .reader-scrub {
+    flex: 1 0 100%;
+    padding-block: 14px;
   }
 }
 

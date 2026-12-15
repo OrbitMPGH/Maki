@@ -9688,7 +9688,7 @@ button.upscale-device:focus-visible {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--reader-bottom-bar, 56px) + env(safe-area-inset-bottom, 0px));
   z-index: 2;
   opacity: 0;
   transform: translateY(8px);
