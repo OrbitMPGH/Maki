@@ -49,11 +49,12 @@ public class ChapterPageCountService(
     /// One series only, for the check right after it is matched (<see cref="ChapterFoldChecks"/>): the
     /// budget is then the whole limit, browser sources included, since that series' downloads wait on it.
     /// </param>
-    public async Task<PageCountRun> RunAsync(int budget, CancellationToken ct, int? seriesId = null)
+    /// <param name="decided">The floors <paramref name="seriesId"/> decides to, when the caller already has them.</param>
+    public async Task<PageCountRun> RunAsync(int budget, CancellationToken ct, int? seriesId = null, IReadOnlyList<FoldFloor>? decided = null)
     {
         var perSeriesLimit = seriesId is null ? RequestsPerSeries : budget;
         var browserLimit = seriesId is null ? BrowserRequestsPerRun : budget;
-        var (floors, _) = await folds.DecideAsync(seriesId, ct);
+        var floors = decided ?? (await folds.DecideAsync(seriesId, ct)).Floors;
         var waiting = floors
             .Where(f => f.Missing.Count > 0)
             .SelectMany(f => f.Missing.Select(l => (Link: l,
