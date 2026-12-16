@@ -394,6 +394,8 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
+    // An IME uses Enter and the arrows to pick and commit a candidate (Safari reports keyCode 229).
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       keyboardMoved.current = true
