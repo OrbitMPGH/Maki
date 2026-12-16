@@ -55,11 +55,6 @@ msgstr "({action})"
 msgid "(blank when unset)"
 msgstr "(em branco quando não definido)"
 
-#: src/components/RelinkFilesModal.tsx
-#, fuzzy
-msgid "(cannot be undone)"
-msgstr "(não pode ser desfeito)"
-
 #: src/pages/CreatorPage.tsx
 msgid "(works listed below)"
 msgstr ""
@@ -257,18 +252,6 @@ msgstr "{0, plural, one {# falhou} many {# falharam} other {# falharam}}"
 msgid "{0, plural, one {# field set by hand} other {# fields set by hand}}"
 msgstr "{0, plural, one {# campo definido manualmente} many {# campos definidos manualmente} other {# campos definidos manualmente}}"
 
-#. placeholder {0}: r.failed
-#: src/components/RelinkFilesModal.tsx
-#, fuzzy
-msgid "{0, plural, one {# file could not be deleted (locked or permission denied)} other {# files could not be deleted (locked or permission denied)}}"
-msgstr "{0, plural, one {# arquivo não pôde ser excluído (bloqueado ou sem permissão)} many {# arquivos não puderam ser excluídos (bloqueados ou sem permissão)} other {# arquivos não puderam ser excluídos (bloqueados ou sem permissão)}}"
-
-#. placeholder {0}: r.deleted
-#: src/components/RelinkFilesModal.tsx
-#, fuzzy
-msgid "{0, plural, one {# file deleted} other {# files deleted}}"
-msgstr "{0, plural, one {# arquivo excluído} many {# arquivos excluídos} other {# arquivos excluídos}}"
-
 #. placeholder {0}: history.restorableFiles
 #: src/components/series/UndoConversionModal.tsx
 #, fuzzy
@@ -346,6 +329,16 @@ msgstr "{0, plural, one {# arquivo aguarda um link de importação} many {# arqu
 #, fuzzy
 msgid "{0, plural, one {# file kept on disk because another series still uses it} other {# files kept on disk because another series still uses them}}"
 msgstr "{0, plural, one {# arquivo mantido no disco porque outra série ainda o usa} many {# arquivos mantidos no disco porque outra série ainda os usa} other {# arquivos mantidos no disco porque outra série ainda os usa}}"
+
+#. placeholder {0}: r.deleted
+#: src/components/RelinkFilesModal.tsx
+msgid "{0, plural, one {# file moved to the recycle bin} other {# files moved to the recycle bin}}"
+msgstr ""
+
+#. placeholder {0}: r.failed
+#: src/components/RelinkFilesModal.tsx
+msgid "{0, plural, one {# file stays on disk: the recycle bin could not take it} other {# files stay on disk: the recycle bin could not take them}}"
+msgstr ""
 
 #. placeholder {0}: passed.alreadyChecked
 #: src/components/pageconversion/PlanEstimate.tsx
@@ -466,6 +459,11 @@ msgstr "{0, plural, one {# minuto de leitura} many {# minutos de leitura} other 
 #, fuzzy
 msgid "{0, plural, one {# more chapter is in the same volume file and loses it too.} other {# more chapters are in the same volume files and lose them too.}}"
 msgstr "{0, plural, one {# capítulo a mais está no mesmo arquivo de volume e também o perde.} many {# capítulos a mais estão nos mesmos arquivos de volume e também os perdem.} other {# capítulos a mais estão nos mesmos arquivos de volume e também os perdem.}}"
+
+#. placeholder {0}: site.pages.count
+#: src/pages/settings/CustomSourceWizard.tsx
+msgid "{0, plural, one {# page on the sample chapter.} other {# pages on the sample chapter.}}"
+msgstr ""
 
 #. placeholder {0}: moved.targetPages
 #. placeholder {0}: panel.pageCount
@@ -940,6 +938,16 @@ msgstr "{0, plural, one {Tag de spoiler. Clique para revelar.} many {Tags de spo
 msgid "{0, plural, one {subtag} other {subtags}}"
 msgstr "{0, plural, one {subtag} many {subtags} other {subtags}}"
 
+#. placeholder {0}: result.series
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "{0, plural, one {The series folder is missing. Its files show as missing until the folder is in place.} other {{found} of # series folders are there. The others will show their files as missing until their folders are in place.}}"
+msgstr ""
+
+#. placeholder {0}: result.series
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "{0, plural, one {The series folder is there.} other {All # series folders are there.}}"
+msgstr ""
+
 #. placeholder {0}: parsed.skippedNonLibrary
 #: src/components/import/MihonImport.tsx
 #, fuzzy
@@ -1032,12 +1040,6 @@ msgstr "{0} está desativado nos idiomas das fontes, então a correspondência a
 #, fuzzy
 msgid "{0} links, starting with {1}"
 msgstr "{0} links, começando com {1}"
-
-#. placeholder {0}: site.pages.count
-#: src/pages/settings/CustomSourceWizard.tsx
-#, fuzzy
-msgid "{0} pages on the sample chapter."
-msgstr "{0} páginas no capítulo de amostra."
 
 #: src/components/discover/discoverBrowse.ts
 #, fuzzy
@@ -1864,6 +1866,10 @@ msgstr "{cycles, plural, one {readicionado #×} many {readicionados #×}other {r
 msgid "{damagedCount, plural, one {Get a new copy} other {Get # new copies}}"
 msgstr "{damagedCount, plural, one {Baixar uma cópia nova} many {Baixar # cópias novas} other {Baixar # cópias novas}}"
 
+#: src/components/series/SeriesActionsMenu.tsx
+msgid "{days, plural, one {{defaultChapters} for each reader who read it in the last day.} other {{defaultChapters} for each reader who read it in the last # days.}}"
+msgstr ""
+
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
 msgid "{days, plural, one {Deleted files wait here for # day, then they're gone for good.} other {Deleted files wait here for # days, then they're gone for good.}}"
@@ -1897,11 +1903,6 @@ msgstr ""
 #, fuzzy
 msgid "{decade}s"
 msgstr "anos {decade}"
-
-#: src/components/series/SeriesActionsMenu.tsx
-#, fuzzy
-msgid "{defaultChapters} for each reader who read it in the last {days} days."
-msgstr "{defaultChapters} para cada leitor que leu nos últimos {days} dias."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -2018,25 +2019,24 @@ msgid "{emptied, plural, one {# single file ends up holding nothing} other {# si
 msgstr "{emptied, plural, one {# arquivo isolado ficará sem conteúdo} many {# arquivos isolados ficarão sem conteúdo} other {# arquivos isolados ficarão sem conteúdo}}"
 
 #: src/components/RelinkFilesModal.tsx
-msgid "{emptied, plural, one {Delete # file from disk?} other {Delete # files from disk?}}"
-msgstr ""
-
-#: src/components/RelinkFilesModal.tsx
-#, fuzzy
-msgid "{emptied, plural, one {Delete # file} other {Delete # files}}"
-msgstr "{emptied, plural, one {Excluir # arquivo} many {Excluir # arquivos} other {Excluir # arquivos}}"
-
-#: src/components/RelinkFilesModal.tsx
 #, fuzzy
 msgid "{emptied, plural, one {Keep that file} other {Keep those # files}}"
 msgstr "{emptied, plural, one {Manter esse arquivo} many {Manter esses # arquivos} other {Manter esses # arquivos}}"
 
 #: src/components/RelinkFilesModal.tsx
-msgid "{emptied, plural, one {No chapter will read from it, and deleting it frees {emptiedSize}. This can't be undone.} other {No chapter will read from them, and deleting them frees {emptiedSize}. This can't be undone.}}"
+msgid "{emptied, plural, one {Move # file to the recycle bin?} other {Move # files to the recycle bin?}}"
 msgstr ""
 
 #: src/components/RelinkFilesModal.tsx
-msgid "{emptied, plural, one {Relink and delete # file} other {Relink and delete # files}}"
+msgid "{emptied, plural, one {No chapter will read from it. It goes to the recycle bin ({emptiedSize}) and can be restored from Settings until the bin empties.} other {No chapter will read from them. They go to the recycle bin ({emptiedSize}) and can be restored from Settings until the bin empties.}}"
+msgstr ""
+
+#: src/components/RelinkFilesModal.tsx
+msgid "{emptied, plural, one {Relink and remove # file} other {Relink and remove # files}}"
+msgstr ""
+
+#: src/components/RelinkFilesModal.tsx
+msgid "{emptied, plural, one {Remove # file} other {Remove # files}}"
 msgstr ""
 
 #: src/pages/settings/ManageSourcesModal.tsx
@@ -2096,6 +2096,10 @@ msgstr "{failedNames} não responderam, então elas ainda podem ter esta série.
 #, fuzzy
 msgid "{feel}, {feelReasons}"
 msgstr "{feel}, {feelReasons}"
+
+#: src/components/SeriesFilesSection.tsx
+msgid "{fileCount, plural, one {{missingCount} of # file listed for this series is missing from disk.} other {{missingCount} of # files listed for this series are missing from disk.}}"
+msgstr ""
 
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
@@ -2201,11 +2205,6 @@ msgstr "{formatName} {stopName}"
 #, fuzzy
 msgid "{forwardKey} or Space opens it, Esc goes back to the series."
 msgstr "{forwardKey} ou Espaço abre; Esc volta à série."
-
-#: src/components/settings/RootFolderPathModal.tsx
-#, fuzzy
-msgid "{found} of {total} series folders are there. The others will show their files as missing until their folders are in place."
-msgstr "{found} de {total} pastas de séries estão no lugar. As outras vão mostrar os arquivos como ausentes até que as pastas estejam no lugar."
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/SetupWizard.tsx
@@ -2857,11 +2856,6 @@ msgstr "{missingCount, plural, one {Baixar # capítulo faltando em {name}} many 
 #, fuzzy
 msgid "{missingCount, plural, one {The file listed for this series is missing from disk.} other {All # files listed for this series are missing from disk.}}"
 msgstr "{missingCount, plural, one {O arquivo listado para esta série não está no disco.} many {Todos os # arquivos listados para esta série não estão no disco.} other {Todos os # arquivos listados para esta série não estão no disco.}}"
-
-#: src/components/SeriesFilesSection.tsx
-#, fuzzy
-msgid "{missingCount} of {fileCount} files listed for this series are missing from disk."
-msgstr "{missingCount} de {fileCount} arquivos listados para esta série não estão no disco."
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -4275,9 +4269,8 @@ msgid "{total, plural, one {None of the # chapter wanted} other {None of the # c
 msgstr "{total, plural, one {Nenhum dos # capítulo desejado} many {Nenhum dos # capítulos desejados} other {Nenhum dos # capítulos desejados}}"
 
 #: src/components/RelinkFilesModal.tsx
-#, fuzzy
-msgid "{total, plural, one {Relink # chapter and delete} other {Relink # chapters and delete}}"
-msgstr "{total, plural, one {Reassociar # capítulo e excluir} many {Reassociar # capítulos e excluir} other {Reassociar # capítulos e excluir}}"
+msgid "{total, plural, one {Relink # chapter and remove} other {Relink # chapters and remove}}"
+msgstr ""
 
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -6615,11 +6608,6 @@ msgstr "Todos ({visibleAllCount})"
 #, fuzzy
 msgid "All {total}"
 msgstr "Todas as {total}"
-
-#: src/components/settings/RootFolderPathModal.tsx
-#, fuzzy
-msgid "All {total} series folders are there."
-msgstr "Todas as {total} pastas de séries estão no lugar."
 
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
@@ -11819,11 +11807,6 @@ msgstr ""
 #: src/components/settings/AutoTagRulesModal.tsx
 msgid "Delete the rule that adds {deletingTag}?"
 msgstr ""
-
-#: src/components/RelinkFilesModal.tsx
-#, fuzzy
-msgid "Delete them, free {emptiedSize}"
-msgstr "Excluir os arquivos e liberar {emptiedSize}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -19372,6 +19355,10 @@ msgstr "Mover os arquivos em vez de copiá-los"
 msgid "Move the files on disk to the new root folder"
 msgstr "Mover os arquivos do disco para a nova pasta raiz"
 
+#: src/components/RelinkFilesModal.tsx
+msgid "Move them to the recycle bin ({emptiedSize})"
+msgstr ""
+
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
 msgid "Move to another root folder"
@@ -21798,6 +21785,10 @@ msgstr "Não há séries inacabadas para mostrar no gráfico."
 #, fuzzy
 msgid "Nothing was installed from it."
 msgstr "Nada foi instalado dele."
+
+#: src/components/RenameSeriesModal.tsx
+msgid "Nothing was renamed"
+msgstr ""
 
 #: src/components/series/UndoConversionModal.tsx
 #, fuzzy
@@ -25741,6 +25732,14 @@ msgstr "Remover os arquivos de {seriesTitle}?"
 #, fuzzy
 msgid "Remove the record"
 msgstr "Remover o registro"
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Remove the saved password"
+msgstr ""
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Remove the saved token"
+msgstr ""
 
 #: src/components/settings/RuleConditions.tsx
 #, fuzzy
