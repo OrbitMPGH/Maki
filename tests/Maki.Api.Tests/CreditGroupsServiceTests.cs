@@ -107,6 +107,7 @@ public sealed class CreditGroupsServiceTests : IDisposable
         return notice.Id;
     }
 
+    /// <summary>A notice found on the chapter by a credit scan of the file it has now, as the scan writes both.</summary>
     private void Link(int noticeId, int chapterId, bool tail = false, int page = 0, int share = 1000)
     {
         using var db = _db.NewContext();
@@ -114,6 +115,15 @@ public sealed class CreditGroupsServiceTests : IDisposable
         {
             ChapterId = chapterId, SeriesId = _seriesId, Tail = tail, Page = page, Share = share, NoticeId = noticeId, Accepted = true,
         });
+        if (!db.ChapterCredits.Any(c => c.ChapterId == chapterId))
+        {
+            var file = db.Chapters.Where(c => c.Id == chapterId).Select(c => c.ChapterFile!).Single();
+            db.ChapterCredits.Add(new ChapterCredits
+            {
+                ChapterId = chapterId, SeriesId = _seriesId, ChapterFileId = file.Id, FileSize = file.Size, ScannedAtUtc = DateTime.UtcNow,
+            });
+        }
+
         db.SaveChanges();
     }
 
@@ -122,6 +132,29 @@ public sealed class CreditGroupsServiceTests : IDisposable
         using var db = _db.NewContext();
         var file = db.Chapters.Where(c => c.Id == chapterId).Select(c => c.ChapterFile!).Single();
         return (file.RelativePath, file.Group);
+    }
+
+    // A notice is linked to a chapter, not a file, until the credit scan searches the chapter again; after an
+    // upgrade it still described the old file's credit pages and gave the new file that group (bug hunt L15-01).
+    [Fact]
+    public async Task Apply_leaves_a_chapter_whose_file_changed_since_its_credit_scan()
+    {
+        _settings.Set(SettingKeys.LibraryChapterFormat, GroupFormat);
+        var chapter = AddChapter(1);
+        var notice = AddNotice(kind: CreditNoticeKind.Group, groupName: "Asura Scans", source: CreditGroupSource.Confirmed);
+        Link(notice, chapter);
+        using (var swap = _db.NewContext())
+        {
+            var file = swap.Chapters.Where(c => c.Id == chapter).Select(c => c.ChapterFile!).Single();
+            file.Size += 100;
+            swap.SaveChanges();
+        }
+
+        await using var db = _db.NewContext();
+        var result = await Service(db).ApplyAsync([notice], default);
+
+        Assert.Equal(0, result.ChaptersUpdated);
+        Assert.Null(FileOf(chapter).Group);
     }
 
     [Fact]

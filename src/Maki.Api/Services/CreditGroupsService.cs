@@ -44,10 +44,23 @@ public sealed class CreditGroupsService(
         int Id, bool Accepted, CreditNoticeOverride Override, CreditNoticeKind Kind, string? GroupName,
         CreditGroupSource GroupSource, string? SuggestedName, string? Invite, string? Text, bool Whole, double Share);
 
-    private sealed record LinkRow(int NoticeId, int ChapterId, int SeriesId, bool Tail, int Page, int Share, int? FileId, string? Group)
+    /// <param name="Current">The chapter's credit scan was of the file it has now; only then may apply give that file the notice's group.</param>
+    private sealed record LinkRow(
+        int NoticeId, int ChapterId, int SeriesId, bool Tail, int Page, int Share, int? FileId, string? Group, bool Current)
     {
         public bool Ungrouped => FileId is not null && string.IsNullOrWhiteSpace(Group);
     }
+
+    /// <summary>
+    /// Chapters whose credit scan read the file they have now. A notice is linked to a chapter, not a file, and the
+    /// link stays until the scan searches the chapter again, so after an upgrade or re-download it still describes
+    /// the old file's credit pages.
+    /// </summary>
+    private IQueryable<int> ScannedOnCurrentFile() =>
+        db.Chapters
+            .Where(c => c.ChapterFileId != null && db.ChapterCredits.Any(r =>
+                r.ChapterId == c.Id && r.ChapterFileId == c.ChapterFileId && r.FileSize == c.ChapterFile!.Size))
+            .Select(c => c.Id);
 
     /// <summary>Whether apply gives a notice's group to its chapters: a Group notice with a confirmed or propagated name.</summary>
     private static bool Applicable(CreditNoticeKind kind, CreditGroupSource source, string? name) =>
@@ -73,7 +86,7 @@ public sealed class CreditGroupsService(
         var links = allLinks.ToLookup(l => l.NoticeId);
         var applicable = notices.Where(n => Applicable(n.Kind, n.GroupSource, n.GroupName)).ToDictionary(n => n.Id);
         var conflicted = Conflicted(allLinks
-            .Where(l => l.FileId is not null && applicable.ContainsKey(l.NoticeId))
+            .Where(l => l.FileId is not null && l.Current && applicable.ContainsKey(l.NoticeId))
             .Select(l => (l.FileId!.Value, applicable[l.NoticeId].GroupName!)));
         var shown = notices.Where(n => links.Contains(n.Id) &&
             (all || Hidden(n.Override, n.Accepted) || n.Kind != CreditNoticeKind.Unknown || n.GroupSource != CreditGroupSource.None));
@@ -107,7 +120,7 @@ public sealed class CreditGroupsService(
             var chapters = memberLinks.DistinctBy(l => l.ChapterId).ToList();
             // What apply would change for these notices, by the same rule ApplyAsync follows.
             var applies = memberLinks
-                .Where(l => applicable.ContainsKey(l.NoticeId) && l.Ungrouped && !conflicted.Contains(l.FileId!.Value))
+                .Where(l => applicable.ContainsKey(l.NoticeId) && l.Ungrouped && l.Current && !conflicted.Contains(l.FileId!.Value))
                 .Select(l => l.ChapterId).Distinct().Count();
             var source = bucket.Cluster is null ? "none" : NameOf(members).Source;
             var kind = bucket.Key == "site" ? "site" : members.Any(n => n.Kind == CreditNoticeKind.Group) ? "group" : "unknown";
@@ -491,8 +504,9 @@ public sealed class CreditGroupsService(
         }
 
         var noticeList = notices.Keys.ToList();
+        var current = ScannedOnCurrentFile();
         var links = await db.ChapterCreditNotices.AsNoTracking()
-            .Where(l => noticeList.Contains(l.NoticeId))
+            .Where(l => noticeList.Contains(l.NoticeId) && current.Contains(l.ChapterId))
             .Select(l => new { l.NoticeId, l.ChapterId })
             .Distinct()
             .ToListAsync(ct);
@@ -586,13 +600,14 @@ public sealed class CreditGroupsService(
     private async Task<List<(int FileId, string Name)>> NamedFilesAsync(List<int> fileIds, CancellationToken ct)
     {
         var named = new List<(int, string)>();
+        var current = ScannedOnCurrentFile();
         foreach (var batch in fileIds.Chunk(500))
         {
             var rows = await (
                     from l in db.ChapterCreditNotices.AsNoTracking()
                     join c in db.Chapters on l.ChapterId equals c.Id
                     join n in db.CreditNotices on l.NoticeId equals n.Id
-                    where c.ChapterFileId != null && batch.Contains(c.ChapterFileId.Value) &&
+                    where c.ChapterFileId != null && batch.Contains(c.ChapterFileId.Value) && current.Contains(c.Id) &&
                         n.Kind == CreditNoticeKind.Group && n.GroupSource != CreditGroupSource.None && n.GroupName != null
                     select new { FileId = c.ChapterFileId!.Value, n.GroupName })
                 .Distinct()
@@ -755,6 +770,7 @@ public sealed class CreditGroupsService(
             query = query.Where(l => list.Contains(l.NoticeId));
         }
 
+        var current = ScannedOnCurrentFile();
         var rows = await (
                 from l in query
                 join c in db.Chapters on l.ChapterId equals c.Id
@@ -762,8 +778,10 @@ public sealed class CreditGroupsService(
                 {
                     l.NoticeId, l.ChapterId, l.SeriesId, l.Tail, l.Page, l.Share, c.ChapterFileId,
                     Group = c.ChapterFile != null ? c.ChapterFile.Group : null,
+                    Current = current.Contains(c.Id),
                 })
             .ToListAsync(ct);
-        return rows.Select(r => new LinkRow(r.NoticeId, r.ChapterId, r.SeriesId, r.Tail, r.Page, r.Share, r.ChapterFileId, r.Group)).ToList();
+        return rows.Select(r => new LinkRow(
+            r.NoticeId, r.ChapterId, r.SeriesId, r.Tail, r.Page, r.Share, r.ChapterFileId, r.Group, r.Current)).ToList();
     }
 }
