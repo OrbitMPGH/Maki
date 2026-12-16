@@ -71,8 +71,8 @@ export function ScrobbleSection() {
     setForm((f) => (f ? { ...f, [secret]: null, [flag]: false, clearSecrets: [...(f.clearSecrets ?? []), secret] } : f))
   const removeSaved = (label: string, onClear: () => void) => (
     <Tooltip label={label} withArrow>
-      <ActionIcon variant="subtle" color="gray" size="sm" aria-label={label} onClick={onClear}>
-        <IconTrash size={14} />
+      <ActionIcon variant="subtle" color="var(--neutral)" size="sm" aria-label={label} onClick={onClear}>
+        <IconTrash size={16} />
       </ActionIcon>
     </Tooltip>
   )
