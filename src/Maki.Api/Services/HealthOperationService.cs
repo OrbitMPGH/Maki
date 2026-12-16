@@ -647,13 +647,15 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
 
     /// <summary>
     /// Removes what finished operations left in staging: a cancelled one's whole folder, a completed
-    /// one's rollback copy. Only an operation whose folder is still on disk has anything left, so this
+    /// one's rollback copy, and a failed one's downloaded candidates (a retry downloads again). A failed
+    /// operation's rollback copy stays: when recovery could not put it back it may be the only original.
+    /// Runs at startup and from the daily housekeeping. Only an operation whose folder is still on disk has anything left, so this
     /// lists each root's <c>.maki/health</c> once and looks up just those operations, instead of
     /// reading and probing every cancelled and completed operation ever run on each start, which on a
     /// NAS was two lookups and a network stat per historical repair before the library could serve.
     /// A folder counts only under the root of its operation's file, as before.
     /// </summary>
-    private async Task SweepFinishedStagingAsync(CancellationToken ct)
+    internal async Task SweepFinishedStagingAsync(CancellationToken ct)
     {
         var staged = new List<(int Id, RootFolder Root)>();
         foreach (var root in await db.RootFolders.AsNoTracking().ToListAsync(ct))
@@ -672,7 +674,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
 
         var ids = staged.Select(s => s.Id).Distinct().ToList();
         var finished = await db.HealthOperations.AsNoTracking()
-            .Where(o => ids.Contains(o.Id) && (o.Status == "cancelled" || o.Status == "completed"))
+            .Where(o => ids.Contains(o.Id) && (o.Status == "cancelled" || o.Status == "completed" || o.Status == "failed"))
             .ToDictionaryAsync(o => o.Id, ct);
         var fileIds = finished.Values.Select(o => o.FileId).Distinct().ToList();
         var rootOfFile = await db.HealthFiles.AsNoTracking()
@@ -689,6 +691,14 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                 {
                     var staging = HealthPaths.Resolve(root.Path, $".maki/health/{op.Id}");
                     if (Directory.Exists(staging)) Directory.Delete(staging, true);
+                    continue;
+                }
+                if (op.Status == "failed")
+                {
+                    var folder = HealthPaths.Resolve(root.Path, $".maki/health/{op.Id}");
+                    foreach (var file in Directory.EnumerateFiles(folder))
+                        if (Path.GetFileName(file) != "original.cbz") File.Delete(file);
+                    if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
                     continue;
                 }
                 var rollback = HealthPaths.Resolve(root.Path, $".maki/health/{op.Id}/original.cbz");

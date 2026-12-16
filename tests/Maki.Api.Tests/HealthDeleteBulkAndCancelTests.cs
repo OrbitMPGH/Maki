@@ -198,4 +198,23 @@ public sealed class HealthDeleteBulkAndCancelTests : IDisposable
         Assert.Equal("health.operation.error.deleteInterrupted", db.HealthOperations.Single(o => o.Id == interrupted.Id).ErrorKey);
         Assert.True(File.Exists(rollback));
     }
+
+    // A failed repair's downloaded chapters stayed in staging for good: only cancelled and completed
+    // operations were swept. Its rollback copy stays, since a failed recovery may have left the only original.
+    [Fact]
+    public async Task A_failed_operations_candidates_are_swept_and_its_rollback_copy_kept()
+    {
+        using var db = fixture.NewContext();
+        var file = await Seed(db);
+        var op = await StageDownloading(db, file);
+        op.Status = "failed";
+        await db.SaveChangesAsync();
+        var stagingDir = Path.Combine(root, ".maki", "health", op.Id.ToString());
+        var rollback = Path.Combine(stagingDir, "original.cbz");
+        await File.WriteAllBytesAsync(rollback, [1]);
+
+        await Operations(db).SweepFinishedStagingAsync(default);
+
+        Assert.Equal([rollback], Directory.GetFiles(stagingDir));
+    }
 }

@@ -18,6 +18,9 @@ public interface IChapterPageHasher
 /// <summary>Downloads the chapter's pages into a temporary folder, hashes them and deletes them again.</summary>
 public class ChapterPageHasher(PageDownloader pageDownloader, ILogger<ChapterPageHasher> logger) : IChapterPageHasher
 {
+    /// <summary>Under the system temp folder; a run killed mid-chapter leaves its pages for <c>HousekeepingJob</c>.</summary>
+    internal const string TempFolder = "maki-page-hashes";
+
     public async Task<PageEvidence?> HashAsync(ISource source, SourceChapter chapter, CancellationToken ct)
     {
         using var pages = await source.GetPagesAsync(chapter, ct);
@@ -26,7 +29,7 @@ public class ChapterPageHasher(PageDownloader pageDownloader, ILogger<ChapterPag
             return null;
         }
 
-        var dir = Path.Combine(Path.GetTempPath(), "maki-page-hashes", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), TempFolder, Guid.NewGuid().ToString("N"));
         try
         {
             var files = await pageDownloader.DownloadAsync(pages, source.Name, dir, null, ct, source as IPageClientSource);
