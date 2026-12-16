@@ -262,6 +262,8 @@ const StripPage = memo(function StripPage({
       <img
         ref={setRef}
         data-page={index}
+        // `data-page` counts from the first page shown; this one is the chapter's own index.
+        data-chapter-page={chapterPage}
         data-no-cover-fallback
         src={parked ? EMPTY_IMG : url}
         alt={alt}
