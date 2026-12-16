@@ -593,6 +593,16 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             : Task.FromResult<object?>(null);
 
         var reading = continueOn ? ScopedBundleRunner.UnwrapResult(await Reading(MaxRailItems, ct)) : null;
+        // The lead card's Last pages, so its pill draws with the card instead of a round trip later.
+        var lead = (reading as HomeReadingResponse)?.ContinueReading.FirstOrDefault();
+        var leadLastPages = lead is null
+            ? null
+            : new
+            {
+                lead.SeriesId,
+                Pages = await ScopedBundleRunner.RunInlineAsync<ReaderController>(
+                    HttpContext, (c, s) => c.LastPages(lead.SeriesId, s.GetRequiredService<ReadingTrailService>(), ct: ct)),
+            };
         var heatmap = glanceOn
             ? await ScopedBundleRunner.RunInlineAsync<ProgressController>(HttpContext, (c, _) => c.Heatmap(null, 42, ct))
             : null;
@@ -627,6 +637,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         return Ok(new
         {
             reading,
+            leadLastPages,
             recentlyAdded,
             fromAnime,
             popular = CompletedOrNull(popularTask),

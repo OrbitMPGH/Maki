@@ -467,9 +467,11 @@ export interface LastPagesDto {
  * Under the series' `reader-progress` key, so every write that refreshes read state refreshes the
  * strip too. Null when nothing in the series has been read (the endpoint's 204).
  */
+export const lastPagesKey = (seriesId: number) => ['reader-progress', seriesId, 'last-pages']
+
 export function useLastPages(seriesId: number, enabled = true) {
   return useQuery({
-    queryKey: ['reader-progress', seriesId, 'last-pages'],
+    queryKey: lastPagesKey(seriesId),
     queryFn: async () => (await api<LastPagesDto | undefined>(`/reader/series/${seriesId}/last-pages`)) ?? null,
     enabled: enabled && Number.isFinite(seriesId) && seriesId > 0,
     staleTime: 60_000,
