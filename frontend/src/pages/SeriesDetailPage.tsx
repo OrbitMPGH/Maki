@@ -1,6 +1,7 @@
 import { SearchInput } from '../components/ui/SearchInput'
 import { errorText } from '../api/errorText'
 import { Fragment, Suspense, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { pruneSelection } from '../lib/pruneSelection'
 import { retryableLazy } from '../lib/retryableLazy'
 import { reduceMotion } from '../lib/a11yPrefs'
 import { DUR, pacedMs } from '../lib/motion'
@@ -1587,6 +1588,25 @@ function SeriesDetailBody() {
 
     return { rows: out, volumeKeys: NO_VOLUME_KEYS }
   }, [visibleChapters, animeSpans, foldedSpans, groupingActive, volumeGroups, collapsedVolumes])
+
+  // Chapters a filter, a search or a volume collapse hides drop out of the selection, so the bulk
+  // actions only act on rows the user can see. A folded season keeps its chapters, since its summary
+  // row stands in for them, and so does a shift-range drawn across a collapsed volume afterwards.
+  const pruneCollapseRef = useRef({ collapsedVolumes, groupingActive })
+  useEffect(() => {
+    const prev = pruneCollapseRef.current
+    const collapseChanged = prev.collapsedVolumes !== collapsedVolumes || prev.groupingActive !== groupingActive
+    pruneCollapseRef.current = { collapsedVolumes, groupingActive }
+    const hidden = new Set<number>()
+    if (collapseChanged) {
+      for (const group of volumeGroups) {
+        if (collapsedVolumes.has(group.key)) for (const c of group.chapters) hidden.add(c.id)
+      }
+    }
+    const shown = new Set<number>()
+    for (const c of visibleChapters) if (!hidden.has(c.id)) shown.add(c.id)
+    setSelected((s) => pruneSelection(s, shown))
+  }, [visibleChapters, volumeGroups, collapsedVolumes, groupingActive])
 
   /**
    * Highest chapter number the reader has finished, for the marker on the coverage bar. The DTO's
