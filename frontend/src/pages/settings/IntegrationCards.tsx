@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { MultiSelect, Select, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { ActionIcon, MultiSelect, Select, Stack, Switch, Text, TextInput, Tooltip } from '@mantine/core'
+import { IconTrash } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
 import { SettingsSection } from './SettingsSection'
 import { useAuth } from '../../auth/AuthProvider'
@@ -16,6 +17,7 @@ import {
   useScrobbleSettings,
   useScrobbleStatus,
   type ScrobbleConnection,
+  type ScrobbleSecret,
   type ScrobbleSettings,
 } from '../../api/hooks'
 import { MetaList } from '../../components/ui/MetaList'
@@ -64,6 +66,16 @@ export function ScrobbleSection() {
 
   const set = (patch: Partial<ScrobbleSettings>) =>
     setForm((f) => (f ? { ...f, ...patch } : f))
+  // Removing a stored secret is part of the card's Save, like any other change, and Discard keeps it.
+  const clearSecret = (secret: ScrobbleSecret, flag: 'mangaBakaTokenSet' | 'kitsuPasswordSet' | 'mangaUpdatesPasswordSet') =>
+    setForm((f) => (f ? { ...f, [secret]: null, [flag]: false, clearSecrets: [...(f.clearSecrets ?? []), secret] } : f))
+  const removeSaved = (label: string, onClear: () => void) => (
+    <Tooltip label={label} withArrow>
+      <ActionIcon variant="subtle" color="gray" size="sm" aria-label={label} onClick={onClear}>
+        <IconTrash size={14} />
+      </ActionIcon>
+    </Tooltip>
+  )
   const dirty = form !== null && data !== undefined && withoutLibraries(form) !== withoutLibraries(data)
 
   const origin = window.location.origin
@@ -177,6 +189,12 @@ export function ScrobbleSection() {
             type="password"
             autoComplete="new-password"
             placeholder={form?.mangaBakaTokenSet ? t`Saved` : 'mb-...'}
+            rightSection={
+              form?.mangaBakaTokenSet
+                ? removeSaved(t`Remove the saved token`, () => clearSecret('mangaBakaToken', 'mangaBakaTokenSet'))
+                : undefined
+            }
+            rightSectionPointerEvents="all"
             value={form?.mangaBakaToken ?? ''}
             onChange={(e) => set({ mangaBakaToken: e.currentTarget.value || null })}
           />,
@@ -197,6 +215,12 @@ export function ScrobbleSection() {
               type="password"
               autoComplete="new-password"
               placeholder={form?.kitsuPasswordSet ? t`Saved` : undefined}
+              rightSection={
+                form?.kitsuPasswordSet
+                  ? removeSaved(t`Remove the saved password`, () => clearSecret('kitsuPassword', 'kitsuPasswordSet'))
+                  : undefined
+              }
+              rightSectionPointerEvents="all"
               value={form?.kitsuPassword ?? ''}
               onChange={(e) => set({ kitsuPassword: e.currentTarget.value || null })}
             />
@@ -218,6 +242,12 @@ export function ScrobbleSection() {
               type="password"
               autoComplete="new-password"
               placeholder={form?.mangaUpdatesPasswordSet ? t`Saved` : undefined}
+              rightSection={
+                form?.mangaUpdatesPasswordSet
+                  ? removeSaved(t`Remove the saved password`, () => clearSecret('mangaUpdatesPassword', 'mangaUpdatesPasswordSet'))
+                  : undefined
+              }
+              rightSectionPointerEvents="all"
               value={form?.mangaUpdatesPassword ?? ''}
               onChange={(e) => set({ mangaUpdatesPassword: e.currentTarget.value || null })}
             />

@@ -10,4 +10,4 @@ Fixed several tracker sync problems.
 - A Kitsu sign-in that times out no longer stops the sync for everyone else or breaks the tracker status.
 - Title search prefers the manga over a light novel of the same name.
 - The sync no longer stays stuck on "already running" after it failed to save its finish time.
-- Typing in a tracker password or token field and erasing it again no longer deletes the saved one when you save.
+- Typing in a tracker password or token field and erasing it again no longer deletes the saved one when you save. A saved one is removed with the trash button in its field.

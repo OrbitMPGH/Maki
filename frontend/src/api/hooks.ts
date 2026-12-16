@@ -5268,6 +5268,8 @@ export function useRenameSeries(seriesId: number) {
         method: 'POST',
         body: JSON.stringify({ fingerprint }),
       }),
+    // The rename dialog says why it refused (a folder another series owns, the root offline) in place.
+    meta: { silent: true },
     // File names and paths changed on disk, so the Files tab and the chapter list are stale too.
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['series'] })
@@ -5843,7 +5845,11 @@ export interface ScrobbleSettings {
   libraryIds: string | null
   /** The app registrations, interval and library filter are instance-wide; the server drops them for anyone else. */
   isAdmin: boolean
+  /** Write-only: stored secrets to remove on this save. An empty or null secret keeps the stored one. */
+  clearSecrets?: ScrobbleSecret[]
 }
+
+export type ScrobbleSecret = 'mangaBakaToken' | 'kitsuPassword' | 'mangaUpdatesPassword' | 'aniListClientSecret' | 'malClientSecret'
 
 export function useScrobbleSettings() {
   return useQuery({
