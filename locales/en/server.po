@@ -2385,6 +2385,10 @@ msgstr "The model is busy with a page right now. Try again in a moment."
 msgid "error.upscaling.unknownModel"
 msgstr "Maki does not know that model."
 
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.noModel"
+msgstr "Tick at least one model."
+
 #: src/Maki.Api/Controllers/UsersController.cs
 msgid "error.users.cannotDeleteSelf"
 msgstr "You cannot delete your own account"

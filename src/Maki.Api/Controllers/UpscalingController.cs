@@ -187,6 +187,12 @@ public class UpscalingController(
             }
         }
 
+        // Stored empty, the setting would be deleted and read back as "never saved", which ticks Maki 2x.
+        if (models.Count == 0)
+        {
+            return this.Fail(localizer, "error.upscaling.noModel");
+        }
+
         bool firstSave;
         UpscaleOptions before;
         await UpscaleOptions.WriteGate.WaitAsync(ct);

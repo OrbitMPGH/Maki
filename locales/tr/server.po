@@ -3439,6 +3439,11 @@ msgstr "Model şu anda bir sayfayla meşgul. Birazdan yeniden deneyin."
 msgid "error.upscaling.unknownModel"
 msgstr "Maki bu modeli tanımıyor."
 
+#. English: Tick at least one model.
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.noModel"
+msgstr ""
+
 #. English: You cannot delete your own account
 #: src/Maki.Api/Controllers/UsersController.cs
 #, fuzzy

@@ -3441,6 +3441,11 @@ msgstr "このモデルは今ページの処理に使われています。少し
 msgid "error.upscaling.unknownModel"
 msgstr "Makiはそのモデルを知りません。"
 
+#. English: Tick at least one model.
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.noModel"
+msgstr ""
+
 #. English: You cannot delete your own account
 #: src/Maki.Api/Controllers/UsersController.cs
 #, fuzzy

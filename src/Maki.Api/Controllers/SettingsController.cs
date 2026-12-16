@@ -2992,7 +2992,23 @@ public class SettingsController(
         /// false for a non-admin, who gets none of the instance half.
         /// </summary>
         bool AniListClientSecretSet = false,
-        bool MalClientSecretSet = false);
+        bool MalClientSecretSet = false,
+        /// <summary>
+        /// Write only. The secrets to remove: any of <c>mangaBakaToken</c>, <c>kitsuPassword</c>,
+        /// <c>mangaUpdatesPassword</c>, <c>aniListClientSecret</c>, <c>malClientSecret</c>. A secret sent as null or
+        /// empty keeps the stored one, so a field typed in and erased again cannot wipe it; this is the only way
+        /// to remove one.
+        /// </summary>
+        IReadOnlyList<string>? ClearSecrets = null);
+
+    /// <summary>
+    /// What a save does with one secret: writes a new value, removes it when <see cref="ScrobbleSettings.ClearSecrets"/>
+    /// names it, or leaves it alone.
+    /// </summary>
+    private static (bool Write, string? Value) SecretWrite(ScrobbleSettings request, string field, string? sent) =>
+        !string.IsNullOrEmpty(sent) ? (true, (string?)sent)
+        : request.ClearSecrets?.Contains(field, StringComparer.OrdinalIgnoreCase) == true ? (true, null)
+        : (false, null);
 
     /// <summary>
     /// Both halves of the scrobble configuration in one response, because one card in the UI shows
@@ -3054,9 +3070,9 @@ public class SettingsController(
     public async Task<IActionResult> SetScrobble([FromBody] ScrobbleSettings request, CancellationToken ct)
     {
         // The caller's own remote accounts, always writable.
-        if (request.MangaBakaToken is not null)
+        if (SecretWrite(request, "mangaBakaToken", request.MangaBakaToken) is (true, var mangaBakaToken))
         {
-            await userSettings.SetAsync(SettingKeys.ScrobbleMangaBakaToken, request.MangaBakaToken, ct);
+            await userSettings.SetAsync(SettingKeys.ScrobbleMangaBakaToken, mangaBakaToken, ct);
         }
 
         await SaveKitsuCredentialsAsync(request, ct);
@@ -3075,15 +3091,15 @@ public class SettingsController(
 
         await settings.SetAsync(SettingKeys.ScrobbleAniListClientId, request.AniListClientId, ct);
         await settings.SetAsync(SettingKeys.ScrobbleMalClientId, request.MalClientId, ct);
-        // GET never returns the secrets, so null leaves the stored one as it is and an empty one clears it.
-        if (request.AniListClientSecret is not null)
+        // GET never returns the secrets, so an empty one leaves the stored one as it is.
+        if (SecretWrite(request, "aniListClientSecret", request.AniListClientSecret) is (true, var aniListSecret))
         {
-            await settings.SetAsync(SettingKeys.ScrobbleAniListClientSecret, request.AniListClientSecret, ct);
+            await settings.SetAsync(SettingKeys.ScrobbleAniListClientSecret, aniListSecret, ct);
         }
 
-        if (request.MalClientSecret is not null)
+        if (SecretWrite(request, "malClientSecret", request.MalClientSecret) is (true, var malSecret))
         {
-            await settings.SetAsync(SettingKeys.ScrobbleMalClientSecret, request.MalClientSecret, ct);
+            await settings.SetAsync(SettingKeys.ScrobbleMalClientSecret, malSecret, ct);
         }
 
         // Per Kitsu API documentation, Client ID and Secret is not yet implemented and these temp values should be used.
@@ -3097,22 +3113,25 @@ public class SettingsController(
     }
 
     /// <summary>
-    /// The email is always written. Null leaves the password as it is: GET never returns it, so a
-    /// client that did not touch the field sends nothing back. A real change of either drops the
-    /// stored token and the tracker's in-memory state for this user, since both belong to the old account.
+    /// Null leaves the email as it is and an empty one clears it. The password follows <see cref="SecretWrite"/>:
+    /// GET never returns it, so a client that did not touch the field sends nothing back. A real change of either
+    /// drops the stored token and the tracker's in-memory state for this user, since both belong to the old account.
     /// </summary>
     private async Task SaveKitsuCredentialsAsync(ScrobbleSettings request, CancellationToken ct)
     {
         var stored = await userSettings.GetManyAsync(
             [SettingKeys.ScrobbleKitsuEmail, SettingKeys.ScrobbleKitsuPassword], ct);
-        var changed = (request.KitsuEmail?.Trim() ?? "") !=
-                      (stored.GetValueOrDefault(SettingKeys.ScrobbleKitsuEmail, "").Trim());
-        await userSettings.SetAsync(SettingKeys.ScrobbleKitsuEmail, request.KitsuEmail, ct);
-
-        if (request.KitsuPassword is not null)
+        var changed = false;
+        if (request.KitsuEmail is not null)
         {
-            changed |= request.KitsuPassword != stored.GetValueOrDefault(SettingKeys.ScrobbleKitsuPassword, "");
-            await userSettings.SetAsync(SettingKeys.ScrobbleKitsuPassword, request.KitsuPassword, ct);
+            changed = request.KitsuEmail.Trim() != stored.GetValueOrDefault(SettingKeys.ScrobbleKitsuEmail, "").Trim();
+            await userSettings.SetAsync(SettingKeys.ScrobbleKitsuEmail, request.KitsuEmail, ct);
+        }
+
+        if (SecretWrite(request, "kitsuPassword", request.KitsuPassword) is (true, var password))
+        {
+            changed |= (password ?? "") != stored.GetValueOrDefault(SettingKeys.ScrobbleKitsuPassword, "");
+            await userSettings.SetAsync(SettingKeys.ScrobbleKitsuPassword, password, ct);
         }
 
         if (changed)
@@ -3127,13 +3146,14 @@ public class SettingsController(
     }
 
     /// <summary>
-    /// Null leaves the username or password as it is, an empty string clears it. A real change also
-    /// drops the stored session token and the tracker's in-memory state for this user, since both
-    /// belong to the old account.
+    /// Null leaves the username as it is, an empty string clears it; the password follows <see cref="SecretWrite"/>.
+    /// A real change also drops the stored session token and the tracker's in-memory state for this user, since
+    /// both belong to the old account.
     /// </summary>
     private async Task SaveMangaUpdatesCredentialsAsync(ScrobbleSettings request, CancellationToken ct)
     {
-        if (request.MangaUpdatesUsername is null && request.MangaUpdatesPassword is null)
+        var passwordWrite = SecretWrite(request, "mangaUpdatesPassword", request.MangaUpdatesPassword);
+        if (request.MangaUpdatesUsername is null && !passwordWrite.Write)
         {
             return;
         }
@@ -3149,11 +3169,10 @@ public class SettingsController(
             await userSettings.SetAsync(SettingKeys.ScrobbleMangaUpdatesUsername, request.MangaUpdatesUsername, ct);
         }
 
-        if (request.MangaUpdatesPassword is not null)
+        if (passwordWrite is (true, var password))
         {
-            changed |= request.MangaUpdatesPassword !=
-                stored.GetValueOrDefault(SettingKeys.ScrobbleMangaUpdatesPassword, "");
-            await userSettings.SetAsync(SettingKeys.ScrobbleMangaUpdatesPassword, request.MangaUpdatesPassword, ct);
+            changed |= (password ?? "") != stored.GetValueOrDefault(SettingKeys.ScrobbleMangaUpdatesPassword, "");
+            await userSettings.SetAsync(SettingKeys.ScrobbleMangaUpdatesPassword, password, ct);
         }
 
         if (changed)

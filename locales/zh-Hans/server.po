@@ -3441,6 +3441,11 @@ msgstr "该模型目前正在处理一个页面。请稍后再试。"
 msgid "error.upscaling.unknownModel"
 msgstr "Maki 不认识该模型。"
 
+#. English: Tick at least one model.
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.noModel"
+msgstr ""
+
 #. English: You cannot delete your own account
 #: src/Maki.Api/Controllers/UsersController.cs
 #, fuzzy
