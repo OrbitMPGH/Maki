@@ -114,6 +114,63 @@ public class ScrobbleServiceTests
         Assert.DoesNotContain(tracker.Pushes, p => p.RemoteId == "200");
     }
 
+    // A series re-matched to another tracker entry kept the old entry's sync mark, so the new entry got
+    // nothing until the reader passed the old chapter (bug hunt L02-01).
+    [Fact]
+    public async Task NativePassAsync_PushesToANewEntryWhatTheOldEntryAlreadyHad()
+    {
+        using var db = new TestDb();
+        var user = db.SeedUser("reader", MakiPermission.None);
+        var series = db.SeedSeries("Rematched", configure: s => s.MangaBakaId = 200);
+        SeedReading(db, user, series, 5);
+        using (var seed = db.NewContext())
+        {
+            seed.SeriesScrobbleStates.Add(new SeriesScrobbleState
+            {
+                UserId = user, SeriesId = series, Service = "mangabaka", RemoteId = "100",
+                Chapter = 5, Status = "reading", SyncedAt = DateTime.UtcNow,
+            });
+            seed.SaveChanges();
+        }
+
+        var tracker = new FakeScrobbleTracker();
+        var service = BuildService(db, new FakeUserSettingsStore(db));
+        await service.NativePassAsync(user, [tracker], ownsKavita: false, CancellationToken.None);
+        await service.NativePassAsync(user, [tracker], ownsKavita: false, CancellationToken.None);
+
+        var push = Assert.Single(tracker.Pushes);
+        Assert.Equal(("200", 5), (push.RemoteId, push.Chapter));
+        using var read = db.NewContext();
+        Assert.Equal("200", read.SeriesScrobbleStates.AsNoTracking().Single(x => x.SeriesId == series).RemoteId);
+    }
+
+    [Fact]
+    public async Task SaveMappingAsync_ToAnotherEntryForgetsWhatWasPushedToTheOldOne()
+    {
+        using var db = new TestDb();
+        var user = db.SeedUser("reader", MakiPermission.None);
+        using (var seed = db.NewContext())
+        {
+            seed.ScrobbleSyncStates.Add(new ScrobbleSyncState
+            {
+                UserId = user, KavitaSeriesId = 7, Service = "anilist", Chapter = 120, SyncedAt = DateTime.UtcNow,
+            });
+            seed.SaveChanges();
+        }
+
+        var service = BuildService(db, new FakeUserSettingsStore(db));
+        await service.SaveMappingAsync(user, 7, "anilist", "1", "search", "Title", CancellationToken.None);
+        using (var read = db.NewContext())
+        {
+            Assert.Single(read.ScrobbleSyncStates.AsNoTracking());
+        }
+
+        await service.SaveMappingAsync(user, 7, "anilist", "2", "manual", "Title", CancellationToken.None);
+
+        using var after = db.NewContext();
+        Assert.Empty(after.ScrobbleSyncStates.AsNoTracking());
+    }
+
     [Fact]
     public async Task NativePassAsync_PushesVolumeProgressForASeriesReadOnlyByVolume()
     {
