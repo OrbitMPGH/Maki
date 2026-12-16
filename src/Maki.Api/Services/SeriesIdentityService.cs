@@ -76,7 +76,27 @@ public class SeriesIdentityService(MakiDbContext db, ILogger<SeriesIdentityServi
     /// id, so another series that shares the old title keeps its rows, and the same narrow rule as
     /// <see cref="SeriesIdentityRepairService"/>. Run it in the transaction that saves the rename.
     /// </summary>
-    public async Task RekeyAsync(Series series, string oldKey, CancellationToken ct)
+    public Task RekeyAsync(Series series, string oldKey, CancellationToken ct) => RekeyAsync(db, series, oldKey, ct);
+
+    /// <summary>
+    /// Settles what a metadata refresh applied to <paramref name="series"/> changed about its identity. A MangaBaka
+    /// id the dump merged into one another series already holds is not adopted, since two series on one id is
+    /// what linking refuses; when the identity did change, the activity rows are re-keyed so the series' stats do
+    /// not split in two. Run in the transaction that saves the refresh.
+    /// </summary>
+    internal static async Task SettleRefreshAsync(
+        MakiDbContext db, Series series, int? mangaBakaIdBefore, string keyBefore, CancellationToken ct)
+    {
+        if (series.MangaBakaId != mangaBakaIdBefore && series.MangaBakaId is { } adopted &&
+            await db.Series.IgnoreQueryFilters().AnyAsync(s => s.MangaBakaId == adopted && s.Id != series.Id, ct))
+        {
+            series.MangaBakaId = mangaBakaIdBefore;
+        }
+
+        await RekeyAsync(db, series, keyBefore, ct);
+    }
+
+    private static async Task RekeyAsync(MakiDbContext db, Series series, string oldKey, CancellationToken ct)
     {
         var key = SeriesIdentity.For(series);
         if (key == oldKey)
