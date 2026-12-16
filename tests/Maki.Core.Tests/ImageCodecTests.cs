@@ -301,6 +301,19 @@ public class ImageCodecTests : IDisposable
         return ms.ToArray();
     }
 
+    // Descrambling sources decode downloaded pages whole: a small file declaring a huge canvas must not be
+    // allowed to allocate it (bug hunt L14-02).
+    [Fact]
+    public void A_whole_decode_refuses_an_image_over_the_pixel_limit()
+    {
+        using var image = NetVips.Image.Black(8000, 5001);
+        var png = image.PngsaveBuffer(bitdepth: 1);
+
+        Assert.Throws<NetVips.VipsException>(() => Raster.Decode(png, bands: 3));
+        Assert.Throws<NetVips.VipsException>(() => Raster.DecodeNative(png));
+        Assert.Throws<NetVips.VipsException>(() => Raster.DecodeNative(png, preserveAlpha: true));
+    }
+
     [Fact]
     public void A_tiff_is_refused_because_its_loader_is_blocked()
     {

@@ -3437,6 +3437,16 @@ msgstr "Page conversion left a file changed"
 msgid "inbox.conversion.restoreFailedGone.body"
 msgstr "{series}: {file} could not be replaced with its converted copy or put back, and the original is no longer in the trash"
 
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.title"
+msgstr "Page conversion skipped a file"
+
+#. Admins only. {file} is a path inside the root folder, shown as it is. Maki stopped twice while converting
+#. this file, most likely because a page needed more memory than the server has. The file is left as it was.
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.body"
+msgstr "{series}: {file} was left as it was because Maki stopped twice while converting it"
+
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
 msgid "inbox.upgrade.batch.title"
 msgstr "Chapters upgraded"
