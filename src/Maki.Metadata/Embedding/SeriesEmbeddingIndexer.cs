@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Maki.Core.Io;
 using Maki.Metadata.MangaBaka;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
@@ -56,12 +57,20 @@ public class SeriesEmbeddingIndexer(
             return 0;
         }
 
-        using var conn = new SqliteConnection($"Data Source={dumpOptions.DatabasePath};Mode=ReadOnly;Pooling=False");
-        conn.Open();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = $"SELECT COUNT(*) FROM series WHERE {CandidateWhere}";
-        cmd.CommandTimeout = 600;
-        return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct));
+        try
+        {
+            using var conn = new SqliteConnection($"Data Source={dumpOptions.DatabasePath};Mode=ReadOnly;Pooling=False");
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"SELECT COUNT(*) FROM series WHERE {CandidateWhere}";
+            cmd.CommandTimeout = 600;
+            return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct));
+        }
+        finally
+        {
+            // A full scan of the series table that nothing reads again soon.
+            PageCache.DropAfterScan(dumpOptions.DatabasePath);
+        }
     }
 
     private int _warming;
@@ -110,6 +119,7 @@ public class SeriesEmbeddingIndexer(
         }
 
         status.Begin();
+        var scannedDump = false;
         try
         {
             if (!await embedder.EnsureReadyAsync(ct))
@@ -158,6 +168,7 @@ public class SeriesEmbeddingIndexer(
 
             using var conn = new SqliteConnection($"Data Source={dumpOptions.DatabasePath};Mode=ReadOnly;Pooling=False");
             conn.Open();
+            scannedDump = true;
 
             // The MangaUpdates description is a second, independent plot summary present only in the
             // "full" dump. Where it exists it's the better text to embed (measured: preferring it
@@ -279,6 +290,13 @@ public class SeriesEmbeddingIndexer(
             // exception and stays as-is, same rule CoReadInstaller and its siblings follow.
             status.End(0, 0, ex is OperationCanceledException ? "install.embeddingModel.cancelled" : ex.Message);
             throw;
+        }
+        finally
+        {
+            if (scannedDump)
+            {
+                PageCache.DropAfterScan(dumpOptions.DatabasePath);
+            }
         }
     }
 
