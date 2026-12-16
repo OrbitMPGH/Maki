@@ -14,9 +14,14 @@ public class ScanlationGroupsControllerTests : IDisposable
 
     public void Dispose() => _db.Dispose();
 
+    private readonly SourceChapterListCache _lists = new(TimeProvider.System, NullLogger<SourceChapterListCache>.Instance);
+
+    private readonly Maki.Api.Services.DownloadQueueService _queue =
+        new(null!, TimeProvider.System, null!, NullLogger<Maki.Api.Services.DownloadQueueService>.Instance);
+
     private ScanlationGroupsController Controller(ISource source) => new(
         _db.NewContext(), _settings, new SourceRegistry([source]), Sources.AllEnabled, new TestLocalizer(),
-        NullLogger<ScanlationGroupsController>.Instance);
+        NullLogger<ScanlationGroupsController>.Instance, _lists, _queue);
 
     private int Seed() => _db.SeedSeries(mappings: new SourceMapping
     {
@@ -42,6 +47,25 @@ public class ScanlationGroupsControllerTests : IDisposable
         Assert.Equal(["Rushjob"], groups.Global.Blocked);
         Assert.Equal(["Multi"], groups.Sources);
         Assert.Empty(groups.Preferred);
+    }
+
+    // The dialog listed the source live on every open, also while it was cooling down after a 429 (bug hunt L09-05).
+    [Fact]
+    public async Task The_series_view_lists_through_the_cache_and_leaves_a_cooling_source_alone()
+    {
+        var source = new FakeGroupSource().Add("1-a", 1, "Early Birds", 1);
+        var seriesId = Seed();
+
+        await Controller(source).GetSeries(seriesId, CancellationToken.None);
+        await Controller(source).GetSeries(seriesId, CancellationToken.None);
+        Assert.Equal(1, source.UploadCalls);
+
+        _queue.EnterRateLimitCooldown("multi", TimeSpan.FromMinutes(5));
+        var cooling = new FakeGroupSource().Add("1-a", 1, "Early Birds", 1);
+        var result = Assert.IsType<OkObjectResult>(await Controller(cooling).GetSeries(seriesId, CancellationToken.None));
+
+        Assert.Equal(0, cooling.UploadCalls);
+        Assert.Equal(["Multi"], Assert.IsType<ScanlationGroupsController.SeriesGroups>(result.Value).Unreachable);
     }
 
     [Fact]
