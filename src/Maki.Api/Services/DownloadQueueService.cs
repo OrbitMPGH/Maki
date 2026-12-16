@@ -1304,11 +1304,38 @@ public class DownloadQueueService(
                         q.Status != QueueStatus.Completed && q.Status != QueueStatus.Cancelled)
             .ToDictionaryAsync(q => q.Id, ct);
 
-        for (var i = 0; i < orderedIds.Count; i++)
+        // The caller sends only the rows it shows (the first 200), so they are reordered among the places
+        // they held in the whole active queue and every row is numbered again in that order. Numbering
+        // the sent rows from 0 left the rest on old values that now overlapped them, and the queue
+        // downloaded interleaved.
+        var queue = await db.DownloadQueue.AsNoTracking()
+            .Where(q => q.Status != QueueStatus.Completed && q.Status != QueueStatus.Cancelled)
+            .OrderBy(q => q.Status == QueueStatus.AwaitingImport ? 0 : 1)
+            .ThenBy(q => q.Priority)
+            .ThenBy(q => q.SortOrder)
+            .ThenBy(q => q.QueuedAt)
+            .Select(q => new { q.Id, q.SortOrder })
+            .ToListAsync(ct);
+        var sent = new Queue<int>(orderedIds.Where(items.ContainsKey).Distinct());
+        var order = queue.Select(q => items.ContainsKey(q.Id) ? sent.Dequeue() : q.Id).ToList();
+        var current = queue.ToDictionary(q => q.Id, q => q.SortOrder);
+        var renumbered = order.Select((id, index) => (Id: id, SortOrder: index))
+            .Where(r => current[r.Id] != r.SortOrder)
+            .ToList();
+        var untracked = renumbered.Select(r => r.Id).Where(id => !items.ContainsKey(id)).ToList();
+        foreach (var chunk in untracked.Chunk(500))
         {
-            if (items.TryGetValue(orderedIds[i], out var item))
+            foreach (var row in await db.DownloadQueue.Where(q => chunk.Contains(q.Id)).ToListAsync(ct))
             {
-                item.SortOrder = i;
+                items[row.Id] = row;
+            }
+        }
+
+        foreach (var (id, sortOrder) in renumbered)
+        {
+            if (items.TryGetValue(id, out var item))
+            {
+                item.SortOrder = sortOrder;
             }
         }
 

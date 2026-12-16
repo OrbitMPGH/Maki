@@ -199,6 +199,23 @@ public class DownloadQueuePriorityTests : IDisposable
         Assert.Equal(second, await _queue.ClaimNextAsync());
     }
 
+    // Activity sends only the rows it shows (200). They were numbered from 0, so rows past the first page
+    // kept values that now overlapped them and the queue downloaded interleaved.
+    [Fact]
+    public async Task A_reorder_of_the_first_page_keeps_every_row_past_it_behind()
+    {
+        var high1 = SeedItem(QueuePriority.High, sortOrder: 50);
+        var high2 = SeedItem(QueuePriority.High, sortOrder: 51);
+        var normal1 = SeedItem(QueuePriority.Normal, sortOrder: 1);
+        var pastThePage = SeedItem(QueuePriority.Normal, sortOrder: 2);
+
+        await _queue.ReorderAsync([high2, high1, normal1], movedId: high2);
+
+        Assert.Equal([high2, high1, normal1, pastThePage],
+            new[] { high1, high2, normal1, pastThePage }.OrderBy(id => Row(id).SortOrder).ToArray());
+        Assert.Equal(4, new[] { high1, high2, normal1, pastThePage }.Select(id => Row(id).SortOrder).Distinct().Count());
+    }
+
     [Fact]
     public async Task A_reorder_without_a_moved_row_keeps_every_class()
     {
