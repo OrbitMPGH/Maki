@@ -2027,14 +2027,25 @@ public class LibraryImportService(
         {
             var rel = Path.GetRelativePath(sourceDir, file);
             var dest = Path.Combine(targetDir, rel);
-            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             if (File.Exists(dest))
             {
                 leftBehind.Add(rel);
                 continue;
             }
 
-            File.Move(file, dest);
+            // A file a scanner or antivirus holds is left behind like a name collision. Thrown, it ended
+            // the merge halfway with the moves made so far unrecorded, so the import could not be undone.
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                File.Move(file, dest);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                leftBehind.Add(rel);
+                continue;
+            }
+
             moved?.Add(rel);
         }
 

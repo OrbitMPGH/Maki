@@ -115,6 +115,25 @@ public class LibraryFolderSafetyTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(source, "sub")));
     }
 
+    // A file that would not move (held by a scanner on Windows) threw out of the merge halfway, and the
+    // moves made so far were never recorded, so the import could not be undone.
+    [Fact]
+    public void MergeLeavesAFileThatWillNotMoveBehindAndRecordsTheRest()
+    {
+        var source = Path.Combine(_root, "old");
+        var target = Path.Combine(_root, "new");
+        WriteComic(Path.Combine(source, "c001.cbz"));
+        WriteComic(Path.Combine(source, "c002.cbz"));
+        Directory.CreateDirectory(Path.Combine(target, "c002.cbz"));
+        var moved = new List<string>();
+
+        var leftBehind = LibraryImportService.MergeDirectory(source, target, moved);
+
+        Assert.Equal(["c002.cbz"], leftBehind);
+        Assert.Equal(["c001.cbz"], moved);
+        Assert.True(File.Exists(Path.Combine(source, "c002.cbz")));
+    }
+
     [Fact]
     public void MergeRemovesTheSourceOnlyOnceEverythingMoved()
     {
