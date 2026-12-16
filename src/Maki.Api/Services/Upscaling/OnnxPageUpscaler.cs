@@ -809,6 +809,7 @@ public sealed class OnnxPageUpscaler(
     {
         var released = 0;
         var allIdle = false;
+        var unloaded = new List<(UpscaleModelId Id, LoadedModel Loaded, double Minutes)>();
         lock (_gate)
         {
             var now = DateTime.UtcNow;
@@ -820,13 +821,19 @@ public sealed class OnnxPageUpscaler(
                 }
 
                 _sessions.Remove(key);
-                loaded.Model.Dispose();
-                released++;
-                logger.LogInformation("Unloaded upscale model {Model} after {Minutes:F0} idle minute(s)",
-                    key.Id, (now - loaded.LastUsedUtc).TotalMinutes);
+                unloaded.Add((key.Id, loaded, (now - loaded.LastUsedUtc).TotalMinutes));
             }
 
             allIdle = _sessions.Values.All(loaded => loaded.InUse == 0);
+        }
+
+        // Out of the lock: a GPU model's dispose can stop its worker child, which waits up to seconds,
+        // and every acquire and diagnostics read would wait behind it. Nothing can reach these any more.
+        foreach (var (id, loaded, minutes) in unloaded)
+        {
+            loaded.Model.Dispose();
+            released++;
+            logger.LogInformation("Unloaded upscale model {Model} after {Minutes:F0} idle minute(s)", id, minutes);
         }
 
         if (allIdle)
@@ -922,31 +929,35 @@ public sealed class OnnxPageUpscaler(
     /// </summary>
     public void ReleaseModel(UpscaleModelId id)
     {
+        var dispose = new List<TileModel>();
         lock (_gate)
         {
             foreach (var key in _sessions.Keys.Where(k => k.Id == id).ToList())
             {
                 _sessions.Remove(key, out var loaded);
-                Retire(loaded!);
+                Retire(loaded!, dispose);
             }
         }
 
+        DisposeAll(dispose);
         engines?.ReleaseCoreIfUnused();
     }
 
     public void Dispose()
     {
         _workerPool.Dispose();
+        var dispose = new List<TileModel>();
         lock (_gate)
         {
             foreach (var loaded in _sessions.Values)
             {
-                Retire(loaded);
+                Retire(loaded, dispose);
             }
 
             _sessions.Clear();
         }
 
+        DisposeAll(dispose);
         engines?.ReleaseCoreIfUnused();
     }
 
@@ -1897,6 +1908,19 @@ public sealed class OnnxPageUpscaler(
 
     private LoadedModel Acquire(UpscaleModelInfo info, EngineChoice choice)
     {
+        var dispose = new List<TileModel>();
+        try
+        {
+            return AcquireLocked(info, choice, dispose);
+        }
+        finally
+        {
+            DisposeAll(dispose);
+        }
+    }
+
+    private LoadedModel AcquireLocked(UpscaleModelInfo info, EngineChoice choice, List<TileModel> dispose)
+    {
         lock (_gate)
         {
             if (_sessions.TryGetValue((info.Id, choice.Kind), out var loaded) && loaded.Choice != choice)
@@ -1906,12 +1930,12 @@ public sealed class OnnxPageUpscaler(
                 loaded = null;
                 if (choice.Kind != UpscaleEngineKind.OpenVinoGpu)
                 {
-                    Retire(retired);
+                    Retire(retired, dispose);
                 }
                 else
                 {
                     // A GPU model is a handle on its device's worker. The replacement opens first, so the worker is not
-                    // stopped under this lock: its next page restarts it if the runtime or device changed.
+                    // stopped: its next page restarts it if the runtime or device changed.
                     try
                     {
                         loaded = new LoadedModel(Load(info, choice), choice);
@@ -1919,7 +1943,7 @@ public sealed class OnnxPageUpscaler(
                     }
                     finally
                     {
-                        Retire(retired);
+                        Retire(retired, dispose);
                     }
                 }
             }
@@ -1943,24 +1967,33 @@ public sealed class OnnxPageUpscaler(
             loaded.InUse--;
             loaded.LastUsedUtc = DateTime.UtcNow;
             disposed = loaded.Retired && loaded.InUse == 0;
-            if (disposed)
-            {
-                loaded.Model.Dispose();
-            }
         }
 
         if (disposed)
         {
+            loaded.Model.Dispose();
             engines?.ReleaseCoreIfUnused();
         }
     }
 
-    private static void Retire(LoadedModel loaded)
+    /// <summary>
+    /// Marks a model gone from <see cref="_sessions"/>. One no page holds goes on <paramref name="dispose"/>, for
+    /// the caller to dispose once out of <see cref="_gate"/>; otherwise its last <see cref="Release"/> does.
+    /// </summary>
+    private static void Retire(LoadedModel loaded, List<TileModel> dispose)
     {
         loaded.Retired = true;
         if (loaded.InUse == 0)
         {
-            loaded.Model.Dispose();
+            dispose.Add(loaded.Model);
+        }
+    }
+
+    private static void DisposeAll(List<TileModel> models)
+    {
+        foreach (var model in models)
+        {
+            model.Dispose();
         }
     }
 
