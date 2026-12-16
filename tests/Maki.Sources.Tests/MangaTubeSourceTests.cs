@@ -384,4 +384,13 @@ public class MangaTubeSourceTests
         public HttpClient CreateClient(string name) =>
             new(handler, disposeHandler: false) { BaseAddress = new Uri("https://manga-tube.me/") };
     }
+
+    // A chapter stamped in the spring hour Berlin's clocks skip threw on conversion and failed the whole
+    // listing, on every sync (bug hunt L10-02).
+    [Fact]
+    public void A_release_time_in_the_skipped_spring_hour_is_read_as_the_hour_after()
+    {
+        Assert.Equal(new DateTime(2026, 3, 29, 1, 30, 0, DateTimeKind.Utc),
+            MangaTubeSource.ParseReleaseDate("2026-03-29 02:30:00"));
+    }
 }
