@@ -7353,6 +7353,11 @@ msgstr "削除が中断されたため、ファイルは削除されませんで
 msgid "health.operation.error.applyInterrupted"
 msgstr "適用処理が中断されたため、変更をロールバックしました。再試行する前に再スキャンしてください"
 
+#. English: Interrupted operation could not be recovered because its files or records changed; check the folder before retrying
+#: src/Maki.Api/Services/HealthOperationService.cs
+msgid "health.operation.error.recoveryFailed"
+msgstr ""
+
 #. English: A replacement download failed. Request a new repair after reviewing Activity.
 #: src/Maki.Api/Services/HealthWorker.cs
 #, fuzzy

@@ -7355,6 +7355,11 @@ msgstr "Usuwanie przerwano przed usunięciem pliku. Powiązania zostały zachowa
 msgid "health.operation.error.applyInterrupted"
 msgstr "Przerwane zastosowanie zostało cofnięte. Przed ponowną próbą wykonaj skanowanie."
 
+#. English: Interrupted operation could not be recovered because its files or records changed; check the folder before retrying
+#: src/Maki.Api/Services/HealthOperationService.cs
+msgid "health.operation.error.recoveryFailed"
+msgstr ""
+
 #. English: A replacement download failed. Request a new repair after reviewing Activity.
 #: src/Maki.Api/Services/HealthWorker.cs
 #, fuzzy

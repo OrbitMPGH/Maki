@@ -5170,6 +5170,10 @@ msgstr "Deletion was interrupted before file removal; links retained"
 msgid "health.operation.error.applyInterrupted"
 msgstr "Interrupted application rolled back; rescan before retrying"
 
+#: src/Maki.Api/Services/HealthOperationService.cs
+msgid "health.operation.error.recoveryFailed"
+msgstr "Interrupted operation could not be recovered because its files or records changed; check the folder before retrying"
+
 #: src/Maki.Api/Services/HealthWorker.cs
 msgid "health.operation.error.downloadFailed"
 msgstr "A replacement download failed. Request a new repair after reviewing Activity."

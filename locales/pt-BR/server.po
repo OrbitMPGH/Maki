@@ -7353,6 +7353,11 @@ msgstr "A exclusão foi interrompida antes da remoção do arquivo; os vínculos
 msgid "health.operation.error.applyInterrupted"
 msgstr "A aplicação interrompida foi revertida; faça uma nova verificação antes de tentar novamente"
 
+#. English: Interrupted operation could not be recovered because its files or records changed; check the folder before retrying
+#: src/Maki.Api/Services/HealthOperationService.cs
+msgid "health.operation.error.recoveryFailed"
+msgstr ""
+
 #. English: A replacement download failed. Request a new repair after reviewing Activity.
 #: src/Maki.Api/Services/HealthWorker.cs
 #, fuzzy

@@ -7353,6 +7353,11 @@ msgstr "删除在移除文件前中断；文件关联已保留"
 msgid "health.operation.error.applyInterrupted"
 msgstr "操作中断，已回滚；重试前请重新扫描"
 
+#. English: Interrupted operation could not be recovered because its files or records changed; check the folder before retrying
+#: src/Maki.Api/Services/HealthOperationService.cs
+msgid "health.operation.error.recoveryFailed"
+msgstr ""
+
 #. English: A replacement download failed. Request a new repair after reviewing Activity.
 #: src/Maki.Api/Services/HealthWorker.cs
 #, fuzzy

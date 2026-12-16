@@ -7351,6 +7351,11 @@ msgstr "Dosya silinmeden önce silme işlemi kesintiye uğradı; bağlantılar k
 msgid "health.operation.error.applyInterrupted"
 msgstr "Uygulama kesintiye uğradı ve geri alındı; yeniden denemeden önce tarayın"
 
+#. English: Interrupted operation could not be recovered because its files or records changed; check the folder before retrying
+#: src/Maki.Api/Services/HealthOperationService.cs
+msgid "health.operation.error.recoveryFailed"
+msgstr ""
+
 #. English: A replacement download failed. Request a new repair after reviewing Activity.
 #: src/Maki.Api/Services/HealthWorker.cs
 #, fuzzy

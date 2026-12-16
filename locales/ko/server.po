@@ -7353,6 +7353,11 @@ msgstr "파일을 삭제하기 전에 작업이 중단되었습니다. 링크는
 msgid "health.operation.error.applyInterrupted"
 msgstr "적용 작업이 중단되어 롤백했습니다. 다시 시도하기 전에 재검사하세요"
 
+#. English: Interrupted operation could not be recovered because its files or records changed; check the folder before retrying
+#: src/Maki.Api/Services/HealthOperationService.cs
+msgid "health.operation.error.recoveryFailed"
+msgstr ""
+
 #. English: A replacement download failed. Request a new repair after reviewing Activity.
 #: src/Maki.Api/Services/HealthWorker.cs
 #, fuzzy

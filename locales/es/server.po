@@ -7353,6 +7353,11 @@ msgstr "La eliminación se interrumpió antes de borrar el archivo; se conservar
 msgid "health.operation.error.applyInterrupted"
 msgstr "La aplicación se interrumpió y revirtió los cambios; vuelve a analizar antes de reintentar"
 
+#. English: Interrupted operation could not be recovered because its files or records changed; check the folder before retrying
+#: src/Maki.Api/Services/HealthOperationService.cs
+msgid "health.operation.error.recoveryFailed"
+msgstr ""
+
 #. English: A replacement download failed. Request a new repair after reviewing Activity.
 #: src/Maki.Api/Services/HealthWorker.cs
 #, fuzzy

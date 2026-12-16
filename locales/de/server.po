@@ -7353,6 +7353,11 @@ msgstr "Löschung wurde vor dem Entfernen der Datei unterbrochen; Verknüpfungen
 msgid "health.operation.error.applyInterrupted"
 msgstr "Unterbrochene Anwendung wurde zurückgerollt. Vor einem erneuten Versuch erneut scannen"
 
+#. English: Interrupted operation could not be recovered because its files or records changed; check the folder before retrying
+#: src/Maki.Api/Services/HealthOperationService.cs
+msgid "health.operation.error.recoveryFailed"
+msgstr ""
+
 #. English: A replacement download failed. Request a new repair after reviewing Activity.
 #: src/Maki.Api/Services/HealthWorker.cs
 #, fuzzy
