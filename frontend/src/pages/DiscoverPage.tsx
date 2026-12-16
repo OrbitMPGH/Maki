@@ -1749,7 +1749,8 @@ function DiscoverBrowseTab({
             </Text>
           )
         )}
-        {recentSeed != null && !seedItems ? (
+        {/* The previous seed's picks are kept as placeholder while the new seed loads: not this seed's. */}
+        {recentSeed != null && (!seedItems || seedQuery.isPlaceholderData) ? (
           <RailSkeleton engine />
         ) : (
           <EngineRailRow items={recentItems} seriesIdFor={seriesIdFor} onOpen={openDetail} savedFrom={sectionSource('recent')} />
