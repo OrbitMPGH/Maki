@@ -197,6 +197,14 @@ public class CompletedDownloadJob(
             }
         }
 
+        // Release names of the rows still waiting to find their torrent. A window claim never takes a torrent
+        // named like one of them: that torrent is the other row's, and taking it imported another series'
+        // release into this one.
+        var awaitedNames = pending
+            .Select(q => ReleaseInfoOf(q) is { TorrentHash: null } i ? ComparableName(i.Title ?? q.Title) : "")
+            .Where(n => n.Length > 0)
+            .ToHashSet(StringComparer.Ordinal);
+
         // Sent after the poll's single save, so a failed save cannot announce the same row twice.
         var announcements = new List<(DownloadQueueItem Item, bool Parked)>();
         var stalled = new List<(DownloadQueueItem Item, ClientTorrent Torrent)>();
@@ -218,7 +226,7 @@ public class CompletedDownloadJob(
             TorrentHolder? heldBy = null;
             var torrent = info.TorrentHash != null
                 ? torrents.FirstOrDefault(t => t.Hash.Equals(info.TorrentHash, StringComparison.OrdinalIgnoreCase))
-                : ClaimTorrent(item, info, torrents, holders, out heldBy);
+                : ClaimTorrent(item, info, torrents, holders, awaitedNames, out heldBy);
 
             if (torrent is null)
             {
@@ -679,6 +687,7 @@ public class CompletedDownloadJob(
         ReleaseInfo info,
         IReadOnlyList<ClientTorrent> torrents,
         Dictionary<string, List<TorrentHolder>> holders,
+        IReadOnlySet<string> awaitedNames,
         out TorrentHolder? heldBy)
     {
         heldBy = null;
@@ -707,7 +716,7 @@ public class CompletedDownloadJob(
 
         var earliest = new DateTimeOffset(item.QueuedAt).AddSeconds(-120);
         var eligible = torrents
-            .Where(t => !holders.ContainsKey(t.Hash) && t.AddedAt >= earliest)
+            .Where(t => !holders.ContainsKey(t.Hash) && t.AddedAt >= earliest && !awaitedNames.Contains(ComparableName(t.Name)))
             .OrderBy(t => t.AddedAt)
             .ToList();
         if (eligible.Count == 0)
