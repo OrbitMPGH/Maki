@@ -201,8 +201,16 @@ public class LibraryImportController(
             {
                 foreach (var index in lane)
                 {
+                    // An aborted request (a proxy's read timeout, a closed tab) stops the next folder, never
+                    // one already started: cancelled midway, a folder kept the CBZs built so far with no
+                    // undo record, as the undo endpoints already reason. Only shutdown stops one.
+                    if (laneCt.IsCancellationRequested)
+                    {
+                        break;
+                    }
+
                     var item = request.Items[index];
-                    var result = await ImportInOwnScopeAsync(request, item, requestLocale, laneCt);
+                    var result = await ImportInOwnScopeAsync(request, item, requestLocale);
                     results[index] = result;
                     await events.ImportProgress(item.FolderName,
                         result.Success ? ImportStage.Imported : ImportStage.Failed,
@@ -249,12 +257,13 @@ public class LibraryImportController(
     /// scope and language are copied in: the import has to see exactly the series this caller sees.
     /// </summary>
     private async Task<ImportResult> ImportInOwnScopeAsync(
-        ImportRequest request, ImportRequestItem item, string requestLocale, CancellationToken ct)
+        ImportRequest request, ImportRequestItem item, string requestLocale)
     {
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var services = scope.ServiceProvider;
+            var ct = services.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? CancellationToken.None;
             services.GetRequiredService<CurrentUserContext>().Set(
                 currentUser.UserId, currentUser.UserName, currentUser.Permissions,
                 currentUser.AllRootFolders, currentUser.RootFolderIds, currentUser.MaxContentRating);
