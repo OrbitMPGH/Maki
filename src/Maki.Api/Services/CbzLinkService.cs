@@ -555,34 +555,45 @@ public class CbzLinkService(
 
         var updated = 0;
         var skippedHardlinks = 0;
-        foreach (var chapterFile in files)
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            // Resolve, not Combine: this opens and rewrites the archive in place, so a stored path
-            // escaping the root, lexically or through a link, would turn an EditMetadata grant into
-            // arbitrary file modification.
-            var path = LibraryPaths.ResolveNoLinks(rootPath, chapterFile.RelativePath);
-            if (path is null || !File.Exists(path))
+            foreach (var chapterFile in files)
             {
-                continue;
-            }
+                ct.ThrowIfCancellationRequested();
+                // Resolve, not Combine: this opens and rewrites the archive in place, so a stored path
+                // escaping the root, lexically or through a link, would turn an EditMetadata grant into
+                // arbitrary file modification.
+                var path = LibraryPaths.ResolveNoLinks(rootPath, chapterFile.RelativePath);
+                if (path is null || !File.Exists(path))
+                {
+                    continue;
+                }
 
-            if (HardLinks.IsShared(path))
-            {
-                skippedHardlinks++;
-                continue;
-            }
+                if (HardLinks.IsShared(path))
+                {
+                    skippedHardlinks++;
+                    continue;
+                }
 
-            var parsed = ReleaseNameParser.ParseFileName(chapterFile.RelativePath);
-            var linked = chapters.Where(c => c.ChapterFileId == chapterFile.Id).ToList();
-            if (StandardizeComicInfo(path, series, parsed, linked.Count == 1 ? linked[0] : null, chapterFile,
-                userTags, urls, chapterTitleFormat, replaceTitles))
+                var parsed = ReleaseNameParser.ParseFileName(chapterFile.RelativePath);
+                var linked = chapters.Where(c => c.ChapterFileId == chapterFile.Id).ToList();
+                if (StandardizeComicInfo(path, series, parsed, linked.Count == 1 ? linked[0] : null, chapterFile,
+                    userTags, urls, chapterTitleFormat, replaceTitles))
+                {
+                    updated++;
+                }
+            }
+        }
+        finally
+        {
+            // Each rewrite changed an archive's size on disk. Saved whatever stopped the loop, or the rows
+            // rewritten before a cancelled request kept their old size and Health read each as changed.
+            if (updated > 0)
             {
-                updated++;
+                await db.SaveChangesAsync(CancellationToken.None);
             }
         }
 
-        await db.SaveChangesAsync(ct);
         if (updated > 0)
         {
             kavitaScans.QueueScan(Path.Combine(rootPath, folderName), series.Id);
