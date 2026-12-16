@@ -209,8 +209,9 @@ export function useServerEnhance(
     wholeWas.current = wholeKnown
   }, [wholeKnown])
   useEffect(() => {
+    // Leaving drops this tab's lane in either mode: a window left queued would run ahead of prepare-ahead.
     const onHide = () => {
-      if (wholeWas.current) void cancelServerEnhance().catch(() => {})
+      if (wholeWas.current || told.current !== null) void cancelServerEnhance().catch(() => {})
     }
     // Back from the back-forward cache with the queue cancelled: ask again.
     const onShow = (event: PageTransitionEvent) => {
