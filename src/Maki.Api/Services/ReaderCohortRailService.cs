@@ -69,7 +69,8 @@ public class ReaderCohortRailService(
         }
 
         var allowed = ContentRating.Allowed(scope.MaxContentRating);
-        var accept = await BuildFilterAsync(WithCeiling(filters, scope.MaxContentRating), ct);
+        var scoped = WithCeiling(filters, scope.MaxContentRating);
+        var accept = await BuildFilterAsync(scoped, ct);
         var baseAccept = accept;
         accept = id => !suppressed.Contains(id) && (baseAccept?.Invoke(id) ?? true);
 
@@ -80,7 +81,7 @@ public class ReaderCohortRailService(
         }
 
         var ids = draw.Picks.Select(p => p.Id).ToList();
-        var items = await store.GetByIdsAsync(ids, allowed, ct);
+        var items = await store.GetByIdsAsync(ids, scoped?.ContentRatings ?? allowed, ct);
         if (items.Count == 0)
         {
             return null;
@@ -174,7 +175,10 @@ public class ReaderCohortRailService(
         var index = await vectorIndex.GetAsync(ct);
         if (index is null || index.Count == 0)
         {
-            return null;
+            // Only the content ratings can be applied without the index, at hydration. A never-show list or a
+            // Discover filter dropped silently would offer exactly what the reader asked not to see, so the rail
+            // is left out until the index is built.
+            return filters with { ContentRatings = null } == RecommendationFilters.None ? null : _ => false;
         }
 
         return AcceptFor(index, filters);

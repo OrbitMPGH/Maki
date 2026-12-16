@@ -179,6 +179,28 @@ public class RecommendationService(
         PoolOrigin origin = PoolOrigin.Interactive) =>
         GetAsync(request, scope, ct, origin, skipRelated: false, poolSizeOverride: null);
 
+    /// <summary>
+    /// Chosen seeds the caller may see. One not on the shelf comes from the request body, and its title and cover
+    /// are copied onto every pick it explains, so a title over the caller's content ceiling is dropped like a
+    /// candidate would be. Owned ones over the ceiling are already out (the observed population excludes them).
+    /// </summary>
+    private async Task<IReadOnlyList<long>> WithinCeilingAsync(
+        IReadOnlyList<long> chosen, IReadOnlyCollection<long> owned, string? maxContentRating, CancellationToken ct)
+    {
+        var allowed = ContentRating.Allowed(maxContentRating);
+        var shelf = owned.ToHashSet();
+        var unowned = chosen.Where(id => !shelf.Contains(id)).ToList();
+        if (unowned.Count == 0 || allowed.Count == ContentRating.All.Length)
+        {
+            return chosen;
+        }
+
+        var visible = (await store.GetByIdsAsync(unowned, allowed, ct))
+            .Select(r => long.TryParse(r.ProviderId, out var id) ? id : 0)
+            .ToHashSet();
+        return chosen.Where(id => shelf.Contains(id) || visible.Contains(id)).ToList();
+    }
+
     internal async Task<RecommendationsResult> GetAsync(
         RecommendationRequest request, ICurrentUser scope, CancellationToken ct,
         PoolOrigin origin, bool skipRelated, int? poolSizeOverride)
@@ -231,7 +253,9 @@ public class RecommendationService(
         var hidden = snapshot.Observed.LibraryIds.ToHashSet();
         hidden.ExceptWith(snapshot.Observed.EligibleIds);
         IReadOnlyList<long> seeds = request.SeedIds is { Count: > 0 } chosen
-            ? chosen.Where(id => !hidden.Contains(id)).Distinct().OrderBy(id => id).ToList()
+            ? await WithinCeilingAsync(
+                chosen.Where(id => !hidden.Contains(id)).Distinct().OrderBy(id => id).ToList(),
+                snapshot.Observed.LibraryIds, scope.MaxContentRating, ct)
             : seeded.EligibleIds;
         if (seeds.Count == 0)
         {
