@@ -565,7 +565,8 @@ public class SettingsController(
             return Unauthorized();
         }
 
-        if (await AccountCredentials.ConfirmForMintAsync(users, signIn, oidc, user, password, TimeProvider.System) is { } key)
+        if (await AccountCredentials.ConfirmForMintAsync(
+                users, signIn, oidc, user, password, AccountCredentials.SessionSignedInAt(HttpContext), TimeProvider.System) is { } key)
         {
             return key == AccountCredentials.RecentSignInRequiredKey
                 ? this.Forbidden(localizer, key)
