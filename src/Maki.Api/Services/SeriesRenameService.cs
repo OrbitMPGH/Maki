@@ -303,6 +303,18 @@ public class SeriesRenameService(
 
         var oldFolder = Path.Combine(root, plan.FolderFrom);
         var newFolder = Path.Combine(root, plan.FolderTo);
+
+        // Two works can standardize to one name, and a series whose own folder is not on disk yet skipped
+        // every check below, so it took another series' folder: downloads and rescans then mixed the two.
+        // Held to the save, so a series created meanwhile cannot claim the name either.
+        using var folderNameLock = plan.FolderChanged ? await SeriesLocks.FolderNamesAsync(ct) : null;
+        if (plan.FolderChanged &&
+            (await SeriesCreationService.SeriesFoldersInRootAsync(db, series.RootFolder.Id, series.Id, ct)).Contains(plan.FolderTo))
+        {
+            return new SeriesRenameResult(plan, false,
+                localizer.Get("error.series.destinationExists", new { folder = newFolder }), []);
+        }
+
         var warnings = new List<string>();
         var occupied = new OccupiedNames();
         var moves = new List<Move>();
