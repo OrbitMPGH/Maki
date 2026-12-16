@@ -78,7 +78,28 @@ public sealed class HotPathQueryTests : IDisposable
         var summary = Assert.IsType<QueueSummaryDto>(
             Assert.IsType<OkObjectResult>(await Queue(db).Summary(CancellationToken.None)).Value);
 
-        Assert.Equal(new QueueSummaryDto(Active: 4, AwaitingImport: 1, Failed: 2, Waiting: 1), summary);
+        Assert.Equal(new QueueSummaryDto(Active: 4, AwaitingImport: 1, Failed: 2, Waiting: 1, Queued: 1), summary);
+    }
+
+    // The paged list stops at 200 rows, so a series page could not mark chapters queued past row 200.
+    [Fact]
+    public async Task A_series_queued_chapters_come_back_whole_and_unpaged()
+    {
+        var seriesId = _db.SeedSeries();
+        var other = _db.SeedSeries("Other");
+        foreach (var _ in Enumerable.Range(0, 205))
+        {
+            SeedQueue(seriesId, QueueStatus.Queued);
+        }
+
+        SeedQueue(seriesId, QueueStatus.Completed);
+        SeedQueue(other, QueueStatus.Queued);
+
+        using var db = _db.NewContext(userId: 1);
+        var rows = Assert.IsType<List<QueueChapterStateDto>>(
+            Assert.IsType<OkObjectResult>(await Queue(db).SeriesChapters(seriesId, CancellationToken.None)).Value);
+
+        Assert.Equal(205, rows.Count);
     }
 
     [Fact]
