@@ -38,6 +38,24 @@ public class CreditIndexTests : IDisposable
     /// Being credited as both writer and artist on one title is one work with two roles, not two
     /// works. The dump does this constantly.
     /// </summary>
+    // Trying every run of a query is cubic in its length: one pasted paragraph held a CPU for minutes
+    // (bug hunt L20-03).
+    [Fact]
+    public async Task A_very_long_query_still_finds_a_name_without_trying_every_run()
+    {
+        _db.AddSeries(1, "Uzumaki", authorsJson: """["Junji Ito"]""");
+        var index = Build();
+        var tokens = Enumerable.Repeat("word", 3000).Concat(["junji", "ito"]).ToList();
+
+        var search = Task.Run(() =>
+            index.TryMatchLongestRun(tokens, CreditRole.Any, minRunChars: 2, minRunTokens: 2, out var match, out var start, out _)
+                ? (index.NameAt(match.NameId), start)
+                : default);
+
+        Assert.Same(search, await Task.WhenAny(search, Task.Delay(TimeSpan.FromSeconds(20))));
+        Assert.Equal(3000, (await search).start);
+    }
+
     [Fact]
     public void One_person_credited_twice_on_a_series_holds_it_once()
     {
