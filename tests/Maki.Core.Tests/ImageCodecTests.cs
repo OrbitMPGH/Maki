@@ -314,6 +314,21 @@ public class ImageCodecTests : IDisposable
         Assert.Throws<NetVips.VipsException>(() => Raster.DecodeNative(png, preserveAlpha: true));
     }
 
+    // A palette PNG with a tRNS chunk loads with alpha, which makes its AVIF encode a single frame about three
+    // times heavier than the grid tile it was weighed as (bug hunt L14-03).
+    [Fact]
+    public void A_palette_png_with_transparency_reads_as_having_alpha()
+    {
+        using var rgb = NetVips.Image.Black(64, 64, bands: 3) + 128;
+        using var x = NetVips.Image.Xyz(64, 64)[0];
+        using var withHole = (x > 15).Ifthenelse(255, 0);
+        using var rgba = rgb.Bandjoin(withHole).Cast(NetVips.Enums.BandFormat.Uchar);
+        var png = rgba.PngsaveBuffer(palette: true);
+        Assert.Equal(3, png[25]);
+
+        Assert.Equal(4, ImageCodec.TryShape(png)?.Bands);
+    }
+
     [Fact]
     public void A_tiff_is_refused_because_its_loader_is_blocked()
     {
