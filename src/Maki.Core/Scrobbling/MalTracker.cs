@@ -217,7 +217,13 @@ public class MalTracker(
 
     // ---- API ----
 
-    private async Task<JsonElement> RequestAsync(
+    private readonly TrackerCircuit _circuit = new("MAL");
+
+    private Task<JsonElement> RequestAsync(
+        int userId, HttpMethod method, string path, HttpContent? content, CancellationToken ct) =>
+        _circuit.RunAsync(() => RequestCoreAsync(userId, method, path, content, ct));
+
+    private async Task<JsonElement> RequestCoreAsync(
         int userId, HttpMethod method, string path, HttpContent? content, CancellationToken ct)
     {
         var token = await tokens.GetAsync(userId, Name, ct)
@@ -246,7 +252,11 @@ public class MalTracker(
                     continue;
                 }
 
-                throw new TrackerException($"MAL request failed: {e.Message}", e);
+                throw new TrackerUnreachableException($"MAL request failed: {e.Message}", e);
+            }
+            catch (TaskCanceledException e) when (!ct.IsCancellationRequested)
+            {
+                throw new TrackerUnreachableException("MAL request timed out", e);
             }
 
             try
@@ -263,7 +273,7 @@ public class MalTracker(
                     var retryAfter = RetryAfterOf(response) ?? TimeSpan.FromSeconds(5);
                     if (retryAfter > TimeSpan.FromSeconds(30))
                     {
-                        throw new TrackerException(
+                        throw new TrackerUnreachableException(
                             $"MAL API {method} {path} rate limited: Retry-After {retryAfter.TotalSeconds:F0}s exceeds the 30s cap");
                     }
 
@@ -279,8 +289,10 @@ public class MalTracker(
 
                 if (!response.IsSuccessStatusCode)
                 {
-                    throw new TrackerException(
-                        $"MAL API {method} {path} failed ({(int)response.StatusCode}): {Truncate(body)}");
+                    var failed = $"MAL API {method} {path} failed ({(int)response.StatusCode}): {Truncate(body)}";
+                    throw (int)response.StatusCode >= 500
+                        ? new TrackerUnreachableException(failed)
+                        : new TrackerException(failed);
                 }
 
                 using var doc = JsonDocument.Parse(body);
@@ -292,7 +304,7 @@ public class MalTracker(
             }
         }
 
-        throw new TrackerException($"MAL API {method} {path} failed after retry");
+        throw new TrackerUnreachableException($"MAL API {method} {path} failed after retry");
     }
 
     public async Task<RemoteEntry> GetEntryAsync(

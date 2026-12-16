@@ -125,7 +125,13 @@ public class AniListTracker(
 
     // ---- API ----
 
-    private async Task<JsonElement> QueryAsync(
+    private readonly TrackerCircuit _circuit = new("AniList");
+
+    private Task<JsonElement> QueryAsync(
+        int userId, string query, object variables, bool auth, CancellationToken ct) =>
+        _circuit.RunAsync(() => QueryCoreAsync(userId, query, variables, auth, ct));
+
+    private async Task<JsonElement> QueryCoreAsync(
         int userId, string query, object variables, bool auth, CancellationToken ct)
     {
         var client = httpClientFactory.CreateClient(HttpClientName);
@@ -177,7 +183,11 @@ public class AniListTracker(
                     continue;
                 }
 
-                throw new TrackerException($"AniList request failed: {e.Message}", e);
+                throw new TrackerUnreachableException($"AniList request failed: {e.Message}", e);
+            }
+            catch (TaskCanceledException e) when (!ct.IsCancellationRequested)
+            {
+                throw new TrackerUnreachableException("AniList request timed out", e);
             }
 
             try
@@ -198,6 +208,11 @@ public class AniListTracker(
                         (int)response.StatusCode, attempt, maxAttempts);
                     await Task.Delay(BackoffFor(attempt), ct);
                     continue;
+                }
+
+                if ((int)response.StatusCode >= 500)
+                {
+                    throw new TrackerUnreachableException($"AniList returned {(int)response.StatusCode}");
                 }
 
                 var body = await response.Content.ReadAsStringAsync(ct);
@@ -225,7 +240,7 @@ public class AniListTracker(
             }
         }
 
-        throw new TrackerException("AniList API rate limit persisted after retry");
+        throw new TrackerUnreachableException("AniList API rate limit persisted after retry");
     }
 
     /// <summary>Exponential backoff with jitter, so a fleet of scrobbles doesn't retry in lockstep.</summary>
