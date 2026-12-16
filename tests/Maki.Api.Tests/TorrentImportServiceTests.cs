@@ -1186,6 +1186,24 @@ public class TorrentImportServiceTests : IDisposable
         Assert.Equal(new UnattendedDecision(true, null, null), decision);
     }
 
+    // An applied auto-grab is no longer blocked, so one that moved nothing was grabbed again every week.
+    [Fact]
+    public async Task An_auto_grab_that_leaves_its_chapters_on_the_old_files_is_declined()
+    {
+        var (series, item) = SeedLibrary();
+        MakeUpgrade(series, item);
+        item.ReleaseInfoJson = System.Text.Json.JsonSerializer.Serialize(
+            new ReleaseInfo("guid-artbook", "Berserk v01 (Digital) (1r0n)", "Nyaa", null, null));
+        WriteCbz(Path.Combine(_downloads, "Artbook.cbz"), ["001.png"]);
+
+        var outcome = await Service().ImportAsync(item, series, _downloads, TorrentImportMode.Replace, CancellationToken.None);
+
+        Assert.True(outcome.Applied);
+        using var db = _db.NewContext();
+        var proposal = Assert.Single(db.TorrentProposals.IgnoreQueryFilters());
+        Assert.Equal(("guid-artbook", TorrentProposalStatus.Dismissed), (proposal.ReleaseGuid, proposal.Status));
+    }
+
     [Fact]
     public async Task An_upgrade_naming_no_files_parks_like_any_torrent()
     {

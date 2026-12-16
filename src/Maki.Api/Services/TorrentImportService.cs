@@ -683,6 +683,22 @@ public class TorrentImportService(
             ? await TrashSupersededAsync(series, rootFolder.Path, backedBefore, item,
                 importedRows.Select(r => r.Id).ToHashSet(), ct)
             : (0, null);
+
+        // An auto-grab is blocked only while its row is live, so one that left a chapter on a file it was
+        // grabbed to replace (a name that parses to nothing, a volume the linker cannot place) was the
+        // search's top pick again a week later and downloaded whole every time. Applying it again would
+        // change nothing, so the release is declined.
+        if (upgrade is { ProposalId: null, AutoApproved: false, ReplacedFileIds.Count: > 0 } && item.QueuedByUserId is null)
+        {
+            var replaced = upgrade.ReplacedFileIds;
+            if (await db.Chapters.AnyAsync(c => c.SeriesId == series.Id && c.ChapterFileId != null &&
+                                                replaced.Contains(c.ChapterFileId.Value), ct))
+            {
+                await TorrentUpgradeService.DeclineAsync(db, series.Id, item.ReleaseInfoJson, null,
+                    DateTime.UtcNow, CancellationToken.None);
+                await db.SaveChangesAsync(CancellationToken.None);
+            }
+        }
         seriesLock.Dispose();
 
         if (upgrade is not null)
