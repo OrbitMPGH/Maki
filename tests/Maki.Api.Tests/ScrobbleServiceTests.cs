@@ -778,6 +778,38 @@ public class ScrobbleServiceTests
         Assert.Empty(pollFailures);
     }
 
+    // Every unmatched Kavita series was searched on every tracker on every 30-minute tick (bug hunt L02-02).
+    [Fact]
+    public async Task ResolveAsync_DoesNotSearchATitleAgainThatFoundNothingLately()
+    {
+        using var db = new TestDb();
+        var user = db.SeedUser("reader", MakiPermission.None);
+        var searches = 0;
+        var handler = new FakeHttpMessageHandler((request, _) =>
+        {
+            if (request.RequestUri!.AbsolutePath.StartsWith("/v2/series/match", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref searches);
+            }
+
+            return Task.FromResult(JsonResponse("{\"status\":200,\"data\":[]}"));
+        });
+        var settings = new FakeUserSettingsStore(db);
+        var mangaBaka = new MangaBakaTracker(
+            new FakeHttpClientFactory(new HttpClient(handler)), settings, new FakeScrobbleTokenStore(),
+            new ScrobbleTrackerOptions(), NullLogger<MangaBakaTracker>.Instance);
+        var service = BuildService(db, settings, mangaBaka);
+
+        await service.ResolveAsync(user, 7, "Unknown Title", null, [], ["mangabaka"], [], CancellationToken.None);
+        Assert.Equal(1, searches);
+
+        await service.ResolveAsync(user, 7, "Unknown Title", null, [], ["mangabaka"], [], CancellationToken.None);
+        Assert.Equal(1, searches);
+
+        await service.ResolveAsync(user, 7, "Renamed Title", null, [], ["mangabaka"], [], CancellationToken.None);
+        Assert.Equal(2, searches);
+    }
+
     private static (ScrobbleService Service, FakeUserSettingsStore Settings, List<string> Writes) MangaBakaHarness(TestDb db)
     {
         var writes = new List<string>();

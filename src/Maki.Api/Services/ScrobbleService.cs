@@ -1892,10 +1892,17 @@ public class ScrobbleService(
             logger.LogInformation("Matched '{Title}' on {Service} via ids -> {RemoteId}", title, service, id);
         }
 
+        var searchedLately = await SearchedLatelyAsync(userId, kavitaSeriesId, title, missing, ct);
         foreach (var service in missing)
         {
+            if (searchedLately.Contains(service))
+            {
+                continue;
+            }
+
             var tracker = FindTracker(service)!;
             var remoteId = await MatchByTitleAsync(userId, kavitaSeriesId, title, altTitle, tracker, ct);
+            await Task.Delay(PaceFor(tracker), ct);
             if (remoteId is not null)
             {
                 result[service] = remoteId;
@@ -2014,6 +2021,32 @@ public class ScrobbleService(
         }
     }
 
+    /// <summary>How long a title search that found no confident match stands before the series is searched again.</summary>
+    internal static readonly TimeSpan UnmatchedRetry = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// The services a title search under this title found nothing confident on within <see cref="UnmatchedRetry"/>.
+    /// Without this every unmatched series was searched on every tracker on every tick. A search that failed is
+    /// not counted, so it is tried again on the next tick.
+    /// </summary>
+    private async Task<HashSet<string>> SearchedLatelyAsync(
+        int userId, int kavitaSeriesId, string title, List<string> services, CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+        var since = DateTime.UtcNow - UnmatchedRetry;
+        var rows = await db.ScrobbleUnmatched.AsNoTracking()
+            .Where(u => u.UserId == userId && u.KavitaSeriesId == kavitaSeriesId && services.Contains(u.Service) &&
+                        u.Title == title && u.UpdatedAt > since)
+            .Select(u => new { u.Service, u.Reason })
+            .ToListAsync(ct);
+        return rows.Where(r => !r.Reason.StartsWith(SearchFailedPrefix, StringComparison.Ordinal))
+            .Select(r => r.Service)
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    private const string SearchFailedPrefix = "search failed: ";
+
     internal async Task<string?> MatchByTitleAsync(
         int userId, int kavitaSeriesId, string title, string? altTitle, IScrobbleTracker tracker,
         CancellationToken ct)
@@ -2046,7 +2079,7 @@ public class ScrobbleService(
         catch (TrackerException e)
         {
             logger.LogWarning("Search on {Service} for '{Title}' failed: {Error}", service, title, e.Message);
-            await SaveUnmatchedAsync(userId, kavitaSeriesId, service, title, $"search failed: {e.Message}", [], ct);
+            await SaveUnmatchedAsync(userId, kavitaSeriesId, service, title, $"{SearchFailedPrefix}{e.Message}", [], ct);
             return null;
         }
 
