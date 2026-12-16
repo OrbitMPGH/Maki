@@ -415,6 +415,8 @@ public class HousekeepingJob(
 
         await db.SourceFailures.Where(f => f.OccurredAtUtc < now - SourceReliability.Window).ExecuteDeleteAsync(ct);
 
+        await PruneUpgradeAttemptsAsync(db, ct);
+
         await PruneInboxAsync(ct);
 
         // Library import records past the window they can be undone in.
@@ -446,6 +448,18 @@ public class HousekeepingJob(
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         logger.LogDebug("Housekeeping complete");
     }
+
+    /// <summary>
+    /// Upgrade scan memos of a profile version that is no longer current, or of a profile that is gone. A
+    /// scan reads only the current version's memos, and every profile save moves the version, so each
+    /// edit used to leave a whole generation behind. A <c>reverted_by_user</c> memo counts under any
+    /// version and stays.
+    /// </summary>
+    internal static Task<int> PruneUpgradeAttemptsAsync(MakiDbContext db, CancellationToken ct) =>
+        db.UpgradeAttempts.IgnoreQueryFilters()
+            .Where(a => a.Reason != UpgradeReasons.RevertedByUser &&
+                        !db.UpgradeProfiles.Any(p => p.Id == a.ProfileId && p.Version == a.ProfileVersion))
+            .ExecuteDeleteAsync(ct);
 
     /// <summary>How long the health page's History tab keeps a line of the audit trail.</summary>
     internal static readonly TimeSpan HealthHistoryRetention = TimeSpan.FromDays(90);
