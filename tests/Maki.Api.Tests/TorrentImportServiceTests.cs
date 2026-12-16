@@ -1140,6 +1140,52 @@ public class TorrentImportServiceTests : IDisposable
         Assert.All(chapters.Where(c => c.Number != 4), c => Assert.Equal(volume.Id, c.ChapterFileId));
     }
 
+    private void ProtectAfterGrab(Series series, Func<ChapterFile, bool> which)
+    {
+        using var db = _db.NewContext();
+        foreach (var file in db.ChapterFiles.Where(f => f.SeriesId == series.Id).ToList().Where(which))
+        {
+            file.Trusted = true;
+        }
+
+        db.SaveChanges();
+    }
+
+    // The verdict is taken at grab time; a file protected while the torrent downloaded was still replaced.
+    [Fact]
+    public async Task A_file_protected_after_the_grab_is_no_longer_the_grabs_to_replace()
+    {
+        var (series, item) = SeedLibrary();
+        MakeUpgrade(series, item);
+        ProtectAfterGrab(series, f => f.RelativePath.EndsWith("Ch.4.cbz", StringComparison.Ordinal));
+        TestQuality.WriteCbz(Path.Combine(_downloads, "Berserk v01 (Digital) (1r0n).cbz"), 120, 40, 60);
+        var service = Service();
+        var plan = await service.PlanAsync(item, series, _downloads, CancellationToken.None);
+
+        await service.DecideUnattendedAsync(item, series, _downloads, plan, CancellationToken.None);
+
+        using var db = _db.NewContext();
+        var protectedId = db.ChapterFiles.Single(f => f.Trusted).Id;
+        var replaced = TorrentUpgradeInfo.Parse(item.UpgradeInfoJson)!.ReplacedFileIds;
+        Assert.DoesNotContain(protectedId, replaced);
+        Assert.NotEmpty(replaced);
+    }
+
+    [Fact]
+    public async Task A_grab_whose_every_file_was_protected_since_parks()
+    {
+        var (series, item) = SeedLibrary();
+        MakeUpgrade(series, item);
+        ProtectAfterGrab(series, _ => true);
+        TestQuality.WriteCbz(Path.Combine(_downloads, "Berserk v01 (Digital) (1r0n).cbz"), 120, 40, 60);
+        var service = Service();
+        var plan = await service.PlanAsync(item, series, _downloads, CancellationToken.None);
+
+        var decision = await service.DecideUnattendedAsync(item, series, _downloads, plan, CancellationToken.None);
+
+        Assert.Equal(new UnattendedDecision(true, null, null), decision);
+    }
+
     [Fact]
     public async Task An_upgrade_naming_no_files_parks_like_any_torrent()
     {

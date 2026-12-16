@@ -356,12 +356,14 @@ public class TorrentImportService(
         // proposal Maki approved itself names them here, from the files that arrived: every file this
         // download is at least as good as, except files of chapters upgrades.unreadOnly keeps as they are,
         // as the verdict of a grab would. Null lets the linker take any chapter but an older volume's.
-        var heldBack = upgradeInfo is { AutoApproved: true }
+        // A grab's verdict was taken when it was grabbed, which can be days ago: a file protected since, or
+        // whose chapters everyone has read since under upgrades.unreadOnly, is no longer the grab's to replace.
+        var heldBack = upgradeInfo is not null
             ? await UpgradeReadChapters.HeldBackAsync(db, settings, series.Id, ct)
             : [];
         IReadOnlySet<int>? displaceable = upgradeInfo is { AutoApproved: true }
             ? AtLeastAsGoodFiles()
-            : upgradeInfo is { ReplacedFileIds.Count: > 0 } ? upgradeInfo.ReplacedFileIds.ToHashSet() : null;
+            : upgradeInfo is { ReplacedFileIds.Count: > 0 } ? StillReplaceable(upgradeInfo.ReplacedFileIds) : null;
         var volumeFileIds = existingFiles
             .Where(f => displaceable?.Contains(f.Id) != true && ReleaseNameParser.ParseFileName(f.RelativePath).IsVolume)
             .Select(f => f.Id)
@@ -445,6 +447,15 @@ public class TorrentImportService(
 
         // Per existing file: this download is at least as good for every chapter of it that it covers.
         // Without a profile nothing can be compared, so every file keeps its chapters.
+        HashSet<int> StillReplaceable(IEnumerable<int> fileIds)
+        {
+            var byId = existingFiles.ToDictionary(f => f.Id);
+            return fileIds
+                .Where(id => byId.TryGetValue(id, out var file) && !file.Trusted &&
+                             !chapters.Any(c => c.ChapterFileId == id && heldBack.Contains(c.Id)))
+                .ToHashSet();
+        }
+
         HashSet<int> AtLeastAsGoodFiles()
         {
             if (evaluator is null)
@@ -1083,14 +1094,23 @@ public class TorrentImportService(
         }
 
         upgrade.SkipFileNames = [.. plan.SuggestedSkips];
-        if (upgrade.AutoApproved)
+        var named = upgrade.ReplacedFileIds.Count;
+        if (upgrade.AutoApproved || named > 0)
         {
-            // Decided on the files that arrived rather than the listing: the guard measures these and
-            // the import takes chapters off nothing else.
+            // Decided on the files that arrived rather than the listing, and for a grab on the files its
+            // verdict named that may still be replaced: the guard measures these and the import takes
+            // chapters off nothing else. A grab left with none parks below.
             upgrade.ReplacedFileIds = [.. plan.DisplaceableFileIds ?? new HashSet<int>()];
         }
 
         item.UpgradeInfoJson = upgrade.Serialize();
+
+        // Every file the grab was for is protected or held back now. Imported as it stands, the linker would
+        // be free to take chapters off any file, so the user decides.
+        if (!upgrade.AutoApproved && named > 0 && upgrade.ReplacedFileIds.Count == 0)
+        {
+            return new UnattendedDecision(true, null, null);
+        }
 
         // A proposal the user grabbed waits for them with the plan filled in; only the search's own
         // auto-grabs, and proposals Maki approved itself under the automatic approval rule, replace
