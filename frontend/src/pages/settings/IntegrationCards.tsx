@@ -178,7 +178,7 @@ export function ScrobbleSection() {
             autoComplete="new-password"
             placeholder={form?.mangaBakaTokenSet ? t`Saved` : 'mb-...'}
             value={form?.mangaBakaToken ?? ''}
-            onChange={(e) => set({ mangaBakaToken: e.currentTarget.value })}
+            onChange={(e) => set({ mangaBakaToken: e.currentTarget.value || null })}
           />,
         )}
         {row(
@@ -198,7 +198,7 @@ export function ScrobbleSection() {
               autoComplete="new-password"
               placeholder={form?.kitsuPasswordSet ? t`Saved` : undefined}
               value={form?.kitsuPassword ?? ''}
-              onChange={(e) => set({ kitsuPassword: e.currentTarget.value })}
+              onChange={(e) => set({ kitsuPassword: e.currentTarget.value || null })}
             />
           </div>,
         )}
@@ -219,7 +219,7 @@ export function ScrobbleSection() {
               autoComplete="new-password"
               placeholder={form?.mangaUpdatesPasswordSet ? t`Saved` : undefined}
               value={form?.mangaUpdatesPassword ?? ''}
-              onChange={(e) => set({ mangaUpdatesPassword: e.currentTarget.value })}
+              onChange={(e) => set({ mangaUpdatesPassword: e.currentTarget.value || null })}
             />
           </div>,
         )}
