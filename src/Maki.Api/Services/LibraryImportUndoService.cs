@@ -278,8 +278,21 @@ public class LibraryImportUndoService(
                 .Where(c => c.SeriesId == series.Id && c.ChapterFileId != null &&
                             registered.Contains(c.ChapterFileId.Value))
                 .ToListAsync(ct);
+            // A chapter made after the import that no source lists exists only because the link built it
+            // from one of these files (ChapterFromFilesService): left fileless, it stayed wanted and
+            // counted, and Smart and the missing search went after it. One a reader has progress, a
+            // bookmark or a note on, or that somebody edited, stays.
+            var builtFromFiles = row.CreatedSeries || operations.ChapterIdFloor is not { } floor
+                ? []
+                : await BuiltFromFilesAsync(linked.Where(c => c.Id > floor).ToList(), ct);
             foreach (var chapter in linked)
             {
+                if (builtFromFiles.Contains(chapter.Id))
+                {
+                    db.Chapters.Remove(chapter);
+                    continue;
+                }
+
                 chapter.ChapterFileId = null;
                 if (operations.PreviousFileRemovedAt.TryGetValue(chapter.Id, out var removedAt))
                 {
@@ -314,6 +327,17 @@ public class LibraryImportUndoService(
                     if (tracked.RootFolderId != previousRoot)
                         await HealthInventory.MoveSeriesAsync(db, series.Id, previousRoot, [], ct);
                     tracked.RootFolderId = previousRoot;
+                }
+
+                // The import restored an archived series; undoing it puts the series back in the archive,
+                // with what it queued since taken out of play as archiving does.
+                if (operations.PreviousArchivedAt is { } archivedAt && tracked.ArchivedAt is null)
+                {
+                    tracked.ArchivedAt = archivedAt;
+                    tracked.ArchivedByUserId = operations.PreviousArchivedByUserId;
+                    tracked.NextCheckAt = null;
+                    var archivedId = series.Id;
+                    await QueueItemCancellation.CancelAsync(db, q => q.SeriesId == archivedId && q.HealthOperationId == null, ct);
                 }
             }
 
@@ -860,4 +884,24 @@ public class LibraryImportUndoService(
 
     private bool CanSeeRoot(int rootFolderId) =>
         currentUser.AllRootFolders || currentUser.RootFolderIds.Contains(rootFolderId);
+
+    /// <summary>Of <paramref name="linked"/>, the chapters no source lists, nobody edited and no reader has touched.</summary>
+    private async Task<HashSet<int>> BuiltFromFilesAsync(List<Chapter> linked, CancellationToken ct)
+    {
+        var ids = linked.Select(c => c.Id).ToList();
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return (await db.Chapters.IgnoreQueryFilters()
+                .Where(c => ids.Contains(c.Id) && c.EditedAt == null &&
+                            !db.ChapterSourceLinks.Any(l => l.ChapterId == c.Id) &&
+                            !db.ChapterProgress.IgnoreQueryFilters().Any(p => p.ChapterId == c.Id) &&
+                            !db.ReaderBookmarks.IgnoreQueryFilters().Any(b => b.ChapterId == c.Id) &&
+                            !db.ChapterNotes.IgnoreQueryFilters().Any(n => n.ChapterId == c.Id))
+                .Select(c => c.Id)
+                .ToListAsync(ct))
+            .ToHashSet();
+    }
 }

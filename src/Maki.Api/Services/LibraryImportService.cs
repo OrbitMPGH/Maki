@@ -1746,6 +1746,9 @@ public class LibraryImportService(
             FolderAction = decision.Action,
             PreviousSeriesFolderName = series.FolderName,
             PreviousRootFolderId = series.RootFolderId,
+            PreviousArchivedAt = restore ? series.ArchivedAt : null,
+            PreviousArchivedByUserId = restore ? series.ArchivedByUserId : null,
+            ChapterIdFloor = await db.Chapters.Where(c => c.SeriesId == series.Id).MaxAsync(c => (int?)c.Id, ct) ?? 0,
             Gathered = [.. gathered],
         };
         if (decision.Action == ImportFolderAction.Rename)

@@ -218,6 +218,21 @@ public sealed class ImportOperations
     /// </summary>
     public Dictionary<int, DateTime> PreviousFileRemovedAt { get; set; } = [];
 
+    /// <summary>
+    /// For an archived series the import restored, when it was archived and by whom. Undo archives it
+    /// again; left restored, it started syncing and downloading a series the user had put away.
+    /// </summary>
+    public DateTime? PreviousArchivedAt { get; set; }
+
+    public int? PreviousArchivedByUserId { get; set; }
+
+    /// <summary>
+    /// For an existing series, its highest chapter id before the import. A chapter above it that only the
+    /// import's files back and no source lists was built from those files by the link, and undo removes it.
+    /// Null on records written before this was kept: undo then removes no chapter.
+    /// </summary>
+    public int? ChapterIdFloor { get; set; }
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,

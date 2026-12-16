@@ -107,7 +107,12 @@ public class LibraryImportUndoTests : IDisposable
             new SourceAvailability(_settings, registry),
             TestQuality.Create(registry),
             _settings,
-            NullLogger<CbzLinkService>.Instance);
+            NullLogger<CbzLinkService>.Instance,
+            new ChapterFromFilesService(
+                db,
+                new ReadingProgressService(db, new ReadingProgressGate(), NullLogger<ReadingProgressService>.Instance),
+                _settings,
+                NullLogger<ChapterFromFilesService>.Instance));
     }
 
     private LibraryImportService ImportService(MakiDbContext db) => new(
@@ -115,7 +120,10 @@ public class LibraryImportUndoTests : IDisposable
         new EventBroadcaster(new NoopHubContext(), _db.ScopeFactory()),
         _settings, new NamingService(_settings), new StatsEventService(db),
         new SeriesIdentityService(db, NullLogger<SeriesIdentityService>.Instance), new TestLocalizer(),
-        new TestCurrentUser(1), null!, NullLogger<LibraryImportService>.Instance);
+        new TestCurrentUser(1),
+        new SeriesArchiveService(db, null!, null!, null!, null!, null!, null!, null!, null!, new TestCurrentUser(1), null!,
+            TimeProvider.System, _db.ScopeFactory(), NullLogger<SeriesArchiveService>.Instance),
+        NullLogger<LibraryImportService>.Instance);
 
     private LibraryImportUndoService UndoService(MakiDbContext db, ICurrentUser? user = null) => new(
         db, _queue, new CoverService(null!, new AppPaths(_configDir), _settings, NullLogger<CoverService>.Instance),
@@ -903,6 +911,82 @@ public class LibraryImportUndoTests : IDisposable
         Assert.Null(first.ChapterFileId);
         Assert.Equal(removedAt, DateTime.SpecifyKind(first.FileRemovedAt!.Value, DateTimeKind.Utc));
         Assert.Null((await check.Chapters.SingleAsync(c => c.Number == 2)).FileRemovedAt);
+    }
+
+    // The link builds a chapter row for a file no source lists; undo left it fileless and wanted, so Smart
+    // and the missing search went after it.
+    [Fact]
+    public async Task Undo_into_an_existing_series_removes_the_chapters_its_files_built()
+    {
+        var rootId = SeedRoot();
+        await using (var db = _db.NewContext())
+        {
+            var series = new Series
+            {
+                Title = "Chainsaw Man", SortTitle = "Chainsaw Man", FolderName = "Chainsaw Man",
+                RootFolderId = rootId, MangaBakaId = 42,
+            };
+            var mapping = new SourceMapping { SourceName = "test", SourceSeriesId = "cm" };
+            series.SourceMappings.Add(mapping);
+            db.Series.Add(series);
+            await db.SaveChangesAsync();
+            var listed = new Chapter { SeriesId = series.Id, Number = 1, Language = "en" };
+            db.Chapters.Add(listed);
+            await db.SaveChangesAsync();
+            db.ChapterSourceLinks.Add(new ChapterSourceLink { ChapterId = listed.Id, SourceMappingId = mapping.Id, SourceChapterId = "c1" });
+            await db.SaveChangesAsync();
+        }
+
+        Directory.CreateDirectory(At("Chainsaw Man"));
+        WriteZip(At("cm raws", "Chainsaw Man 001.cbz"));
+        WriteZip(At("cm raws", "Chainsaw Man 002.cbz"));
+        await using (var db = _db.NewContext())
+        {
+            var result = await ImportService(db).ImportAsync(
+                rootId, new ImportRequestItem("cm raws", "42"), updateComicInfo: false, operationId: "batch-1");
+            Assert.True(result.Success, result.Error);
+            Assert.Equal(2, await db.Chapters.CountAsync());
+        }
+
+        var outcome = await UndoAsync(await RecordIdAsync());
+
+        Assert.True(outcome.Undone, outcome.Error);
+        await using var check = _db.NewContext();
+        var left = await check.Chapters.SingleAsync();
+        Assert.Equal((1m, (int?)null), (left.Number, left.ChapterFileId));
+    }
+
+    // An import of an archived series' folder restores it; undo left it restored, so it synced and downloaded.
+    [Fact]
+    public async Task Undo_of_an_import_that_restored_an_archived_series_archives_it_again()
+    {
+        var rootId = SeedRoot();
+        var archivedAt = new DateTime(2026, 9, 1, 12, 0, 0, DateTimeKind.Utc);
+        await using (var db = _db.NewContext())
+        {
+            db.Series.Add(new Series
+            {
+                Title = "Chainsaw Man", SortTitle = "Chainsaw Man", FolderName = "Chainsaw Man",
+                RootFolderId = rootId, MangaBakaId = 42, ArchivedAt = archivedAt, ArchivedByUserId = 1,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        WriteZip(At("cm raws", "Chainsaw Man 001.cbz"));
+        await using (var db = _db.NewContext())
+        {
+            var result = await ImportService(db).ImportAsync(
+                rootId, new ImportRequestItem("cm raws", "42"), updateComicInfo: false, operationId: "batch-1");
+            Assert.True(result.Success, result.Error);
+            Assert.Null((await db.Series.IgnoreQueryFilters().SingleAsync()).ArchivedAt);
+        }
+
+        var outcome = await UndoAsync(await RecordIdAsync());
+
+        Assert.True(outcome.Undone, outcome.Error);
+        await using var check = _db.NewContext();
+        var series = await check.Series.IgnoreQueryFilters().SingleAsync();
+        Assert.Equal((archivedAt, (int?)1), (DateTime.SpecifyKind(series.ArchivedAt!.Value, DateTimeKind.Utc), series.ArchivedByUserId));
     }
 
     [Fact]
