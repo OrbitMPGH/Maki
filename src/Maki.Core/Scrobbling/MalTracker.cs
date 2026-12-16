@@ -360,7 +360,7 @@ public class MalTracker(
         }
 
         var data = await RequestAsync(userId, HttpMethod.Get,
-            $"/manga?q={Uri.EscapeDataString(q)}&limit=6&fields=alternative_titles", null, ct);
+            $"/manga?q={Uri.EscapeDataString(q)}&limit=6&fields=alternative_titles,media_type", null, ct);
         var results = new List<ScrobbleCandidate>();
         if (data.TryGetProperty("data", out var items) && items.ValueKind == JsonValueKind.Array)
         {
@@ -385,7 +385,8 @@ public class MalTracker(
                 results.Add(new ScrobbleCandidate(
                     id, GetString(node, "title") ?? "",
                     names.Where(n => !string.IsNullOrEmpty(n)).Cast<string>().ToList(),
-                    $"https://myanimelist.net/manga/{id}"));
+                    $"https://myanimelist.net/manga/{id}",
+                    Novel: GetString(node, "media_type") is "novel" or "light_novel"));
             }
         }
 

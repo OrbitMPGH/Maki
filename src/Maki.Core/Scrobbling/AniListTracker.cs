@@ -323,7 +323,7 @@ public class AniListTracker(
             """
             query($q:String){ Page(perPage:6){
               media(search:$q, type:MANGA){
-                id idMal title{ romaji english native } synonyms } } }
+                id idMal format title{ romaji english native } synonyms } } }
             """,
             new { q = title }, auth: false, ct);
         var results = new List<ScrobbleCandidate>();
@@ -351,7 +351,8 @@ public class AniListTracker(
                 }
 
                 var id = m.GetProperty("id").GetInt32().ToString(CultureInfo.InvariantCulture);
-                results.Add(new ScrobbleCandidate(id, valid[0], valid.Skip(1).ToList(), $"https://anilist.co/manga/{id}"));
+                results.Add(new ScrobbleCandidate(id, valid[0], valid.Skip(1).ToList(), $"https://anilist.co/manga/{id}",
+                    Novel: GetString(m, "format") == "NOVEL"));
             }
         }
 
