@@ -239,7 +239,7 @@ public class LibraryImportService(
             .ToHashSet(LibraryPaths.FolderComparer);
 
         var provider = metadataProviders.First();
-        var dirs = ImportFolders(rootFolder.Path, claimed, ignored);
+        var dirs = ImportFolders(rootFolder.Path, claimed, ignored, await OtherRootPathsAsync(rootFolder, ct));
         var loose = LooseFileGroups(rootFolder.Path);
         var candidates = new ImportScanCandidate?[dirs.Count + loose.Count];
 
@@ -302,8 +302,10 @@ public class LibraryImportService(
     /// Every folder the scan offers: the root's own subfolders, and the subfolders of any grouping
     /// folder (<see cref="IsGroupingFolder"/>) down to <see cref="MaxGroupingDepth"/> levels.
     /// </summary>
+    /// <param name="otherRoots">Other root folders' paths. A folder that is or holds one belongs to that
+    /// root: offered here, importing it moved a whole nested root (or one of its series) out of it.</param>
     internal static List<ImportFolder> ImportFolders(
-        string rootPath, IReadOnlySet<string> claimed, IReadOnlySet<string> ignored)
+        string rootPath, IReadOnlySet<string> claimed, IReadOnlySet<string> ignored, IReadOnlyList<string>? otherRoots = null)
     {
         var found = new List<ImportFolder>();
         Walk(rootPath, null, 0);
@@ -316,7 +318,8 @@ public class LibraryImportService(
                 var leaf = Path.GetFileName(child);
                 var name = prefix is null ? leaf : $"{prefix}/{leaf}";
                 if (leaf.StartsWith('.') || LibraryPaths.IsLink(child) || ignored.Contains(name) ||
-                    (prefix is null && claimed.Contains(leaf)))
+                    (prefix is null && claimed.Contains(leaf)) ||
+                    otherRoots?.Any(other => RootFolderPathService.Under(other, child)) == true)
                 {
                     continue;
                 }
@@ -798,9 +801,35 @@ public class LibraryImportService(
     /// Whether any series, archived or out of the caller's sight included, has the folder's top
     /// segment as its own folder or holds a file under it.
     /// </summary>
-    private async Task<bool> FolderClaimedAsync(int rootFolderId, string folderName, CancellationToken ct)
+    /// <summary>
+    /// The paths of the root folders that can sit inside <paramref name="root"/>'s tree: nested below it, or
+    /// naming the same folder another way (a trailing separator, another case on Windows). A root that
+    /// holds this one is left out, since every folder here is inside it.
+    /// </summary>
+    private async Task<List<string>> OtherRootPathsAsync(RootFolder root, CancellationToken ct)
     {
+        var self = RootFolderPathService.Normalize(root.Path);
+        return (await db.RootFolders.IgnoreQueryFilters().AsNoTracking()
+                .Where(r => r.Id != root.Id)
+                .Select(r => r.Path)
+                .ToListAsync(ct))
+            .Select(RootFolderPathService.Normalize)
+            .OfType<string>()
+            .Where(other => self is not null && RootFolderPathService.Under(other, self))
+            .ToList();
+    }
+
+    private async Task<bool> FolderClaimedAsync(RootFolder rootFolder, string folderName, CancellationToken ct)
+    {
+        var rootFolderId = rootFolder.Id;
         var top = folderName.Split('/')[0];
+        // A folder that is or holds another root folder belongs to that root, whoever's series live there.
+        if (RootFolderPathService.Normalize(Path.Combine(rootFolder.Path, folderName)) is { } full &&
+            (await OtherRootPathsAsync(rootFolder, ct)).Any(other => RootFolderPathService.Under(other, full)))
+        {
+            return true;
+        }
+
         var seriesFolders = await db.Series.IgnoreQueryFilters()
             .Where(s => s.RootFolderId == rootFolderId)
             .Select(s => s.FolderName)
@@ -863,7 +892,7 @@ public class LibraryImportService(
             return new LibraryImportPlan(item.FolderName, localizer.Get("error.series.archived"));
         }
 
-        if (existingSeries is null && await FolderClaimedAsync(rootFolder.Id, item.FolderName, ct))
+        if (existingSeries is null && await FolderClaimedAsync(rootFolder, item.FolderName, ct))
         {
             return new LibraryImportPlan(item.FolderName, localizer.Get("error.libraryImport.folderOwnedByOtherSeries"));
         }
@@ -1116,7 +1145,7 @@ public class LibraryImportService(
         using var folderNameLock = await SeriesLocks.FolderNamesAsync(ct);
         // A local import has no provider id to find the series it may already be, so a resubmitted
         // one would otherwise rename the first import's folder out from under it.
-        if (await FolderClaimedAsync(rootFolder.Id, item.FolderName, ct))
+        if (await FolderClaimedAsync(rootFolder, item.FolderName, ct))
         {
             return new ImportResult(item.FolderName, false, localizer.Get("error.libraryImport.folderOwnedByOtherSeries"));
         }
