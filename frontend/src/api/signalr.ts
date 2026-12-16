@@ -11,6 +11,7 @@ import { refreshNotes } from './notes'
 import { isQueueRemovalPending, type SourceMatchProgress, type SourceMatchState } from './hooks'
 import { createSeriesListRefresher } from './seriesListPatch'
 import type { ChapterDto, QueueHistoryDto, QueueItemDto } from './types'
+import { patchQueuePage, patchSeriesQueueChapters, type SeriesQueueChapterDto } from './queuePatch'
 
 let connection: HubConnection | null = null
 let connectionPromise: Promise<HubConnection> | null = null
@@ -207,6 +208,14 @@ export function useLiveEvents() {
     const seriesList = createSeriesListRefresher(queryClient)
     let summaryTimer: ReturnType<typeof setTimeout> | null = null
     let historyTimer: ReturnType<typeof setTimeout> | null = null
+    let queueTimer: ReturnType<typeof setTimeout> | null = null
+    const scheduleQueueRefetch = () => {
+      if (queueTimer !== null) return
+      queueTimer = setTimeout(() => {
+        queueTimer = null
+        void queryClient.invalidateQueries({ queryKey: ['queue'] })
+      }, 2000)
+    }
     let seriesTimer: ReturnType<typeof setTimeout> | null = null
     const importedSeries = new Set<number>()
 
@@ -346,26 +355,9 @@ export function useLiveEvents() {
         // idx === -1 and re-insert the optimistically removed download at the top of the queue.
         if (!isDone && isQueueRemovalPending(item.id)) return
         // Only the paged lists ['queue', page, pageSize] and the per-series ['queue', 'series', id]
-        // hold `items`; the import plan, keyed ['import-plan', id], is outside this prefix.
-        const patch = (old: QueueHistoryDto | undefined) => {
-          if (!old || !Array.isArray(old.items)) return old
-          if (isDone) {
-            const items = old.items.filter((q) => q.id !== item.id)
-            // Only decrement when the item was actually on this page, or repeated events
-            // would walk the total below the real count.
-            const removed = items.length !== old.items.length
-            return { ...old, items, total: removed ? Math.max(0, old.total - 1) : old.total }
-          }
-
-          const idx = old.items.findIndex((q) => q.id === item.id)
-          if (idx === -1) {
-            return { ...old, items: [item, ...old.items], total: old.total + 1 }
-          }
-
-          const next = [...old.items]
-          next[idx] = item
-          return { ...old, items: next }
-        }
+        // hold `items`; the import plan, keyed ['import-plan', id], is outside this prefix. A row
+        // past the end of a truncated page is refetched, once per burst, rather than prepended.
+        const patch = (old: QueueHistoryDto | undefined) => patchQueuePage(old, item, scheduleQueueRefetch)
         queryClient.setQueriesData<QueueHistoryDto>({
           queryKey: ['queue'],
           predicate: (q) => typeof q.queryKey[1] === 'number',
@@ -380,6 +372,9 @@ export function useLiveEvents() {
         } else {
           queryClient.setQueryData<QueueHistoryDto>(seriesKey, patch)
         }
+        queryClient.setQueryData<SeriesQueueChapterDto[]>([...seriesKey, 'chapters'], (old) =>
+          patchSeriesQueueChapters(old, item),
+        )
         // The item moved into history, so refresh the paginated history feed, once per burst.
         if (isDone && historyTimer === null) {
           historyTimer = setTimeout(() => {
@@ -562,6 +557,7 @@ export function useLiveEvents() {
       reconnectListeners.delete(onReconnected)
       if (summaryTimer !== null) clearTimeout(summaryTimer)
       if (historyTimer !== null) clearTimeout(historyTimer)
+      if (queueTimer !== null) clearTimeout(queueTimer)
       if (seriesTimer !== null) clearTimeout(seriesTimer)
       unsubscribeCache()
       for (const timer of heldTimers.values()) clearTimeout(timer)

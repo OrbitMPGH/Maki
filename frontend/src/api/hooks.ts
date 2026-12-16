@@ -21,6 +21,7 @@ import type { RequestSummaryDto, SourceReliabilityDto } from './stats'
 import type { IncognitoMode } from '../components/ui/incognito'
 import type { ReadingStatus } from '../components/ui/status'
 import type { ReleaseParsedDto } from './upgrades'
+import type { SeriesQueueChapterDto } from './queuePatch'
 import { obtainedCount } from '../lib/chapterCounts'
 import { optimistic, optimisticMerge, optimisticSeries } from './optimistic'
 import { refreshMintProofOn } from './auth'
@@ -2832,6 +2833,22 @@ export function useSeriesQueue(seriesId: number, enabled = true) {
     queryKey: seriesQueueKey(seriesId),
     queryFn: ({ signal }) =>
       api<QueueHistoryDto>(`/queue?page=1&pageSize=200&seriesId=${seriesId}`, { signal }),
+    enabled,
+    refetchInterval,
+  })
+}
+
+export const seriesQueueChaptersKey = (seriesId: number) => ['queue', 'series', seriesId, 'chapters']
+
+/**
+ * Every active queue row of one series, unpaged, as id, chapter and status only. The series page
+ * reads its queue state from this, since `useSeriesQueue` stops at the first 200 rows.
+ */
+export function useSeriesQueueChapters(seriesId: number, enabled = true) {
+  const refetchInterval = useQueuePollInterval(enabled)
+  return useQuery({
+    queryKey: seriesQueueChaptersKey(seriesId),
+    queryFn: ({ signal }) => api<SeriesQueueChapterDto[]>(`/queue/series/${seriesId}/chapters`, { signal }),
     enabled,
     refetchInterval,
   })

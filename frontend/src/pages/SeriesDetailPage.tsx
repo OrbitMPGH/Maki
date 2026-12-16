@@ -2,6 +2,7 @@ import { SearchInput } from '../components/ui/SearchInput'
 import { errorText } from '../api/errorText'
 import { Fragment, Suspense, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { pruneSelection } from '../lib/pruneSelection'
+import { queueByChapter } from '../api/queuePatch'
 import { retryableLazy } from '../lib/retryableLazy'
 import { reduceMotion } from '../lib/a11yPrefs'
 import { DUR, pacedMs } from '../lib/motion'
@@ -113,7 +114,7 @@ import {
   useUnlinkChapters,
   useDeleteChapterFiles,
   useDeleteChapters,
-  useSeriesQueue, useSeriesFilesSummary,
+  useSeriesQueue, useSeriesQueueChapters, useSeriesFilesSummary,
   useRecommendationDetail,
   hasReviewIds,
 } from '../api/hooks'
@@ -698,23 +699,30 @@ function SeriesDetailBody() {
   const [removeOfflineOpen, setRemoveOfflineOpen] = useState(false)
   const removeOfflineChapter = useRemoveOfflineChapter()
   const { data: queue } = useSeriesQueue(seriesId, bundleReady)
+  // The full rows stop at the series' first 200; this list has every row, with its status only.
+  const { data: queueRows } = useSeriesQueueChapters(seriesId, bundleReady)
+  const queueSeriesTitle = series?.title ?? ''
   const queueByChapterId = useMemo(
-      () => new Map((queue?.items ?? []).filter((q) => q.seriesId === seriesId).map((q) => [q.chapterId, q])),
-      [queue, seriesId],
+      () => queueByChapter(queue?.items ?? [], queueRows, { id: seriesId, title: queueSeriesTitle }),
+      [queue, queueRows, seriesId, queueSeriesTitle],
   )
   // Keyed on the states alone, so a download's page count ticking up doesn't re-render every volume
   // heading. A chapter can be in the queue twice (a failed bulk run, then a retry), and an attempt
   // still going wins over an old failure.
   const volumeQueueKey = useMemo(() => {
     const states = new Map<number, VolumeQueueState>()
-    for (const q of queue?.items ?? []) {
-      if (q.seriesId !== seriesId || q.chapterId === null) continue
+    const rows = [
+      ...(queue?.items ?? []).filter((q) => q.seriesId === seriesId),
+      ...(queueRows ?? []),
+    ]
+    for (const q of rows) {
+      if (q.chapterId === null) continue
       const state = volumeQueueState(q.status)
       const current = states.get(q.chapterId)
       if (state && current !== 'active' && !(current === 'held' && state === 'failed')) states.set(q.chapterId, state)
     }
     return [...states].map(([id, state]) => `${id}:${state}`).join(',')
-  }, [queue, seriesId])
+  }, [queue, queueRows, seriesId])
   const volumeQueueStates = useMemo(
       () => new Map(volumeQueueKey === '' ? [] : volumeQueueKey.split(',').map((entry) => {
         const [id, state] = entry.split(':')
