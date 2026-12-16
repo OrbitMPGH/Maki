@@ -10,7 +10,7 @@ import {
   IconChevronRight,
   IconFileImport,
 } from '../../lib/icons'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { errorText } from '../../api/errorText'
 import { languageName } from '../../api/titles'
 import { useSourceLanguages, type CustomSourceState } from '../../api/hooks'
@@ -438,7 +438,9 @@ export function CustomSourceWizard({ opened, onClose, mode, editingId, initial, 
         )}
         {site?.pages && !report && (
           <Stack gap="xs">
-            <Text size="sm"><Trans>{site.pages.count} pages on the sample chapter.</Trans></Text>
+            <Text size="sm">
+              <Plural value={site.pages.count} one="# page on the sample chapter." other="# pages on the sample chapter." />
+            </Text>
             <Group gap="xs">
               {site.pages.preview.map((url) => (
                 <img
