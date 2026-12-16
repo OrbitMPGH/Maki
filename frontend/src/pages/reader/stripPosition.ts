@@ -30,6 +30,8 @@ export interface StripTracker {
   subscribe: (listener: () => void) => () => void
   /** Scrolls the strip so `progress` sits in the middle of the screen. Null while no strip is mounted. */
   seek: ((progress: number) => void) | null
+  /** Ends a pending seek, for a scroll the strip cannot see coming (a key step, auto-scroll). */
+  abandonSeek: (() => void) | null
   framedTarget: ((from: number, direction: 1 | -1, max: number) => number | undefined) | null
   anchorAt: ((y: number) => StripAnchor | null) | null
   resolveAnchor: ((anchor: StripAnchor) => number | null) | null
@@ -57,6 +59,7 @@ export function createStripTracker(): StripTracker {
       }
     },
     seek: null,
+    abandonSeek: null,
     framedTarget: null,
     anchorAt: null,
     resolveAnchor: null,

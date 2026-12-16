@@ -1185,6 +1185,7 @@ export default function ReaderPage() {
       }
       const behavior = scrollBehavior()
       stripStep.current = { from, top, fromAnchor, topAnchor, at: now, max, width, height, direction, eventTimeStamp: trigger.timeStamp }
+      stripTracker.abandonSeek?.()
       surface.scrollTo({ top, behavior })
       if (debug) {
         const gutters = adaptiveDebug.takeLastGutterPlan()
@@ -1250,6 +1251,11 @@ export default function ReaderPage() {
     zoomAnimate.current = false
     setZoom(1)
   }, [mode])
+
+  // Auto-scroll is the reader moving on: a seek still settling must not pull the strip back.
+  useEffect(() => {
+    if (autoScrolling) stripTracker.abandonSeek?.()
+  }, [autoScrolling, stripTracker])
 
   useAutoScroll(
     surface,

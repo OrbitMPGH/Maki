@@ -116,6 +116,9 @@ function enhanceRange(
 // How close to the true bottom counts as "at the bottom": scrollHeight/clientHeight are
 // fractional in some browsers, so an exact `=== ` check misses by sub-pixel amounts.
 const BOTTOM_EPSILON = 2
+
+/** Keys that scroll the strip natively when it has focus. */
+const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '])
 // Scroll banked towards the next chapter is dropped after this long without more of it, so a
 // half-filled meter left behind does not turn the next wheel notch into a chapter jump.
 const PAST_END_IDLE_MS = 1200
@@ -764,6 +767,7 @@ export default memo(function ContinuousView({
       settling.current.clear()
       seekStrip(scroller, pages.current, urls.length, progress)
     }
+    tracker.abandonSeek = () => settling.current.clear()
     tracker.anchorAt = (y) => anchorStripAt(scroller, pages.current, pageRef.current, urls.length, y)
     tracker.resolveAnchor = (anchor) => resolveStripAnchor(scroller, pages.current, anchor)
     remeasure.current = schedule
@@ -776,6 +780,7 @@ export default memo(function ContinuousView({
       window.removeEventListener('resize', schedule)
       remeasure.current = () => {}
       tracker.seek = null
+      tracker.abandonSeek = null
       tracker.anchorAt = null
       tracker.resolveAnchor = null
       tracker.set(null)
@@ -862,8 +867,14 @@ export default memo(function ContinuousView({
     }
 
     // Once the reader has scrolled by hand, the pending seek is history: a later image load must
-    // not yank them back to where the resume landed.
+    // not yank them back to where the resume landed. Besides wheel and touch, that is a press on the
+    // strip (a tap band, the scrollbar) and a key that scrolls it natively. Key steps and auto-scroll
+    // end it through `tracker.abandonSeek`.
     const abandonSeek = () => settling.current.clear()
+    const onPointerDown = () => abandonSeek()
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (SCROLL_KEYS.has(event.key)) abandonSeek()
+    }
 
     // Touch is pull and release. Safari on iPad delivers a scrolling finger's moves late and in
     // bursts, so a meter that summed them crawled, then filled on the burst at release and changed
@@ -972,6 +983,8 @@ export default memo(function ContinuousView({
 
     scroller.addEventListener('wheel', onWheel, { passive: true })
     scroller.addEventListener('touchstart', onTouchStart, { passive: true })
+    scroller.addEventListener('pointerdown', onPointerDown, { passive: true })
+    window.addEventListener('keydown', onKeyDown, { passive: true })
     scroller.addEventListener('touchmove', onTouchMove, { passive: true })
     scroller.addEventListener('touchend', onTouchEnd, { passive: true })
     scroller.addEventListener('touchcancel', onTouchCancel, { passive: true })
@@ -981,6 +994,8 @@ export default memo(function ContinuousView({
       clearTimeout(idle)
       scroller.removeEventListener('wheel', onWheel)
       scroller.removeEventListener('touchstart', onTouchStart)
+      scroller.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
       scroller.removeEventListener('touchmove', onTouchMove)
       scroller.removeEventListener('touchend', onTouchEnd)
       scroller.removeEventListener('touchcancel', onTouchCancel)
