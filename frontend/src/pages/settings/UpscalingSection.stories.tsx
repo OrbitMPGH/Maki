@@ -277,7 +277,8 @@ export const SwitchingOnAfterSetupMarksUnsaved: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('switch', { name: /Enable server upscaling/ }))
     await expect(await canvas.findByText('Unsaved')).toBeVisible()
-    await expect(canvas.getByRole('button', { name: 'Save' })).toBeEnabled()
+    // The server refuses an empty model list, so Save waits for a tick.
+    await expect(canvas.getByRole('button', { name: 'Save' })).toBeDisabled()
     await expect(await canvas.findByText('None ticked')).toBeVisible()
     await expect(body().queryByRole('dialog', { name: 'Set up server upscaling' })).toBeNull()
     const models = await openModels(canvas, userEvent)
@@ -288,6 +289,9 @@ export const SwitchingOnAfterSetupMarksUnsaved: Story = {
       expect(unsized).toHaveTextContent('BSD-3-Clause')
       expect([...unsized.children].every((item) => item.textContent?.trim())).toBe(true)
     })
+    await userEvent.click(await models.findByRole('checkbox', { name: 'SPAN-S' }))
+    await userEvent.click(models.getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Save' })).toBeEnabled())
   },
 }
 
