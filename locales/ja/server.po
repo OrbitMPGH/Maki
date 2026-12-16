@@ -2180,6 +2180,11 @@ msgstr "このリクエストは以前に承認されており、そのシリー
 msgid "error.requests.chapterRangeInvalid"
 msgstr "最後の章を最初の章より前にすることはできません"
 
+#. English: A note can be at most {max} characters
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.noteTooLong"
+msgstr ""
+
 #. English: This series is above your content rating limit
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
 #, fuzzy

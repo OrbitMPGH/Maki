@@ -1513,6 +1513,10 @@ msgid "error.requests.chapterRangeInvalid"
 msgstr "The last chapter can't be lower than the first"
 
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.noteTooLong"
+msgstr "A note can be at most {max} characters"
+
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
 msgid "error.requests.contentRating"
 msgstr "This series is above your content rating limit"
 

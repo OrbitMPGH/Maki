@@ -2178,6 +2178,11 @@ msgstr "Bu istek daha önce onaylandı ve o seri o zamandan beri silindi. Redded
 msgid "error.requests.chapterRangeInvalid"
 msgstr "Son bölüm, ilk bölümden daha küçük olamaz"
 
+#. English: A note can be at most {max} characters
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.noteTooLong"
+msgstr ""
+
 #. English: This series is above your content rating limit
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
 #, fuzzy

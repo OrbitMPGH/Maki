@@ -71,8 +71,14 @@ public class SeriesRequest : IUserOwned
     /// <summary>Inclusive upper bound; null with a set <see cref="ChapterStart"/> means "from there on".</summary>
     public decimal? ChapterEnd { get; set; }
 
-    /// <summary>Free text from the requester.</summary>
+    /// <summary>Free text from the requester, at most <see cref="NoteMaxLength"/> characters.</summary>
     public string? Note { get; set; }
+
+    /// <summary>
+    /// Creating a request needs no permission, and an admin's request list carries every note, so a note is
+    /// kept to a paragraph.
+    /// </summary>
+    public const int NoteMaxLength = 1000;
 
     public DateTime Created { get; set; }
 
