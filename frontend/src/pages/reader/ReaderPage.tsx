@@ -53,7 +53,7 @@ import { peekWebtoonGuess, probeWebtoon } from './pageShape'
 import { BACKGROUNDS, enhanceFor, toneFilter, useReaderPrefs, type ReaderPrefs } from './prefs'
 import { effectiveEnhanceMethod } from './enhanceMethods'
 import { usePageUrls, usePreload, useWarmChapter } from './usePageUrls'
-import { useReaderProgress } from './useReaderProgress'
+import { useReaderProgress, worthResending } from './useReaderProgress'
 import { adjacentBookmark } from './bookmarkSteps'
 import { useReaderBack } from './useReaderBack'
 import { useReaderGround } from './useEdgeBackground'
@@ -114,6 +114,8 @@ const NO_AUTO_PAGES: AutoPages = { wanted: NO_PAGES, plain: NO_PAGES }
 // a fling or a held key, and must not carry on through the next chapter boundary.
 const CHAPTER_SETTLE_MS = 800
 const FLUSH_WAIT_MS = 2000
+/** How long a failed chapter-change write waits before its one retry. */
+const FLUSH_RETRY_MS = 3000
 // A screen step in continuous mode moves this share of the viewport, so the last lines read stay on
 // screen at the top and the eye finds its place again.
 const STRIP_STEP_SHARE = 0.85
@@ -718,7 +720,9 @@ export default function ReaderPage() {
     const lastPage = Math.max(0, manifest.pageCount - 1)
     const asked = askedPageRef.current?.chapterId === manifest.chapterId ? askedPageRef.current.page : null
     if (asked !== null) askedPageRef.current = null
-    setPeekFor(asked !== null ? manifest.chapterId : null)
+    // Turning back into a chapter lands on its last page: a look back too, so turning forward again
+    // without moving inside it does not complete it.
+    setPeekFor(asked !== null || toEnd ? manifest.chapterId : null)
     const stored =
       asked !== null ? Math.min(asked, lastPage) : queued.resumePage <= lastPage ? Math.max(0, queued.resumePage) : 0
     // A position inside a run of pages left out opens at the nearest page shown.
@@ -903,7 +907,10 @@ export default function ReaderPage() {
       leavingRef.current = true
       enterAtEndRef.current = toEnd
       // Same gate as the position writer: before the resume lands, `page` is 0 and not a position.
-      if (manifest && tracking && (complete || finished || !holdingProgress())) {
+      // A chapter still held where it was opened (an asked page, or its end after turning back into
+      // it) is left without a write, so passing through it never completes it.
+      const held = holdingProgress()
+      if (manifest && tracking && (finished || !held)) {
         const done = complete || finished
         // Banked time belongs to the chapter being left, and the next chapter's clock starts
         // from nothing, so it has to go out with this write or it is lost.
@@ -918,7 +925,13 @@ export default function ReaderPage() {
         const flushed = (async () => {
           await settleProgress()
           const completed = done || (holdCompletion ? false : undefined)
-          await flushProgress(leftId, seriesId, at, completed, seconds, pageCount, offset).catch(() => {})
+          // Nothing resends this write once the reader has moved on, so a failure (a Wi-Fi blip, a
+          // server restart) gets one more try. Without the seconds, which may have been counted.
+          await flushProgress(leftId, seriesId, at, completed, seconds, pageCount, offset).catch(async (error: unknown) => {
+            if (!worthResending(error)) return
+            await new Promise((resolve) => setTimeout(resolve, FLUSH_RETRY_MS))
+            await flushProgress(leftId, seriesId, at, completed, undefined, pageCount, offset).catch(() => {})
+          })
           invalidateProgress(seriesId)
         })()
         await Promise.race([flushed, new Promise((resolve) => setTimeout(resolve, FLUSH_WAIT_MS))])
@@ -979,8 +992,8 @@ export default function ReaderPage() {
     lastTransitionRef.current = Date.now()
     setAtEnd(true)
     if (manifest) setEndChapter(manifest.chapterId)
-    if (manifest && tracking) setFinishedFor(manifest.chapterId)
-  }, [manifest, tracking])
+    if (manifest && tracking && !holdingProgress()) setFinishedFor(manifest.chapterId)
+  }, [manifest, tracking, holdingProgress])
 
   const settling = useCallback(() => Date.now() - lastTransitionRef.current < CHAPTER_SETTLE_MS, [])
 
