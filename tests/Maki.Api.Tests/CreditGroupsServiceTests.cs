@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
@@ -210,6 +211,49 @@ public sealed class CreditGroupsServiceTests : IDisposable
 
         Assert.Equal((1, 1), (applied.ChaptersUpdated, applied.FilesRenamed));
         Assert.Equal((Path.Combine("Solo", "Solo Ch.1 (Asura Scans).cbz"), "Asura Scans"), FileOf(chapter));
+    }
+
+    /// <summary>Cancels the request once a save has written a file's new path.</summary>
+    private sealed class CancelAfterRepath(CancellationTokenSource request) : SaveChangesInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken ct = default)
+        {
+            if (eventData.Context!.ChangeTracker.Entries<ChapterFile>().Any(e => e.Property(f => f.RelativePath).IsModified))
+            {
+                request.Cancel();
+            }
+
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    // The apply used to commit on the request token after the files had moved, so an aborted request
+    // rolled the paths back while the files stayed renamed and the chapters read as missing.
+    [Fact]
+    public async Task An_aborted_request_after_the_files_moved_keeps_the_rows_on_the_new_names()
+    {
+        _settings.Set(SettingKeys.LibraryChapterFormat, GroupFormat);
+        var chapter = AddChapter(1);
+        var notice = AddNotice(kind: CreditNoticeKind.Group, groupName: "Asura Scans", source: CreditGroupSource.Confirmed);
+        Link(notice, chapter);
+        using var request = new CancellationTokenSource();
+
+        await using (var db = new Maki.Data.MakiDbContext(new DbContextOptionsBuilder<Maki.Data.MakiDbContext>(_db.Options)
+                         .AddInterceptors(new CancelAfterRepath(request)).Options))
+        {
+            try
+            {
+                await Service(db).ApplyAsync([notice], request.Token);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        var (path, group) = FileOf(chapter);
+        Assert.True(File.Exists(Path.Combine(_root, path)));
+        Assert.Equal((Path.Combine("Solo", "Solo Ch.1 (Asura Scans).cbz"), "Asura Scans"), (path, group));
     }
 
     [Fact]

@@ -470,7 +470,7 @@ public sealed class CreditGroupsService(
     /// replaced, and a file two applicable notices name different groups for is left alone, whichever of them
     /// were asked for. Then renames the files whose name the chapter format makes depend on the group, through
     /// <see cref="SeriesRenameService.RenameFilesAsync"/> (the folder stays, as after an import). Each series is
-    /// done under its lock in one transaction: when the rename is refused (a download in flight, a name collision,
+    /// done under its lock, the group saved before the rename and taken back if the rename does not land: when the rename is refused (a download in flight, a name collision,
     /// no root folder) the series keeps no group and the reason comes back as a warning, and a file the rename had
     /// to skip loses its group again, so a later apply does both. ComicInfo is not rewritten: a rewrite swaps a new
     /// archive over the name and breaks a hardlink to a seeding copy, and nothing else that changes a file's group
@@ -543,43 +543,66 @@ public sealed class CreditGroupsService(
                 continue;
             }
 
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            // No transaction spans the rename: it would hold SQLite's write lock across every file move,
+            // and committing it on the request token let an aborted request roll the paths back while
+            // the files stayed renamed. The rename saves its rows itself (on CancellationToken.None once
+            // anything moved) and undoes its moves if that save fails, so the group is saved first and
+            // taken back here when the rename does not land.
+            var before = changed.ToDictionary(f => f, f => f.Group);
             foreach (var file in changed)
             {
                 file.Group = names[file.Id];
             }
 
             await db.SaveChangesAsync(ct);
-            var rename = await RenameAsync(series.Key, changed.Where(f => renameImported || f.NamedByMaki).ToList(), warnings, ct);
-            if (rename.Refused)
+            (int Renamed, bool Refused, List<ChapterFile> Skipped) rename;
+            try
             {
-                await transaction.RollbackAsync(ct);
-                foreach (var file in changed)
+                rename = await RenameAsync(series.Key, changed.Where(f => renameImported || f.NamedByMaki).ToList(), warnings, ct);
+            }
+            catch
+            {
+                try
                 {
-                    await db.Entry(file).ReloadAsync(ct);
+                    await RestoreGroupsAsync(before);
+                }
+                catch (Exception restore)
+                {
+                    logger.LogWarning(restore, "Could not take back the groups of series {SeriesId} after its rename failed", series.Key);
                 }
 
+                throw;
+            }
+
+            if (rename.Refused)
+            {
+                await RestoreGroupsAsync(before);
                 continue;
             }
 
             if (rename.Skipped.Count > 0)
             {
-                foreach (var file in rename.Skipped)
-                {
-                    file.Group = null;
-                }
-
-                await db.SaveChangesAsync(ct);
+                await RestoreGroupsAsync(before.Where(b => rename.Skipped.Contains(b.Key)).ToDictionary());
                 changed.RemoveAll(rename.Skipped.Contains);
             }
 
-            await transaction.CommitAsync(ct);
             var changedIds = changed.Select(f => f.Id).ToHashSet();
             updated += series.Count(c => changedIds.Contains(c.FileId));
             renamed += rename.Renamed;
         }
 
         return new ApplyCreditGroupsResult(updated, renamed, conflicts, warnings);
+    }
+
+    /// <summary>Puts back the groups files had before an apply whose rename did not land for them.</summary>
+    private async Task RestoreGroupsAsync(Dictionary<ChapterFile, string?> before)
+    {
+        foreach (var (file, group) in before)
+        {
+            file.Group = group;
+        }
+
+        await db.SaveChangesAsync(CancellationToken.None);
     }
 
     /// <summary>The group every applicable notice linked to one of <paramref name="fileIds"/> names for that file.</summary>
@@ -604,8 +627,7 @@ public sealed class CreditGroupsService(
     }
 
     /// <summary>
-    /// Renames the files whose name changes with their new group, under the series lock and transaction the
-    /// caller holds. Refused when the rename did not run at all; Skipped are files it had to leave where they were.
+    /// Renames the files whose name changes with their new group, under the series lock the caller holds. Refused when the rename did not run at all; Skipped are files it had to leave where they were.
     /// </summary>
     private async Task<(int Renamed, bool Refused, List<ChapterFile> Skipped)> RenameAsync(
         int seriesId, List<ChapterFile> files, List<string> warnings, CancellationToken ct)
