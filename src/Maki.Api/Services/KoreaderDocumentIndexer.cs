@@ -53,8 +53,12 @@ public class KoreaderDocumentIndexer(MakiDbContext db, ILogger<KoreaderDocumentI
     /// Adds digests for every file whose current bytes have none. Skipped entirely while nobody has
     /// the OPDS catalogue on, since its token is what the sync signs in with.
     /// </summary>
+    /// <param name="onlyNew">
+    /// Only the files after the last one a pass reached: what an early run is for (see
+    /// <see cref="AnyUnindexedAsync"/>), without statting the rest of the library again.
+    /// </param>
     /// <returns>How many document ids were added, or -1 when a pass is already running.</returns>
-    public async Task<int> RunAsync(CancellationToken ct)
+    public async Task<int> RunAsync(CancellationToken ct, bool onlyNew = false)
     {
         if (!await Gate.WaitAsync(0, ct))
         {
@@ -71,7 +75,7 @@ public class KoreaderDocumentIndexer(MakiDbContext db, ILogger<KoreaderDocumentI
             }
 
             var added = 0;
-            var lastId = 0;
+            var lastId = onlyNew ? Volatile.Read(ref _passedThrough) : 0;
             while (true)
             {
                 var batch = await db.ChapterFiles.IgnoreQueryFilters().AsNoTracking()
