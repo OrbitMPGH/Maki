@@ -256,7 +256,7 @@ public static partial class ScrobbleMatching
             var score = new[] { candidate.Title }.Concat(candidate.AltTitles)
                 .Select(n => MatchScore(queries, n, threshold))
                 .Max();
-            if (score > bestScore)
+            if (score > bestScore || (score == bestScore && best is { Novel: true } && !candidate.Novel))
             {
                 (best, bestScore) = (candidate, score);
             }

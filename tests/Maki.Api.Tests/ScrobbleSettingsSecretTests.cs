@@ -47,12 +47,12 @@ public sealed class ScrobbleSettingsSecretTests : IDisposable
     private static SettingsController.ScrobbleSettings Body(IActionResult result) =>
         Assert.IsType<SettingsController.ScrobbleSettings>(Assert.IsType<OkObjectResult>(result).Value);
 
-    private static SettingsController.ScrobbleSettings Request(string? password, string? token = null) =>
-        new(null, null, null, null, token, null, null, "me@example.com", password, 30, false, null);
+    private static SettingsController.ScrobbleSettings Request(string? password, string? token = null, params string[] clear) =>
+        new(null, null, null, null, token, null, null, "me@example.com", password, 30, false, null, ClearSecrets: clear);
 
-    private static SettingsController.ScrobbleSettings MuRequest(string? username, string? password) =>
+    private static SettingsController.ScrobbleSettings MuRequest(string? username, string? password, params string[] clear) =>
         new(null, null, null, null, null, null, null, null, null, 30, false, null,
-            MangaUpdatesUsername: username, MangaUpdatesPassword: password);
+            MangaUpdatesUsername: username, MangaUpdatesPassword: password, ClearSecrets: clear);
 
     private async Task SeedMuTokenAsync(int userId, string service = "mangaupdates")
     {
@@ -66,8 +66,10 @@ public sealed class ScrobbleSettingsSecretTests : IDisposable
     private async Task<bool> HasTokenAsync(int userId, string service = "mangaupdates") =>
         await new ScrobbleTokenStore(_db.ScopeFactory()).GetAsync(userId, service) is not null;
 
-    private static SettingsController.ScrobbleSettings AppRequest(string? aniListSecret, string? malSecret) =>
-        new("client", aniListSecret, "mal-client", malSecret, null, null, null, null, null, 30, false, null);
+    private static SettingsController.ScrobbleSettings AppRequest(
+        string? aniListSecret, string? malSecret, params string[] clear) =>
+        new("client", aniListSecret, "mal-client", malSecret, null, null, null, null, null, 30, false, null,
+            ClearSecrets: clear);
 
     [Fact]
     public async Task The_anilist_and_mal_client_secrets_are_never_returned_only_whether_one_is_set()
@@ -85,17 +87,18 @@ public sealed class ScrobbleSettingsSecretTests : IDisposable
     }
 
     [Fact]
-    public async Task A_save_without_a_client_secret_keeps_the_stored_one_and_an_empty_one_clears_it()
+    public async Task A_save_without_a_client_secret_keeps_the_stored_one_and_only_clear_secrets_removes_it()
     {
         var userId = _db.SeedUser("admin", MakiPermission.Admin);
         await Controller(userId, admin: true).SetScrobble(AppRequest("s3cret", "m4l"), default);
 
         await Controller(userId, admin: true).SetScrobble(AppRequest(null, null), default);
+        await Controller(userId, admin: true).SetScrobble(AppRequest("", ""), default);
         var kept = Body(await Controller(userId, admin: true).GetScrobble(default));
         Assert.True(kept.AniListClientSecretSet);
         Assert.True(kept.MalClientSecretSet);
 
-        await Controller(userId, admin: true).SetScrobble(AppRequest("", null), default);
+        await Controller(userId, admin: true).SetScrobble(AppRequest(null, null, "aniListClientSecret"), default);
         var cleared = Body(await Controller(userId, admin: true).GetScrobble(default));
         Assert.False(cleared.AniListClientSecretSet);
         Assert.True(cleared.MalClientSecretSet);
@@ -127,21 +130,39 @@ public sealed class ScrobbleSettingsSecretTests : IDisposable
         Assert.True(read.KitsuPasswordSet);
     }
 
+    // A password field typed in and erased again sends "", which used to wipe the stored password and
+    // disconnect the tracker (bug hunt L29-04).
     [Fact]
-    public async Task A_save_without_a_password_keeps_the_stored_one_and_an_empty_one_clears_it()
+    public async Task A_save_with_a_null_or_empty_password_keeps_the_stored_one_and_only_clear_secrets_removes_it()
     {
         var userId = _db.SeedUser("reader", MakiPermission.UseTrackers);
         await Controller(userId).SetScrobble(Request("hunter2"), default);
 
         await Controller(userId).SetScrobble(Request(null), default);
+        await Controller(userId).SetScrobble(Request(""), default);
         Assert.True(Body(await Controller(userId).GetScrobble(default)).KitsuPasswordSet);
 
-        await Controller(userId).SetScrobble(Request(""), default);
+        await Controller(userId).SetScrobble(Request(null, clear: "kitsuPassword"), default);
         Assert.False(Body(await Controller(userId).GetScrobble(default)).KitsuPasswordSet);
     }
 
+    // A body without kitsuEmail used to delete the stored email and the Kitsu token (bug hunt L04-06).
     [Fact]
-    public async Task The_mangaupdates_password_is_never_returned_and_follows_the_null_and_empty_rules()
+    public async Task A_save_without_a_kitsu_email_keeps_the_email_and_the_token()
+    {
+        var userId = _db.SeedUser("reader", MakiPermission.UseTrackers);
+        await Controller(userId).SetScrobble(Request("hunter2"), default);
+        await SeedMuTokenAsync(userId, "kitsu");
+
+        var saved = Body(await Controller(userId).SetScrobble(
+            new(null, null, null, null, null, null, null, null, null, 30, false, null), default));
+
+        Assert.Equal("me@example.com", saved.KitsuEmail);
+        Assert.True(await HasTokenAsync(userId, "kitsu"));
+    }
+
+    [Fact]
+    public async Task The_mangaupdates_password_is_never_returned_and_follows_the_secret_rules()
     {
         var userId = _db.SeedUser("reader", MakiPermission.UseTrackers);
 
@@ -154,7 +175,10 @@ public sealed class ScrobbleSettingsSecretTests : IDisposable
         Assert.Equal("muuser", untouched.MangaUpdatesUsername);
         Assert.True(untouched.MangaUpdatesPasswordSet);
 
-        var cleared = Body(await Controller(userId).SetScrobble(MuRequest("", ""), default));
+        var kept = Body(await Controller(userId).SetScrobble(MuRequest("muuser", ""), default));
+        Assert.True(kept.MangaUpdatesPasswordSet);
+
+        var cleared = Body(await Controller(userId).SetScrobble(MuRequest("", null, "mangaUpdatesPassword"), default));
         Assert.Null(cleared.MangaUpdatesUsername);
         Assert.Null(cleared.MangaUpdatesPassword);
         Assert.False(cleared.MangaUpdatesPasswordSet);
@@ -212,7 +236,7 @@ public sealed class ScrobbleSettingsSecretTests : IDisposable
     }
 
     [Fact]
-    public async Task The_mangabaka_token_is_never_returned_and_follows_the_same_null_and_empty_rules()
+    public async Task The_mangabaka_token_is_never_returned_and_follows_the_same_secret_rules()
     {
         var userId = _db.SeedUser("reader", MakiPermission.UseTrackers);
 
@@ -221,9 +245,10 @@ public sealed class ScrobbleSettingsSecretTests : IDisposable
         Assert.True(saved.MangaBakaTokenSet);
 
         await Controller(userId).SetScrobble(Request(null, null), default);
+        await Controller(userId).SetScrobble(Request(null, ""), default);
         Assert.True(Body(await Controller(userId).GetScrobble(default)).MangaBakaTokenSet);
 
-        await Controller(userId).SetScrobble(Request(null, ""), default);
+        await Controller(userId).SetScrobble(Request(null, null, "mangaBakaToken"), default);
         var read = Body(await Controller(userId).GetScrobble(default));
         Assert.False(read.MangaBakaTokenSet);
         Assert.Null(read.MangaBakaToken);

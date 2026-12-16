@@ -590,6 +590,22 @@ public sealed class GpuWorkerRecoveryTests(ITestOutputHelper output) : GpuWorker
         worker.EnterPage().Dispose();
     }
 
+    // Setup's GPU test runs off the background loop; a second probe threw instead of waiting, failing the test or
+    // leaving a new GPU runtime untried until a restart (bug hunt L16-01).
+    [Fact]
+    public async Task A_second_probe_waits_for_the_first_instead_of_failing()
+    {
+        var gate = new GpuDeviceGate();
+
+        var first = await gate.ProbeAsync(CancellationToken.None);
+        var second = gate.ProbeAsync(CancellationToken.None);
+        Assert.False(second.IsCompleted);
+
+        first.Dispose();
+        (await second.WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
+        Assert.False(gate.Probing);
+    }
+
     [Fact]
     public void A_background_probe_starts_only_on_a_quiet_device_and_a_page_stops_it()
     {

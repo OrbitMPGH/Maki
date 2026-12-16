@@ -72,7 +72,20 @@ public class RecommendationServiceTasteTests : IDisposable
     private sealed class EmptyStore() : MangaBakaLocalStore(
         new MangaBakaDumpOptions("", ""), NullLogger<MangaBakaLocalStore>.Instance)
     {
+        /// <summary>Content rating per catalogue id, for the ceiling check on chosen seeds.</summary>
+        public Dictionary<long, string> Ratings { get; } = [];
+
         public override Task<bool> IsAvailableAsync(CancellationToken ct = default) => Task.FromResult(true);
+
+        public override Task<IReadOnlyList<MangaBakaRecommendation>> GetByIdsAsync(
+            IReadOnlyList<long> ids, IReadOnlyList<string>? contentRatings = null, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<MangaBakaRecommendation>>(ids
+                .Where(id => Ratings.TryGetValue(id, out var rating) &&
+                             (contentRatings is null || contentRatings.Contains(rating)))
+                .Select(id => new MangaBakaRecommendation(
+                    id.ToString(System.Globalization.CultureInfo.InvariantCulture), "Title", null, null, null,
+                    SeriesStatus.Completed, 80, null, [], [], false, null, null))
+                .ToList());
 
         public override Task<IReadOnlyList<MangaBakaRecommendation>> GetRelatedAsync(
             IReadOnlyCollection<long> seedIds, IReadOnlyCollection<long> excludeIds,
@@ -81,14 +94,14 @@ public class RecommendationServiceTasteTests : IDisposable
     }
 
     private (RecommendationService Service, CapturingRecommender Recommender) Service(
-        FakeAppSettings? settings = null, TasteTuning? tuning = null)
+        FakeAppSettings? settings = null, TasteTuning? tuning = null, EmptyStore? store = null)
     {
         var recommender = new CapturingRecommender();
         var effectiveTuning = tuning ?? TasteTuning.Default;
         var effectiveSettings = settings ?? new FakeAppSettings();
         var service = new RecommendationService(
             _db.ScopeFactory(),
-            new EmptyStore(),
+            store ?? new EmptyStore(),
             recommender,
             new SeedWeightService(
                 new BehavioralTasteService(effectiveTuning), effectiveTuning, effectiveSettings),
@@ -358,7 +371,7 @@ public class RecommendationServiceTasteTests : IDisposable
         // not owned. Filtering chosen seeds down to shelf titles left the request with none.
         SeedSeries(101);
 
-        var (service, recommender) = Service();
+        var (service, recommender) = Service(store: new EmptyStore { Ratings = { [909] = "safe" } });
         await service.GetAsync(new RecommendationRequest(SeedIds: [909]), new TestCurrentUser(1));
 
         Assert.Equal([909L], Assert.Single(recommender.SeenSeeds));
@@ -459,5 +472,19 @@ public class RecommendationServiceTasteTests : IDisposable
         await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
 
         Assert.Equal(2, recommender.Seen.Count);
+    }
+
+    // A chosen seed comes from the request body, and its title and cover are copied onto every pick it
+    // explains; one over the caller's content ceiling leaked both (bug hunt L21-01).
+    [Fact]
+    public async Task A_chosen_seed_over_the_callers_content_ceiling_is_dropped()
+    {
+        var store = new EmptyStore { Ratings = { [500] = "pornographic", [501] = "safe" } };
+        var (service, recommender) = Service(store: store);
+
+        await service.GetAsync(new RecommendationRequest(SeedIds: [500, 501]),
+            new TestCurrentUser(1, maxContentRating: "safe"));
+
+        Assert.Equal([501L], Assert.Single(recommender.SeenSeeds));
     }
 }

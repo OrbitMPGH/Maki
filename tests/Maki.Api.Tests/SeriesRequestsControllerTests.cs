@@ -125,6 +125,19 @@ public class SeriesRequestsControllerTests : IDisposable
 
     // ---- visibility ----
 
+    // Any account can file requests, and an admin's list returned every note in full (bug hunt L11-03).
+    [Fact]
+    public async Task A_note_longer_than_the_limit_is_refused()
+    {
+        var result = await AsReader().Create(new CreateSeriesRequestBody(
+            "NewSeries", MetadataProviderId: "1", Note: new string('a', SeriesRequest.NoteMaxLength + 1)), default);
+
+        var body = Assert.IsType<BadRequestObjectResult>(result).Value;
+        Assert.Equal("error.requests.noteTooLong", body!.GetType().GetProperty("code")!.GetValue(body));
+        using var check = _db.NewContext();
+        Assert.Empty(check.SeriesRequests.IgnoreQueryFilters());
+    }
+
     [Fact]
     public async Task A_requester_sees_only_their_own_requests()
     {

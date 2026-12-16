@@ -2180,6 +2180,11 @@ msgstr "该请求此前已获批准，但该系列之后已被删除。请拒绝
 msgid "error.requests.chapterRangeInvalid"
 msgstr "最后章节不能小于第一章节"
 
+#. English: A note can be at most {max} characters
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.noteTooLong"
+msgstr ""
+
 #. English: This series is above your content rating limit
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
 #, fuzzy
@@ -3440,6 +3445,11 @@ msgstr "该模型目前正在处理一个页面。请稍后再试。"
 #, fuzzy
 msgid "error.upscaling.unknownModel"
 msgstr "Maki 不认识该模型。"
+
+#. English: Tick at least one model.
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.noModel"
+msgstr ""
 
 #. English: You cannot delete your own account
 #: src/Maki.Api/Controllers/UsersController.cs
@@ -4905,6 +4915,18 @@ msgstr "页面转换导致一个文件被改动"
 #, fuzzy
 msgid "inbox.conversion.restoreFailedGone.body"
 msgstr "{series}：{file} 无法替换为转换后的副本或放回，原文件也已不在回收站中。"
+
+#. English: Page conversion skipped a file
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.title"
+msgstr ""
+
+#. Admins only. {file} is a path inside the root folder, shown as it is. Maki stopped twice while converting
+#. this file, most likely because a page needed more memory than the server has. The file is left as it was.
+#. English: {series}: {file} was left as it was because Maki stopped twice while converting it
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.body"
+msgstr ""
 
 #. English: Chapters upgraded
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs

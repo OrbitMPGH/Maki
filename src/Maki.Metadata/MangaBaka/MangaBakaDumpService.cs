@@ -29,6 +29,14 @@ public class MangaBakaDumpService(
     private const string StandardDumpPath = "v1/database/series.sqlite.zst";
 
     /// <summary>
+    /// Free space a download needs where it is staged: the decompressed dump (about 3.5 GB) and the title and
+    /// browse tables built into it (about 0.7 GB), with room left for the library database beside it.
+    /// </summary>
+    internal const long RequiredFreeBytes = 6L * 1024 * 1024 * 1024;
+
+    internal Func<string, long?> FreeSpace { get; init; } = Maki.Core.Storage.DiskSpace.AvailableFor;
+
+    /// <summary>
     /// The "full" dump keeps each source's flattened response columns (notably the MangaUpdates
     /// description) that the standard dump strips to save size. Larger (~4.6 GB vs ~3.5 GB), so
     /// it's opt-in and only useful on a machine that builds the embedding index locally.
@@ -127,6 +135,14 @@ public class MangaBakaDumpService(
         }
 
         Directory.CreateDirectory(options.StagingDirectory);
+
+        // Without the room the staging file fills the volume, fails and is deleted, and the next run downloads
+        // it again, every time, while the library database beside it runs out of space.
+        if (FreeSpace(options.StagingDirectory) is { } free && free < RequiredFreeBytes)
+        {
+            throw new IOException(string.Create(CultureInfo.InvariantCulture,
+                $"Not enough free disk space for the MangaBaka dump: {free / 1048576} MB free in {options.StagingDirectory}, {RequiredFreeBytes / 1048576} MB needed"));
+        }
 
         try
         {

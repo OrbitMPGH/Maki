@@ -47,7 +47,7 @@ public sealed class ReaderCohortRailServiceTests : IDisposable
                 [new CohortGroup(0, 1.0, [])]));
     }
 
-    private ReaderCohortRailService Rail()
+    private ReaderCohortRailService Rail(bool indexed = true)
     {
         _dump.AddSeries(11, "Adult One", contentRating: "pornographic", rating: 80)
             .AddSeries(12, "Adult Two", contentRating: "pornographic", rating: 80)
@@ -59,11 +59,14 @@ public sealed class ReaderCohortRailServiceTests : IDisposable
             EmbeddingModelProfile.Base with { Dimensions = 4 });
         var vectors = new EmbeddingStore(embedding);
         vectors.EnsureSchema();
-        vectors.UpsertBatch(
-        [
-            (11L, "h", [1f, 0f, 0f, 0f]), (12L, "h", [0f, 1f, 0f, 0f]),
-            (13L, "h", [0f, 0f, 1f, 0f]), (14L, "h", [0f, 0f, 0f, 1f]),
-        ]);
+        if (indexed)
+        {
+            vectors.UpsertBatch(
+            [
+                (11L, "h", [1f, 0f, 0f, 0f]), (12L, "h", [0f, 1f, 0f, 0f]),
+                (13L, "h", [0f, 0f, 1f, 0f]), (14L, "h", [0f, 0f, 0f, 1f]),
+            ]);
+        }
 
         var settings = new FakeAppSettings();
         return new ReaderCohortRailService(
@@ -84,5 +87,23 @@ public sealed class ReaderCohortRailServiceTests : IDisposable
 
         Assert.NotNull(rail);
         Assert.Equal(["13", "14"], rail.Items.Select(i => i.ProviderId).Order());
+    }
+
+    // Without the vector index the rail applied only the content ceiling, so a reader's never-show list and
+    // Discover filters were dropped (bug hunt L18-01).
+    [Fact]
+    public async Task Without_the_index_the_rail_is_left_out_rather_than_offered_unfiltered()
+    {
+        _db.SeedSeries("Owned", configure: s => s.MangaBakaId = 99);
+        var rail = Rail(indexed: false);
+
+        // Without the index the ceiling applies only at hydration, so the draw is made deep enough to reach
+        // the titles under it.
+        var unfiltered = await rail.GetAsync(new TestCurrentUser(1), filters: null, limit: 4);
+        var hidden = await rail.GetAsync(new TestCurrentUser(1),
+            new RecommendationFilters(Hidden: [new CatalogueTerm(CatalogueRules.Genre, "Romance")]), limit: 4);
+
+        Assert.NotNull(unfiltered);
+        Assert.Null(hidden);
     }
 }

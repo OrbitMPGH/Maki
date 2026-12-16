@@ -174,56 +174,71 @@ public class PageConversionService(
             }
         }
 
-        var probe = await Probe(path, settings, ct);
-        if (!probe.Worth)
+        if (!await StartEncodingAsync(file, ct))
         {
-            await MarkCheckedAsync(file, action.Name, ct);
-            LeaveCold();
-            return new FileConversion(FileConversionStatus.Unchanged, Outcome: ArchiveConversionOutcome.NotSmaller);
+            await MarkCheckedAsync(file, PlanAction.HardSkipName, ct);
+            RaiseInterrupted(file);
+            return new FileConversion(FileConversionStatus.Unchanged);
         }
 
         var before = new FileInfo(path);
         var (length, written) = (before.Length, before.LastWriteTimeUtc);
         var tmp = Path.Combine(row.Root, ".maki", "tmp", $"{TrashPrefix}{fileId.ToString(CultureInfo.InvariantCulture)}.cbz");
-        var hardlinks = true;
-        if (keepOriginal && !cache.Hardlinks.TryGetValue(row.Root, out hardlinks))
-        {
-            hardlinks = HardlinksHoldUp(row.Root);
-            cache.Hardlinks[row.Root] = hardlinks;
-        }
-
-        if (!HasRoomToSwap(row.Root, file.RelativePath, length, hardlinks))
-        {
-            return new FileConversion(FileConversionStatus.Failed);
-        }
-
-        var source = CopiesSource ? Path.ChangeExtension(tmp, ".source.cbz") : path;
         ArchiveConversionResult result;
+        bool hardlinks;
         try
         {
-            if (source != path)
+            var probe = await Probe(path, settings, ct);
+            if (!probe.Worth)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(source)!);
-                File.Copy(path, source, overwrite: true);
-                // The copy keeps the library file's write time, which the housekeeping tmp sweep would
-                // read as a day-old leftover and delete mid-conversion.
-                File.SetLastWriteTimeUtc(source, DateTime.UtcNow);
+                await MarkCheckedAsync(file, action.Name, ct);
+                LeaveCold();
+                return new FileConversion(FileConversionStatus.Unchanged, Outcome: ArchiveConversionOutcome.NotSmaller);
             }
 
-            result = await Converter(source, tmp, settings, probe.Pages, ct);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            logger.LogDebug(ex, "Could not convert {Path}", path);
-            LeaveCold();
-            return new FileConversion(FileConversionStatus.Failed);
+            hardlinks = true;
+            if (keepOriginal && !cache.Hardlinks.TryGetValue(row.Root, out hardlinks))
+            {
+                hardlinks = HardlinksHoldUp(row.Root);
+                cache.Hardlinks[row.Root] = hardlinks;
+            }
+
+            if (!HasRoomToSwap(row.Root, file.RelativePath, length, hardlinks))
+            {
+                return new FileConversion(FileConversionStatus.Failed);
+            }
+
+            var source = CopiesSource ? Path.ChangeExtension(tmp, ".source.cbz") : path;
+            try
+            {
+                if (source != path)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+                    File.Copy(path, source, overwrite: true);
+                    // The copy keeps the library file's write time, which the housekeeping tmp sweep would
+                    // read as a day-old leftover and delete mid-conversion.
+                    File.SetLastWriteTimeUtc(source, DateTime.UtcNow);
+                }
+
+                result = await Converter(source, tmp, settings, probe.Pages, ct);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogDebug(ex, "Could not convert {Path}", path);
+                LeaveCold();
+                return new FileConversion(FileConversionStatus.Failed);
+            }
+            finally
+            {
+                if (source != path)
+                {
+                    TryDelete(source);
+                }
+            }
         }
         finally
         {
-            if (source != path)
-            {
-                TryDelete(source);
-            }
+            await EndEncodingAsync();
         }
 
         if (result.Outcome != ArchiveConversionOutcome.Converted)
@@ -391,6 +406,64 @@ public class PageConversionService(
         /// <summary>As <see cref="OriginalInTrash"/>, but the trash copy is gone too.</summary>
         OriginalGone
     }
+
+    /// <summary>
+    /// How many times encoding one file may be cut off by the process ending before the file is skipped.
+    /// A page past what the host has memory for can get the process killed mid-encode, and the pass
+    /// resumes at startup on the same file; one interruption may be a restart or power cut, two in a row
+    /// on the same file are taken as the file being what kills it.
+    /// </summary>
+    internal const int MaxInterruptedEncodes = 2;
+
+    /// <summary>
+    /// Records <paramref name="file"/> in <see cref="SettingKeys.PageConversionEncoding"/> as
+    /// <c>&lt;fileId&gt;:&lt;attempts&gt;</c> before its pages are encoded, or returns false when the
+    /// marker shows its encode was cut off <see cref="MaxInterruptedEncodes"/> times already.
+    /// </summary>
+    private async Task<bool> StartEncodingAsync(ChapterFile file, CancellationToken ct)
+    {
+        var attempts = 0;
+        if (await appSettings.GetAsync(SettingKeys.PageConversionEncoding, ct) is { } marker &&
+            marker.Split(':') is [var id, var count] &&
+            id == file.Id.ToString(CultureInfo.InvariantCulture) &&
+            int.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out var earlier))
+        {
+            attempts = earlier;
+        }
+
+        if (attempts >= MaxInterruptedEncodes)
+        {
+            logger.LogWarning("Skipped converting {Path}: the process ended while encoding it {Attempts} times",
+                file.RelativePath, attempts);
+            await appSettings.SetAsync(SettingKeys.PageConversionEncoding, null, ct);
+            return false;
+        }
+
+        await appSettings.SetAsync(SettingKeys.PageConversionEncoding,
+            string.Create(CultureInfo.InvariantCulture, $"{file.Id}:{attempts + 1}"), ct);
+        return true;
+    }
+
+    /// <summary>Clears the marker whatever the encode's outcome: only the process ending leaves it set.</summary>
+    private async Task EndEncodingAsync()
+    {
+        try
+        {
+            await appSettings.SetAsync(SettingKeys.PageConversionEncoding, null, CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is System.Data.Common.DbException or DbUpdateException or InvalidOperationException)
+        {
+            logger.LogWarning(ex, "Could not clear the page conversion encode marker");
+        }
+    }
+
+    private void RaiseInterrupted(ChapterFile file) =>
+        inbox.Raise(InboxEventType.UpgradeRestoreFailed, new InboxMessage(
+            Key: "inbox.conversion.interrupted",
+            Params: InboxMessage.Args(new { file = file.RelativePath }),
+            Level: NotificationLevel.Warning,
+            SeriesId: file.SeriesId,
+            Url: $"/series/{file.SeriesId}"), InboxAudience.Admins);
 
     private void RaiseRestoreFailed(ChapterFile file, int? chapterId, string trashRelative, bool inTrash) =>
         inbox.Raise(InboxEventType.UpgradeRestoreFailed, new InboxMessage(

@@ -2180,6 +2180,11 @@ msgstr "Cette demande a été approuvée plus tôt et cette série a depuis ét�
 msgid "error.requests.chapterRangeInvalid"
 msgstr "Le dernier chapitre ne peut pas être inférieur au premier"
 
+#. English: A note can be at most {max} characters
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.noteTooLong"
+msgstr ""
+
 #. English: This series is above your content rating limit
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
 #, fuzzy
@@ -3440,6 +3445,11 @@ msgstr "Le modèle est occupé par une page en ce moment. Réessayez dans un ins
 #, fuzzy
 msgid "error.upscaling.unknownModel"
 msgstr "Maki ne connaît pas ce modèle."
+
+#. English: Tick at least one model.
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.noModel"
+msgstr ""
 
 #. English: You cannot delete your own account
 #: src/Maki.Api/Controllers/UsersController.cs
@@ -4905,6 +4915,18 @@ msgstr "La conversion des pages a laissé un fichier modifié"
 #, fuzzy
 msgid "inbox.conversion.restoreFailedGone.body"
 msgstr "{series} : {file} n'a pas pu être remplacé par sa copie convertie ni remis en place, et l'original n'est plus dans la corbeille"
+
+#. English: Page conversion skipped a file
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.title"
+msgstr ""
+
+#. Admins only. {file} is a path inside the root folder, shown as it is. Maki stopped twice while converting
+#. this file, most likely because a page needed more memory than the server has. The file is left as it was.
+#. English: {series}: {file} was left as it was because Maki stopped twice while converting it
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.body"
+msgstr ""
 
 #. English: Chapters upgraded
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs

@@ -29,7 +29,8 @@ public sealed record PushDevice(string Endpoint, string P256dh, string Auth);
 /// background consumer sends, so <see cref="InboxService"/> never waits on a push service.
 /// <para>
 /// A 404 or 410 from the push service means the browser dropped the subscription, and the row is
-/// deleted. Any other failure counts against the row, which goes at <see cref="MaxFailures"/> in a row.
+/// deleted. Another refusal (<see cref="CountsAgainstDevice"/>) counts against the row, which goes at
+/// <see cref="MaxFailures"/> in a row.
 /// Logged at Debug only: a stale phone is routine, not something to warn an admin about.
 /// </para>
 /// </summary>
@@ -168,7 +169,7 @@ public class WebPushSender(
             {
                 error = Describe(e);
                 logger.LogDebug(e, "Push to subscription {Id} failed: {Error}", subscription?.Id, error);
-                if (subscription is not null && ++subscription.FailureCount >= MaxFailures)
+                if (subscription is not null && CountsAgainstDevice(e) && ++subscription.FailureCount >= MaxFailures)
                 {
                     db.PushSubscriptions.Remove(subscription);
                 }
@@ -180,6 +181,16 @@ public class WebPushSender(
         await db.SaveChangesAsync(ct);
         return (sent, failed, error);
     }
+
+    /// <summary>
+    /// Whether a failed send says something about the subscription itself: a push service refusing it with a
+    /// 4xx. A network error, a timeout, a 5xx or a 429 says the network or the service is having trouble, and
+    /// counting those would delete every device's subscription during one outage.
+    /// </summary>
+    internal static bool CountsAgainstDevice(Exception e) =>
+        e is PushServiceClientException { StatusCode: var status } &&
+        (int)status is >= 400 and < 500 &&
+        status is not (HttpStatusCode.TooManyRequests or HttpStatusCode.RequestTimeout);
 
     /// <summary>
     /// The tag as a Topic Apple accepts. Apple answers <c>BadWebPushTopic</c> to <c>push-test</c>, which

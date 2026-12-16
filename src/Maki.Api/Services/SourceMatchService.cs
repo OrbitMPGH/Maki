@@ -1,6 +1,7 @@
 ﻿using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using Maki.Core.Entities;
+using Maki.Core.Http;
 using Maki.Core.Parsing;
 using Maki.Core.Scrobbling;
 using Maki.Core.Quality;
@@ -61,7 +62,8 @@ public partial class SourceMatchService(
     SourceExternalIdCache externalIdCache,
     SourceMatchSearchCache searchCache,
     RivalTitleProvider rivalTitles,
-    ILogger<SourceMatchService> logger)
+    ILogger<SourceMatchService> logger,
+    DownloadQueueService? queue = null)
 {
     /// <summary>
     /// Lower than <see cref="ScrobbleMatching.MatchThreshold"/>: source search results
@@ -441,6 +443,15 @@ public partial class SourceMatchService(
         CancellationToken ct)
     {
         var nothing = new SourceOutcome(source, priority, null, SourceMappingOrigin.TitleSearch, null);
+
+        // A source cooling down after a 429 is not searched; asking again is what gets an address banned. It reads
+        // as failed, which keeps its near misses as they were.
+        if (queue?.CooldownRemaining(source.Name) > TimeSpan.Zero)
+        {
+            progress?.Report(new SourceMatchStep(source.Name, SourceMatchState.Failed));
+            return nothing with { Failed = true };
+        }
+
         try
         {
             // An edition in a language nobody enabled would list chapters that never merge with the
@@ -462,7 +473,7 @@ public partial class SourceMatchService(
                         results = [.. results.Concat(more.Where(m =>
                             !results.Any(r => r.SourceSeriesId == m.SourceSeriesId)))];
                     }
-                    catch (Exception ex) when (!ct.IsCancellationRequested)
+                    catch (Exception ex) when (!ct.IsCancellationRequested && !RateLimitDetector.IsRateLimit(ex, out _))
                     {
                         logger.LogDebug(ex, "Search for {Term} on {Source} failed", term, source.Name);
                         continue;
@@ -482,6 +493,12 @@ public partial class SourceMatchService(
         }
         catch (Exception ex)
         {
+            if (!ct.IsCancellationRequested && RateLimitDetector.IsRateLimit(ex, out var retryAfter))
+            {
+                // The same cooldown a download or sync enters, so neither walks into the 429 next.
+                queue?.EnterRateLimitCooldown(source.Name, retryAfter);
+            }
+
             logger.LogWarning(ex, "Source search failed on {Source} for {Title}", source.Name, target.Title);
             progress?.Report(new SourceMatchStep(source.Name, SourceMatchState.Failed));
             return nothing with { Failed = true };

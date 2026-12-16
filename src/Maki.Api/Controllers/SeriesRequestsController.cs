@@ -104,6 +104,11 @@ public class SeriesRequestsController(
             return this.Fail(localizer, "error.requests.chapterRangeInvalid");
         }
 
+        if (Trimmed(body.Note) is { Length: > SeriesRequest.NoteMaxLength })
+        {
+            return this.Fail(localizer, "error.requests.noteTooLong", new { max = SeriesRequest.NoteMaxLength });
+        }
+
         var request = new SeriesRequest
         {
             UserId = currentUser.UserId,

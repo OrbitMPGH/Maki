@@ -368,7 +368,7 @@ public class AccountController(
 
         return Ok(new MintProofDto(
             await AccountCredentials.MintProofForAsync(userManager, oidc, user),
-            (int)AccountCredentials.RecentSignInLeft(user, clock).TotalSeconds,
+            (int)AccountCredentials.RecentSignInLeft(AccountCredentials.SessionSignedInAt(HttpContext), clock).TotalSeconds,
             await IsOidcLinkedAsync(user)));
     }
 
@@ -404,7 +404,8 @@ public class AccountController(
         var user = await LoadAsync();
         if (user is null) return Unauthorized();
 
-        if (await AccountCredentials.ConfirmForMintAsync(userManager, signInManager, oidc, user, request.Password, clock)
+        if (await AccountCredentials.ConfirmForMintAsync(
+                userManager, signInManager, oidc, user, request.Password, AccountCredentials.SessionSignedInAt(HttpContext), clock)
             is { } refusal)
         {
             return refusal == AccountCredentials.RecentSignInRequiredKey
