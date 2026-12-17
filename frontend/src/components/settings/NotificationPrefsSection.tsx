@@ -40,6 +40,7 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro'
 const TYPE_ENTRIES: Partial<Record<InboxEventType, string>> = {
   newRelatedWork: 'related-work-notifications',
   upscalingGpuFound: 'upscaling-gpu-notifications',
+  discoverWeekly: 'discover-weekly-notifications',
 }
 
 export function NotificationPrefsSection() {

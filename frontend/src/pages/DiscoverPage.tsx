@@ -95,6 +95,7 @@ import { TagChip } from '../components/ui/TagChip'
 import { RecommenderDials } from '../components/discover/RecommenderDials'
 import { DiscoverSeedStrip } from '../components/discover/DiscoverSeedStrip'
 import { LazyDiscoverDetailModal } from '../components/discover/LazyDiscoverDetailModal'
+import { DiscoverWeeklySection, useWeeklyPreviewCovers } from '../components/discover/DiscoverWeekly'
 import { RailExpandView } from '../components/discover/RailExpandView'
 import { useDiscoverBrowseBundle } from '../api/bundles'
 import { FollowingRail } from '../components/discover/FollowingRail'
@@ -1197,6 +1198,7 @@ function DiscoverBrowseTab({
     ready && (on('cohort') || on('hero')),
   )
   const cohortFetching = cohortQueryFetching || browseBundlePending
+  const weeklyCovers = useWeeklyPreviewCovers(ready && on('weekly'))
   const personalSettled =
     !recentFetching && !sideInterestsFetching && !cohortFetching
   const noHistory =
@@ -1462,6 +1464,10 @@ function DiscoverBrowseTab({
         <DiscoverHeroSkeleton />
       ) : null,
 
+    weekly: (
+      <DiscoverWeeklySection enabled={on('weekly')} seriesIdFor={seriesIdFor} onOpen={openDetail} />
+    ),
+
     recent: recentRail ? (
       <div>
         <SectionHeader
@@ -1671,6 +1677,7 @@ function DiscoverBrowseTab({
               : null
           }
           preview={(key) => {
+            if (key === 'weekly') return weeklyCovers
             const items =
               key === 'hero'
                 ? heroItems

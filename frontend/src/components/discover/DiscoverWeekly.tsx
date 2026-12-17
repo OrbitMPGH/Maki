@@ -1,0 +1,715 @@
+import '../../styles/discover-weekly.css'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from 'react'
+import { Button, Menu } from '@mantine/core'
+import { Plural, Trans, useLingui } from '@lingui/react/macro'
+import { plural } from '@lingui/core/macro'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import {
+  IconArrowBackUp,
+  IconBook,
+  IconBookmarkFilled,
+  IconCalendar,
+  IconCheck,
+  IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
+  IconClock,
+  IconIntersect,
+  IconPlus,
+  IconStarFilled,
+} from '../../lib/icons'
+import {
+  useDiscoverWeekly,
+  useDiscoverWeeklyHistory,
+  type WeeklyIssue,
+  type WeeklyPick,
+  type WeeklyReason,
+} from '../../api/discoverWeekly'
+import type { RecommendationItem } from '../../api/hooks'
+import { useShortlistIds, type ShortlistSource } from '../../api/shortlist'
+import { useAuth } from '../../auth/AuthProvider'
+import { useCoverColour } from '../../lib/coverTint'
+import { heroCoverUrl, smallCoverUrl } from '../../lib/coverSrcSet'
+import { thumbHashStyle } from '../../lib/thumbhash'
+import { cleanSynopsis } from '../../lib/synopsis'
+import { formatDay, formatFixedDecimal, formatWeekRange, parseDay, weekdayName } from '../../format'
+import { useLabel } from '../../i18n-context'
+import { TYPE_LABELS } from '../CatalogueFilters'
+import { HeroChips } from '../series/HeroChips'
+import { TagChip } from '../ui/TagChip'
+import { RecommendationCard, type OpenItem } from '../ui/DiscoverRail'
+import { ShortlistButton } from './ShortlistButton'
+
+// ---------------------------------------------------------------- shared week
+
+const WEEK_KEY = 'maki.discoverWeekly.week'
+/** Used only where the browser refuses session storage (some private windows). */
+let fallbackWeek: string | null = null
+const listeners = new Set<() => void>()
+
+function readSelectedWeek(): string | null {
+  try {
+    return sessionStorage.getItem(WEEK_KEY)
+  } catch {
+    return fallbackWeek
+  }
+}
+
+function setSelectedWeek(week: string | null) {
+  fallbackWeek = week
+  try {
+    if (week) sessionStorage.setItem(WEEK_KEY, week)
+    else sessionStorage.removeItem(WEEK_KEY)
+  } catch {
+    // Kept in memory instead, for this page load.
+  }
+  for (const listener of listeners) listener()
+}
+
+/**
+ * The week both placements show, so switching weeks on Discover shows the same week on Home.
+ * Null is the current week. Kept for the browser session only.
+ */
+export function useWeeklySelection(): [string | null, (week: string | null) => void] {
+  const week = useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    readSelectedWeek,
+    () => null,
+  )
+  return [week, setSelectedWeek]
+}
+
+/** The selected week's issue, falling back to the current week when the remembered one is gone. */
+function useSelectedIssue(enabled: boolean) {
+  const [week, setWeek] = useWeeklySelection()
+  const query = useDiscoverWeekly(week, enabled)
+  const data = query.data
+  useEffect(() => {
+    // A remembered week that is now the current one, in the future, or missing reads as this week.
+    if (week && data && (data.isCurrent || data.state === 'Missing')) setWeek(null)
+  }, [week, data, setWeek])
+  return { ...query, week, setWeek }
+}
+
+const weeklySource = (week: string): ShortlistSource => ({ savedFrom: 'rail:weekly', savedFromDetail: week })
+
+// ---------------------------------------------------------------- reasons
+
+/** One line saying why, in the reader's language. Never names ranking or seeds. */
+export function useWeeklyReasonText() {
+  const { t } = useLingui()
+  return (reason: WeeklyReason | null): string => {
+    if (!reason) return t`Close to what you read`
+    const { title, term } = reason
+    switch (reason.key) {
+      case 'feel':
+        return title ? t`Feels like ${title}` : t`Close to what you read`
+      case 'coread':
+        return title ? t`Readers who finished ${title} finished this too` : t`Close to what you read`
+      case 'theme':
+        return term && title ? t`${term}, like ${title}` : term ? t`More ${term}` : t`Close to what you read`
+      case 'readers':
+        return title ? t`Readers of ${title} also read this` : t`Read by people with a shelf like yours`
+      default:
+        return t`Close to what you read`
+    }
+  }
+}
+
+// ---------------------------------------------------------------- heading and week menu
+
+function WeeklyHeading({
+  issue,
+  place,
+  onWeek,
+  shortlisted,
+}: {
+  issue: WeeklyIssue | undefined
+  place: 'home' | 'discover'
+  onWeek: (week: string | null) => void
+  shortlisted: Set<number> | null | undefined
+}) {
+  const { t } = useLingui()
+  const archived = issue != null && !issue.isCurrent
+  return (
+    <div className="section-header weekly-heading">
+      <span className="section-header-lead">
+        <span className="section-header-icon" aria-hidden>
+          <IconCalendar size={21} />
+        </span>
+        <h2 className="section-header-title">
+          <Trans>Discover Weekly</Trans>
+        </h2>
+        {issue && (
+          <span className="section-header-count tnum" title={formatWeekRange(issue.week, true)}>
+            {formatWeekRange(issue.week)}
+          </span>
+        )}
+        {archived && (
+          <span className="weekly-earlier-pill">
+            <Trans>Earlier week</Trans>
+          </span>
+        )}
+      </span>
+      <span className="section-header-rule" aria-hidden />
+      {issue && (
+        <div className="section-header-end weekly-heading-end">
+          {archived && (
+            <Button
+              size="xs"
+              variant="default"
+              className="weekly-now"
+              leftSection={<IconArrowBackUp size={16} />}
+              onClick={() => onWeek(null)}
+            >
+              <Trans>Back to this week</Trans>
+            </Button>
+          )}
+          <span className="weekly-step" role="group" aria-label={t`Change week`}>
+            <Button
+              size="xs"
+              variant="default"
+              aria-label={t`Earlier week`}
+              disabled={!issue.earlierWeek}
+              onClick={() => issue.earlierWeek && onWeek(issue.earlierWeek)}
+            >
+              <IconChevronLeft size={16} />
+            </Button>
+            <Button
+              size="xs"
+              variant="default"
+              aria-label={t`Later week`}
+              disabled={!issue.laterWeek}
+              onClick={() => issue.laterWeek && onWeek(issue.laterWeek === issue.currentWeek ? null : issue.laterWeek)}
+            >
+              <IconChevronRight size={16} />
+            </Button>
+          </span>
+          <WeekMenu issue={issue} place={place} onWeek={onWeek} shortlisted={shortlisted} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function WeekMenu({
+  issue,
+  place,
+  onWeek,
+  shortlisted,
+}: {
+  issue: WeeklyIssue
+  place: string
+  onWeek: (week: string | null) => void
+  shortlisted: Set<number> | null | undefined
+}) {
+  const [opened, setOpened] = useState(false)
+  const history = useDiscoverWeeklyHistory(opened)
+  const weeks = history.data?.pages.flatMap((p) => p.weeks) ?? []
+  return (
+    <Menu opened={opened} onChange={setOpened} position="bottom-end" width={348} withinPortal>
+      <Menu.Target>
+        <Button size="xs" variant="subtle" rightSection={<IconChevronDown size={12} />} data-place={place}>
+          <Trans>Previous weeks</Trans>
+        </Button>
+      </Menu.Target>
+      <Menu.Dropdown className="weekly-menu">
+        <Menu.Label>
+          <Trans>Every week you have had</Trans>
+        </Menu.Label>
+        {history.isLoading && (
+          <Menu.Item disabled>
+            <Trans>Loading weeks</Trans>
+          </Menu.Item>
+        )}
+        {weeks.map((w) => {
+          const current = w.week === issue.currentWeek
+          const saved = shortlisted ? w.ids.filter((id) => shortlisted.has(id)).length : 0
+          return (
+            <Menu.Item
+              key={w.week}
+              className="weekly-menu-row"
+              aria-current={w.week === issue.week ? 'true' : undefined}
+              onClick={() => onWeek(current ? null : w.week)}
+            >
+              <span className="weekly-menu-text">
+                <b className="tnum">{formatWeekRange(w.week, true)}</b>
+                <span>
+                  {current ? <Trans>This week</Trans> : <Plural value={w.count} one="# pick" other="# picks" />}
+                  {saved > 0 && (
+                    <>
+                      {' · '}
+                      <Trans>{saved} shortlisted</Trans>
+                    </>
+                  )}
+                </span>
+              </span>
+              <span className="weekly-menu-thumbs" aria-hidden>
+                {w.thumbs.map((thumb) => (
+                  <img
+                    key={thumb.providerId}
+                    src={smallCoverUrl(thumb.thumbUrl) ?? thumb.thumbUrl ?? undefined}
+                    style={thumbHashStyle(thumb.thumbHash)}
+                    alt=""
+                    loading="lazy"
+                  />
+                ))}
+              </span>
+            </Menu.Item>
+          )
+        })}
+        {history.hasNextPage && (
+          <Menu.Item closeMenuOnClick={false} onClick={() => void history.fetchNextPage()}>
+            <Trans>Show older weeks</Trans>
+          </Menu.Item>
+        )}
+        <div className="weekly-menu-foot">
+          <Trans>A week keeps its picks and their order.</Trans>
+        </div>
+      </Menu.Dropdown>
+    </Menu>
+  )
+}
+
+// ---------------------------------------------------------------- empty states
+
+function WeeklyEmpty({ issue }: { issue: WeeklyIssue }) {
+  const navigate = useNavigate()
+  const hiddenSince = issue.state === 'Ready'
+  return (
+    <div className="weekly-empty">
+      <IconCalendar size={40} className="weekly-empty-icon" aria-hidden />
+      <div className="weekly-empty-text">
+        {issue.state === 'InsufficientSignals' ? (
+          <>
+            <b>
+              <Trans>No picks this week</Trans>
+            </b>
+            <p>
+              <Trans>Discover Weekly chooses from series you read or rate. Read or rate a few and picks arrive with the next week.</Trans>
+            </p>
+            <div className="weekly-empty-actions">
+              <Button onClick={() => navigate('/discover/taste')}>
+                <Trans>Rate series</Trans>
+              </Button>
+              <Button variant="default" onClick={() => navigate('/add')}>
+                <Trans>Browse the catalogue</Trans>
+              </Button>
+            </div>
+          </>
+        ) : issue.state === 'CatalogueUnavailable' ? (
+          <>
+            <b>
+              <Trans>Picks need the local catalogue</Trans>
+            </b>
+            <p>
+              <Trans>Discover Weekly chooses from the local MangaBaka database (Settings, then Metadata). Picks arrive once it is installed.</Trans>
+            </p>
+          </>
+        ) : (
+          <>
+            <b>{hiddenSince ? <Trans>Nothing left to show this week</Trans> : <Trans>Nothing new matched this week</Trans>}</b>
+            <p>
+              {hiddenSince ? (
+                <Trans>This week's picks are hidden or no longer available to you.</Trans>
+              ) : (
+                <Trans>Everything that fit was already in your library, on your shortlist or picked before. Exploring more titles gives next week more to choose from.</Trans>
+              )}
+            </p>
+            <div className="weekly-empty-actions">
+              <Button variant="default" onClick={() => navigate('/add')}>
+                <Trans>Browse the catalogue</Trans>
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- Discover: the stage
+
+function weekdayIndex(monday: string): number {
+  const start = parseDay(monday)
+  const now = new Date()
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  return Math.min(6, Math.max(0, Math.round((today.getTime() - start.getTime()) / 86_400_000)))
+}
+
+function WeekTicks({ monday }: { monday: string }) {
+  const { t } = useLingui()
+  const today = weekdayIndex(monday)
+  const day = weekdayName(today)
+  const n = today + 1
+  return (
+    <span className="weekly-ticks" role="img" aria-label={t`${day}, day ${n} of 7`}>
+      {Array.from({ length: 7 }, (_, i) => (
+        <span key={i} data-today={i === today || undefined} data-past={i < today || undefined}>
+          {weekdayName(i, 'narrow')}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function PickInfo({
+  pick,
+  ownedId,
+  source,
+  onDetails,
+}: {
+  pick: WeeklyPick
+  ownedId: number | null
+  source: ShortlistSource
+  onDetails: () => void
+}) {
+  const { t } = useLingui()
+  const label = useLabel()
+  const navigate = useNavigate()
+  const { can } = useAuth()
+  const reasonText = useWeeklyReasonText()
+  const { item } = pick
+  const typeLabel = pick.type ? (TYPE_LABELS[pick.type] ? label(TYPE_LABELS[pick.type]) : pick.type) : null
+  const synopsis = cleanSynopsis(item.description)
+  const author = pick.authors[0]
+  const chapters = item.totalChapters
+  return (
+    <div className="weekly-info">
+      <div className="weekly-why">
+        <IconIntersect size={16} aria-hidden />
+        <span>{reasonText(pick.reason)}</span>
+      </div>
+      <h3 className="weekly-title">{item.title}</h3>
+      <div className="weekly-pills">
+        {ownedId != null && (
+          <span className="series-hero-status" style={{ color: 'var(--ok)', background: 'var(--ok-soft)' }}>
+            <IconCheck size={13} />
+            <Trans>In library</Trans>
+          </span>
+        )}
+        <HeroChips status={item.status} contentRating={null} typeLabel={typeLabel} year={item.year} />
+      </div>
+      {(item.rating != null || chapters || author) && (
+        <div className="weekly-meta">
+          {item.rating != null && (
+            <span className="weekly-score">
+              <IconStarFilled size={18} style={{ color: 'var(--rating)' }} aria-hidden />
+              {formatFixedDecimal(item.rating / 10, 1)}
+            </span>
+          )}
+          {chapters ? (
+            <span className="tnum">
+              <Plural value={chapters} one="# chapter" other="# chapters" />
+            </span>
+          ) : null}
+          {author && <span>{author}</span>}
+        </div>
+      )}
+      {synopsis && <p className="weekly-blurb">{synopsis}</p>}
+      {pick.genres.length > 0 && (
+        <div className="weekly-chips">
+          {pick.genres.slice(0, 4).map((g) => (
+            <TagChip key={g} size="sm">
+              {g}
+            </TagChip>
+          ))}
+        </div>
+      )}
+      <div className="weekly-actions">
+        {ownedId != null ? (
+          <Button
+            className="weekly-primary"
+            leftSection={<IconBook size={16} />}
+            onClick={() => navigate(`/series/${ownedId}`)}
+            aria-label={t`Open series: ${item.title}`}
+          >
+            <Trans>Open series</Trans>
+          </Button>
+        ) : (
+          <Button
+            className="weekly-primary"
+            leftSection={<IconPlus size={16} />}
+            onClick={onDetails}
+            aria-label={can('AddSeries') ? t`Add to library: ${item.title}` : t`Request: ${item.title}`}
+          >
+            {can('AddSeries') ? <Trans>Add to library</Trans> : <Trans>Request</Trans>}
+          </Button>
+        )}
+        {ownedId == null && <ShortlistButton providerId={item.providerId} title={item.title} source={source} inline />}
+        <Button variant="subtle" color="var(--ink-2)" onClick={onDetails}>
+          <Trans>Details</Trans>
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function Spine({
+  pick,
+  index,
+  selected,
+  owned,
+  saved,
+  reason,
+  onSelect,
+  onOpen,
+  onKeyDown,
+  register,
+}: {
+  pick: WeeklyPick
+  index: number
+  selected: boolean
+  owned: boolean
+  saved: boolean
+  reason: string
+  onSelect: (i: number) => void
+  onOpen: (i: number) => void
+  onKeyDown: (e: KeyboardEvent<HTMLButtonElement>, i: number) => void
+  register: (i: number, el: HTMLButtonElement | null) => void
+}) {
+  const { t } = useLingui()
+  const { item } = pick
+  const cover = heroCoverUrl(item)
+  const shortlistedNote = saved ? t`Shortlisted` : null
+  return (
+    <button
+      type="button"
+      ref={(el) => register(index, el)}
+      className="weekly-spine"
+      aria-pressed={selected}
+      aria-label={[item.title, reason, shortlistedNote].filter(Boolean).join('. ')}
+      onClick={() => (selected ? onOpen(index) : onSelect(index))}
+      onKeyDown={(e) => onKeyDown(e, index)}
+      style={thumbHashStyle(item.thumbHash)}
+    >
+      {cover ? <img src={cover} alt="" loading="lazy" decoding="async" /> : <span className="weekly-spine-blank">{item.title}</span>}
+      {owned ? (
+        <span className="weekly-spine-flag" data-owned aria-hidden>
+          <IconCheck size={12} />
+        </span>
+      ) : saved ? (
+        <span className="weekly-spine-flag" aria-hidden>
+          <IconBookmarkFilled size={12} />
+        </span>
+      ) : null}
+      <span className="weekly-spine-open" aria-hidden>
+        <IconBook size={13} />
+        <Trans>Details</Trans>
+      </span>
+    </button>
+  )
+}
+
+function WeeklyStage({
+  issue,
+  seriesIdFor,
+  shortlisted,
+  onOpen,
+}: {
+  issue: WeeklyIssue
+  seriesIdFor: (item: RecommendationItem) => number | null
+  shortlisted: Set<number> | null | undefined
+  onOpen: OpenItem
+}) {
+  const { t } = useLingui()
+  const reasonText = useWeeklyReasonText()
+  const picks = issue.picks
+  const [selection, setSelection] = useState<Record<string, number>>({})
+  const sel = Math.min(selection[issue.week] ?? 0, picks.length - 1)
+  const pick = picks[sel]
+  const spines = useRef<(HTMLButtonElement | null)[]>([])
+  const tint = useCoverColour(pick ? smallCoverUrl(pick.item.thumbUrl ?? pick.item.coverUrl) ?? pick.item.coverUrl : null)
+  const source = useMemo(() => weeklySource(issue.week), [issue.week])
+  const select = (i: number) => setSelection((prev) => ({ ...prev, [issue.week]: i }))
+  const open = (i: number) => onOpen(picks[i].item, source)
+  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    if (!step) return
+    const next = i + step
+    if (next < 0 || next >= picks.length) return
+    e.preventDefault()
+    select(next)
+    spines.current[next]?.focus()
+  }
+  const savedCount = shortlisted ? picks.filter((p) => shortlisted.has(Number(p.item.providerId))).length : 0
+  const picksText = plural(picks.length, { one: '# pick', other: '# picks' })
+  return (
+    <div className="weekly-stage" style={tint ? ({ '--weekly-tint': tint } as CSSProperties) : undefined}>
+      <div className="weekly-stage-grid">
+        <div className="weekly-shelf-wrap" style={{ '--n': picks.length } as CSSProperties}>
+          <div className="weekly-shelf" role="group" aria-label={t`Picks for ${formatWeekRange(issue.week, true)}`}>
+            {picks.map((p, i) => (
+              <Spine
+                key={p.item.providerId}
+                pick={p}
+                index={i}
+                selected={i === sel}
+                owned={seriesIdFor(p.item) != null}
+                saved={shortlisted?.has(Number(p.item.providerId)) ?? false}
+                reason={reasonText(p.reason)}
+                onSelect={select}
+                onOpen={open}
+                onKeyDown={onKeyDown}
+                register={(index, el) => (spines.current[index] = el)}
+              />
+            ))}
+          </div>
+        </div>
+        {pick && (
+          <PickInfo key={pick.item.providerId} pick={pick} ownedId={seriesIdFor(pick.item)} source={source} onDetails={() => open(sel)} />
+        )}
+      </div>
+      <div className="weekly-foot">
+        {issue.isCurrent ? (
+          <>
+            <WeekTicks monday={issue.week} />
+            <span>
+              <Trans>New picks every Monday</Trans>
+            </span>
+          </>
+        ) : (
+          <span className="weekly-foot-date">
+            <IconClock size={13} aria-hidden />
+            <Trans>Picked for you on {formatDay(issue.week)}</Trans>
+          </span>
+        )}
+        <span className="weekly-foot-count tnum">
+          {savedCount > 0 ? t`${picksText}, ${savedCount} shortlisted` : picksText}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function useWeekFromUrl(setWeek: (week: string | null) => void) {
+  const [params, setParams] = useSearchParams()
+  const linked = params.get('week')
+  useEffect(() => {
+    if (!linked || !/^\d{4}-\d{2}-\d{2}$/.test(linked)) return
+    setWeek(linked)
+    const next = new URLSearchParams(params)
+    next.delete('week')
+    setParams(next, { replace: true })
+  }, [linked, params, setParams, setWeek])
+}
+
+/** Discover's Discover Weekly: covers on the left, the chosen pick on the right, the week underneath. */
+export function DiscoverWeeklySection({
+  enabled,
+  seriesIdFor,
+  onOpen,
+}: {
+  enabled: boolean
+  seriesIdFor: (item: RecommendationItem) => number | null
+  onOpen: OpenItem
+}) {
+  const { data: issue, isLoading, setWeek } = useSelectedIssue(enabled)
+  const { data: shortlisted } = useShortlistIds()
+  useWeekFromUrl(setWeek)
+  if (!enabled) return null
+  if (isLoading) return <WeeklyStageSkeleton />
+  if (!issue) return null
+  return (
+    <section className="weekly" aria-label={issue.isCurrent ? undefined : formatWeekRange(issue.week, true)}>
+      <WeeklyHeading issue={issue} place="discover" onWeek={setWeek} shortlisted={shortlisted} />
+      {issue.picks.length > 0 ? (
+        <WeeklyStage issue={issue} seriesIdFor={seriesIdFor} shortlisted={shortlisted} onOpen={onOpen} />
+      ) : (
+        <WeeklyEmpty issue={issue} />
+      )}
+    </section>
+  )
+}
+
+function WeeklyStageSkeleton() {
+  return (
+    <section className="weekly" aria-busy>
+      <div className="section-header weekly-heading">
+        <span className="section-header-lead">
+          <span className="section-header-icon" aria-hidden>
+            <IconCalendar size={21} />
+          </span>
+          <h2 className="section-header-title">
+            <Trans>Discover Weekly</Trans>
+          </h2>
+        </span>
+        <span className="section-header-rule" aria-hidden />
+      </div>
+      <div className="weekly-stage weekly-stage-skeleton" aria-hidden />
+    </section>
+  )
+}
+
+// ---------------------------------------------------------------- Home: the row
+
+function WeeklyCard({
+  pick,
+  ownedId,
+  source,
+  onOpen,
+}: {
+  pick: WeeklyPick
+  ownedId: number | null
+  source: ShortlistSource
+  onOpen: OpenItem
+}) {
+  const reasonText = useWeeklyReasonText()
+  return (
+    <article className="weekly-card">
+      <RecommendationCard
+        item={pick.item}
+        inLibrarySeriesId={ownedId}
+        onOpen={onOpen}
+        reasonOverride={null}
+        savedFrom={source}
+        trackSeen={false}
+      />
+      <span className="weekly-card-why">
+        <IconIntersect size={13} aria-hidden />
+        <span>{reasonText(pick.reason)}</span>
+      </span>
+    </article>
+  )
+}
+
+/** Home's Discover Weekly: the same picks as equal posters, each with its reason. Hidden when empty. */
+export function HomeWeeklySection({
+  enabled,
+  seriesIdFor,
+  onOpen,
+}: {
+  enabled: boolean
+  seriesIdFor: (item: RecommendationItem) => number | null
+  onOpen: OpenItem
+}) {
+  const { data: issue, setWeek } = useSelectedIssue(enabled)
+  const { data: shortlisted } = useShortlistIds()
+  const source = useMemo(() => (issue ? weeklySource(issue.week) : undefined), [issue])
+  if (!enabled || !issue || !source || issue.picks.length === 0) return null
+  return (
+    <section className="weekly weekly-home">
+      <WeeklyHeading issue={issue} place="home" onWeek={setWeek} shortlisted={shortlisted} />
+      <div className="weekly-cards" style={{ '--n': issue.picks.length } as CSSProperties}>
+        {issue.picks.map((pick) => (
+          <WeeklyCard
+            key={pick.item.providerId}
+            pick={pick}
+            ownedId={seriesIdFor(pick.item)}
+            source={source}
+            onOpen={onOpen}
+          />
+        ))}
+      </div>
+    </section>
+  )
+}
+
+/** Cover thumbnails for the layout editor's preview of either placement. */
+export function useWeeklyPreviewCovers(enabled: boolean): (string | null)[] {
+  const { data } = useDiscoverWeekly(null, enabled)
+  return (data?.picks ?? []).map((p) => p.item.thumbUrl ?? p.item.coverUrl ?? null)
+}

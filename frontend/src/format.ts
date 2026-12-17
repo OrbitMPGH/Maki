@@ -156,6 +156,26 @@ export function formatDayRange(start: string | number | Date, end: string | numb
   return from.toDateString() === to.toDateString() ? weekdayDate().format(from) : weekdayDate().formatRange(from, to)
 }
 
+/** A yyyy-MM-dd day as a local date, so no zone moves it to the day before. */
+export function parseDay(day: string): Date {
+  const [y, m, d] = day.split('-').map(Number)
+  return new Date(y, (m || 1) - 1, d || 1)
+}
+
+/** "14-20 Dec" for the week starting on `monday` (yyyy-MM-dd), with the year when `long`. */
+export function formatWeekRange(monday: string, long = false): string {
+  const from = parseDay(monday)
+  if (Number.isNaN(from.getTime())) return ''
+  const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 6)
+  return (long ? dateOnly() : dayAndMonth()).formatRange(from, to)
+}
+
+/** "14 Dec 2026" for a yyyy-MM-dd day. */
+export function formatDay(day: string): string {
+  const date = parseDay(day)
+  return Number.isNaN(date.getTime()) ? '' : dateOnly().format(date)
+}
+
 /** "15 Sep 2026, 16:45". */
 export function formatDateTime(value: string | number | Date): string {
   const date = new Date(value)

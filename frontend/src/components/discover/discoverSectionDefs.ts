@@ -1,6 +1,7 @@
 import { msg } from '@lingui/core/macro'
 import {
   IconBell,
+  IconCalendar,
   IconCompass,
   IconFlame,
   IconLayoutGrid,
@@ -26,6 +27,11 @@ export const DISCOVER_SECTION_DEFS: SectionRegistry = {
     icon: IconStar,
     label: DISCOVER_SECTION_LABELS.hero,
     description: msg`Three picks from different sections, each with its synopsis. Without reading history, the popular titles of a genre you pick.`,
+  },
+  weekly: {
+    icon: IconCalendar,
+    label: DISCOVER_SECTION_LABELS.weekly,
+    description: msg`Up to five new series every Monday, the same ones Home shows.`,
   },
   recent: {
     icon: IconLibrary,

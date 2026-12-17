@@ -70,6 +70,9 @@ public enum InboxEventType
 
     /// <summary>An Intel GPU turned up that the finished upscaling setup did not use. Once per GPU.</summary>
     UpscalingGpuFound = 28,
+
+    /// <summary>The reader's Discover Weekly picks for a new week are ready. Off unless turned on.</summary>
+    DiscoverWeekly = 29,
 }
 
 /// <summary>
@@ -113,13 +116,15 @@ public static class InboxEventTypes
     /// the series' Sources card live, so an inbox row for it is a second copy of something the user
     /// is looking at. A backup is plumbing: one lands on every upgrade with a migration, and in the
     /// bell they crowd out the chapters the bell is for. Settings > System lists every backup.
+    /// Discover Weekly is something the reader goes to on their own schedule; a weekly nudge is opt-in.
     /// <para>
     /// Only reaches a user with no stored value for the type; anyone who saved their preferences
     /// before a type joined this list keeps the value they saved.
     /// </para>
     /// </summary>
     public static bool DefaultsOff(InboxEventType type) =>
-        type is InboxEventType.SourceMatchFinished or InboxEventType.BackupFinished;
+        type is InboxEventType.SourceMatchFinished or InboxEventType.BackupFinished
+            or InboxEventType.DiscoverWeekly;
 
     /// <summary>
     /// Events a stored preference can never switch off. An alert that a password, second factor or

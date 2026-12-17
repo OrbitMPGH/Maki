@@ -247,7 +247,7 @@ export const LayoutFailed: Story = {
 export const EverySectionOff: Story = {
   parameters: {
     msw: homePage(
-      layout({ off: ['continue', 'recent', 'recommended', 'fromanime', 'following', 'popular'] }),
+      layout({ off: ['continue', 'recent', 'weekly', 'recommended', 'fromanime', 'following', 'popular'] }),
     ),
   },
   play: async ({ canvas }) => {
