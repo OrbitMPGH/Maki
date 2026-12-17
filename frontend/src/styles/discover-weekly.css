@@ -67,7 +67,9 @@
 
 /* ---------------------------------------------------------------- week menu */
 
+/* Mantine writes the menu's width inline; the phone cap on popovers does not reach a Menu. */
 .weekly-menu {
+  max-width: calc(100vw - 1.5rem);
   padding: 6px;
 }
 .weekly-menu-row {
