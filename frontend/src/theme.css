@@ -7562,7 +7562,10 @@ button.tag-chip.site-chip:hover {
   position: absolute;
   left: 0;
   bottom: 0;
-  width: 1px;
+  /* Stretched from 100px, not 1px: while it slides it is its own layer, and at 150% scaling a 1px
+     box rounds up to 2 device pixels before the stretch, drawing the line a third too long. 100px is
+     a whole number of device pixels at every common scale. */
+  width: 100px;
   height: 2px;
   background: var(--brand);
   transform-origin: 0 0;
