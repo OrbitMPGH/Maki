@@ -187,6 +187,19 @@ public class DownloadQueuePriorityTests : IDisposable
     }
 
     [Fact]
+    public async Task A_moved_row_missing_from_a_stale_list_keeps_its_class()
+    {
+        var high = SeedItem(QueuePriority.High, sortOrder: 0);
+        var normal = SeedItem(QueuePriority.Normal, sortOrder: 1);
+        // Out of step with its place, so the reorder renumbers it and loads it.
+        var low = SeedItem(QueuePriority.Low, sortOrder: 5);
+
+        await _queue.ReorderAsync([high, normal], movedId: low);
+
+        Assert.Equal(QueuePriority.Low, Row(low).Priority);
+    }
+
+    [Fact]
     public async Task A_parked_import_above_a_moved_row_does_not_lend_it_its_class()
     {
         var parked = SeedItem(QueuePriority.Low, sortOrder: 0, QueueStatus.AwaitingImport);

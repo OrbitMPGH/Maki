@@ -1342,7 +1342,8 @@ public class DownloadQueueService(
             }
         }
 
-        if (movedId is { } moved && items.TryGetValue(moved, out var movedItem))
+        // A moved row the caller did not send (a stale list) was not placed by this call, so it keeps its class.
+        if (movedId is { } moved && orderedIds.Contains(moved) && items.TryGetValue(moved, out var movedItem))
         {
             // Parked imports list first whatever their class (QueueController.List), so they say nothing about it.
             var above = orderedIds.TakeWhile(id => id != moved)

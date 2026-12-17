@@ -210,9 +210,29 @@ export default defineConfig(async (env) => {
     baseViteConfig.plugins = await cacheBabelPlugins(baseViteConfig.plugins)
   }
 
+  // Production React for stories only: its build has no `act`, which the unit tests need.
+  const productionReact = standaloneVitest
+    ? {
+        define: {
+          'process.env.NODE_ENV': JSON.stringify('production'),
+        },
+        resolve: {
+          alias: [
+            { find: /^react$/, replacement: path.resolve(dirname, 'node_modules/react/cjs/react.production.js') },
+            { find: /^react-dom$/, replacement: path.resolve(dirname, 'node_modules/react-dom/cjs/react-dom.production.js') },
+            { find: /^react-dom\/client$/, replacement: path.resolve(dirname, 'node_modules/react-dom/cjs/react-dom-client.production.js') },
+            { find: /^scheduler$/, replacement: path.resolve(dirname, 'node_modules/scheduler/cjs/scheduler.production.js') },
+            { find: /^react\/jsx-dev-runtime$/, replacement: fastJsxRuntime },
+            { find: /^react\/jsx-runtime$/, replacement: fastJsxRuntime },
+          ],
+        },
+      }
+    : {}
+
   const storybookProjects = [
     {
       extends: true as const,
+      ...productionReact,
       plugins: [
         (await import('@storybook/addon-vitest/vitest-plugin')).storybookTest({
           configDir: path.join(dirname, '.storybook'),
@@ -265,23 +285,6 @@ export default defineConfig(async (env) => {
   ]
 
   return mergeConfig(baseViteConfig, {
-    ...(standaloneVitest
-      ? {
-          define: {
-            'process.env.NODE_ENV': JSON.stringify('production'),
-          },
-          resolve: {
-            alias: [
-              { find: /^react$/, replacement: path.resolve(dirname, 'node_modules/react/cjs/react.production.js') },
-              { find: /^react-dom$/, replacement: path.resolve(dirname, 'node_modules/react-dom/cjs/react-dom.production.js') },
-              { find: /^react-dom\/client$/, replacement: path.resolve(dirname, 'node_modules/react-dom/cjs/react-dom-client.production.js') },
-              { find: /^scheduler$/, replacement: path.resolve(dirname, 'node_modules/scheduler/cjs/scheduler.production.js') },
-              { find: /^react\/jsx-dev-runtime$/, replacement: fastJsxRuntime },
-              { find: /^react\/jsx-runtime$/, replacement: fastJsxRuntime },
-            ],
-          },
-        }
-      : {}),
     // Lazily imported pages pull these in mid-run; Vite then optimizes them and reloads the test
     // ("Vite unexpectedly reloaded a test"), which on a cold cache (CI) fails whatever was running.
     optimizeDeps: {
