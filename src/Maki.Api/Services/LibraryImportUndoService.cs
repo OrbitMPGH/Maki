@@ -289,9 +289,12 @@ public class LibraryImportUndoService(
             // from one of these files (ChapterFromFilesService): left fileless, it stayed wanted and
             // counted, and Smart and the missing search went after it. One a reader has progress, a
             // bookmark or a note on, or that somebody edited, stays.
+            // Only up to the ceiling the link stage left: a chapter added by hand after it stays.
             var builtFromFiles = row.CreatedSeries || operations.ChapterIdFloor is not { } floor
                 ? []
-                : await BuiltFromFilesAsync(linked.Where(c => c.Id > floor).ToList(), ct);
+                : await BuiltFromFilesAsync(linked
+                    .Where(c => c.Id > floor && (operations.ChapterIdCeiling is not { } ceiling || c.Id <= ceiling))
+                    .ToList(), ct);
             foreach (var chapter in linked)
             {
                 if (builtFromFiles.Contains(chapter.Id))

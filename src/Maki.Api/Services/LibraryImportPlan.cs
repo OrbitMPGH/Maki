@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Maki.Core.Reading;
+using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
@@ -232,6 +233,38 @@ public sealed class ImportOperations
     /// Null on records written before this was kept: undo then removes no chapter.
     /// </summary>
     public int? ChapterIdFloor { get; set; }
+
+    /// <summary>
+    /// The series' highest chapter id once the import's link stage finished, there or later in the deferred link.
+    /// Undo removes only chapters up to it, so one somebody added by hand afterwards and linked to an imported file
+    /// stays. Null while the deferred link has not run, and on older records: undo then goes by the floor alone.
+    /// </summary>
+    public int? ChapterIdCeiling { get; set; }
+
+    /// <summary>
+    /// Sets <see cref="ChapterIdCeiling"/> on the series' import records still waiting for it, once a deferred link
+    /// has run. The caller saves.
+    /// </summary>
+    internal static async Task SetChapterIdCeilingAsync(
+        Maki.Data.MakiDbContext db, int seriesId, CancellationToken ct)
+    {
+        var rows = await db.ImportBatchFolders
+            .Where(r => r.SeriesId == seriesId && r.UndoneAt == null && !r.CreatedSeries)
+            .ToListAsync(ct);
+        int? ceiling = null;
+        foreach (var row in rows)
+        {
+            var operations = Parse(row.OperationsJson);
+            if (operations.ChapterIdFloor is null || operations.ChapterIdCeiling is not null)
+            {
+                continue;
+            }
+
+            ceiling ??= await db.Chapters.Where(c => c.SeriesId == seriesId).MaxAsync(c => (int?)c.Id, ct) ?? 0;
+            operations.ChapterIdCeiling = ceiling;
+            row.OperationsJson = operations.Serialize();
+        }
+    }
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {

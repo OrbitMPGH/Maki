@@ -1829,6 +1829,7 @@ public class LibraryImportService(
             (current, total) => events.ImportProgress(item.FolderName, linkStage, current, total, operationId: operationId),
             updateComicInfo, ct: ct);
         var skipped = await SkippedFilesAsync(series.Id, targetDir, cbzFiles, unreadable, ct);
+        operations.ChapterIdCeiling = await db.Chapters.Where(c => c.SeriesId == series.Id).MaxAsync(c => (int?)c.Id, ct) ?? 0;
         operations.Built = BuiltFiles(targetDir, built);
         operations.RegisteredPaths = await RegisteredFilesAsync(series.Id, ct);
         operations.RegisteredFileIds = operations.RegisteredPaths.Keys.ToList();

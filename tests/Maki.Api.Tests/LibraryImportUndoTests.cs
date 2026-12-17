@@ -1009,6 +1009,73 @@ public class LibraryImportUndoTests : IDisposable
         Assert.Equal((1m, (int?)null), (left.Number, left.ChapterFileId));
     }
 
+    // POST chapter makes a row with no source link and no EditedAt. Linked by hand to an imported file, it looked
+    // like one the link built from that file, and undo deleted it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Undo_keeps_a_chapter_added_by_hand_after_the_import(bool deferredLink)
+    {
+        var rootId = SeedRoot();
+        int seriesId;
+        await using (var db = _db.NewContext())
+        {
+            var series = new Series
+            {
+                Title = "Chainsaw Man", SortTitle = "Chainsaw Man", FolderName = "Chainsaw Man",
+                RootFolderId = rootId, MangaBakaId = 42,
+            };
+            db.Series.Add(series);
+            await db.SaveChangesAsync();
+            if (!deferredLink)
+            {
+                db.Chapters.Add(new Chapter { SeriesId = series.Id, Number = 1, Language = "en" });
+                await db.SaveChangesAsync();
+            }
+
+            seriesId = series.Id;
+        }
+
+        Directory.CreateDirectory(At("Chainsaw Man"));
+        WriteZip(At("cm raws", "Chainsaw Man 001.cbz"));
+        await using (var db = _db.NewContext())
+        {
+            var result = await ImportService(db).ImportAsync(
+                rootId, new ImportRequestItem("cm raws", "42"), updateComicInfo: false, operationId: "batch-1");
+            Assert.True(result.Success, result.Error);
+            Assert.Equal(deferredLink, result.LinkPending);
+        }
+
+        if (deferredLink)
+        {
+            await using (var db = _db.NewContext())
+            {
+                db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = 1, Language = "en" });
+                (await db.Series.SingleAsync()).SourceMatchPending = false;
+                await db.SaveChangesAsync();
+            }
+
+            await Worker().LinkAsync(seriesId, default);
+        }
+
+        int handMade;
+        await using (var db = _db.NewContext())
+        {
+            var file = await db.ChapterFiles.SingleAsync();
+            var chapter = new Chapter { SeriesId = seriesId, Number = 1.5m, Language = "en", ChapterFileId = file.Id };
+            db.Chapters.Add(chapter);
+            await db.SaveChangesAsync();
+            handMade = chapter.Id;
+        }
+
+        var outcome = await UndoAsync(await RecordIdAsync());
+
+        Assert.True(outcome.Undone, outcome.Error);
+        await using var check = _db.NewContext();
+        var kept = await check.Chapters.SingleAsync(c => c.Id == handMade);
+        Assert.Null(kept.ChapterFileId);
+    }
+
     // An import of an archived series' folder restores it; undo left it restored, so it synced and downloaded.
     [Fact]
     public async Task Undo_of_an_import_that_restored_an_archived_series_archives_it_again()
