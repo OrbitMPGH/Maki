@@ -87,8 +87,11 @@ public class SeriesIdentityService(MakiDbContext db, ILogger<SeriesIdentityServi
     internal static async Task SettleRefreshAsync(
         MakiDbContext db, Series series, int? mangaBakaIdBefore, string keyBefore, CancellationToken ct)
     {
+        // The tracked rows count too: the refresh job saves once per chunk, so two old ids the dump merged into
+        // one would both pass a check of the database alone.
         if (series.MangaBakaId != mangaBakaIdBefore && series.MangaBakaId is { } adopted &&
-            await db.Series.IgnoreQueryFilters().AnyAsync(s => s.MangaBakaId == adopted && s.Id != series.Id, ct))
+            (db.Series.Local.Any(s => s.MangaBakaId == adopted && s.Id != series.Id) ||
+             await db.Series.IgnoreQueryFilters().AnyAsync(s => s.MangaBakaId == adopted && s.Id != series.Id, ct)))
         {
             series.MangaBakaId = mangaBakaIdBefore;
         }
