@@ -60,9 +60,40 @@ public static class AccountCredentials
     /// </summary>
     public const string SignedInAtItem = ".maki.signedInAt";
 
-    /// <summary>Records the sign-in time on a session being created; a refreshed sign-in keeps the one it had.</summary>
-    public static void StampSignIn(AuthenticationProperties properties, TimeProvider clock) =>
+    /// <summary>Set in <see cref="HttpContext.Items"/> while <see cref="RefreshSessionAsync"/> reissues the cookie.</summary>
+    public const string RefreshingSignInItem = "maki.refreshingSignIn";
+
+    /// <summary>
+    /// Records the sign-in time on a session being created; a refreshed sign-in keeps the one it had. A refresh
+    /// stamps nothing, so a session from before the time was recorded does not gain one without signing in.
+    /// </summary>
+    public static void StampSignIn(HttpContext http, AuthenticationProperties properties, TimeProvider clock)
+    {
+        if (http.Items.ContainsKey(RefreshingSignInItem))
+        {
+            return;
+        }
+
         properties.Items.TryAdd(SignedInAtItem, clock.GetUtcNow().ToString("O", CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// Reissues the session cookie after a security stamp change. Every <c>RefreshSignInAsync</c> goes through
+    /// here, so <see cref="StampSignIn"/> can tell a refresh from a sign-in.
+    /// </summary>
+    public static async Task RefreshSessionAsync(this SignInManager<MakiUser> signIn, MakiUser user)
+    {
+        var items = signIn.Context.Items;
+        items[RefreshingSignInItem] = true;
+        try
+        {
+            await signIn.RefreshSignInAsync(user);
+        }
+        finally
+        {
+            items.Remove(RefreshingSignInItem);
+        }
+    }
 
     /// <summary>
     /// When the session making this request signed in. Null for an API key, and for a session from before the

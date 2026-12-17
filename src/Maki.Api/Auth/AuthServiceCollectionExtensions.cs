@@ -278,7 +278,7 @@ public static class AuthServiceCollectionExtensions
                 o.Events.OnValidatePrincipal = SecurityStampValidator.ValidatePrincipalAsync;
                 o.Events.OnSigningIn = ctx =>
                 {
-                    AccountCredentials.StampSignIn(ctx.Properties, TimeProvider.System);
+                    AccountCredentials.StampSignIn(ctx.HttpContext, ctx.Properties, TimeProvider.System);
                     return Task.CompletedTask;
                 };
             });
