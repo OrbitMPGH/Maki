@@ -16,10 +16,9 @@ Checked against AniList API v2 documentation (`docs.anilist.co`, 2026-12-17):
 
 Even a scoped 6,000-reader dated refetch (300 to 400 batched requests) is bulk collection of user reading lists from the AniList API and falls under the *"hoarding or mass collection"* prohibition unless AniList grants explicit written permission (`contact@anilist.co`).
 
-**Recommendation:** Keep Wave 0 through Wave 3 on the existing local snapshot (strictly no-fetch). Before running any dated refetch (Wave 0b eval-only or Wave 4 wider fetch), either:
+### Owner Decision (2026-12-17)
 
-1. Request written permission from `contact@anilist.co` describing the exact non-commercial, local-only evaluation scope (read-only aggregate metrics, zero redistribution of raw user lists, paced below rate limit), OR
-2. Stay permanently on the no-fetch path and use Maki's own opt-in local exposure/outcome log (Wave 2 item 14) plus retrospective public benchmarks instead of any new AniList collection.
+Owner approved allowing AniList fetching for the scoped Wave 0b temporal benchmark and future waves as needed, subject to the strict local-only storage and isolation rules below (non-reserved readers only, separate local `.artifacts/coread-temporal-eval.db`, paced below rate limit, never overwriting `.artifacts/coread-graph.db` and never redistributing per-user tables).
 
 ## 2. Benchmark Design (If Cleared by Rights Review and Owner)
 
