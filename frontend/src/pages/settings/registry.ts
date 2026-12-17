@@ -349,6 +349,18 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     }),
   },
   {
+    id: 'discover-weekly-notifications',
+    tab: 'preferences',
+    since: 'next',
+    title: msg`Discover Weekly is ready`,
+    within: 'notification-prefs',
+    nested: true,
+    keywords: msg({
+      message: `discover weekly, weekly picks, new series, recommendations, monday, notification`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
     id: 'upscaling-gpu-notifications',
     tab: 'preferences',
     since: '0.39.0',

@@ -34,6 +34,9 @@ public static class HomeSections
     public const string FromAnime = "fromanime";
     public const string Recommended = "recommended";
 
+    /// <summary>The reader's Discover Weekly picks, the same ones Discover shows.</summary>
+    public const string Weekly = "weekly";
+
     /// <summary>The newest titles from the creators and studios the reader follows.</summary>
     public const string Following = "following";
     public const string Popular = "popular";
@@ -44,7 +47,7 @@ public static class HomeSections
     /// </summary>
     public static readonly string[] All =
     [
-        ContinueReading, RecentlyAdded, Recommended, FromAnime, Following, Popular
+        ContinueReading, RecentlyAdded, Weekly, Recommended, FromAnime, Following, Popular
     ];
 
     /// <summary>
@@ -59,6 +62,8 @@ public static class HomeSections
         [Downloading, ContinueReading, FromAnime, RecentlyAdded, Following, Recommended, Popular],
         // Hero first, with discovery shipping switched off.
         [ContinueReading, FromAnime, RecentlyAdded, Downloading, Following, Recommended, Popular],
+        // Library rails first, before Discover Weekly.
+        [ContinueReading, RecentlyAdded, Recommended, FromAnime, Following, Popular],
     ];
 
     public static bool IsValid(string? key) => key is not null && All.Contains(key);
@@ -288,7 +293,9 @@ public record HomeLayoutSpec(bool Enabled = true, IReadOnlyList<PageSection>? Se
             return stored;
         }
 
-        var migrated = HomeSections.All.Select(key => builtIn.First(s => s.Key == key)).ToList();
+        var migrated = HomeSections.All
+            .Select(key => builtIn.FirstOrDefault(s => s.Key == key) ?? new PageSection(key))
+            .ToList();
         migrated.AddRange(stored.Where(s => LayoutRails.TryParse(s.Key, out _)));
         return migrated;
     }

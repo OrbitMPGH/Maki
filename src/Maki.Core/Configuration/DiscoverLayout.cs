@@ -11,6 +11,9 @@ public static class DiscoverSections
     /// Kept for the tests and readers of old layouts; the merge drops it.
     /// </summary>
     public const string Taste = "taste";
+    /// <summary>Up to five new series each week, the same ones Home shows.</summary>
+    public const string Weekly = "weekly";
+
     public const string RecentActivity = "recent";
     public const string SideInterests = "sideinterests";
     public const string Cohort = "cohort";
@@ -22,6 +25,10 @@ public static class DiscoverSections
     public const string Genres = "genres";
 
     public static readonly string[] All =
+        [Hero, Weekly, RecentActivity, Following, SideInterests, Cohort, Trending, Catalogue, Genres];
+
+    /// <summary>The shipping order before <see cref="Weekly"/>, which <see cref="DiscoverLayoutSpec.PlaceWeekly"/> recognises.</summary>
+    internal static readonly string[] BeforeWeekly =
         [Hero, RecentActivity, Following, SideInterests, Cohort, Trending, Catalogue, Genres];
 }
 
@@ -37,7 +44,27 @@ public record DiscoverLayoutSpec(IReadOnlyList<PageSection>? Sections = null)
         DiscoverSections.All,
         new Dictionary<string, bool>(),
         new Dictionary<string, IReadOnlyList<string>>(),
-        RailAnchor: DiscoverSections.Trending);
+        RailAnchor: DiscoverSections.Trending,
+        Upgrade: PlaceWeekly);
+
+    /// <summary>
+    /// A stored layout still in the previous shipping order gets Discover Weekly where a new one has
+    /// it, above recent activity, rather than at the end. A layout the reader arranged is left to the
+    /// merge, which appends it.
+    /// </summary>
+    public static IReadOnlyList<PageSection> PlaceWeekly(IReadOnlyList<PageSection> stored)
+    {
+        var keys = stored.Where(s => !LayoutRails.TryParse(s.Key, out _) && s.Key != DiscoverSections.Taste)
+            .Select(s => s.Key).ToList();
+        if (!keys.SequenceEqual(DiscoverSections.BeforeWeekly))
+        {
+            return stored;
+        }
+
+        var placed = stored.ToList();
+        placed.Insert(placed.FindIndex(s => s.Key == DiscoverSections.RecentActivity), new PageSection(DiscoverSections.Weekly));
+        return placed;
+    }
 
     public static DiscoverLayoutSpec Default => new DiscoverLayoutSpec().Merge([]);
 
