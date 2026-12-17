@@ -210,3 +210,24 @@ createRoot(document.getElementById('root')!).render(
     </AppI18nProvider>
   </StrictMode>,
 )
+
+// The static mark in index.html. If it never became visible (a fast load) it just goes; otherwise it
+// fades out while the app fades in. The opacity is read before the first commit paints.
+const bootShell = document.getElementById('boot-shell')
+if (bootShell) {
+  const wasVisible = Number(getComputedStyle(bootShell).opacity) > 0
+  if (!wasVisible) bootShell.remove()
+  else {
+    const root = document.documentElement
+    bootShell.style.opacity = getComputedStyle(bootShell).opacity
+    root.classList.add('boot-reveal')
+    requestAnimationFrame(() => {
+      bootShell.style.opacity = ''
+      bootShell.dataset.done = ''
+    })
+    setTimeout(() => {
+      bootShell.remove()
+      root.classList.remove('boot-reveal')
+    }, 260)
+  }
+}

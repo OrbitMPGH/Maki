@@ -159,7 +159,12 @@ const StatsPage = lazyRoute(
 )
 const NotificationsPage = lazyRoute(() => import('./pages/NotificationsPage'), '/notifications')
 const SettingsPage = lazyRoute(
-  () => Promise.all([import('./pages/SettingsPage'), ensureCatalogGroup('settings')]).then(([m]) => m),
+  () =>
+    Promise.all([
+      import('./pages/SettingsPage'),
+      ensureCatalogGroup('settings'),
+      import('./pages/settings/tabChunks').then((m) => m.settingsTabReady()),
+    ]).then(([m]) => m),
   '/settings',
   { idle: 'later' },
 )

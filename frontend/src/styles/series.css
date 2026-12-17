@@ -664,3 +664,15 @@
     overflow: visible;
   }
 }
+
+@media (max-width: 47.9375em) {
+  .scrobble-table thead th {
+    width: auto;
+  }
+  .mantine-TableScrollContainer-scrollContainerInner:has(> .scrobble-table) {
+    min-width: 0;
+  }
+  .scrobble-review-input {
+    width: 100%;
+  }
+}

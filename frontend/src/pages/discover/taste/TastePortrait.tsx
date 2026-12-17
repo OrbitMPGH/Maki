@@ -11,6 +11,7 @@ import { formatNumber, formatPercent } from '../../../format'
 import { smallCoverUrl } from '../../../lib/coverSrcSet'
 import { AvoidRow } from '../FeedbackLab'
 import { useManageSignals } from '../useManageSignals'
+import { fadeInImage } from '../../../lib/useImageReveal'
 
 const HEADLINE = 3
 const COLLAGE = 8
@@ -207,7 +208,7 @@ export function TastePortrait({
         <div className="taste-portrait-collage">
           {covers.map((m) => (
             <Link key={m.seriesId} to={`/series/${m.seriesId}`} className="taste-cover" aria-label={m.title}>
-              <img src={m.coverUrl ? smallCoverUrl(m.coverUrl) : undefined} alt="" loading="lazy" decoding="async" />
+              <img {...fadeInImage} src={m.coverUrl ? smallCoverUrl(m.coverUrl) : undefined} alt="" loading="lazy" decoding="async" />
             </Link>
           ))}
         </div>

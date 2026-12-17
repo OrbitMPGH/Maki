@@ -93,19 +93,27 @@ function browserTimeZone(): string {
 function ProgressSkeleton() {
   return (
     <Stack gap="md" className="delayed-fallback" aria-busy>
-      {[220, 180].map((w) => (
-        <Group key={w} gap="sm" wrap="nowrap">
-          <Skeleton h={20} w={36} radius="xl" />
-          <Skeleton h={12} w={w} radius="sm" />
-        </Group>
-      ))}
+      <Group gap="sm" wrap="nowrap">
+        <Skeleton h={20} w={36} radius="xl" />
+        <Skeleton h={12} w={220} radius="sm" />
+      </Group>
+      <Group gap="sm" wrap="nowrap" align="flex-start">
+        <Skeleton h={20} w={36} radius="xl" />
+        <Stack gap={8}>
+          <Skeleton h={12} w={180} radius="sm" />
+          <Skeleton h={10} w={380} maw="100%" radius="sm" />
+        </Stack>
+      </Group>
       <Stack gap={6}>
         <Skeleton h={12} w={90} radius="sm" />
         <Skeleton h={36} radius="sm" />
+        <Skeleton h={10} w={200} radius="sm" />
       </Stack>
       <Stack gap="xs">
         <Skeleton h={12} w={110} radius="sm" />
-        <Skeleton h={36} radius="sm" />
+        <Skeleton h={10} w={70} radius="sm" />
+        <Skeleton h={36} w={860} maw="100%" radius="sm" />
+        <Skeleton h={36} w={96} radius="sm" />
       </Stack>
     </Stack>
   )

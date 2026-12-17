@@ -265,8 +265,6 @@
   }
 }
 
-/* Series page: the confidence badge under "Next chapter" follows the timeline's two levels. */
-
 @media (max-width: 47.9375em) {
   .activity-queue-table thead th:nth-child(n),
   .activity-history-table thead th:nth-child(n) {
@@ -290,13 +288,5 @@
   .activity-queue-table tbody td,
   .activity-history-table tbody td {
     padding-inline: 0.4rem;
-  }
-  .series-cell {
-    min-width: 0;
-    gap: 8px;
-  }
-  .series-cell .thumb {
-    --thumb-w: 28px;
-    --thumb-r: var(--mantine-radius-xs);
   }
 }

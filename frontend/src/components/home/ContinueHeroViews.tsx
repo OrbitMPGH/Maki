@@ -77,7 +77,9 @@ export function useHomeHeroViews(item: HomeReadingItem) {
     else open(which, from)
   }
 
-  return { item, mature, panel, closing, animate, pages: pages.data ?? null, noPages, toggle, close, pills }
+  // Still asking: the pill keeps its place, since the lead series almost always has pages to show.
+  const pagesLoading = pages.isLoading
+  return { item, mature, panel, closing, animate, pages: pages.data ?? null, noPages, pagesLoading, toggle, close, pills }
 }
 
 export type HomeHeroViews = ReturnType<typeof useHomeHeroViews>
@@ -90,7 +92,7 @@ export function HomeHeroPills({ views }: { views: HomeHeroViews }) {
   const pagesOpen = panel === 'pages' && !closing
   const mapOpen = panel === 'map' && !closing
   const leftText = plural(left, { one: '# chapter left', other: '# chapters left' })
-  if (views.noPages && left === 0) return null
+  if (views.noPages && !views.pagesLoading && left === 0) return null
   // Escape on the pill that opened a panel closes it too, not only from inside the panel.
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Escape' || panel === 'none' || closing) return
@@ -99,7 +101,7 @@ export function HomeHeroPills({ views }: { views: HomeHeroViews }) {
   }
   return (
     <div className="home-pills" onKeyDown={onKeyDown}>
-      {!views.noPages && (
+      {(!views.noPages || views.pagesLoading) && (
         <button
           ref={(el) => {
             if (el) views.pills.current.set('pages', el)
@@ -109,6 +111,7 @@ export function HomeHeroPills({ views }: { views: HomeHeroViews }) {
           aria-expanded={pagesOpen}
           aria-controls={`home-pages-${item.seriesId}`}
           aria-label={pagesOpen ? t`Hide last pages` : t`Show last pages`}
+          disabled={views.noPages}
           onClick={(event) => views.toggle('pages', event.currentTarget)}
         >
           <IconPhotoScan size={16} aria-hidden />

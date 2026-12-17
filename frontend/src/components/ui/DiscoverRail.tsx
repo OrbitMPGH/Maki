@@ -623,7 +623,7 @@ export const EngineCard = memo(function EngineCard({
           {seed ? (
             <span className="engine-why-seed-row" title={text}>
               {seedCoverUrl && (
-                <img className="engine-why-seed" src={smallCoverUrl(seedCoverUrl)} alt="" loading="lazy" decoding="async" />
+                <img {...fadeInImage} className="engine-why-seed" src={smallCoverUrl(seedCoverUrl)} alt="" loading="lazy" decoding="async" />
               )}
               <span className="engine-why-seed-body">
                 <span className="engine-why-kind">
@@ -698,7 +698,7 @@ export function EngineRailRow({
     <>
       {shared && SharedGlyph && (
         <p className="engine-rail-reason">
-          {sharedCover && <img src={smallCoverUrl(sharedCover)} alt="" loading="lazy" decoding="async" />}
+          {sharedCover && <img {...fadeInImage} src={smallCoverUrl(sharedCover)} alt="" loading="lazy" decoding="async" />}
           <SharedGlyph size={13} />
           <span className="engine-rail-reason-text" title={shared.rail}>{shared.rail}</span>
         </p>

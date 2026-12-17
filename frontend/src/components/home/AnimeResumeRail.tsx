@@ -1,4 +1,5 @@
 import { memo, useRef, useState, type ReactNode } from 'react'
+import { LazyOverlay } from '../LazyOverlay'
 import { coverSrcSet, RAIL_CARD_SIZES, smallCoverUrl } from '../../lib/coverSrcSet'
 import { Link } from 'react-router-dom'
 import { ActionIcon, Button, Group, Menu, Modal, SimpleGrid, Text } from '@mantine/core'
@@ -16,6 +17,7 @@ import { MODAL_SIZE } from '../ui/modalSizes'
 import { Rail } from '../ui/Rail'
 import { DensityMenu, useDensityPref } from '../ui/viewPrefs'
 import { chapterLabel, serverChapterLabel } from '../../format'
+import { fadeInImage } from '../../lib/useImageReveal'
 
 /**
  * Horizontal rail of series whose anime the reader finished but the manga hasn't caught up to.
@@ -150,12 +152,26 @@ function AnimeResumeCardMenu({ item }: { item: HomeAnimeResumeItem }) {
       >
         <IconDots size={16} />
       </ActionIcon>
-      {open && <AnimeResumeCardMenuDropdown item={item} onClose={close} />}
+      <LazyOverlay open={open}>
+        {(committed, onExited) => (
+          <AnimeResumeCardMenuDropdown item={item} opened={committed && open} onExited={onExited} onClose={close} />
+        )}
+      </LazyOverlay>
     </>
   )
 }
 
-function AnimeResumeCardMenuDropdown({ item, onClose }: { item: HomeAnimeResumeItem; onClose: () => void }) {
+function AnimeResumeCardMenuDropdown({
+  item,
+  opened,
+  onExited,
+  onClose,
+}: {
+  item: HomeAnimeResumeItem
+  opened: boolean
+  onExited: () => void
+  onClose: () => void
+}) {
   const { t } = useLingui()
   const dismiss = useDismissFromAnimeRail()
   const { mangaBakaId, seriesTitle, coveredTo } = item
@@ -201,7 +217,14 @@ function AnimeResumeCardMenuDropdown({ item, onClose }: { item: HomeAnimeResumeI
   }
 
   return (
-    <Menu opened onChange={(opened) => !opened && onClose()} withinPortal position="bottom-end" shadow="md">
+    <Menu
+      opened={opened}
+      onChange={(next) => !next && onClose()}
+      onExitTransitionEnd={onExited}
+      withinPortal
+      position="bottom-end"
+      shadow="md"
+    >
       <Menu.Target>
         <span
           className="reading-card-menu"
@@ -265,6 +288,7 @@ function AnimeResumePoster({ item, children }: { item: HomeAnimeResumeItem; chil
     <div className="cover-poster">
       {item.coverUrl ? (
         <img
+          {...fadeInImage}
           src={smallCoverUrl(item.coverUrl)}
           srcSet={coverSrcSet(item.coverUrl)}
           sizes={RAIL_CARD_SIZES}

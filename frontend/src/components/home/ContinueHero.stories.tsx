@@ -137,6 +137,8 @@ export const LastPagesOpen: Story = {
   parameters: { msw: lastPagesMsw },
   play: async ({ canvas, userEvent }) => {
     const pill = await canvas.findByRole('button', { name: 'Show last pages' })
+    // The pill holds its place while the pages are asked for, and unlocks when they arrive.
+    await waitFor(() => expect(pill).toBeEnabled())
     await userEvent.click(pill)
     await expect(await canvas.findByRole('link', { name: 'Open Ch. 132 at page 12' })).toHaveAttribute('href', '/read/1132?page=12')
     await expect(canvas.getByRole('button', { name: 'Hide last pages' })).toHaveAttribute('aria-expanded', 'true')

@@ -1249,7 +1249,8 @@ export default function ActivityPage() {
         queueQuery.isError ? (
           <LoadFailed query={queueQuery} />
         ) : (
-          <TableSkeleton columns={5} rows={4} />
+          // Two rows stand as tall as the empty state, so an idle queue does not pull History up.
+          <TableSkeleton columns={5} rows={2} />
         )
       ) : displayQueueRows.length === 0 ? (
         <EmptyState

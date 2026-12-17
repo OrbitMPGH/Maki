@@ -10,6 +10,7 @@ import type { ActivityStats } from '../../api/hooks'
 import { buildSlides } from './slides'
 import { AuthBandShapes } from '../../components/auth/AuthFrame'
 import { smallCoverUrl } from '../../lib/coverSrcSet'
+import { fadeInImage } from '../../lib/useImageReveal'
 
 const SLIDE_MS = DWELL.rewindSlide * 1000
 
@@ -316,7 +317,7 @@ function RewindStage({
             {mosaic.length > 0 ? (
               <div className="auth-band-shapes rewind-wall-covers">
                 {Array.from({ length: 60 }, (_, i) => (
-                  <img key={i} src={smallCoverUrl(mosaic[i % mosaic.length])} alt="" loading="lazy" decoding="async" />
+                  <img {...fadeInImage} key={i} src={smallCoverUrl(mosaic[i % mosaic.length])} alt="" loading="lazy" decoding="async" />
                 ))}
               </div>
             ) : (

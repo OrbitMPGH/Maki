@@ -32,7 +32,7 @@ function HiddenMenu() {
           <HiddenContentMenuItem onOpen={() => setOpen(true)} />
         </Menu.Dropdown>
       </Menu>
-      {open && <HiddenContentModal onClose={() => setOpen(false)} />}
+      {open && <HiddenContentModal opened onExited={() => {}} onClose={() => setOpen(false)} />}
     </>
   )
 }

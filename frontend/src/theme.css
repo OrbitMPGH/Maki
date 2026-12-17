@@ -2059,6 +2059,16 @@ a.series-title:hover,
 button.series-title:hover {
   color: var(--brand-fg);
 }
+@media (max-width: 47.9375em) {
+  .series-cell {
+    min-width: 0;
+    gap: 8px;
+  }
+  .series-cell .thumb {
+    --thumb-w: 28px;
+    --thumb-r: var(--mantine-radius-xs);
+  }
+}
 /* An announced release in a release outlook (components/releases). */
 .release-announced {
   color: var(--info);
@@ -3039,10 +3049,10 @@ img[data-fade] {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
   content-visibility: auto;
-  /* Poster height at the 150px item every surface but Discover uses (2/3 ratio) plus the gutters.
-     `auto` keeps the real measurement once a rail has been on screen; this is only the first
-     guess, so Discover's wider steps cost nothing more than a slightly stale one. */
-  contain-intrinsic-size: auto 251px;
+  /* Poster height at the 150px item every surface but Discover uses (2/3 ratio); the padding comes
+     on top of it. `auto` keeps the real measurement once a rail has been on screen; this is only the
+     first guess, so Discover's wider steps cost nothing more than a slightly stale one. */
+  contain-intrinsic-size: auto 225px;
 }
 .discover-rail-item {
   flex: 0 0 auto;
@@ -3532,6 +3542,10 @@ img[data-fade] {
   border-top: 1px solid var(--line-soft);
   border-radius: 0 0 var(--radius-overlay) var(--radius-overlay);
   background: color-mix(in srgb, var(--surface) 70%, var(--app-bg));
+}
+/* The first guess at the rail's height, as the page's rails make: a 132px card's poster. */
+.continue-tray .discover-rail {
+  contain-intrinsic-size: auto 198px;
 }
 .continue-tray .section-header {
   min-height: 22px;
@@ -6402,17 +6416,17 @@ button.tag-chip.site-chip:hover {
   visibility: hidden;
   transform: translateY(-8px);
   transition:
-    opacity 160ms ease,
-    transform 160ms ease,
-    visibility 0s linear 160ms;
+    opacity var(--dur-base) var(--ease),
+    transform var(--dur-base) var(--ease),
+    visibility 0s linear var(--dur-base);
 }
 .discover-bar[data-shown] {
   opacity: 1;
   visibility: visible;
   transform: none;
   transition:
-    opacity 160ms ease,
-    transform 160ms ease;
+    opacity var(--dur-base) var(--ease),
+    transform var(--dur-base) var(--ease);
 }
 :root[data-reduce-motion] .discover-bar,
 :root[data-reduce-motion] .discover-bar[data-shown] {

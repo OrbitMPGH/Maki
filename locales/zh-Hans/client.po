@@ -10769,6 +10769,7 @@ msgid "Couldn't load this rail"
 msgstr "无法加载此横栏"
 
 #: src/components/SectionErrorBoundary.tsx
+#: src/components/settings/AccountSection.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -33265,6 +33266,7 @@ msgstr ""
 #: src/components/library/libraryColumns.ts
 #: src/components/NotificationBell.tsx
 #: src/components/series/SeriesChapterMap.tsx
+#: src/pages/SeriesDetailPage.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
 msgid "Unread"

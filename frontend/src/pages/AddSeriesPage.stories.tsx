@@ -430,7 +430,8 @@ const detailFor = (id: number) => catalogueDetail(catalogue[id - 1])
 export const DensityHasItsOwnButton: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const density = await canvas.findByRole('button', { name: 'Density' })
-    const more = canvas.getAllByRole('button', { name: /^More (options|filter actions)$/ })
+    // The filter bar stays hidden until the saved filters are applied.
+    const more = await canvas.findAllByRole('button', { name: /^More (options|filter actions)$/ })
     await expect(more).toHaveLength(1)
     // Its own glyph too, not a second "..." that only its name tells apart.
     const glyph = (button: HTMLElement) => button.querySelector('svg path')?.getAttribute('d')

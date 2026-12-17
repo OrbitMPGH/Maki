@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { SimpleGrid, Skeleton, Stack, useMatches } from '@mantine/core'
 import { POSTER_COLS_BY_DENSITY, type ViewMode, type ViewPrefs } from './ui/viewPrefs'
 
@@ -19,11 +19,15 @@ export function PosterSkeletons({
   colsByDensity?: Record<ViewPrefs['density'], Record<string, number>>
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const columns = useMatches(colsByDensity[density])
+  // Read on the first render, not in an effect: the base breakpoint's count would paint first and
+  // the grid would then gain a row and a half.
+  const columns = useMatches(colsByDensity[density], { getInitialValueInEffect: false })
   const initialCount = Math.max(count, viewMode === 'list' ? 8 : columns * 3)
   const [visibleCount, setVisibleCount] = useState(initialCount)
 
-  useEffect(() => {
+  // Layout effect, measured once before the first paint, so the grid is the viewport's height from
+  // its first frame rather than growing a frame later.
+  useLayoutEffect(() => {
     const node = containerRef.current
     if (!node || typeof window === 'undefined') return
 
@@ -50,7 +54,7 @@ export function PosterSkeletons({
       raf = requestAnimationFrame(update)
     }
 
-    schedule()
+    update()
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
     observer?.observe(node)
     window.addEventListener('resize', schedule)
@@ -104,7 +108,7 @@ export function NextPageSkeleton({
   density: ViewPrefs['density']
   viewMode: ViewMode
 }) {
-  const columns = useMatches(POSTER_COLS_BY_DENSITY[density])
+  const columns = useMatches(POSTER_COLS_BY_DENSITY[density], { getInitialValueInEffect: false })
   if (viewMode === 'list') {
     const thumbSize = density === 'compact' ? 48 : density === 'comfortable' ? 72 : 56
     return (

@@ -9,6 +9,7 @@ import { plural } from '@lingui/core/macro'
 import { Rail } from '../ui/Rail'
 import { coverSrcSet, RAIL_CARD_SIZES } from '../../lib/coverSrcSet'
 import { ReadingCardMenu } from './ReadingCardMenu'
+import { fadeInImage } from '../../lib/useImageReveal'
 
 /**
  * Horizontal rail of "open this chapter" posters, for Home's Continue reading.
@@ -56,6 +57,7 @@ export const ReadingCard = memo(function ReadingCard({ item, note }: { item: Hom
       <div className="cover-poster" data-series-cover={item.seriesId}>
         {item.coverUrl ? (
           <img
+            {...fadeInImage}
             src={item.coverUrl}
             srcSet={coverSrcSet(item.coverUrl)}
             sizes={RAIL_CARD_SIZES}

@@ -1,9 +1,11 @@
+import { LazyOverlay } from '../components/LazyOverlay'
 import { SearchInput } from '../components/ui/SearchInput'
 import { errorText } from '../api/errorText'
 import { Fragment, Suspense, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { pruneSelection } from '../lib/pruneSelection'
 import { queueByChapter } from '../api/queuePatch'
 import { retryableLazy } from '../lib/retryableLazy'
+import { whenIdle } from '../lib/routePreload'
 import { reduceMotion } from '../lib/a11yPrefs'
 import { DUR, pacedMs } from '../lib/motion'
 import type { CSSProperties, FormEvent, ReactNode, RefObject } from 'react'
@@ -667,6 +669,8 @@ function SeriesDetailBody() {
     if (continueAt?.chapterId != null) warmReaderCredits(continueAt.chapterId)
   }, [continueAt?.chapterId])
   const { data: filesSummary } = useSeriesFilesSummary(seriesId, bundleReady)
+  // Fetched once the page settles, so a switch to Files does not leave a blank gap while it loads.
+  useEffect(() => (bundleReady ? whenIdle(LazySeriesFilesSection.preload) : undefined), [bundleReady])
   const setRead = useSetChapterRead(seriesId)
   // Only worth asking once there is an anime to have finished, and only meaningful with read
   // tracking on: the callout's own "Read ch. N" action needs somewhere to record progress.
@@ -2387,8 +2391,9 @@ function SeriesDetailBody() {
             ? [{ value: 'delisted', label: t`Delisted (${delistedFilterCount})` }]
             : []),
         { value: 'downloaded', label: t`Downloaded (${downloadedFilterCount})` },
+        // Read state comes from its own query; until it lands every chapter would count as unread.
         ...(canFilterUnread
-            ? [{ value: 'unread', label: t`Unread (${unreadFilterCount})` }]
+            ? [{ value: 'unread', label: progressRows ? t`Unread (${unreadFilterCount})` : t`Unread` }]
             : []),
         // Without a special to hide, "Main" is "All" under a second name.
         ...(hasSpecials ? [{ value: 'main', label: t`Main (${mainFilterCount})` }] : []),
@@ -3270,7 +3275,7 @@ function SeriesDetailBody() {
                   <Trans>Chapters</Trans>
                   <span className="series-tab-count tnum">{series.knownChapterCount}</span>
                 </Tabs.Tab>
-                <Tabs.Tab value="files">
+                <Tabs.Tab value="files" onPointerEnter={LazySeriesFilesSection.preload} onFocus={LazySeriesFilesSection.preload}>
                   <Trans>Files</Trans>
                   <span className="series-tab-count tnum">{filesSummary ? filesSummary.count : "?"}</span>
                 </Tabs.Tab>
@@ -3701,9 +3706,10 @@ function SeriesDetailBody() {
           </Stack>
         </Tabs.Panel>
 
-        {downloadAllConfirmOpen && (
+        <LazyOverlay open={downloadAllConfirmOpen}>{(committed, onExited) => (
         <Modal
-            opened
+            opened={committed && downloadAllConfirmOpen}
+            onExitTransitionEnd={onExited}
             onClose={() => setDownloadAllConfirmOpen(false)}
             title={
               <ModalHeading
@@ -3739,11 +3745,12 @@ function SeriesDetailBody() {
             </ModalFooter>
           </Stack>
         </Modal>
-        )}
+        )}</LazyOverlay>
 
-        {nextCountOpen && (
+        <LazyOverlay open={nextCountOpen}>{(committed, onExited) => (
         <Modal
-            opened
+            opened={committed && nextCountOpen}
+            onExitTransitionEnd={onExited}
             onClose={() => setNextCountOpen(false)}
             title={<ModalHeading title={t`Download next chapters`} />}
         >
@@ -3775,7 +3782,7 @@ function SeriesDetailBody() {
             </ModalFooter>
           </Stack>
         </Modal>
-        )}
+        )}</LazyOverlay>
 
         {releaseModalOpen && (
           <Suspense fallback={null}>
@@ -3798,9 +3805,10 @@ function SeriesDetailBody() {
           </Suspense>
         )}
 
-        {comicInfoModalOpen && (
+        <LazyOverlay open={comicInfoModalOpen}>{(committed, onExited) => (
           <Modal
-            opened
+            opened={committed && comicInfoModalOpen}
+            onExitTransitionEnd={onExited}
             onClose={() => {
               if (!updateComicInfo.isPending) setComicInfoModalOpen(false)
             }}
@@ -3862,7 +3870,7 @@ function SeriesDetailBody() {
               </Button>
             </ModalFooter>
           </Modal>
-        )}
+        )}</LazyOverlay>
 
         {metadataHistoryOpen && (
           <Suspense fallback={null}>
@@ -3908,9 +3916,10 @@ function SeriesDetailBody() {
           </Suspense>
         )}
 
-        {moveModalOpen && (
+        <LazyOverlay open={moveModalOpen}>{(committed, onExited) => (
         <Modal
-            opened
+            opened={committed && moveModalOpen}
+            onExitTransitionEnd={onExited}
             onClose={() => setMoveModalOpen(false)}
             title={
               <ModalHeading
@@ -3974,7 +3983,7 @@ function SeriesDetailBody() {
             </ModalFooter>
           </Stack>
         </Modal>
-        )}
+        )}</LazyOverlay>
 
 
         <Tabs.Panel value="chapters">
@@ -4019,12 +4028,20 @@ function SeriesDetailBody() {
                       )
                     )}
                 />
+                {/* The counts line and filter row hold their place while the chapters load, so the
+                    notes and table below do not drop when they land. */}
+                {!chapters && !chaptersFailed && (series?.knownChapterCount ?? 0) > 0 && (
+                    <>
+                      <Skeleton h={12} w={160} my={5} aria-hidden />
+                      <Skeleton h={30} w={640} maw="100%" radius="sm" aria-hidden />
+                    </>
+                )}
                 {chapters && (
                     <Text component="div" size="sm" c="var(--ink-3)" className="tnum">
                       <MetaList
                           items={[
                             <Trans key="have">{chaptersHave}/{chaptersCounted} downloaded</Trans>,
-                            readTracking && progress.have > 0 && <Trans key="read">{readInTotal} read</Trans>,
+                            readTracking && progress.have > 0 && progressRows && <Trans key="read">{readInTotal} read</Trans>,
                           ]}
                       />
                     </Text>
@@ -4815,9 +4832,10 @@ function SeriesDetailBody() {
           </Suspense>
         )}
 
-        {requestModalOpen && (
+        <LazyOverlay open={requestModalOpen}>{(committed, onExited) => (
         <Modal
-            opened
+            opened={committed && requestModalOpen}
+            onExitTransitionEnd={onExited}
             onClose={() => setRequestModalOpen(false)}
             title={<ModalHeading title={t`Request chapters of ${seriesTitle}`} />}
         >
@@ -4850,7 +4868,7 @@ function SeriesDetailBody() {
               }
           />
         </Modal>
-        )}
+        )}</LazyOverlay>
 
         {/* Keyed on the chapter so each open starts a fresh comparison rather than reusing the
             previous chapter's panels. */}

@@ -206,6 +206,28 @@ export const FilesDuplicateSelection: Story = {
   },
 }
 
+/** Switching filters while the next page is still loading keeps old rows for layout but disables selection and mutations. */
+export const FilesPlaceholderDisablesActions: Story = {
+  parameters: {
+    ...tab('files'),
+    msw: [
+      http.get(api('/health/files'), ({ request }) => {
+        if (new URL(request.url).searchParams.get('kind') === 'missing') return neverResolve()
+        return undefined
+      }),
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    const selectAll = await canvas.findByRole('checkbox', { name: 'Select every file on this page' })
+    await waitFor(() => expect(selectAll).toBeEnabled())
+    await filterBy(canvas, (el) => userEvent.click(el), 'Missing')
+    await waitFor(() => expect(selectAll).toBeDisabled())
+    for (const checkbox of canvas.getAllByRole('checkbox')) {
+      await expect(checkbox).toBeDisabled()
+    }
+  },
+}
+
 /** Opened from the kept copy: the spare goes in two clicks, and the bigger actions wait behind a toggle. */
 export const ReviewKeptDuplicate: Story = {
   parameters: { ...tab('files'), msw: [fileDetail(keptDuplicateDetail)] },

@@ -8,6 +8,7 @@ import type { TasteShelfPick } from '../../../api/hooks'
 import { Panel } from '../../../components/ui/Panel'
 import { formatNumber } from '../../../format'
 import { coverSrcSet, smallCoverUrl } from '../../../lib/coverSrcSet'
+import { fadeInImage } from '../../../lib/useImageReveal'
 
 /** The library card's poster, scrim and title, as the theme stage draws its own series. The lead
  *  drops the title, since its heading sits beside it. */
@@ -16,7 +17,7 @@ function ShelfCover({ pick, titled = true }: { pick: TasteShelfPick; titled?: bo
     <Link to={`/series/${pick.seriesId}`} className="cover-card" aria-label={titled ? undefined : pick.title}>
       <div className="cover-poster">
         {pick.coverUrl ? (
-          <img src={smallCoverUrl(pick.coverUrl)} srcSet={coverSrcSet(pick.coverUrl)} sizes="180px" alt="" loading="lazy" decoding="async" />
+          <img {...fadeInImage} src={smallCoverUrl(pick.coverUrl)} srcSet={coverSrcSet(pick.coverUrl)} sizes="180px" alt="" loading="lazy" decoding="async" />
         ) : (
           <div className="cover-placeholder" aria-hidden>
             {titled && pick.title}

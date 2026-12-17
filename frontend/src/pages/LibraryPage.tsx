@@ -3,7 +3,8 @@ import { SearchInput } from '../components/ui/SearchInput'
 import { errorText } from '../api/errorText'
 import { type FormEvent, Fragment, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { retryableLazy } from '../lib/retryableLazy'
-import { LazyBoundary } from '../components/LazyOverlay'
+import { LazyBoundary, LazyOverlay } from '../components/LazyOverlay'
+import { useKeptValue } from '../lib/useKeptValue'
 import { SectionErrorBoundary } from '../components/SectionErrorBoundary'
 import { hasPageState, usePageState } from '../lib/pageState'
 import { paramsToSpec, specToParams, VIEW_PARAM, viewFromParams } from '../lib/libraryUrl'
@@ -848,6 +849,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const [replaceComicInfoTitles, setReplaceComicInfoTitles] = useState(false)
   const [readStateModalOpen, setReadStateModalOpen] = useState(false)
   const [settingModal, setSettingModal] = useState<BulkSetting | null>(null)
+  const shownSetting = useKeptValue(settingModal)
   const [settingValue, setSettingValue] = useState('')
   const incognitoOptions = useIncognitoOptions()
   const [archiveModalOpen, setArchiveModalOpen] = useState(false)
@@ -2947,9 +2949,10 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         </Suspense>
       )}
 
-      {saveFilterOpen && (
+      <LazyOverlay open={saveFilterOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && saveFilterOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setSaveFilterOpen(false)}
         size={MODAL_SIZE.default}
         title={
@@ -3004,10 +3007,10 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </ModalFooter>
         </Stack>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {renameTarget != null && (
-      <Modal opened onClose={() => setRenameTarget(null)} size={MODAL_SIZE.narrow} title={<ModalHeading title={t`Rename saved filter`} />}>
+      <LazyOverlay open={renameTarget != null}>{(committed, onExited) => (
+      <Modal opened={committed && (renameTarget != null)} onExitTransitionEnd={onExited} onClose={() => setRenameTarget(null)} size={MODAL_SIZE.narrow} title={<ModalHeading title={t`Rename saved filter`} />}>
         <Stack
           component="form"
           gap="md"
@@ -3044,11 +3047,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </ModalFooter>
         </Stack>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {tagModalOpen && (
+      <LazyOverlay open={tagModalOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && tagModalOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setTagModalOpen(false)}
         size={MODAL_SIZE.default}
         title={
@@ -3111,11 +3115,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </ModalFooter>
         </Stack>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {autoMatchModalOpen && (
+      <LazyOverlay open={autoMatchModalOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && autoMatchModalOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setAutoMatchModalOpen(false)}
         size={MODAL_SIZE.narrow}
         title={
@@ -3155,11 +3160,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {renameModalOpen && (
+      <LazyOverlay open={renameModalOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && renameModalOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setRenameModalOpen(false)}
         size={MODAL_SIZE.narrow}
         title={
@@ -3192,11 +3198,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {comicInfoModalOpen && (
+      <LazyOverlay open={comicInfoModalOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && comicInfoModalOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setComicInfoModalOpen(false)}
         size={MODAL_SIZE.narrow}
         title={
@@ -3255,11 +3262,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {readStateModalOpen && (
+      <LazyOverlay open={readStateModalOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && readStateModalOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setReadStateModalOpen(false)}
         size={MODAL_SIZE.narrow}
         title={
@@ -3289,19 +3297,20 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {settingModal != null && (
+      <LazyOverlay open={settingModal != null}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && (settingModal != null)}
+        onExitTransitionEnd={onExited}
         onClose={() => setSettingModal(null)}
         size={MODAL_SIZE.default}
         title={
-          settingModal ? (
+          shownSetting ? (
             <ModalHeading
-              title={settingTitles[settingModal]}
+              title={settingTitles[shownSetting]}
               description={
-                settingModal === 'Page conversion' ? <Trans>Files already converted stay as they are.</Trans> : undefined
+                shownSetting === 'Page conversion' ? <Trans>Files already converted stay as they are.</Trans> : undefined
               }
             />
           ) : undefined
@@ -3310,12 +3319,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         <Radio.Group
           value={settingValue}
           onChange={setSettingValue}
-          aria-label={settingModal ? _(BULK_ACTION_LABELS[settingModal]) : undefined}
+          aria-label={shownSetting ? _(BULK_ACTION_LABELS[shownSetting]) : undefined}
           mb="lg"
         >
           <Stack gap="sm">
-            {settingModal &&
-              settingOptions[settingModal].map((o) => (
+            {shownSetting &&
+              settingOptions[shownSetting].map((o) => (
                 <Radio key={o.value} value={o.value} label={o.label} description={o.hint} />
               ))}
           </Stack>
@@ -3344,7 +3353,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
       {deleteModalOpen && (
         <Suspense fallback={null}>
@@ -3446,9 +3455,10 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         </Suspense>
       )}
 
-      {monitorModalOpen && (
+      <LazyOverlay open={monitorModalOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && monitorModalOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setMonitorModalOpen(false)}
         size={MODAL_SIZE.default}
         title={
@@ -3494,11 +3504,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {profileModalOpen && (
+      <LazyOverlay open={profileModalOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && profileModalOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setProfileModalOpen(false)}
         size={MODAL_SIZE.default}
         title={
@@ -3565,11 +3576,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {readingStatusModalOpen && (
+      <LazyOverlay open={readingStatusModalOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && readingStatusModalOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setReadingStatusModalOpen(false)}
         size={MODAL_SIZE.default}
         title={
@@ -3623,11 +3635,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {notifyModalOpen && (
+      <LazyOverlay open={notifyModalOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && notifyModalOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setNotifyModalOpen(false)}
         size={MODAL_SIZE.default}
         title={
@@ -3683,11 +3696,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {moveModalOpen && (
+      <LazyOverlay open={moveModalOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && moveModalOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setMoveModalOpen(false)}
         size={MODAL_SIZE.default}
         title={
@@ -3745,7 +3759,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </ModalFooter>
         </Stack>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
       {isLoading &&
         (shownView === 'table' ? (

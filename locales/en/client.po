@@ -9029,6 +9029,7 @@ msgid "Couldn't load this rail"
 msgstr "Couldn't load this rail"
 
 #: src/components/SectionErrorBoundary.tsx
+#: src/components/settings/AccountSection.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
 msgid "Couldn't load this section"
@@ -27566,6 +27567,7 @@ msgstr "unread"
 #: src/components/library/libraryColumns.ts
 #: src/components/NotificationBell.tsx
 #: src/components/series/SeriesChapterMap.tsx
+#: src/pages/SeriesDetailPage.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 msgid "Unread"
 msgstr "Unread"

@@ -36,6 +36,7 @@ import { formatFixedDecimal } from '../format'
 import { levelOf, liveRules, TermFilters, TermPageNest, TierDot, useLevelLabels } from './CatalogueRules'
 import { CreditPicker } from './CreditPicker'
 import { HiddenContentMenuItem, HiddenContentModal } from './DiscoverPresets'
+import { LazyOverlay } from './LazyOverlay'
 import { MinRatingSlider } from './MinRatingSlider'
 import { DrillBack, DrillRow, useDrillPages } from './ui/DrillPanel'
 import { DrillPanes } from './ui/DrillPanes'
@@ -84,6 +85,7 @@ export function CatalogueFilterBar({
   savingDefault = false,
   menu = true,
   onOpenChange,
+  pending = false,
 }: {
   slots: FilterSlot[]
   isCustomized: boolean
@@ -99,6 +101,8 @@ export function CatalogueFilterBar({
   menu?: boolean
   /** Reports an editor opening and closing, for a dialog that has to hold its own Escape meanwhile. */
   onOpenChange?: (opened: boolean) => void
+  /** Saved filters not seeded yet: the bar keeps its place but shows nothing, not empty chips. */
+  pending?: boolean
 }) {
   const { t } = useLingui()
   const [hiddenOpen, setHiddenOpen] = useState(false)
@@ -169,7 +173,11 @@ export function CatalogueFilterBar({
   )
 
   return (
-    <div className="filter-bar" data-no-count={count == null || undefined}>
+    <div
+      className="filter-bar"
+      data-no-count={count == null || undefined}
+      style={pending ? { visibility: 'hidden' } : undefined}
+    >
       <div
         ref={rowCallbackRef}
         className="filter-bar-row"
@@ -218,7 +226,11 @@ export function CatalogueFilterBar({
           </Menu>
         )}
       </div>
-      {hiddenOpen && <HiddenContentModal onClose={() => setHiddenOpen(false)} />}
+      <LazyOverlay open={hiddenOpen}>
+        {(committed, onExited) => (
+          <HiddenContentModal opened={committed && hiddenOpen} onExited={onExited} onClose={() => setHiddenOpen(false)} />
+        )}
+      </LazyOverlay>
     </div>
   )
 }
