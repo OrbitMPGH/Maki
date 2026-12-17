@@ -517,6 +517,8 @@ public sealed class VectorIndex(
 
     public bool TryGetGenreId(string name, out int id) => vocabularies.Genres.TryGetValue(name, out id);
 
+    public bool TryGetTypeId(string name, out byte id) => vocabularies.Types.TryGetValue(name, out id);
+
     public bool TryGetAuthorId(string name, out int id) => vocabularies.Authors.TryGetValue(name, out id);
 
     /// <summary>

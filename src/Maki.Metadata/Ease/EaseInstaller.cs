@@ -18,6 +18,12 @@ public record EaseManifest
 {
     [JsonPropertyName("schemaVersion")] public int SchemaVersion { get; init; }
 
+    [JsonPropertyName("formatVersion")] public int? FormatVersion { get; init; }
+
+    [JsonPropertyName("bundleVersion")] public string? BundleVersion { get; init; }
+
+    [JsonPropertyName("reserveSpec")] public string? ReserveSpec { get; init; }
+
     [JsonPropertyName("weightCount")] public long WeightCount { get; init; }
 
     [JsonPropertyName("itemCount")] public long ItemCount { get; init; }
@@ -65,6 +71,8 @@ public class EaseInstaller(
 
     /// <summary>The schema this build reads. A newer artifact is refused rather than half-read.</summary>
     public const int SupportedSchemaVersion = 1;
+
+    public const int SupportedFormatVersion = 1;
 
     /// <summary>A moving tag, so the manifest URL stays the same across republishes.</summary>
     public const string ReleaseTag = "ease-table-latest";
@@ -118,11 +126,12 @@ public class EaseInstaller(
             return new EaseResult(false, "install.ease.manifestMalformed");
         }
 
-        if (manifest.SchemaVersion > SupportedSchemaVersion)
+        if (manifest.SchemaVersion > SupportedSchemaVersion
+            || ArtifactChecks.IsManifestFormatNewer(manifest.FormatVersion, SupportedFormatVersion))
         {
             logger.LogInformation(
-                "Ignoring the published also-finished table: schema {Theirs}, this build reads {Ours}",
-                manifest.SchemaVersion, SupportedSchemaVersion);
+                "Ignoring the published also-finished table: schema {Theirs}/format {FormatTheirs}, this build reads {Ours}/{FormatOurs}",
+                manifest.SchemaVersion, manifest.FormatVersion ?? 1, SupportedSchemaVersion, SupportedFormatVersion);
             return new EaseResult(false, "install.ease.schemaNewer");
         }
 
@@ -133,11 +142,11 @@ public class EaseInstaller(
 
         // From the manifest too, so an evaluation build is not even downloaded. ValidateStaged is
         // the check that protects an install, since a manifest can say anything.
-        if (IsFoldLimited(manifest.TrainingFold))
+        if (IsFoldLimited(manifest.TrainingFold) || ArtifactChecks.IsManifestReserveLimited(manifest.ReserveSpec))
         {
             logger.LogWarning(
-                "Refusing the published also-finished table: trained on folds '{Folds}', not the whole population",
-                manifest.TrainingFold);
+                "Refusing the published also-finished table: trained on folds '{Folds}' (reserve '{Reserve}'), not the whole population",
+                manifest.TrainingFold, manifest.ReserveSpec ?? "none");
             return new EaseResult(false, "install.ease.evaluationBuild");
         }
 
@@ -238,6 +247,8 @@ public class EaseInstaller(
 
         ArtifactChecks.RefusePerUserTables(conn, "builder's");
         ArtifactChecks.RequireIntegrity(conn, "table");
+        ArtifactChecks.RequireCompatibleFormat(conn, SupportedFormatVersion, "EASE table");
+        ArtifactChecks.RefuseReservedBuild(conn, "EASE table");
 
         using (var shape = conn.CreateCommand())
         {

@@ -38,8 +38,9 @@ _spec = importlib.util.spec_from_file_location("judge_pairs", Path(__file__).wit
 pairs = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(pairs)
 
-RUBRIC_VERSION = "page-ab-v1"
-DEFAULT_DEPTH = 15
+RUBRIC_VERSION = "page-ab-v2"
+DEFAULT_DEPTH = 30
+DEFAULT_FORBID_FAMILY = "qwen"
 
 RUBRIC = """You are comparing two candidate recommendation pages (Page A and Page B) for a manga, manhwa and manhua reading app.
 
@@ -159,7 +160,19 @@ def page_hash(ids: list[int]) -> str:
     return hashlib.sha256(",".join(str(i) for i in ids).encode()).hexdigest()[:16]
 
 
-def compact_card(rank: int, card: dict) -> str:
+def check_cross_family(model: str, forbid_family: str | None, allow_same_family: bool = False) -> None:
+    """Prevent self-judging when the judge belongs to the same model family that wrote the feel profiles."""
+    if allow_same_family or not forbid_family:
+        return
+    needle = forbid_family.strip().lower()
+    if needle and needle in (model or "").lower():
+        raise ValueError(
+            f"refusing judge model '{model}': matches forbidden profile-writer family '{forbid_family}'. "
+            "Use a cross-family judge (e.g. Gemma 4 or Claude Opus) or pass --allow-same-family explicitly."
+        )
+
+
+def compact_card(rank: int, card: dict, concise: bool = False) -> str:
     meta = [card["type"]]
     if card["origin"]:
         meta[0] += f" ({card['origin']})"
@@ -167,9 +180,10 @@ def compact_card(rank: int, card: dict) -> str:
         meta.append(str(card["year"]))
     if card["rating"] and card["rating"] != "safe":
         meta.append(card["rating"])
-    genres = ", ".join(card["genres"][:5]) or "none"
-    tags = ", ".join(card["central"][:8])
-    syn = pairs.clean_synopsis(card["synopsis"], limit=190) if card["synopsis"] else ""
+    genres = ", ".join(card["genres"][: (4 if concise else 5)]) or "none"
+    tags = ", ".join(card["central"][: (5 if concise else 8)])
+    syn_limit = 80 if concise else 190
+    syn = pairs.clean_synopsis(card["synopsis"], limit=syn_limit) if card["synopsis"] else ""
     parts = [f"{rank}. {card['title']} [{', '.join(meta)}] | Genres: {genres}"]
     if tags:
         parts.append(f"Tags: {tags}")
@@ -178,11 +192,17 @@ def compact_card(rank: int, card: dict) -> str:
     return " | ".join(parts)
 
 
-def render_shelf(shelf: dict, cards: dict[int, dict]) -> str:
-    lines = [f"Shelf summary: {shelf['label']} ({len(shelf['seeds'])} series)"]
-    for st in shelf["strands"]:
+def render_shelf(shelf: dict, cards: dict[int, dict], show_label: bool = False) -> str:
+    if show_label:
+        lines = [f"Shelf summary: {shelf['label']} ({len(shelf['seeds'])} series)"]
+    else:
+        lines = [f"Reader shelf ({len(shelf['seeds'])} series)"]
+    for idx, st in enumerate(shelf["strands"], 1):
         pct = round(st["share"] * 100)
-        lines.append(f"\nStrand: {st['name']} ({st['count']} series, {pct}% of shelf)")
+        if show_label:
+            lines.append(f"\nStrand: {st['name']} ({st['count']} series, {pct}% of shelf)")
+        else:
+            lines.append(f"\nTaste group {idx} ({st['count']} series, {pct}% of shelf)")
         # Show up to 6 representative titles per strand (all of them for small minority strands)
         shown = [cards[sid] for sid in st["seed_ids"][:6] if sid in cards]
         for c in shown:
@@ -196,11 +216,17 @@ def render_shelf(shelf: dict, cards: dict[int, dict]) -> str:
     return "\n".join(lines)
 
 
-def render_prompt(shelf: dict, page_a: list[int], page_b: list[int], cards: dict[int, dict]) -> str:
-    a_lines = "\n".join(compact_card(i, cards[cid]) for i, cid in enumerate(page_a, 1) if cid in cards)
-    b_lines = "\n".join(compact_card(i, cards[cid]) for i, cid in enumerate(page_b, 1) if cid in cards)
+def render_prompt(
+    shelf: dict,
+    page_a: list[int],
+    page_b: list[int],
+    cards: dict[int, dict],
+    show_label: bool = False,
+) -> str:
+    a_lines = "\n".join(compact_card(i, cards[cid], concise=i > 15) for i, cid in enumerate(page_a, 1) if cid in cards)
+    b_lines = "\n".join(compact_card(i, cards[cid], concise=i > 15) for i, cid in enumerate(page_b, 1) if cid in cards)
     return (
-        f"<shelf>\n{render_shelf(shelf, cards)}\n</shelf>\n\n"
+        f"<shelf>\n{render_shelf(shelf, cards, show_label=show_label)}\n</shelf>\n\n"
         f"<page_a>\n{a_lines}\n</page_a>\n\n"
         f"<page_b>\n{b_lines}\n</page_b>"
     )
@@ -242,12 +268,72 @@ def load_needed_cards(tasks):
     return pairs.load_cards(ids)
 
 
-def store_message(conn, shelf_id: str, ha: str, hb: str, judge: str, depth: int, message) -> str:
+def rubric_id(show_label: bool) -> str:
+    return f"{RUBRIC_VERSION}+label" if show_label else RUBRIC_VERSION
+
+
+def resolve_openai_compat_auth(base_url: str, api_key_env: str | None = None) -> str | None:
+    """Resolve an optional Bearer token for an OpenAI-compatible endpoint without leaking OPENAI_API_KEY.
+
+    - Never reads OPENAI_API_KEY automatically.
+    - Loopback endpoints default to unauthenticated (None) unless --openai-api-key-env is set
+      (or JUDGE_OPENAI_API_KEY is present in the environment).
+    - Non-loopback endpoints require an explicit --openai-api-key-env to send credentials, and
+      refuse to transmit credentials over plaintext HTTP.
+    """
+    from urllib.parse import urlparse
+
+    parsed = urlparse(base_url)
+    host = (parsed.hostname or "").lower()
+    is_loopback = host in ("localhost", "127.0.0.1", "::1")
+
+    if api_key_env is not None:
+        key = os.environ.get(api_key_env, "").strip()
+        if not key:
+            raise ValueError(f"--openai-api-key-env '{api_key_env}' is not set or empty")
+        if not is_loopback and parsed.scheme.lower() != "https":
+            raise ValueError(
+                f"refusing to send credentials from '{api_key_env}' over non-HTTPS remote URL '{base_url}'"
+            )
+        return key
+
+    if is_loopback:
+        local_key = os.environ.get("JUDGE_OPENAI_API_KEY", "").strip()
+        return local_key or None
+
+    return None
+
+
+def validate_judge_payload(d: dict) -> tuple[list[int], str, str] | None:
+    """Validate structured page A/B judgement JSON across Anthropic and OpenAI-compatible paths."""
+    if not isinstance(d, dict):
+        return None
+    try:
+        vals = []
+        for k in ("fit_a", "fit_b", "coverage_a", "coverage_b", "variety_a", "variety_b"):
+            raw = d[k]
+            if isinstance(raw, bool) or not isinstance(raw, int):
+                return None
+            if not (0 <= raw <= 3):
+                return None
+            vals.append(raw)
+        winner = d["winner"]
+        if not isinstance(winner, str) or winner not in ("A", "B", "tie"):
+            return None
+        reason = str(d.get("reason", ""))[:400]
+        return vals, winner, reason
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def store_message(
+    conn, shelf_id: str, ha: str, hb: str, judge: str, depth: int, message, rubric: str = RUBRIC_VERSION
+) -> str:
     usage = (message.usage.input_tokens, message.usage.output_tokens)
     if message.stop_reason == "refusal":
         conn.execute(
             "INSERT OR REPLACE INTO page_comparison VALUES (?,?,?,?,?,?,NULL,NULL,NULL,NULL,NULL,NULL,NULL,?,?,?,?,?)",
-            (shelf_id, ha, hb, judge, RUBRIC_VERSION, depth, "refused", "refused", *usage, pairs.now()),
+            (shelf_id, ha, hb, judge, rubric, depth, "refused", "refused", *usage, pairs.now()),
         )
         return "refused"
     if message.stop_reason != "end_turn":
@@ -255,28 +341,28 @@ def store_message(conn, shelf_id: str, ha: str, hb: str, judge: str, depth: int,
     text = next((block.text for block in message.content if block.type == "text"), None)
     try:
         d = json.loads(text or "")
-        vals = [int(d[k]) for k in ("fit_a", "fit_b", "coverage_a", "coverage_b", "variety_a", "variety_b")]
-        winner = str(d["winner"])
-        if winner not in ("A", "B", "tie") or any(not (0 <= v <= 3) for v in vals):
-            return "retry"
-    except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+    except json.JSONDecodeError:
         return "retry"
+    validated = validate_judge_payload(d)
+    if validated is None:
+        return "retry"
+    vals, winner, reason = validated
     conn.execute(
         "INSERT OR REPLACE INTO page_comparison VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
-            shelf_id, ha, hb, judge, RUBRIC_VERSION, depth,
-            *vals, winner, str(d.get("reason", ""))[:400], "ok", *usage, pairs.now(),
+            shelf_id, ha, hb, judge, rubric, depth,
+            *vals, winner, reason, "ok", *usage, pairs.now(),
         ),
     )
     return "ok"
 
 
-def pending_tasks(conn, tasks, judge: str, depth: int):
+def pending_tasks(conn, tasks, judge: str, depth: int, rubric: str = RUBRIC_VERSION):
     done = {
         (r[0], r[1], r[2])
         for r in conn.execute(
             "SELECT shelf_id, page_a_hash, page_b_hash FROM page_comparison WHERE judge = ? AND rubric = ? AND depth = ? AND status = 'ok'",
-            (judge, RUBRIC_VERSION, depth),
+            (judge, rubric, depth),
         )
     }
     return [t for t in tasks if (t[0]["id"], t[3], t[4]) not in done]
@@ -286,18 +372,20 @@ def cmd_estimate(args) -> int:
     conn = open_store()
     shelves = load_shelves(Path(args.shelves))
     pa, pb = load_pages(Path(args.a)), load_pages(Path(args.b))
+    show_label = getattr(args, "show_label", False)
+    rubric = rubric_id(show_label)
     judge = f"{args.model}/{args.effort}"
     all_tasks = build_tasks(shelves, pa, pb, args.depth)
-    todo = pending_tasks(conn, all_tasks, judge, args.depth)
+    todo = pending_tasks(conn, all_tasks, judge, args.depth, rubric)
     if not todo:
-        print(f"all {len(all_tasks)} swapped page comparisons are already cached for {judge}")
+        print(f"all {len(all_tasks)} swapped page comparisons are already cached for {judge} ({rubric})")
         return 0
     cards = load_needed_cards(todo)
-    chars = sum(len(render_prompt(sh, a, b, cards)) for sh, a, b, _, _ in todo) / len(todo)
+    chars = sum(len(render_prompt(sh, a, b, cards, show_label=show_label)) for sh, a, b, _, _ in todo) / len(todo)
     # Measured on Opus 5.5: compact catalogue cards tokenize near ~2.6 chars/token, output ~125 tokens.
     tokens_in = chars / 2.6 + len(RUBRIC) / 3.5
     tokens_out = 150
-    print(f"rubric          : {RUBRIC_VERSION} (depth {args.depth})")
+    print(f"rubric          : {rubric} (depth {args.depth})")
     print(f"total swapped   : {len(all_tasks)} ({len(all_tasks) // 2} non-identical shelves x 2 orders)")
     print(f"waiting to send : {len(todo)}")
     print(f"per request     : about {tokens_in:.0f} input tokens, {tokens_out} output assumed")
@@ -319,38 +407,116 @@ def cmd_show(args) -> int:
     cards = pairs.load_cards(set(sh["seeds"]) | set(pa) | set(pb))
     print(RUBRIC)
     print()
-    print(render_prompt(sh, pa, pb, cards))
+    print(render_prompt(sh, pa, pb, cards, show_label=getattr(args, "show_label", False)))
     return 0
 
 
+def _openai_compat_opener():
+    """Return an opener that refuses all HTTP redirects so Authorization headers never follow a redirect."""
+    import urllib.request
+
+    class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            raise ValueError(
+                f"refusing HTTP {code} redirect to '{newurl}' on OpenAI-compatible judge endpoint"
+            )
+
+    return urllib.request.build_opener(_NoRedirectHandler())
+
+
+def _call_openai_compat(base_url: str, model: str, prompt: str, api_key: str | None) -> tuple[dict, int, int]:
+    import urllib.request
+
+    url = base_url.rstrip("/") + "/chat/completions"
+    payload = {
+        "model": model,
+        "temperature": 0.0,
+        "response_format": {"type": "json_schema", "json_schema": {"name": "page_ab", "schema": SCHEMA, "strict": True}},
+        "messages": [
+            {"role": "system", "content": RUBRIC},
+            {"role": "user", "content": prompt},
+        ],
+    }
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    opener = _openai_compat_opener()
+    with opener.open(req, timeout=180) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    content = data["choices"][0]["message"]["content"]
+    usage = data.get("usage") or {}
+    return json.loads(content), int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)
+
+
 def cmd_run(args) -> int:
-    import anthropic
-    from anthropic.types.message_create_params import MessageCreateParamsNonStreaming
-    from anthropic.types.messages.batch_create_params import Request
+    try:
+        check_cross_family(args.model, args.forbid_family, args.allow_same_family)
+    except ValueError as exc:
+        sys.exit(f"error: {exc}")
 
     conn = open_store()
     shelves = load_shelves(Path(args.shelves))
     pa, pb = load_pages(Path(args.a)), load_pages(Path(args.b))
+    show_label = getattr(args, "show_label", False)
+    rubric = rubric_id(show_label)
     judge = f"{args.model}/{args.effort}"
     all_tasks = build_tasks(shelves, pa, pb, args.depth)
-    todo = pending_tasks(conn, all_tasks, judge, args.depth)
+    todo = pending_tasks(conn, all_tasks, judge, args.depth, rubric)
     if args.limit:
         todo = todo[:args.limit]
     if not todo:
-        print(f"nothing to judge for {judge}")
+        print(f"nothing to judge for {judge} ({rubric})")
         return 0
     cards = load_needed_cards(todo)
+
+    if args.openai_base_url:
+        try:
+            api_key = resolve_openai_compat_auth(args.openai_base_url, getattr(args, "openai_api_key_env", None))
+        except ValueError as exc:
+            sys.exit(f"error: {exc}")
+        print(f"judge : {judge} via {args.openai_base_url}, rubric {rubric}, depth {args.depth}")
+        print(f"tasks : {len(todo)} (OpenAI-compatible sync, auth={'bearer' if api_key else 'none'})")
+        for i, (sh, a, b, ha, hb) in enumerate(todo, 1):
+            prompt = render_prompt(sh, a, b, cards, show_label=show_label)
+            parsed, tin, tout = _call_openai_compat(args.openai_base_url, args.model, prompt, api_key)
+            validated = validate_judge_payload(parsed)
+            if validated is None:
+                print(f"  [{i}/{len(todo)}] {sh['id']} -> INVALID payload (not cached as ok): {parsed!r}")
+                continue
+            vals, winner, reason = validated
+            conn.execute(
+                "INSERT OR REPLACE INTO page_comparison VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    sh["id"], ha, hb, judge, rubric, args.depth,
+                    *vals, winner, reason,
+                    "ok", tin, tout, pairs.now(),
+                ),
+            )
+            conn.commit()
+            print(f"  [{i}/{len(todo)}] {sh['id']} -> {winner}")
+        return 0
+
+    import anthropic
+    from anthropic.types.message_create_params import MessageCreateParamsNonStreaming
+    from anthropic.types.messages.batch_create_params import Request
+
     client = anthropic.Anthropic()
-    print(f"judge : {judge}, rubric {RUBRIC_VERSION}, depth {args.depth}")
+    print(f"judge : {judge}, rubric {rubric}, depth {args.depth}")
     print(f"tasks : {len(todo)} ({'sync' if args.sync else 'Message Batches, half price'})")
 
     if args.sync:
         tot_in = tot_out = tot_cache_r = tot_cache_w = 0
         counts: dict[str, int] = {}
         for i, (sh, a, b, ha, hb) in enumerate(todo, 1):
-            prompt = render_prompt(sh, a, b, cards)
+            prompt = render_prompt(sh, a, b, cards, show_label=show_label)
             msg = client.messages.create(**request_params(args.model, args.effort, prompt))
-            status = store_message(conn, sh["id"], ha, hb, judge, args.depth, msg)
+            status = store_message(conn, sh["id"], ha, hb, judge, args.depth, msg, rubric=rubric)
             conn.commit()
             counts[status] = counts.get(status, 0) + 1
             u = msg.usage
@@ -372,13 +538,15 @@ def cmd_run(args) -> int:
         reqs.append(
             Request(
                 custom_id=cid,
-                params=MessageCreateParamsNonStreaming(**request_params(args.model, args.effort, render_prompt(sh, a, b, cards))),
+                params=MessageCreateParamsNonStreaming(
+                    **request_params(args.model, args.effort, render_prompt(sh, a, b, cards, show_label=show_label))
+                ),
             )
         )
     batch = client.messages.batches.create(requests=reqs)
     conn.execute(
         "INSERT INTO page_batch VALUES (?,?,?,?,?,?,?,NULL)",
-        (batch.id, judge, RUBRIC_VERSION, args.depth, len(reqs), json.dumps(meta), pairs.now()),
+        (batch.id, judge, rubric, args.depth, len(reqs), json.dumps(meta), pairs.now()),
     )
     conn.commit()
     print(f"  submitted {batch.id} with {len(reqs)} requests")
@@ -390,13 +558,13 @@ def cmd_resume(args) -> int:
 
     conn = open_store()
     waiting = conn.execute(
-        "SELECT id, judge, depth, meta_json FROM page_batch WHERE ingested_at IS NULL ORDER BY submitted_at"
+        "SELECT id, judge, rubric, depth, meta_json FROM page_batch WHERE ingested_at IS NULL ORDER BY submitted_at"
     ).fetchall()
     if not waiting:
         print("no page batch is waiting")
         return 0
     client = anthropic.Anthropic()
-    for batch_id, judge, depth, meta_json in waiting:
+    for batch_id, judge, rubric, depth, meta_json in waiting:
         pairs.wait_for(client, batch_id)
         meta = json.loads(meta_json)
         counts: dict[str, int] = {}
@@ -405,7 +573,7 @@ def cmd_resume(args) -> int:
             sid, ha, hb = meta[entry.custom_id]
             if entry.result.type == "succeeded":
                 msg = entry.result.message
-                status = store_message(conn, sid, ha, hb, judge, depth, msg)
+                status = store_message(conn, sid, ha, hb, judge, depth, msg, rubric=rubric)
                 u = msg.usage
                 tot_in += u.input_tokens
                 tot_out += u.output_tokens
@@ -452,6 +620,7 @@ def cmd_report(args) -> int:
     conn = open_store()
     shelves = load_shelves(Path(args.shelves))
     pa_map, pb_map = load_pages(Path(args.a)), load_pages(Path(args.b))
+    rubric = rubric_id(getattr(args, "show_label", False))
     judge = f"{args.model}/{args.effort}"
     cards = pairs.load_cards(
         {i for sh in shelves for i in sh["seeds"]}
@@ -488,12 +657,12 @@ def cmd_report(args) -> int:
         r1 = conn.execute(
             "SELECT fit_a, fit_b, coverage_a, coverage_b, variety_a, variety_b, winner, reason "
             "FROM page_comparison WHERE shelf_id=? AND page_a_hash=? AND page_b_hash=? AND judge=? AND rubric=? AND depth=? AND status='ok'",
-            (sid, ha, hb, judge, RUBRIC_VERSION, args.depth),
+            (sid, ha, hb, judge, rubric, args.depth),
         ).fetchone()
         r2 = conn.execute(
             "SELECT fit_a, fit_b, coverage_a, coverage_b, variety_a, variety_b, winner, reason "
             "FROM page_comparison WHERE shelf_id=? AND page_a_hash=? AND page_b_hash=? AND judge=? AND rubric=? AND depth=? AND status='ok'",
-            (sid, hb, ha, judge, RUBRIC_VERSION, args.depth),
+            (sid, hb, ha, judge, rubric, args.depth),
         ).fetchone()
         if not r1 or not r2:
             rows.append({"shelf": sh, "identical": False, "judged": False, "side_a": side_a, "side_b": side_b, "side_target": side_target})
@@ -523,7 +692,7 @@ def cmd_report(args) -> int:
 
     judged = [r for r in rows if r["judged"]]
     non_id = [r for r in judged if not r["identical"]]
-    print(f"Page A/B report ({judge}, {RUBRIC_VERSION}, depth {args.depth}): A={args.a} vs B={args.b}")
+    print(f"Page A/B report ({judge}, {rubric}, depth {args.depth}): A={args.a} vs B={args.b}")
     print(f"shelves: {len(rows)} total, {len(judged)} judged ({len(rows) - len(judged)} missing), {len(non_id)} non-identical")
 
     def summarize(label: str, subset: list[dict]):
@@ -592,6 +761,10 @@ def main() -> int:
         sp.add_argument("--depth", type=int, default=DEFAULT_DEPTH)
         sp.add_argument("--model", default=pairs.DEFAULT_MODEL)
         sp.add_argument("--effort", default=pairs.DEFAULT_EFFORT, choices=["low", "medium", "high"])
+        sp.add_argument("--show-label", action="store_true", help="include synthetic archetype label header (default hidden)")
+        sp.add_argument("--forbid-family", default=DEFAULT_FORBID_FAMILY,
+                        help="refuse judge models matching this substring (default: qwen, which wrote feel profiles)")
+        sp.add_argument("--allow-same-family", action="store_true", help="override --forbid-family guard")
 
     est = sub.add_parser("estimate")
     common(est)
@@ -606,6 +779,10 @@ def main() -> int:
     common(rn)
     rn.add_argument("--sync", action="store_true")
     rn.add_argument("--limit", type=int)
+    rn.add_argument("--openai-base-url", default=None,
+                    help="local OpenAI-compatible base URL (e.g. http://localhost:11434/v1) for cross-family open-model judging")
+    rn.add_argument("--openai-api-key-env", default=None,
+                    help="explicit env var holding Bearer token for --openai-base-url (never auto-forwards OPENAI_API_KEY)")
     rn.set_defaults(run=cmd_run)
 
     rs = sub.add_parser("resume")

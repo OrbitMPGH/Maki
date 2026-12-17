@@ -162,6 +162,16 @@ var shelfStatus = "COMPLETED";
 string? dumpPool = null;
 var foldIndex = -1;
 var foldCount = 0;
+var reserveSpec = "none";
+(string Salt, int Bps)? reserveParsed = null;
+var excludeReserveSpec = "none";
+(string Salt, int Bps)? excludeReserveParsed = null;
+var excludeReserveExplicit = false;
+var allowLegacyUnreservedArtifacts = false;
+var appParity = false;
+var lossReport = false;
+var useNextCache = true;
+var anchorMode = "consensus";
 var csvMetric = "rr";
 var facetPassage = false;
 string? modelOverride = null;
@@ -385,6 +395,44 @@ for (var i = 0; i < args.Length; i++)
         case "--rubric":
             rubric = args[++i];
             break;
+        case "--reserve":
+            if (!UserReserve.TryParse(args[++i], out reserveParsed, out reserveSpec))
+            {
+                Console.WriteLine($"error: --reserve wants '<salt>:<bps>', 'default', or 'none', not '{args[i]}'.");
+                return 2;
+            }
+
+            break;
+        case "--exclude-reserve":
+            if (!UserReserve.TryParse(args[++i], out excludeReserveParsed, out excludeReserveSpec))
+            {
+                Console.WriteLine($"error: --exclude-reserve wants '<salt>:<bps>', 'default', or 'none', not '{args[i]}'.");
+                return 2;
+            }
+
+            excludeReserveExplicit = true;
+            break;
+        case "--allow-legacy-unreserved-artifacts":
+            allowLegacyUnreservedArtifacts = true;
+            break;
+        case "--app-parity":
+            appParity = true;
+            break;
+        case "--loss-report":
+            lossReport = true;
+            break;
+        case "--no-next-cache":
+            useNextCache = false;
+            break;
+        case "--anchor-mode":
+            anchorMode = args[++i].ToLowerInvariant();
+            if (anchorMode is not ("consensus" or "content"))
+            {
+                Console.WriteLine($"error: --anchor-mode wants 'consensus' or 'content', not '{anchorMode}'.");
+                return 2;
+            }
+
+            break;
         // An unrecognised flag is an error, never a variant. Variant names are free-form (they
         // become CSV filenames), so a mistyped or borrowed flag used to be accepted silently as
         // one: `--libraries 300` scored two variants called "--libraries" and "300", each at the
@@ -399,11 +447,58 @@ for (var i = 0; i < args.Length; i++)
     }
 }
 
-if (split is not ("dev" or "confirm" or "all"))
+if (split is not ("dev" or "confirm" or "all" or "reserve"))
 {
-    Console.WriteLine($"error: --split wants 'dev', 'confirm' or 'all', not '{split}'.");
+    Console.WriteLine($"error: --split wants 'dev', 'confirm', 'reserve' or 'all', not '{split}'.");
     return 2;
 }
+
+if (split == "reserve")
+{
+    if (mode != "library")
+    {
+        Console.WriteLine("error: --split reserve is for `library` mode only.");
+        return 2;
+    }
+
+    if (foldCount > 0)
+    {
+        Console.WriteLine("error: --split reserve cannot be combined with --fold-users; the outer reserve spans all folds.");
+        return 2;
+    }
+
+    if (excludeReserveParsed is not null)
+    {
+        Console.WriteLine("error: --split reserve cannot be combined with --exclude-reserve.");
+        return 2;
+    }
+
+    if (reserveParsed is null)
+    {
+        UserReserve.TryParse(UserReserve.DefaultSpec, out reserveParsed, out reserveSpec);
+    }
+}
+
+if (mode == "library" && split != "reserve" && !buildPages && syntheticPath is null && !excludeReserveExplicit)
+{
+    UserReserve.TryParse(UserReserve.DefaultSpec, out excludeReserveParsed, out excludeReserveSpec);
+}
+
+if (allowLegacyUnreservedArtifacts && (split == "reserve" || buildPages))
+{
+    Console.WriteLine("error: --allow-legacy-unreserved-artifacts cannot be used with --split reserve or --build-pages.");
+    return 2;
+}
+
+if (commonUnchecked && (split == "reserve" || buildPages))
+{
+    Console.WriteLine("error: --common-unchecked cannot be used with --split reserve or --build-pages.");
+    return 2;
+}
+
+var activeReserveSpec = split == "reserve" ? reserveSpec : excludeReserveSpec;
+var activeReserveParsed = split == "reserve" ? reserveParsed : excludeReserveParsed;
+var reserveMode = split == "reserve";
 
 // The split and --fold-users hash the same id the same way, so five folds line up with the split's
 // five buckets: fold 4 is exactly the confirm set and every other fold is empty inside it.
@@ -510,6 +605,10 @@ if (mode == "single")
 }
 
 var dumpPath = Path.Combine(configDir, "mangabaka.db");
+if (!File.Exists(dumpPath) && Environment.GetEnvironmentVariable("MAKI_SHARED_DUMP_DIR") is { Length: > 0 } sharedDumpDir)
+{
+    dumpPath = Path.Combine(sharedDumpDir, "mangabaka.db");
+}
 var vectorPath = Path.Combine(configDir, "embeddings.db");
 var graphPath = Path.Combine(configDir, "reco-edges.db");
 var coReadPath = coReadPathOverride ?? Path.Combine(configDir, "coread-edges.db");
@@ -647,6 +746,7 @@ else
 }
 
 var store = new EmbeddingStore(options);
+var dumpStore = new MangaBakaLocalStore(dumpOptions, new Quiet<MangaBakaLocalStore>());
 
 // Reader-trained layers the index would load. The ranking channels are not their only readers:
 // --shelf-judged picks each pick's anchor seed with them and blind-spot lanes cluster on taste.
@@ -659,12 +759,19 @@ bool KeepLayer(string path, bool ranked)
         return true;
     }
 
+    if (reserveMode)
+    {
+        return ranked || string.Equals(ReadReserveSpec(path), reserveSpec, StringComparison.Ordinal);
+    }
+
     if (foldCount == 0)
     {
         return false;
     }
 
-    return ranked || (ReadTrainingFolds(path) is { Count: > 0 } folds && HoldsOut(folds, foldIndex, foldCount));
+    var foldOk = ReadTrainingFolds(path) is { Count: > 0 } folds && HoldsOut(folds, foldIndex, foldCount);
+    var resOk = allowLegacyUnreservedArtifacts || excludeReserveParsed is null || string.Equals(ReadReserveSpec(path), excludeReserveSpec, StringComparison.Ordinal);
+    return ranked || (foldOk && resOk);
 }
 
 var keepTaste = KeepLayer(tastePath, variants.Any(v => v.Taste.Weight > 0));
@@ -789,6 +896,59 @@ if (foldCount > 0)
     }
 }
 
+if (mode == "library" && syntheticPath is null && activeReserveParsed is not null)
+{
+    Console.WriteLine(reserveMode
+        ? $"reserve  : evaluating on outer reserved test set '{reserveSpec}' (every look is logged)"
+        : $"reserve  : excluding outer reserved test set '{excludeReserveSpec}' from {(buildPages ? "page-share build" : "dev/cross-fit")} pool");
+
+    if (allowLegacyUnreservedArtifacts)
+    {
+        Console.WriteLine("WARNING  : --allow-legacy-unreserved-artifacts active; reserved readers are excluded from evaluation/reference sets,");
+        Console.WriteLine("           but upstream artifacts are not checked for reserveSpec (diagnostic baseline only).");
+    }
+    else
+    {
+        var reserveChecked = new List<(string Name, string Path)>();
+        if (variants.Any(v => v.Taste.Weight > 0))
+        {
+            reserveChecked.Add(("taste", tastePath));
+        }
+
+        if (variants.Any(v => v.Recommender.UseFeelVectors))
+        {
+            reserveChecked.Add(("feel", feelPath));
+        }
+
+        if (variants.Any(v => v.CoRead)
+            && (reserveMode || buildPages
+                || (foldCount > 0 && ReadTrainingFolds(coReadPath) is { Count: > 0 } coReadFoldsForReserve && HoldsOut(coReadFoldsForReserve, foldIndex, foldCount))))
+        {
+            reserveChecked.Add(("coread", coReadPath));
+        }
+
+        reserveChecked.AddRange(variants
+            .Where(v => v.EasePath is not null && v.Ease.Weight > 0)
+            .Select(v => v.EasePath!).Distinct().Select(p => ("ease", p)));
+
+        foreach (var (name, path) in reserveChecked)
+        {
+            if (!File.Exists(path))
+            {
+                continue;
+            }
+
+            var actual = ReadReserveSpec(path);
+            if (!string.Equals(actual, activeReserveSpec, StringComparison.Ordinal))
+            {
+                Console.WriteLine($"error: {name} artifact at {path} declares reserveSpec '{actual}', expected '{activeReserveSpec}'.");
+                Console.WriteLine($"       Rebuild it with --exclude-reserve {activeReserveSpec} so reserved test readers never enter training.");
+                return 2;
+            }
+        }
+    }
+}
+
 var feelIndex = feel ? FeelIndex.Build(dumpPath, index) : null;
 
 // A recommender per distinct tuning triple. Near-free to construct: the expensive state (the vector
@@ -846,30 +1006,21 @@ SemanticRecommender RecommenderFor(
 var forbidGraph = mode == "library" || syntheticPath is not null ? false : labelKind == "reco";
 // A co-read graph built with `fetch-coread-graph.cs build --fold-out` is the exception in `library`
 // mode: the fold guard above has already refused one that saw the graded fold.
-var coReadFoldLimited = mode == "library" && foldCount > 0
-    && ReadTrainingFolds(coReadPath) is { Count: > 0 } coReadFolds && HoldsOut(coReadFolds, foldIndex, foldCount);
+var coReadFoldLimited = mode == "library"
+    && ((reserveMode && string.Equals(ReadReserveSpec(coReadPath), reserveSpec, StringComparison.Ordinal))
+        || (foldCount > 0
+            && ReadTrainingFolds(coReadPath) is { Count: > 0 } coReadFolds
+            && HoldsOut(coReadFolds, foldIndex, foldCount)
+            && (allowLegacyUnreservedArtifacts || excludeReserveParsed is null || string.Equals(ReadReserveSpec(coReadPath), excludeReserveSpec, StringComparison.Ordinal))));
 var forbidCoRead = !buildPages && ((mode == "library" && !coReadFoldLimited) || labelKind == "coread");
 if (coReadFoldLimited)
 {
-    Console.WriteLine("note     : the co-read graph was built without the graded fold, so it stays on.");
+    Console.WriteLine("note     : the co-read graph was built without the graded readers, so it stays on.");
 }
 
-// THE BEHAVIOURAL CHANNEL IS NOT THE CO-READ CHANNEL, BUT IT IS THE SAME DATA.
-// coread-edges.db and taste-vectors.db are both folded out of coread-graph.db - one as a pair
-// table, one as a factor matrix. Forcing the co-read CHANNEL off while grading against co-read
-// labels therefore does not make the test held out if the taste channel is still on: it learned
-// from the very rows the labels are counted from. Measured, the difference is not subtle - the
-// taste channel reads as +0.102 nDCG against co-read labels and +0.022 against MangaUpdates ones.
-//
-// `library` mode is the exception, and only because it has a real mechanism: --fold-users plus an
-// artifact built with --fold-out is a genuine reader-level split, which no flag can substitute for.
-var forbidTaste = !buildPages && syntheticPath is null && (labelKind == "coread" || (mode == "library" && foldCount == 0));
-// Feel vectors are trained on every coread-edges.db pair and on reco-edges.db pairs with two or
-// more votes (build-feel-vectors.py, load_pairs), so they read both pair label sets back, and a
-// build that saw every reader reads `library` lists back too. The fold guard above lets a
-// fold-limited build through in `library`; nothing else does.
+var forbidTaste = !buildPages && syntheticPath is null && (labelKind == "coread" || (mode == "library" && foldCount == 0 && !reserveMode));
 var forbidFeel = !buildPages && syntheticPath is null
-    && ((mode != "library" && labelKind is "reco" or "coread") || (mode == "library" && foldCount == 0));
+    && ((mode != "library" && labelKind is "reco" or "coread") || (mode == "library" && foldCount == 0 && !reserveMode));
 if (buildPages)
 {
     if (mode != "library" || dumpPicks is null || foldCount > 0)
@@ -1028,6 +1179,12 @@ Console.WriteLine($"requests : {requests.Count}");
 
 // The page-share table is read off reader pages, so like the taste vectors and EASE it carries the
 // shelves it was built from. A table holding a graded reader's page is refused, not graded.
+if ((appParity || lossReport) && variants.Any(v => v.Lanes > 0))
+{
+    Console.WriteLine("error: --app-parity and --loss-report use the engine's compact pool and cannot be combined with legacy harness `lanes=` overrides (use `lanes2=` instead).");
+    return 2;
+}
+
 if (mode == "library" && panelPath is null)
 {
     var graded = requests.Select(r => r.User).ToHashSet();
@@ -1037,7 +1194,10 @@ if (mode == "library" && panelPath is null)
                  .OfType<string>()
                  .Distinct(StringComparer.OrdinalIgnoreCase))
     {
-        if (CommonTableLeak(path, graded) is not { } problem)
+        if (CommonTableLeak(
+                path, graded,
+                activeReserveParsed is not null && !allowLegacyUnreservedArtifacts ? activeReserveSpec : null,
+                foldIndex, foldCount) is not { } problem)
         {
             continue;
         }
@@ -1058,8 +1218,8 @@ if (mode == "library" && panelPath is null)
 
 var requestDigest = RequestDigest.Of(
     requests, mode, labelKind, shelfStatus, split, foldCount == 0 ? "all" : $"{foldIndex}/{foldCount}",
-    buildPages ? 0 : holdout, panelPath);
-var next = nextRead ? LoadNextData() : null;
+    buildPages ? 0 : holdout, panelPath, activeReserveSpec, appParity, limit, pageSize);
+var next = nextRead || appParity ? LoadNextData() : null;
 Console.WriteLine();
 
 Directory.CreateDirectory(Path.Combine(artifactsDir, "eval"));
@@ -1088,29 +1248,115 @@ if (panelPath is not null)
     return 0;
 }
 
-if (shelfJudged)
+var reserveRunId = reserveMode ? Guid.NewGuid().ToString("N") : null;
+var reserveCompleted = false;
+string? reserveError = null;
+if (reserveMode)
 {
-    var judgements = Judgements.Load(Path.Combine(artifactsDir, "judgements.db"), rubric, ref judge);
-    Console.WriteLine($"judge    : {judge ?? "none yet"}, rubric {rubric}, {judgements.Count} judged pairs");
-    Console.WriteLine();
-    var shelfRows = new List<ShelfRow>();
-    var shelfQueue = new SortedSet<(long Seed, long Candidate)>();
-    foreach (var variant in variants)
+    AppendReserveLookLog(reserveRunId!, "start", null);
+}
+
+try
+{
+    if (shelfJudged)
     {
-        shelfRows.Add(await ScoreShelf(variant, judgements, shelfQueue));
+        var judgements = Judgements.Load(Path.Combine(artifactsDir, "judgements.db"), rubric, ref judge);
+        Console.WriteLine($"judge    : {judge ?? "none yet"}, rubric {rubric}, {judgements.Count} judged pairs");
+        Console.WriteLine();
+        var shelfRows = new List<ShelfRow>();
+        var shelfQueue = new SortedSet<(long Seed, long Candidate)>();
+        foreach (var variant in variants)
+        {
+            shelfRows.Add(await ScoreShelf(variant, judgements, shelfQueue));
+        }
+
+        ReportShelf(shelfRows, shelfQueue);
+        reserveCompleted = true;
+        return 0;
     }
 
-    ReportShelf(shelfRows, shelfQueue);
+    foreach (var variant in variants)
+    {
+        rows.Add(await Score(variant));
+    }
+
+    Report();
+    reserveCompleted = true;
     return 0;
 }
-
-foreach (var variant in variants)
+catch (Exception ex)
 {
-    rows.Add(await Score(variant));
+    reserveError = $"{ex.GetType().Name}: {ex.Message}";
+    throw;
+}
+finally
+{
+    if (reserveMode)
+    {
+        AppendReserveLookLog(reserveRunId!, reserveCompleted ? "complete" : "aborted", reserveError);
+    }
 }
 
-Report();
-return 0;
+void AppendReserveLookLog(string runId, string phase, string? error)
+{
+    static System.Text.Json.Nodes.JsonObject ArtifactFingerprint(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            return new System.Text.Json.Nodes.JsonObject { ["present"] = false };
+        }
+
+        var fi = new FileInfo(path);
+        var folds = ReadTrainingFolds(path);
+        return new System.Text.Json.Nodes.JsonObject
+        {
+            ["present"] = true,
+            ["path"] = Path.GetFullPath(path),
+            ["reserveSpec"] = ReadReserveSpec(path),
+            ["trainingFold"] = folds is { Count: > 0 } ? string.Join(',', folds.Order()) : "all",
+            ["sizeBytes"] = fi.Length,
+            ["lastWriteUtc"] = fi.LastWriteTimeUtc.ToString("O", CultureInfo.InvariantCulture),
+        };
+    }
+
+    var logPath = Path.Combine(artifactsDir, "eval", "reserve-looks.jsonl");
+    var entry = new System.Text.Json.Nodes.JsonObject
+    {
+        ["runId"] = runId,
+        ["phase"] = phase,
+        ["timestampUtc"] = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+        ["reserveSpec"] = reserveSpec,
+        ["mode"] = mode,
+        ["shelfJudged"] = shelfJudged,
+        ["shelfStatus"] = shelfStatus,
+        ["requests"] = requests.Count,
+        ["appParity"] = appParity,
+        ["requestDigest"] = requestDigest.Digest,
+        ["variants"] = new System.Text.Json.Nodes.JsonArray(variants.Select(v => (System.Text.Json.Nodes.JsonNode?)v.Name).ToArray()),
+        ["variantSpecs"] = new System.Text.Json.Nodes.JsonArray(variantArgs.Select(a => (System.Text.Json.Nodes.JsonNode?)a).ToArray()),
+        ["artifacts"] = new System.Text.Json.Nodes.JsonObject
+        {
+            ["taste"] = ArtifactFingerprint(tastePath),
+            ["feel"] = ArtifactFingerprint(feelPath),
+            ["coread"] = ArtifactFingerprint(coReadPath),
+            ["ease"] = ArtifactFingerprint(easePathOverride ?? Path.Combine(configDir, "ease-table.db")),
+            ["common"] = ArtifactFingerprint(commonPathOverride),
+            ["variantEase"] = new System.Text.Json.Nodes.JsonArray(
+                variants.Select(v => v.EasePath).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Select(p => (System.Text.Json.Nodes.JsonNode?)ArtifactFingerprint(p)).ToArray()),
+            ["variantCommon"] = new System.Text.Json.Nodes.JsonArray(
+                variants.Select(v => v.CommonPath).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Select(p => (System.Text.Json.Nodes.JsonNode?)ArtifactFingerprint(p)).ToArray()),
+        },
+    };
+    if (error is not null)
+    {
+        entry["error"] = error;
+    }
+
+    File.AppendAllText(logPath, entry.ToJsonString() + "\n");
+    Console.WriteLine($"reserve  : logged look ({phase}, run {runId[..8]}) to {logPath}");
+}
 
 // -------------------------------------------------------------------------------------------------
 // Request construction
@@ -1224,9 +1470,10 @@ List<Request> BuildPairRequests()
 /// </summary>
 bool InSplit(long id) => split switch
 {
-    "confirm" => UserFold.Of(id, 5) == 4,
-    "dev" => UserFold.Of(id, 5) != 4,
-    _ => true,
+    "reserve" => reserveParsed is { } r && UserReserve.IsReserved(id, r.Salt, r.Bps),
+    "confirm" => (excludeReserveParsed is not { } er || !UserReserve.IsReserved(id, er.Salt, er.Bps)) && UserFold.Of(id, 5) == 4,
+    "dev" => (excludeReserveParsed is not { } er || !UserReserve.IsReserved(id, er.Salt, er.Bps)) && UserFold.Of(id, 5) != 4,
+    _ => excludeReserveParsed is not { } er || !UserReserve.IsReserved(id, er.Salt, er.Bps),
 };
 
 /// <summary>
@@ -1512,18 +1759,151 @@ async Task<ResultRow> Score(Variant variant)
     var hits = 0;
     var clock = Stopwatch.StartNew();
     var nextScorer = next is null ? null : new NextScorer(next, index, requests, limit, pageSize);
+    var lossFunnel = lossReport || (appParity && nextRead) ? new LossFunnel(limit, pageSize) : null;
+    long preExcludedTotal = 0;
+    long editionRemovedTotal = 0;
+    long spreadMovedTotal = 0;
+    long shortageCount = 0;
 
     for (var i = 0; i < requests.Count; i++)
     {
         var request = requests[i];
         var seedWeights = variant.ScoreWeights ? request.Scores : null;
 
+        IReadOnlyCollection<long> excludeIds;
+        if (buildPages)
+        {
+            excludeIds = request.Shelf ?? request.Seeds;
+        }
+        else if (appParity && next is not null && next.Lists.TryGetValue(request.User, out var readerLists))
+        {
+            var exc = new HashSet<long>(request.Seeds);
+            foreach (var id in readerLists.Finished)
+            {
+                if (!request.Positives.ContainsKey(id)) exc.Add(id);
+            }
+
+            foreach (var id in readerLists.Reading)
+            {
+                if (!request.Positives.ContainsKey(id)) exc.Add(id);
+            }
+
+            foreach (var id in readerLists.Paused)
+            {
+                if (!request.Positives.ContainsKey(id)) exc.Add(id);
+            }
+
+            preExcludedTotal += Math.Max(0, exc.Count - request.Seeds.Count);
+            excludeIds = exc;
+        }
+        else
+        {
+            excludeIds = request.Seeds;
+        }
+
         var features = dumping is null && poolDump is null ? null : new List<EmbeddingMath.CandidateFeatures>();
-        IReadOnlyList<MangaBakaRecommendation> picks = variant.Baseline is not null
-            ? []
-            : await recommender.GetSimilarAsync(
+        IReadOnlyList<MangaBakaRecommendation> picks = [];
+        List<long> ids;
+        RecommendationFunnelTrace? trace = lossFunnel is not null && variant.Baseline is null
+            ? new RecommendationFunnelTrace()
+            : null;
+        HashSet<long>? removedEditions = null;
+        List<long>? preSpreadIds = null;
+
+        if (variant.Baseline is { } baseline)
+        {
+            ids = BaselinePicks(baseline, request, i, appParity ? excludeIds : null);
+        }
+        else if (appParity || trace is not null)
+        {
+            var calLimit = appParity ? 200 : limit;
+            var poolDepth = appParity ? 1000 : limit;
+            var compact = trace is not null
+                ? await recommender.GetSimilarPoolWithTraceAsync(
+                    request.Seeds,
+                    excludeIds,
+                    calLimit,
+                    poolDepth,
+                    trace,
+                    RecommendationFilters.None,
+                    obscurity: variant.Obscurity,
+                    seedWeights: seedWeights,
+                    avoidWeights: request.Avoid,
+                    diversity: variant.Diversity,
+                    weights: variant.Weights,
+                    coGraph: coGraph,
+                    coRead: coRead,
+                    features: features,
+                    demote: demote,
+                    common: true,
+                    lanes: variant.Lanes <= 0,
+                    stampFranchises: true)
+                : await recommender.GetSimilarPoolAsync(
+                    request.Seeds,
+                    excludeIds,
+                    calLimit,
+                    poolDepth,
+                    RecommendationFilters.None,
+                    obscurity: variant.Obscurity,
+                    seedWeights: seedWeights,
+                    avoidWeights: request.Avoid,
+                    diversity: variant.Diversity,
+                    weights: variant.Weights,
+                    coGraph: coGraph,
+                    coRead: coRead,
+                    features: features,
+                    demote: demote,
+                    common: true,
+                    lanes: variant.Lanes <= 0,
+                    stampFranchises: true);
+
+            IReadOnlyList<RankedRecommendationPick> compactPicks = compact.Picks;
+            if (appParity && compactPicks.Count > 0)
+            {
+                var editions = await dumpStore.GetOwnedEditionIdsAsync(
+                    excludeIds, compactPicks.Select(p => p.SeriesId).ToList());
+                if (editions.Count > 0)
+                {
+                    removedEditions = new HashSet<long>(editions);
+                    editionRemovedTotal += editions.Count;
+                    compactPicks = compactPicks.Where(p => !editions.Contains(p.SeriesId)).ToList();
+                }
+
+                preSpreadIds = compactPicks.Take(limit).Select(p => p.SeriesId).ToList();
+                compactPicks = SpreadCompact(compactPicks);
+                var postSpreadTop = compactPicks.Take(limit).Select(p => p.SeriesId).ToList();
+                for (var idx = 0; idx < Math.Min(preSpreadIds.Count, postSpreadTop.Count); idx++)
+                {
+                    if (preSpreadIds[idx] != postSpreadTop[idx])
+                    {
+                        spreadMovedTotal++;
+                    }
+                }
+            }
+
+            ids = compactPicks.Take(limit).Select(p => p.SeriesId).ToList();
+            if (ids.Count < limit)
+            {
+                shortageCount++;
+            }
+
+            if (poolDump is not null)
+            {
+                poolDump.WriteCompact(i, request, seedWeights, features!, compactPicks.Take(limit).ToList(), RankOf);
+            }
+
+            named[i] = compactPicks.Count == 0
+                ? 0
+                : (double)compactPicks.Take(limit).Count(p => p.PrimaryFeelSeedId is not null) / Math.Min(limit, compactPicks.Count);
+            fans[i] = compactPicks.Count == 0
+                ? 0
+                : (double)compactPicks.Take(limit).Count(p => p.PrimaryCoReadSeedId is not null && p.PrimaryFeelSeedId is null && !p.AuthorMatch) / Math.Min(limit, compactPicks.Count);
+        }
+        else
+        {
+            picks = await recommender.GetSimilarAsync(
                 request.Seeds,
-                buildPages ? request.Shelf ?? request.Seeds : request.Seeds,
+                excludeIds,
                 limit,
                 RecommendationFilters.None,
                 obscurity: variant.Obscurity,
@@ -1538,14 +1918,27 @@ async Task<ResultRow> Score(Variant variant)
                 common: true,
                 lanes: variant.Lanes <= 0);
 
-        if (variant.Lanes > 0 && variant.Baseline is null)
-        {
-            picks = await LanePicks(
-                picks, request.Seeds, buildPages ? request.Shelf ?? request.Seeds : request.Seeds, seedWeights,
-                request.Avoid, variant, recommender, coGraph, coRead, demote);
+            if (variant.Lanes > 0)
+            {
+                picks = await LanePicks(
+                    picks, request.Seeds, excludeIds as IReadOnlyList<long> ?? excludeIds.ToList(), seedWeights,
+                    request.Avoid, variant, recommender, coGraph, coRead, demote);
+            }
+
+            poolDump?.Write(i, request, seedWeights, features!, picks, RankOf);
+            ids = picks.Select(p => long.Parse(p.ProviderId, CultureInfo.InvariantCulture)).ToList();
+            named[i] = picks.Count == 0
+                ? 0
+                : (double)picks.Count(p => p.BecauseOfTitle is not null) / picks.Count;
+            fans[i] = picks.Count == 0
+                ? 0
+                : (double)picks.Count(p => p.CoReadWithTitle is not null && p.BecauseOfTitle is null && !p.AuthorMatch) / picks.Count;
         }
 
-        poolDump?.Write(i, request, seedWeights, features!, picks, RankOf);
+        if (lossFunnel is not null && trace is not null)
+        {
+            lossFunnel.Record(request.Positives.Keys, trace, removedEditions, preSpreadIds, ids);
+        }
 
         if (dumping is not null && features is not null)
         {
@@ -1563,25 +1956,11 @@ async Task<ResultRow> Score(Variant variant)
             }
         }
 
-        var ids = variant.Baseline is { } baseline
-            ? BaselinePicks(baseline, request, i)
-            : picks.Select(p => long.Parse(p.ProviderId, CultureInfo.InvariantCulture)).ToList();
         pickRows?.Append(i).Append(';').Append(string.Join(',', ids)).Append(';')
             .Append(string.Join(',', request.Positives.Keys)).Append(';')
             .Append(string.Join(',', request.Seeds)).Append(';')
             .Append(string.Join(',', (request.Listed ?? []).Select(kv => $"{kv.Key}{kv.Value}"))).Append(';')
             .Append(string.Join(',', request.Shelf ?? request.Seeds)).AppendLine();
-        // The thing `queryattribution` exists to move, and the one column here that is not a
-        // relevance measure: what share of the picks can name a seed at all. A variant that raises
-        // it while holding nDCG is buying an explanation for free; one that raises it by dropping
-        // nDCG is buying a caption with relevance, which is not the trade.
-        named[i] = picks.Count == 0
-            ? 0
-            : (double)picks.Count(p => p.BecauseOfTitle is not null) / picks.Count;
-        // Cards whose visible reason is "Fans of X": a co-read seed and nothing the card ranks above it.
-        fans[i] = picks.Count == 0
-            ? 0
-            : (double)picks.Count(p => p.CoReadWithTitle is not null && p.BecauseOfTitle is null && !p.AuthorMatch) / picks.Count;
         // The column the avoid channel exists to move: what share of the titles this reader
         // actually disliked still made the page. Lower is better, and it is only meaningful read
         // together with nDCG on the positives - dropping everything moves both.
@@ -1670,6 +2049,7 @@ async Task<ResultRow> Score(Variant variant)
     // One file per next-read column, so eval-compare.py can put an interval on any of them:
     // `eval-compare.py <a> <b> next-wantn`. A request where a column is undefined (no plan list, no
     // label in the band) is left out, and the comparison runs on the requests both variants have.
+    var variantRunId = Guid.NewGuid().ToString("N");
     if (nextScorer is not null)
     {
         foreach (var metric in NextScorer.Metrics)
@@ -1688,10 +2068,11 @@ async Task<ResultRow> Score(Variant variant)
                 Path.Combine(artifactsDir, "eval", $"rr-{variant.Name}-next-{metric}.csv"), text.ToString());
         }
 
-        // Which ordered request set those rows belong to, so eval-next-gates.py can refuse to pair
-        // files from different runs.
+        // Which ordered request set and run those rows belong to, so eval-decision.py can refuse to
+        // pair files or picks from different runs or cutoffs.
         File.WriteAllText(
-            Path.Combine(artifactsDir, "eval", $"rr-{variant.Name}-next.requests.json"), requestDigest.Json());
+            Path.Combine(artifactsDir, "eval", $"rr-{variant.Name}-next.requests.json"),
+            requestDigest.Json(variantRunId));
 
         // How many of the graded readers' pages each title is on, for reading one real page
         // against the panel: "this pick is on 31% of 500 readers' pages".
@@ -1722,6 +2103,21 @@ async Task<ResultRow> Score(Variant variant)
             Path.Combine(artifactsDir, "eval", $"rr-{variant.Name}-library-neg.csv"), negCsv.ToString());
     }
 
+    if (appParity && variant.Baseline is null)
+    {
+        Console.WriteLine(
+            $"  parity   : {variant.Name}: pre-excl {preExcludedTotal / (double)requests.Count:F1}/req, " +
+            $"editions -{editionRemovedTotal / (double)requests.Count:F2}/req, " +
+            $"spread-moved {spreadMovedTotal / (double)requests.Count:F2}/req, shortages {shortageCount}/{requests.Count}");
+    }
+
+    if (lossFunnel is not null && lossFunnel.TotalTargets > 0)
+    {
+        var lossPath = Path.Combine(artifactsDir, "eval", $"loss-report-{variant.Name}.json");
+        File.WriteAllText(lossPath, lossFunnel.ToJson(variant.Name));
+        lossFunnel.PrintSummary(variant.Name);
+    }
+
     if (pickRows is not null)
     {
         Directory.CreateDirectory(dumpPicks!);
@@ -1732,12 +2128,21 @@ async Task<ResultRow> Score(Variant variant)
         string Folds(string? path) =>
             path is null || !File.Exists(path) ? "absent"
             : ReadTrainingFolds(path) is { Count: > 0 } folds ? string.Join(',', folds.Order()) : "all";
+        string Reserve(string? path) =>
+            path is null || !File.Exists(path) ? "absent" : ReadReserveSpec(path);
+        var activeCommonPath = variant.Recommender.CommonWeight > 0 ? (variant.CommonPath ?? commonPathOverride) : null;
         var about = new System.Text.Json.Nodes.JsonObject
         {
             ["variant"] = variant.Name,
+            ["runId"] = variantRunId,
             ["readers"] = requests.Count,
             ["limit"] = limit,
+            ["pageSize"] = pageSize,
             ["foldUsers"] = foldCount == 0 ? "all" : $"{foldIndex}/{foldCount}",
+            ["reserveSpec"] = activeReserveSpec,
+            ["legacyUnreservedArtifacts"] = allowLegacyUnreservedArtifacts,
+            ["commonUnchecked"] = commonUnchecked,
+            ["appParity"] = appParity,
             ["split"] = split,
             ["shelfStatus"] = shelfStatus,
             ["buildPages"] = buildPages,
@@ -1752,7 +2157,16 @@ async Task<ResultRow> Score(Variant variant)
                 ["taste"] = variant.Taste.Weight > 0 ? Folds(tastePath) : "off",
                 ["feel"] = variant.Recommender.UseFeelVectors && !forbidFeel ? Folds(feelPath) : "off",
                 ["ease"] = variant.Ease.Weight > 0 ? Folds(variant.EasePath) : "off",
-                ["coread"] = Folds(coReadPath),
+                ["coread"] = variant.CoRead && !forbidCoRead ? Folds(coReadPath) : "off",
+                ["common"] = activeCommonPath is not null ? Folds(activeCommonPath) : "off",
+            },
+            ["artifactReserves"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["taste"] = variant.Taste.Weight > 0 ? Reserve(tastePath) : "off",
+                ["feel"] = variant.Recommender.UseFeelVectors && !forbidFeel ? Reserve(feelPath) : "off",
+                ["ease"] = variant.Ease.Weight > 0 ? Reserve(variant.EasePath) : "off",
+                ["coread"] = variant.CoRead && !forbidCoRead ? Reserve(coReadPath) : "off",
+                ["common"] = activeCommonPath is not null ? Reserve(activeCommonPath) : "off",
             },
         };
         File.WriteAllText(
@@ -1861,9 +2275,9 @@ async Task<IReadOnlyDictionary<long, double>?> AiredOnly(Variant variant)
 /// request has not seeded, the same for every reader but for their seeds; `random` is a uniform
 /// draw from the index, fixed per request so a rerun returns the same page.
 /// </summary>
-List<long> BaselinePicks(string baseline, Request request, int position)
+List<long> BaselinePicks(string baseline, Request request, int position, IReadOnlyCollection<long>? extraExclude = null)
 {
-    var seeds = request.Seeds.ToHashSet();
+    var seeds = extraExclude is null ? request.Seeds.ToHashSet() : new HashSet<long>(extraExclude);
     var picked = new List<long>(limit);
     if (baseline == "popular")
     {
@@ -2514,7 +2928,7 @@ List<long> ShelfConsensusAnchors(
 
     AccumulateSpace(buf);
 
-    if (index.HasFeelAt(row))
+    if (anchorMode != "content" && index.HasFeelAt(row))
     {
         for (var i = 0; i < count; i++)
         {
@@ -2524,7 +2938,7 @@ List<long> ShelfConsensusAnchors(
         AccumulateSpace(buf);
     }
 
-    if (index.HasTasteAt(row))
+    if (anchorMode != "content" && index.HasTasteAt(row))
     {
         for (var i = 0; i < count; i++)
         {
@@ -2733,6 +3147,15 @@ void ReportShelf(List<ShelfRow> shelfRows, SortedSet<(long Seed, long Candidate)
             $"{MeanOf(row.NearGood),7:P0}{MeanOf(row.NearPoor),7:P0}{row.Top1k,7:P0}" +
             $"{row.Kinds["feels"],8:P0}{row.Kinds["fans"],7:P0}{row.Kinds["readers"],9:P0}" +
             $"{row.Kinds["author"],8:P0}{row.Kinds["other"],7:P0}");
+    }
+
+    foreach (var row in shelfRows)
+    {
+        var cov = MeanOf(row.Judged);
+        if (!double.IsNaN(cov) && cov < 0.999)
+        {
+            Console.WriteLine($"WARNING  : '{row.Name}' has partial judgement coverage ({cov:P1}); judge the queue to 100% before comparing variants.");
+        }
     }
 
     Console.WriteLine();
@@ -2970,6 +3393,15 @@ void ReportJudged(List<JudgedRow> judgedRows, SortedSet<(long Seed, long Candida
             $"{Pct(row.Top1k.Average()),7}{Pct(row.Franchise.Average()),8}");
     }
 
+    foreach (var row in judgedRows)
+    {
+        var cov = row.Judged.Average();
+        if (cov < 0.999)
+        {
+            Console.WriteLine($"WARNING  : '{row.Name}' has partial judgement coverage ({cov:P1}); judge the queue to 100% before comparing variants.");
+        }
+    }
+
     Console.WriteLine();
     Console.WriteLine($"  seeds   : panel seeds with at least one usable judgement in this variant's top {depth}.");
     Console.WriteLine($"  judged  : share of the top {depth} that has a stored judgement. Below 100% the other");
@@ -3194,76 +3626,272 @@ NextData LoadNextData()
     var graded = requests.Select(r => r.User).ToHashSet();
     var lists = new Dictionary<int, ReaderLists>(graded.Count);
     var listed = new Dictionary<long, int>();
+    var anime = new HashSet<long>();
     var reference = 0;
-    var current = -1;
-    var entries = new List<(long Id, int Status)>();
 
-    void Flush()
+    static string SqliteSnapshotToken(string dbPath)
     {
-        if (current >= 0 && entries.Count > 0)
+        using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        void MixFile(string p, int headerBytes)
         {
-            if (graded.Contains(current))
+            if (!File.Exists(p))
             {
-                lists[current] = ReaderLists.From(entries);
+                sha.AppendData(Encoding.UTF8.GetBytes("missing|"));
+                return;
             }
-            else if ((foldCount == 0 || UserFold.Of(current, foldCount) != foldIndex)
-                && entries.Where(e => e.Status == ReaderLists.Completed).Select(e => e.Id).Distinct().Count() >= minLibrary)
+
+            var fi = new FileInfo(p);
+            sha.AppendData(Encoding.UTF8.GetBytes($"{fi.Length}:{fi.LastWriteTimeUtc.Ticks}|"));
+            if (headerBytes > 0 && fi.Length > 0)
             {
-                reference++;
-                foreach (var id in entries.Select(e => e.Id).Distinct())
+                using var fs = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                var buf = new byte[Math.Min(headerBytes, fi.Length)];
+                var read = fs.Read(buf, 0, buf.Length);
+                if (read > 0)
                 {
-                    listed[id] = listed.GetValueOrDefault(id) + 1;
+                    sha.AppendData(buf.AsSpan(0, read));
                 }
             }
         }
 
-        entries.Clear();
+        MixFile(dbPath, 100);
+        MixFile(dbPath + "-wal", 32);
+        MixFile(dbPath + "-shm", 0);
+        return Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant()[..16];
     }
 
-    using (var conn = new SqliteConnection($"Data Source={workPath};Mode=ReadOnly;Pooling=False"))
+    static string IndexIdentityToken(VectorIndex idx)
     {
-        conn.Open();
-        using var cmd = conn.CreateCommand();
-        // The primary key is (user_id, media_id), so this order is the table's own.
-        cmd.CommandText =
-            """
-            SELECT user_id, media_id,
-                   CASE status WHEN 'COMPLETED' THEN 0 WHEN 'CURRENT' THEN 1 WHEN 'REPEATING' THEN 1
-                               WHEN 'PLANNING' THEN 2 WHEN 'PAUSED' THEN 3 WHEN 'DROPPED' THEN 4 ELSE 5 END
-            FROM user_entry
-            ORDER BY user_id
-            """;
-        cmd.CommandTimeout = 900;
-        using var reader = cmd.ExecuteReader();
-        while (reader.Read())
+        using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        var buf = new byte[8];
+        for (var r = 0; r < idx.Count; r++)
         {
-            var user = (int)reader.GetInt64(0);
-            if (user != current)
+            System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(buf, idx.IdAt(r));
+            sha.AppendData(buf);
+        }
+
+        return $"{idx.Count}:{Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant()[..16]}";
+    }
+
+    static string GradedSetToken(HashSet<int> gradedSet, int fCount, int fIndex)
+    {
+        if (fCount > 0)
+        {
+            return $"fold:{fIndex}/{fCount}";
+        }
+
+        using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        var buf = new byte[4];
+        foreach (var uid in gradedSet.Order())
+        {
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(buf, uid);
+            sha.AppendData(buf);
+        }
+
+        return $"users:{gradedSet.Count}:{Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant()[..16]}";
+    }
+
+    var evalDir = Path.Combine(artifactsDir, "eval");
+    Directory.CreateDirectory(evalDir);
+    var workSnap = SqliteSnapshotToken(workPath);
+    var dumpSnap = SqliteSnapshotToken(dumpPath);
+    var indexToken = IndexIdentityToken(index);
+    var gradedToken = GradedSetToken(graded, foldCount, foldIndex);
+    var foldTag = foldCount == 0 ? "all" : $"{foldIndex}/{foldCount}";
+    var cacheKeyText = $"NXT2|{workSnap}|{dumpSnap}|{indexToken}|{foldTag}|{gradedToken}|{activeReserveSpec}|{minLibrary}";
+    var cacheHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(cacheKeyText))).ToLowerInvariant()[..16];
+    var cachePath = Path.Combine(evalDir, $"next-ref-cache-{cacheHash}.bin");
+
+    var cacheHit = false;
+    if (useNextCache && File.Exists(cachePath))
+    {
+        try
+        {
+            using var reader = new BinaryReader(new BufferedStream(File.OpenRead(cachePath), 1 << 18));
+            if (reader.ReadInt32() == 0x4E585432) // NXT2
             {
-                Flush();
-                current = user;
+                reference = reader.ReadInt32();
+                var listedCount = reader.ReadInt32();
+                for (var k = 0; k < listedCount; k++)
+                {
+                    listed[reader.ReadInt64()] = reader.ReadInt32();
+                }
+
+                var animeCount = reader.ReadInt32();
+                for (var k = 0; k < animeCount; k++)
+                {
+                    anime.Add(reader.ReadInt64());
+                }
+
+                cacheHit = true;
+            }
+        }
+        catch
+        {
+            listed.Clear();
+            anime.Clear();
+            reference = 0;
+            cacheHit = false;
+        }
+    }
+
+    if (cacheHit)
+    {
+        using var conn = new SqliteConnection($"Data Source={workPath};Mode=ReadOnly;Pooling=False");
+        conn.Open();
+        var gradedList = graded.Order().ToList();
+        const int batchSize = 500;
+        var entries = new List<(long Id, int Status)>();
+        for (var offset = 0; offset < gradedList.Count; offset += batchSize)
+        {
+            var chunk = gradedList.Skip(offset).Take(batchSize).ToList();
+            var inClause = string.Join(',', chunk);
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText =
+                $"""
+                SELECT user_id, media_id,
+                       CASE status WHEN 'COMPLETED' THEN 0 WHEN 'CURRENT' THEN 1 WHEN 'REPEATING' THEN 1
+                                   WHEN 'PLANNING' THEN 2 WHEN 'PAUSED' THEN 3 WHEN 'DROPPED' THEN 4 ELSE 5 END
+                FROM user_entry
+                WHERE user_id IN ({inClause})
+                ORDER BY user_id
+                """;
+            cmd.CommandTimeout = 300;
+            using var reader = cmd.ExecuteReader();
+            var current = -1;
+            entries.Clear();
+            while (reader.Read())
+            {
+                var user = (int)reader.GetInt64(0);
+                if (user != current)
+                {
+                    if (current >= 0 && entries.Count > 0)
+                    {
+                        lists[current] = ReaderLists.From(entries);
+                    }
+
+                    entries.Clear();
+                    current = user;
+                }
+
+                if (crossRef.TryGetValue(reader.GetInt64(1), out var id) && index.TryGetRow(id, out _))
+                {
+                    entries.Add((id, reader.GetInt32(2)));
+                }
             }
 
-            if (crossRef.TryGetValue(reader.GetInt64(1), out var id) && index.TryGetRow(id, out _))
+            if (current >= 0 && entries.Count > 0)
             {
-                entries.Add((id, reader.GetInt32(2)));
+                lists[current] = ReaderLists.From(entries);
+            }
+        }
+    }
+    else
+    {
+        var current = -1;
+        var entries = new List<(long Id, int Status)>();
+
+        void Flush()
+        {
+            if (current >= 0 && entries.Count > 0)
+            {
+                if (graded.Contains(current))
+                {
+                    lists[current] = ReaderLists.From(entries);
+                }
+
+                var inRefFold = foldCount == 0 || UserFold.Of(current, foldCount) != foldIndex;
+                var inRefReserve = activeReserveParsed is not { } res || !UserReserve.IsReserved(current, res.Salt, res.Bps);
+                if (!graded.Contains(current) && inRefFold && inRefReserve
+                    && entries.Where(e => e.Status == ReaderLists.Completed).Select(e => e.Id).Distinct().Count() >= minLibrary)
+                {
+                    reference++;
+                    foreach (var id in entries.Select(e => e.Id).Distinct())
+                    {
+                        listed[id] = listed.GetValueOrDefault(id) + 1;
+                    }
+                }
+            }
+
+            entries.Clear();
+        }
+
+        using (var conn = new SqliteConnection($"Data Source={workPath};Mode=ReadOnly;Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            // The primary key is (user_id, media_id), so this order is the table's own.
+            cmd.CommandText =
+                """
+                SELECT user_id, media_id,
+                       CASE status WHEN 'COMPLETED' THEN 0 WHEN 'CURRENT' THEN 1 WHEN 'REPEATING' THEN 1
+                                   WHEN 'PLANNING' THEN 2 WHEN 'PAUSED' THEN 3 WHEN 'DROPPED' THEN 4 ELSE 5 END
+                FROM user_entry
+                ORDER BY user_id
+                """;
+            cmd.CommandTimeout = 900;
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var user = (int)reader.GetInt64(0);
+                if (user != current)
+                {
+                    Flush();
+                    current = user;
+                }
+
+                if (crossRef.TryGetValue(reader.GetInt64(1), out var id) && index.TryGetRow(id, out _))
+                {
+                    entries.Add((id, reader.GetInt32(2)));
+                }
+            }
+
+            Flush();
+        }
+
+        using (var conn = new SqliteConnection($"Data Source={dumpPath};Mode=ReadOnly;Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT id FROM series WHERE has_anime = 1 AND state = 'active'";
+            cmd.CommandTimeout = 900;
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                anime.Add(reader.GetInt64(0));
             }
         }
 
-        Flush();
-    }
-
-    var anime = new HashSet<long>();
-    using (var conn = new SqliteConnection($"Data Source={dumpPath};Mode=ReadOnly;Pooling=False"))
-    {
-        conn.Open();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT id FROM series WHERE has_anime = 1 AND state = 'active'";
-        cmd.CommandTimeout = 900;
-        using var reader = cmd.ExecuteReader();
-        while (reader.Read())
+        if (useNextCache)
         {
-            anime.Add(reader.GetInt64(0));
+            var tmpCache = $"{cachePath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                using (var writer = new BinaryWriter(new BufferedStream(File.Create(tmpCache), 1 << 18)))
+                {
+                    writer.Write(0x4E585432);
+                    writer.Write(reference);
+                    writer.Write(listed.Count);
+                    foreach (var (id, count) in listed)
+                    {
+                        writer.Write(id);
+                        writer.Write(count);
+                    }
+
+                    writer.Write(anime.Count);
+                    foreach (var id in anime)
+                    {
+                        writer.Write(id);
+                    }
+                }
+
+                File.Move(tmpCache, cachePath, overwrite: true);
+            }
+            catch
+            {
+                try { if (File.Exists(tmpCache)) File.Delete(tmpCache); } catch { }
+                throw;
+            }
         }
     }
 
@@ -3284,12 +3912,11 @@ NextData LoadNextData()
             .Append(count).Append('\n');
     }
 
-    Directory.CreateDirectory(Path.Combine(artifactsDir, "eval"));
-    File.WriteAllText(Path.Combine(artifactsDir, "eval", "next-listed.tsv"), shares.ToString());
+    File.WriteAllText(Path.Combine(evalDir, "next-listed.tsv"), shares.ToString());
     Console.WriteLine(
         $"next     : {reference} reference readers, {awareness.Count} titles on a list, " +
         $"{awareness.Values.Count(a => a >= householdShare)} household (listed by >= " +
-        $"{householdShare:P0}), {anime.Count} with an anime ({clock.Elapsed.TotalSeconds:F0}s)");
+        $"{householdShare:P0}), {anime.Count} with an anime ({clock.Elapsed.TotalSeconds:F1}s{(cacheHit ? ", cached ref" : string.Empty)})");
     return new NextData(awareness, Math.Max(2, reference), lists, anime, householdShare);
 }
 
@@ -3370,21 +3997,86 @@ void ReportNext()
     Console.WriteLine($"  onshelf : share of the raw top {pageSize} that was on the reader's shelf already and was removed.");
     Console.WriteLine("  The last row is the same column measured on the readers' own held-out titles.");
 
+    Console.WriteLine();
+    Console.WriteLine("NEXT-READ LABEL DECOMPOSITION (held-out reads vs plan-to-read vs discovery-only)");
+    Console.WriteLine(
+        $"{"variant",-24}{"readN@40",9}{"readN@20",9}{"readN@10",9}{"wantN50",9}{"wantN",8}" +
+        $"{"readNew",9}{"wantNew",9}{"affHit",8}{"passExp",9}{"short",7}");
+    Console.WriteLine(new string('-', 110));
+    foreach (var row in scored)
+    {
+        var c = row.Next!.Columns;
+        Console.WriteLine(
+            $"{row.Name,-24}{Num(MeanOf(c["readn"])),9}{Num(MeanOf(c["readn20"])),9}{Num(MeanOf(c["readn10"])),9}" +
+            $"{Num(MeanOf(c["wantn50"])),9}{Num(MeanOf(c["wantn"])),8}" +
+            $"{Num(MeanOf(c["readn_new"])),9}{Num(MeanOf(c["wantn_new"])),9}" +
+            $"{Pct(MeanOf(c["aff_hit"])),8}{Pct(MeanOf(c["passed_exp"])),9}{Pct(MeanOf(c["shortage"])),7}");
+    }
+
     // One row per graded reader, keyed like the CSVs, so a column can be split by the kind of shelf
-    // after the run without scoring anything again.
+    // after the run without scoring anything again. Every slice column is formed strictly from
+    // visible seeds (never held-out targets).
     var keys = RequestKeys.Of(requests);
     var shelfHousehold = requests
         .Select(r => (double)r.Seeds.Count(next!.Household) / Math.Max(1, r.Seeds.Count))
         .ToArray();
-    var readers = new StringBuilder("key\tseeds\theld_out\tplanned\tseed_household\tseed_median_listed\n");
+    var hasManhwa = index.TryGetTypeId("manhwa", out var manhwaType);
+    var hasManhua = index.TryGetTypeId("manhua", out var manhuaType);
+    var hasRomance = index.TryGetGenreId("Romance", out var romanceGenre);
+    var hasAction = index.TryGetGenreId("Action", out var actionGenre);
+    var easeSeedSet = ReadEaseSeedIds(easePathOverride ?? Path.Combine(configDir, "ease-table.db"));
+
+    var readers = new StringBuilder(
+        "key\tseeds\theld_out\tplanned\tseed_household\tseed_median_listed\treader_cluster\t" +
+        "manhwa_share\tmanhua_share\tromance_share\taction_share\trom_manhwa_seeds\tact_manhwa_seeds\t" +
+        "ease_seed_cov\ttaste_seed_cov\tshelf_len\n");
     for (var i = 0; i < requests.Count; i++)
     {
-        var shares = requests[i].Seeds.Select(next!.AwarenessOf).Order().ToList();
-        readers.Append(keys[i]).Append('\t').Append(requests[i].Seeds.Count).Append('\t')
-            .Append(requests[i].Positives.Count).Append('\t')
-            .Append(next.Lists[requests[i].User].Planned.Count).Append('\t')
+        var req = requests[i];
+        var shares = req.Seeds.Select(next!.AwarenessOf).Order().ToList();
+        var nSeeds = Math.Max(1, req.Seeds.Count);
+        int manhwaCnt = 0, manhuaCnt = 0, romCnt = 0, actCnt = 0, romManhwaCnt = 0, actManhwaCnt = 0;
+        int easeCovCnt = 0, tasteCovCnt = 0;
+        foreach (var sid in req.Seeds)
+        {
+            if (easeSeedSet.Contains(sid)) easeCovCnt++;
+            if (!index.TryGetRow(sid, out var srow)) continue;
+            if (index.HasTasteAt(srow)) tasteCovCnt++;
+            var isManhwa = hasManhwa && index.TypeAt(srow) == manhwaType;
+            var isManhua = hasManhua && index.TypeAt(srow) == manhuaType;
+            if (isManhwa) manhwaCnt++;
+            if (isManhua) manhuaCnt++;
+            var genres = index.GenresAt(srow);
+            var isRom = false;
+            var isAct = false;
+            for (var g = 0; g < genres.Length; g++)
+            {
+                if (hasRomance && genres[g] == romanceGenre) isRom = true;
+                if (hasAction && genres[g] == actionGenre) isAct = true;
+            }
+
+            if (isRom) romCnt++;
+            if (isAct) actCnt++;
+            if (isRom && isManhwa) romManhwaCnt++;
+            if (isAct && isManhwa) actManhwaCnt++;
+        }
+
+        var clusterId = UserReserve.ClusterToken(req.User);
+        readers.Append(keys[i]).Append('\t').Append(req.Seeds.Count).Append('\t')
+            .Append(req.Positives.Count).Append('\t')
+            .Append(next.Lists[req.User].Planned.Count).Append('\t')
             .Append(Csv(shelfHousehold[i])).Append('\t')
-            .Append(Csv(shares.Count == 0 ? 0 : shares[shares.Count / 2])).Append('\n');
+            .Append(Csv(shares.Count == 0 ? 0 : shares[shares.Count / 2])).Append('\t')
+            .Append(clusterId).Append('\t')
+            .Append(Csv((double)manhwaCnt / nSeeds)).Append('\t')
+            .Append(Csv((double)manhuaCnt / nSeeds)).Append('\t')
+            .Append(Csv((double)romCnt / nSeeds)).Append('\t')
+            .Append(Csv((double)actCnt / nSeeds)).Append('\t')
+            .Append(romManhwaCnt).Append('\t')
+            .Append(actManhwaCnt).Append('\t')
+            .Append(Csv((double)easeCovCnt / nSeeds)).Append('\t')
+            .Append(Csv((double)tasteCovCnt / nSeeds)).Append('\t')
+            .Append(req.Seeds.Count).Append('\n');
     }
 
     File.WriteAllText(Path.Combine(artifactsDir, "eval", "next-readers.tsv"), readers.ToString());
@@ -3540,7 +4232,103 @@ static HashSet<int>? ReadTrainingFolds(string path)
 /// <c>eval-overlap.py table</c> and <c>build-page-share.py</c>, with the AniList ids whose pages made
 /// it (<c>readerIds</c>) or the fold they came from (<c>foldUsers</c>).
 /// </summary>
-static string? CommonTableLeak(string path, HashSet<int> graded)
+static string ReadReserveSpec(string path)
+{
+    if (!File.Exists(path))
+    {
+        return "none";
+    }
+
+    try
+    {
+        using var conn = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT value FROM meta WHERE key = 'reserveSpec'";
+        var value = cmd.ExecuteScalar()?.ToString()?.Trim();
+        return string.IsNullOrEmpty(value) ? "none" : value;
+    }
+    catch (SqliteException)
+    {
+        return "none";
+    }
+}
+
+static HashSet<long> ReadEaseSeedIds(string path)
+{
+    var set = new HashSet<long>();
+    if (!File.Exists(path))
+    {
+        return set;
+    }
+
+    try
+    {
+        using var conn = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT DISTINCT seed_id FROM weight";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            set.Add(reader.GetInt64(0));
+        }
+    }
+    catch (SqliteException)
+    {
+    }
+
+    return set;
+}
+
+static IReadOnlyList<RankedRecommendationPick> SpreadCompact(IReadOnlyList<RankedRecommendationPick> ranked)
+{
+    const int franchiseSpacing = 8;
+    if (ranked.Count < 2)
+    {
+        return ranked;
+    }
+
+    var pending = new LinkedList<RankedRecommendationPick>(ranked);
+    var ordered = new List<RankedRecommendationPick>(ranked.Count);
+    var lastPosition = new Dictionary<int, int>();
+
+    while (pending.Count > 0)
+    {
+        LinkedListNode<RankedRecommendationPick>? chosen = null;
+        LinkedListNode<RankedRecommendationPick>? fallback = null;
+        for (var node = pending.First; node is not null; node = node.Next)
+        {
+            if (node.Value.LaneFloor > ordered.Count)
+            {
+                continue;
+            }
+
+            fallback ??= node;
+            if (node.Value.FranchiseId is not { } franchise
+                || !lastPosition.TryGetValue(franchise, out var last)
+                || ordered.Count - last >= franchiseSpacing)
+            {
+                chosen = node;
+                break;
+            }
+        }
+
+        chosen ??= fallback ?? pending.First!;
+        pending.Remove(chosen);
+        if (chosen.Value.FranchiseId is { } chosenFranchise)
+        {
+            lastPosition[chosenFranchise] = ordered.Count;
+        }
+
+        ordered.Add(chosen.Value);
+    }
+
+    return ordered;
+}
+
+static string? CommonTableLeak(
+    string path, HashSet<int> graded, string? requiredReserve = null, int foldIndex = -1, int foldCount = 0)
 {
     if (!File.Exists(path))
     {
@@ -3548,6 +4336,7 @@ static string? CommonTableLeak(string path, HashSet<int> graded)
     }
 
     string? trainingFold = null;
+    string? tableReserve = null;
     var header = new byte[16];
     using (var stream = File.OpenRead(path))
     {
@@ -3561,8 +4350,13 @@ static string? CommonTableLeak(string path, HashSet<int> graded)
             using var conn = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
             conn.Open();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT value FROM meta WHERE key = 'trainingFold'";
-            trainingFold = cmd.ExecuteScalar()?.ToString();
+            cmd.CommandText = "SELECT key, value FROM meta WHERE key IN ('trainingFold', 'reserveSpec')";
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                if (r.GetString(0) == "trainingFold") trainingFold = r.GetString(1);
+                else tableReserve = r.GetString(1);
+            }
         }
         catch (SqliteException)
         {
@@ -3582,6 +4376,62 @@ static string? CommonTableLeak(string path, HashSet<int> graded)
     if (File.Exists(sidecar))
     {
         var about = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(sidecar));
+        tableReserve ??= about?["reserveSpec"]?.GetValue<string>();
+        if (requiredReserve is not null && !string.Equals(tableReserve ?? "none", requiredReserve, StringComparison.Ordinal))
+        {
+            return $"the page-share table at {path} declares reserveSpec '{tableReserve ?? "none"}', expected '{requiredReserve}'.";
+        }
+
+        if (requiredReserve is not null && about?["artifactReserves"] is System.Text.Json.Nodes.JsonObject artRes)
+        {
+            foreach (var kv in artRes)
+            {
+                var val = kv.Value?.GetValue<string>();
+                if (val is not null && val is not ("off" or "absent")
+                    && !string.Equals(val, requiredReserve, StringComparison.Ordinal))
+                {
+                    return $"the page-share table at {path} used {kv.Key} artifact with reserveSpec '{val}', expected '{requiredReserve}'.";
+                }
+            }
+        }
+
+        if (foldCount > 0 && about?["artifactFolds"] is System.Text.Json.Nodes.JsonObject artFolds)
+        {
+            foreach (var kv in artFolds)
+            {
+                var val = kv.Value?.GetValue<string>();
+                if (string.IsNullOrWhiteSpace(val) || val is "off" or "absent")
+                {
+                    continue;
+                }
+
+                if (val.Equals("all", StringComparison.OrdinalIgnoreCase))
+                {
+                    return $"the page-share table at {path} used {kv.Key} artifact with trainingFold 'all' (includes graded fold {foldIndex}/{foldCount}).";
+                }
+
+                var parsedFolds = new HashSet<int>();
+                var allInts = true;
+                foreach (var tok in val.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (int.TryParse(tok, NumberStyles.Integer, CultureInfo.InvariantCulture, out var f))
+                    {
+                        parsedFolds.Add(f);
+                    }
+                    else
+                    {
+                        allInts = false;
+                        break;
+                    }
+                }
+
+                if (!allInts || !HoldsOut(parsedFolds, foldIndex, foldCount))
+                {
+                    return $"the page-share table at {path} used {kv.Key} artifact trained on folds '{val}', which does not hold out graded fold {foldIndex}/{foldCount}.";
+                }
+            }
+        }
+
         if (about?["readerIds"] is System.Text.Json.Nodes.JsonArray ids)
         {
             var shared = ids.Count(id => id is not null && graded.Contains(id.GetValue<int>()));
@@ -3591,6 +4441,10 @@ static string? CommonTableLeak(string path, HashSet<int> graded)
         }
 
         foldUsers = about?["foldUsers"]?.GetValue<string>() ?? foldUsers;
+    }
+    else if (requiredReserve is not null && !string.Equals(tableReserve ?? "none", requiredReserve, StringComparison.Ordinal))
+    {
+        return $"the page-share table at {path} declares reserveSpec '{tableReserve ?? "none"}', expected '{requiredReserve}'.";
     }
 
     if (foldUsers?.Split('/') is [var k, var n]
@@ -3661,6 +4515,81 @@ file static class UserFold
         }
 
         return (int)(hash % (uint)folds);
+    }
+}
+
+/// <summary>
+/// Outer test-reader reserve partition. MUST stay byte-identical to <c>user_partition.py</c> and
+/// the artifact builders.
+/// </summary>
+file static class UserReserve
+{
+    public const string DefaultSpec = "maki-reserve-v2:1500";
+
+    public static bool TryParse(string? raw, out (string Salt, int Bps)? parsed, out string normalized)
+    {
+        parsed = null;
+        normalized = "none";
+        var s = (raw ?? string.Empty).Trim();
+        if (s.Length == 0 || s.Equals("none", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (s.Equals("default", StringComparison.OrdinalIgnoreCase))
+        {
+            s = DefaultSpec;
+        }
+
+        var colon = s.IndexOf(':');
+        if (colon <= 0 || colon == s.Length - 1)
+        {
+            return false;
+        }
+
+        var salt = s[..colon];
+        foreach (var ch in salt)
+        {
+            if (!(char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or '-'))
+            {
+                return false;
+            }
+        }
+
+        if (!int.TryParse(s[(colon + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var bps)
+            || bps < 1 || bps > 9999)
+        {
+            return false;
+        }
+
+        parsed = (salt, bps);
+        normalized = $"{salt}:{bps.ToString(CultureInfo.InvariantCulture)}";
+        return true;
+    }
+
+    public static bool IsReserved(long userId, string salt, int bps)
+    {
+        var payload = Encoding.UTF8.GetBytes($"{salt}:{userId.ToString(CultureInfo.InvariantCulture)}");
+        var hash = 2166136261u;
+        foreach (var b in payload)
+        {
+            hash = (hash ^ b) * 16777619u;
+        }
+
+        return (hash % 10000u) < (uint)bps;
+    }
+
+    /// <summary>Opaque deterministic cluster key joining COMPLETED and CURRENT shelves for one reader without exposing raw user IDs.</summary>
+    public static string ClusterToken(long userId)
+    {
+        var payload = Encoding.UTF8.GetBytes($"maki-cluster-v1:{userId.ToString(CultureInfo.InvariantCulture)}");
+        var hash = 14695981039346656037UL;
+        foreach (var b in payload)
+        {
+            hash = (hash ^ b) * 1099511628211UL;
+        }
+
+        return hash.ToString("x16", CultureInfo.InvariantCulture);
     }
 }
 
@@ -4119,38 +5048,65 @@ file sealed class FeelIndex
 /// in order, plus the label set, shelf kind, split, fold and holdout. eval-next-gates.py pairs two
 /// result files only when these match.
 /// </summary>
-file sealed record RequestDigest(string Digest, int Count, string Mode, string Labels, string Shelf, string Split, string Fold, double Holdout)
+file sealed record RequestDigest(
+    string Digest, int Count, string Mode, string Labels, string Shelf, string Split, string Fold, double Holdout,
+    string Reserve = "none", bool AppParity = false, int Limit = 40, int PageSize = 20)
 {
     public static RequestDigest Of(
         IReadOnlyList<Request> requests, string mode, string labels, string shelf, string split, string fold,
-        double holdout, string? panel)
+        double holdout, string? panel, string reserve = "none", bool appParity = false, int limit = 40, int pageSize = 20)
     {
         var context = panel is not null ? $"panel={Path.GetFileName(panel)}" : $"mode={mode};labels={labels}";
         var text = new StringBuilder(context)
             .Append(";shelf=").Append(shelf).Append(";split=").Append(split).Append(";fold=").Append(fold)
+            .Append(";reserve=").Append(reserve).Append(";parity=").Append(appParity ? '1' : '0')
+            .Append(";limit=").Append(limit).Append(";page=").Append(pageSize)
             .Append(";holdout=").Append(holdout.ToString("R", CultureInfo.InvariantCulture)).Append('\n');
         var keys = RequestKeys.Of(requests);
         for (var i = 0; i < requests.Count; i++)
         {
-            text.Append(requests[i].User).Append(':').Append(keys[i]).Append('\n');
+            text.Append(requests[i].User).Append(':').Append(keys[i]).Append(':');
+            var first = true;
+            foreach (var pid in requests[i].Positives.Keys.Order())
+            {
+                if (!first) text.Append(',');
+                text.Append(pid);
+                first = false;
+            }
+
+            text.Append('\n');
         }
 
         var hash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString()));
         return new RequestDigest(
-            Convert.ToHexString(hash).ToLowerInvariant(), requests.Count, mode, labels, shelf, split, fold, holdout);
+            Convert.ToHexString(hash).ToLowerInvariant(), requests.Count, mode, labels, shelf, split, fold, holdout,
+            reserve, appParity, limit, pageSize);
     }
 
-    public string Json() => new System.Text.Json.Nodes.JsonObject
+    public string Json(string? runId = null)
     {
-        ["digest"] = Digest,
-        ["requests"] = Count,
-        ["mode"] = Mode,
-        ["labels"] = Labels,
-        ["shelfStatus"] = Shelf,
-        ["split"] = Split,
-        ["fold"] = Fold,
-        ["holdout"] = Holdout,
-    }.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        var obj = new System.Text.Json.Nodes.JsonObject
+        {
+            ["digest"] = Digest,
+            ["requests"] = Count,
+            ["mode"] = Mode,
+            ["labels"] = Labels,
+            ["shelfStatus"] = Shelf,
+            ["split"] = Split,
+            ["fold"] = Fold,
+            ["reserveSpec"] = Reserve,
+            ["appParity"] = AppParity,
+            ["limit"] = Limit,
+            ["pageSize"] = PageSize,
+            ["holdout"] = Holdout,
+        };
+        if (!string.IsNullOrWhiteSpace(runId))
+        {
+            obj["runId"] = runId;
+        }
+
+        return obj.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+    }
 }
 
 file static class RequestKeys
@@ -4264,6 +5220,56 @@ file sealed class PoolDump : IDisposable
         }
     }
 
+    public void WriteCompact(
+        int request, Request source, IReadOnlyDictionary<long, double>? seedWeights,
+        List<EmbeddingMath.CandidateFeatures> features,
+        IReadOnlyList<RankedRecommendationPick> picks, Func<long, long> rankOf)
+    {
+        foreach (var f in features)
+        {
+            ReadOnlySpan<float> row =
+            [
+                request, f.Id, source.Positives.ContainsKey(f.Id) ? 1 : 0, f.Route, f.PopularityRank,
+                (float)f.Score, (float)f.Semantic, (float)f.Genre, (float)f.Tag, (float)f.Author,
+                (float)f.Quality, (float)f.Graph, (float)f.CoRead, (float)f.Taste, (float)f.Distinct,
+                (float)f.Avoid, (float)f.Ease, (float)f.AvoidTag, (float)f.Percentile,
+            ];
+            _rows.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(row));
+        }
+
+        void Line(string kind, int position, long id, double weight, string reason)
+        {
+            var rank = rankOf(id);
+            _requests.WriteLine(string.Create(
+                CultureInfo.InvariantCulture,
+                $"{request},{kind},{position},{id},{(rank == long.MaxValue ? 0 : rank)},{weight:R},{reason}"));
+        }
+
+        for (var s = 0; s < source.Seeds.Count; s++)
+        {
+            Line("seed", s, source.Seeds[s], seedWeights?.GetValueOrDefault(source.Seeds[s], 1.0) ?? 1.0, string.Empty);
+        }
+
+        var l = 0;
+        foreach (var (id, gain) in source.Positives)
+        {
+            Line("label", l++, id, gain, string.Empty);
+        }
+
+        for (var p = 0; p < picks.Count; p++)
+        {
+            var pick = picks[p];
+            var reason = pick.PrimaryFeelSeedId is not null ? "feels"
+                : pick.AuthorMatch ? "author"
+                : pick.CoRead && pick.PrimaryCoReadSeedId is not null ? "fans"
+                : pick.CoRead ? "readers"
+                : pick.CoRecommended ? "votes"
+                : pick.TasteMatch ? "taste"
+                : "similar";
+            Line("pick", p, pick.SeriesId, 0, reason);
+        }
+    }
+
     public void Dispose()
     {
         _rows.Dispose();
@@ -4363,6 +5369,7 @@ file sealed class NextScorer
     [
         "tndcg", "nicher", "mainr", "want", "wantn", "wantt", "plan", "plann",
         "known", "house", "passed", "above", "anime", "dropped", "top1k", "overlap", "onshelf",
+        "readn", "readn10", "readn20", "wantn50", "readn_new", "wantn_new", "aff_hit", "passed_exp", "shortage",
     ];
 
     private readonly NextData _data;
@@ -4407,6 +5414,10 @@ file sealed class NextScorer
 
         var heldOut = request.Positives.Keys.ToDictionary(id => id, _data.Novelty);
         Columns["tndcg"][i] = Ndcg(shown, heldOut, _limit);
+        Columns["readn"][i] = Columns["tndcg"][i];
+        Columns["readn20"][i] = Ndcg(shown, heldOut, Math.Min(20, _limit));
+        Columns["readn10"][i] = Ndcg(shown, heldOut, Math.Min(10, _limit));
+        Columns["shortage"][i] = shown.Count < _limit ? 1.0 : 0.0;
 
         var niche = request.Positives.Keys.Where(id => _data.AwarenessOf(id) < median).ToHashSet();
         var main = request.Positives.Keys.Where(id => !niche.Contains(id)).ToHashSet();
@@ -4418,6 +5429,63 @@ file sealed class NextScorer
         chosen.UnionWith(lists.Planned);
         Columns["want"][i] = Ndcg(shown, chosen.ToDictionary(id => id, _ => 1.0), _limit);
         Columns["wantn"][i] = Ndcg(shown, chosen.ToDictionary(id => id, _data.Novelty), _limit);
+        var want50Gains = new Dictionary<long, double>(chosen.Count);
+        foreach (var id in lists.Planned)
+        {
+            want50Gains[id] = 0.5 * _data.Novelty(id);
+        }
+
+        foreach (var id in request.Positives.Keys)
+        {
+            want50Gains[id] = _data.Novelty(id);
+        }
+
+        Columns["wantn50"][i] = Ndcg(shown, want50Gains, _limit);
+
+        // Discovery-only (excluding same-franchise or same-creator targets relative to visible seeds)
+        // and affinity share of top-limit hits.
+        var seedFranchises = new HashSet<int>();
+        var seedCreators = new HashSet<int>();
+        var seedTypeCounts = new Dictionary<byte, int>();
+        foreach (var sid in request.Seeds)
+        {
+            if (!_index.TryGetRow(sid, out var srow)) continue;
+            var fr = _index.FranchiseAt(srow);
+            if (fr != VectorIndex.Unknown) seedFranchises.Add(fr);
+            foreach (var a in _index.AuthorsAt(srow)) seedCreators.Add(a);
+            foreach (var a in _index.ArtistsAt(srow)) seedCreators.Add(a);
+            var stype = _index.TypeAt(srow);
+            seedTypeCounts[stype] = seedTypeCounts.GetValueOrDefault(stype) + 1;
+        }
+
+        bool IsAffinity(long id)
+        {
+            if (!_index.TryGetRow(id, out var row)) return false;
+            var fr = _index.FranchiseAt(row);
+            if (fr != VectorIndex.Unknown && seedFranchises.Contains(fr)) return true;
+            foreach (var a in _index.AuthorsAt(row))
+            {
+                if (seedCreators.Contains(a)) return true;
+            }
+
+            foreach (var a in _index.ArtistsAt(row))
+            {
+                if (seedCreators.Contains(a)) return true;
+            }
+
+            return false;
+        }
+
+        var readNewGains = heldOut.Where(kv => !IsAffinity(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
+        Columns["readn_new"][i] = readNewGains.Count == 0 ? double.NaN : Ndcg(shown, readNewGains, _limit);
+        var wantNewGains = chosen.Where(id => !IsAffinity(id)).ToDictionary(id => id, _data.Novelty);
+        Columns["wantn_new"][i] = wantNewGains.Count == 0 ? double.NaN : Ndcg(shown, wantNewGains, _limit);
+
+        var shownHits = shown.Take(_limit).Where(chosen.Contains).ToList();
+        Columns["aff_hit"][i] = shownHits.Count == 0
+            ? double.NaN
+            : (double)shownHits.Count(IsAffinity) / shownHits.Count;
+
         var tail = chosen.Where(id => !_data.Household(id)).ToDictionary(id => id, _ => 1.0);
         Columns["wantt"][i] = tail.Count == 0 ? double.NaN : Ndcg(shown, tail, _limit);
 
@@ -4436,7 +5504,7 @@ file sealed class NextScorer
         _pages[i] = page;
         if (page.Count == 0)
         {
-            foreach (var metric in (string[])["known", "house", "passed", "above", "anime", "dropped", "top1k"])
+            foreach (var metric in (string[])["known", "house", "passed", "passed_exp", "above", "anime", "dropped", "top1k"])
             {
                 Columns[metric][i] = 0;
             }
@@ -4450,6 +5518,12 @@ file sealed class NextScorer
         Columns["known"][i] = page.Average(_data.AwarenessOf);
         Columns["house"][i] = (double)household.Count / page.Count;
         Columns["passed"][i] = (double)household.Count(id => !chosen.Contains(id) && !lists.Met(id)) / page.Count;
+        var minTypeSeeds = Math.Max(2, (int)Math.Ceiling(request.Seeds.Count * 0.10));
+        var exposedTypes = seedTypeCounts.Where(kv => kv.Value >= minTypeSeeds).Select(kv => kv.Key).ToHashSet();
+        Columns["passed_exp"][i] = (double)household.Count(id =>
+            !chosen.Contains(id) && !lists.Met(id)
+            && _index.TryGetRow(id, out var hrow)
+            && exposedTypes.Contains(_index.TypeAt(hrow))) / page.Count;
         Columns["above"][i] = (double)page.Count(id => _data.AwarenessOf(id) > median) / page.Count;
         Columns["anime"][i] = (double)page.Count(_data.Anime.Contains) / page.Count;
         Columns["dropped"][i] = (double)page.Count(lists.Dropped.Contains) / page.Count;
@@ -4552,6 +5626,101 @@ file sealed class NextScorer
             .Sum();
         return ideal > 0 ? dcg / ideal : 0;
     }
+}
+
+/// <summary>
+/// Aggregates where held-out relevant targets drop out across retrieval, scoring, windowing,
+/// fame capping, lanes, edition filtering, and franchise spread.
+/// </summary>
+file sealed class LossFunnel(int cutoff, int pageCutoff)
+{
+    public long TotalTargets { get; private set; }
+    public long NotRetrieved { get; private set; }
+    public long FlooredOut { get; private set; }
+    public long FranchiseCollapsed { get; private set; }
+    public long OutsideWindow { get; private set; }
+    public long OutsidePreFameCutoff { get; private set; }
+    public long DeferredByCap { get; private set; }
+    public long DisplacedByLanes { get; private set; }
+    public long RemovedByEdition { get; private set; }
+    public long PushedBySpread { get; private set; }
+    public long ShownTopLimit { get; private set; }
+    public long ShownTopPage { get; private set; }
+    public long ShownTop10 { get; private set; }
+
+    public void Record(
+        IEnumerable<long> targets,
+        RecommendationFunnelTrace trace,
+        HashSet<long>? removedEditions,
+        List<long>? preSpreadIds,
+        List<long> finalIds)
+    {
+        var preFameCut = trace.PreFameTopIds.Take(cutoff).ToHashSet();
+        var postFameCut = trace.PostFameTopIds.Take(cutoff).ToHashSet();
+        var postLaneCut = trace.PostLaneTopIds.Take(cutoff).ToHashSet();
+        var preSpreadCut = preSpreadIds is null ? postLaneCut : preSpreadIds.Take(cutoff).ToHashSet();
+        var finalCut = finalIds.Take(cutoff).ToHashSet();
+        var pageCut = finalIds.Take(pageCutoff).ToHashSet();
+        var top10Cut = finalIds.Take(10).ToHashSet();
+
+        foreach (var id in targets)
+        {
+            TotalTargets++;
+            if (finalCut.Contains(id))
+            {
+                ShownTopLimit++;
+                if (pageCut.Contains(id)) ShownTopPage++;
+                if (top10Cut.Contains(id)) ShownTop10++;
+                continue;
+            }
+
+            if (!trace.RetrievedIds.Contains(id)) NotRetrieved++;
+            else if (!trace.ScoredIds.Contains(id)) FlooredOut++;
+            else if (!trace.PostCollapseIds.Contains(id)) FranchiseCollapsed++;
+            else if (!trace.WindowIds.Contains(id)) OutsideWindow++;
+            else if (!preFameCut.Contains(id)) OutsidePreFameCutoff++;
+            else if (!postFameCut.Contains(id)) DeferredByCap++;
+            else if (!postLaneCut.Contains(id)) DisplacedByLanes++;
+            else if (removedEditions is not null && removedEditions.Contains(id)) RemovedByEdition++;
+            else if (preSpreadCut.Contains(id)) PushedBySpread++;
+            else OutsidePreFameCutoff++;
+        }
+    }
+
+    public void PrintSummary(string variantName)
+    {
+        if (TotalTargets == 0) return;
+        string P(long n) => $"{n * 100.0 / TotalTargets:F1}%";
+        Console.WriteLine(
+            $"  loss     : {variantName} ({TotalTargets:N0} targets): " +
+            $"shown@{cutoff} {P(ShownTopLimit)} (@{pageCutoff} {P(ShownTopPage)}, @10 {P(ShownTop10)}) | " +
+            $"lost: not_retrieved {P(NotRetrieved)}, floored {P(FlooredOut)}, collapsed {P(FranchiseCollapsed)}, window {P(OutsideWindow)}, " +
+            $"score {P(OutsidePreFameCutoff)}, cap {P(DeferredByCap)}, lanes {P(DisplacedByLanes)}, " +
+            $"edition {P(RemovedByEdition)}, spread {P(PushedBySpread)}");
+    }
+
+    public string ToJson(string variantName) => new System.Text.Json.Nodes.JsonObject
+    {
+        ["variant"] = variantName,
+        ["cutoff"] = cutoff,
+        ["pageCutoff"] = pageCutoff,
+        ["totalTargets"] = TotalTargets,
+        ["shownTopLimit"] = ShownTopLimit,
+        ["shownTopPage"] = ShownTopPage,
+        ["shownTop10"] = ShownTop10,
+        ["lost"] = new System.Text.Json.Nodes.JsonObject
+        {
+            ["notRetrieved"] = NotRetrieved,
+            ["flooredOut"] = FlooredOut,
+            ["franchiseCollapsed"] = FranchiseCollapsed,
+            ["outsideWindow"] = OutsideWindow,
+            ["outsidePreFameCutoff"] = OutsidePreFameCutoff,
+            ["deferredByCap"] = DeferredByCap,
+            ["displacedByLanes"] = DisplacedByLanes,
+            ["removedByEdition"] = RemovedByEdition,
+            ["pushedBySpread"] = PushedBySpread,
+        },
+    }.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
 }
 
 /// <param name="MillisecondsPerRequest">

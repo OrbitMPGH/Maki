@@ -5464,6 +5464,11 @@ msgstr "The published graph uses a newer schema than this build reads."
 
 #. Identical wording in CoReadInstaller and RecoGraphInstaller, so one key covers both.
 #: src/Maki.Metadata/CoRead/CoReadInstaller.cs
+msgid "install.graph.evaluationBuild"
+msgstr "The published graph is an evaluation build; ignoring it."
+
+#. Identical wording in CoReadInstaller and RecoGraphInstaller, so one key covers both.
+#: src/Maki.Metadata/CoRead/CoReadInstaller.cs
 msgid "install.graph.truncated"
 msgstr "The published graph looks truncated; ignoring it."
 

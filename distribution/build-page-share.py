@@ -65,6 +65,10 @@ def overlap_module():
 
 def training_fold(about):
     folds = about.get("artifactFolds", {})
+    reserves = about.get("artifactReserves", {})
+    reserve = (about.get("reserveSpec") or "none").strip()
+    if reserve and reserve != "none":
+        return f"reserve {reserve}"
     if about.get("foldUsers") != "all":
         return f"readers {about.get('foldUsers')}"
     if not about.get("buildPages"):
@@ -72,7 +76,44 @@ def training_fold(about):
     limited = {k: v for k, v in folds.items() if v not in ("all", "off")}
     if limited:
         return "; ".join(f"{k} {v}" for k, v in sorted(limited.items()))
+    limited_res = {k: v for k, v in reserves.items() if v not in ("none", "off", "", None)}
+    if limited_res:
+        return "; ".join(f"{k} reserve {v}" for k, v in sorted(limited_res.items()))
     return "all"
+
+
+def reserve_spec_of(abouts):
+    specs = set()
+    fold_users = set()
+    splits = set()
+    for about in abouts:
+        if str(about.get("split") or "").strip().lower() == "reserve":
+            sys.exit("error: input picks came from --split reserve (outer test readers) and must never build a page-share table")
+        if about.get("legacyUnreservedArtifacts"):
+            sys.exit("error: input picks were scored with --allow-legacy-unreserved-artifacts and cannot build a page-share table")
+        if about.get("commonUnchecked"):
+            sys.exit("error: input picks were scored with --common-unchecked and cannot build a page-share table")
+        fold_users.add(str(about.get("foldUsers")))
+        splits.add(str(about.get("split")))
+        reserve = (about.get("reserveSpec") or "none").strip() or "none"
+        specs.add(reserve)
+        for art_name, art_val in sorted((about.get("artifactReserves") or {}).items()):
+            if art_val in (None, "", "off", "absent"):
+                continue
+            norm_val = str(art_val).strip() or "none"
+            if norm_val != reserve:
+                sys.exit(
+                    f"error: picks sidecar declares reserveSpec '{reserve}', but upstream {art_name} "
+                    f"declares reserveSpec '{norm_val}'. Rebuild with matching --exclude-reserve."
+                )
+    ordered = sorted(specs)
+    if len(ordered) > 1:
+        sys.exit(f"error: picks dumps disagree on reserveSpec: {ordered}")
+    if len(fold_users) > 1:
+        sys.exit(f"error: picks dumps disagree on foldUsers: {sorted(fold_users)}")
+    if len(splits) > 1:
+        sys.exit(f"error: picks dumps disagree on split: {sorted(splits)}")
+    return ordered[0] if ordered else "none"
 
 
 def read_dump(picks, args, overlap):
@@ -104,6 +145,8 @@ def main():
     parser.add_argument("--min-readers", type=int, default=1000, help="pages each dump must hold")
     parser.add_argument("--combine", choices=("max", "pool"), default="max",
                         help="with several dumps: each title's larger share (max) or one share over every page (pool)")
+    parser.add_argument("--bundle-version", default=None,
+                        help="optional release bundle identifier recorded in meta.bundleVersion")
     args = parser.parse_args()
 
     overlap = overlap_module()
@@ -116,7 +159,11 @@ def main():
         share = overlap.combine_max([overlap.conditional(pages, min_open=args.min_open) for pages, _ in dumps])
     abouts = [about for _, about in dumps]
     folds = [training_fold(about) for about in abouts]
-    fold = "all" if all(f == "all" for f in folds) else "; ".join(sorted({f for f in folds if f != "all"}))
+    distinct_folds = sorted(set(folds))
+    if len(distinct_folds) > 1:
+        sys.exit(f"error: picks dumps disagree on trainingFold: {distinct_folds}")
+    fold = distinct_folds[0] if distinct_folds else "all"
+    reserve = reserve_spec_of(abouts)
 
     def joined(key):
         values = []
@@ -138,8 +185,10 @@ def main():
     conn.executemany("INSERT INTO share VALUES (?, ?)", sorted((int(i), float(s)) for i, s in share.items()))
     meta = {
         "schemaVersion": "1",
+        "formatVersion": "1",
         "generatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
         "trainingFold": fold,
+        "reserveSpec": reserve,
         "readers": str(sum(len(pages) for pages, _ in dumps)),
         "shelfStatus": "+".join(str(about.get("shelfStatus")) for about in abouts),
         "pageDepth": str(args.top),
@@ -147,21 +196,28 @@ def main():
         "engine": joined("variant"),
         "split": joined("split"),
     }
+    if args.bundle_version:
+        meta["bundleVersion"] = args.bundle_version
     if len(dumps) > 1:
         meta["combine"] = args.combine
     conn.executemany("INSERT INTO meta VALUES (?, ?)", sorted(meta.items()))
     conn.commit()
     conn.execute("VACUUM")
     conn.close()
-    if fold != "all":
+    if fold != "all" or reserve != "none":
         parts = [overlap.provenance(picks, args.skip) for picks in args.picks]
+        for part in parts:
+            overlap.validate_provenance(part)
         about = parts[0] if len(parts) == 1 else {
             "picks": [part["picks"] for part in parts],
             "skip": args.skip,
-            "foldUsers": parts[0].get("foldUsers"),
-            "split": parts[0].get("split"),
+            "foldUsers": joined("foldUsers"),
+            "reserveSpec": reserve,
+            "split": joined("split"),
             "shelfStatus": meta["shelfStatus"],
             "combine": args.combine,
+            "artifactFolds": overlap.merge_artifact_lineage(parts, "artifactFolds"),
+            "artifactReserves": overlap.merge_artifact_lineage(parts, "artifactReserves"),
             "readerIds": sorted({r for part in parts for r in part.get("readerIds", [])}),
         }
         overlap.write_provenance(out, about)

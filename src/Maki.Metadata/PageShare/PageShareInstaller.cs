@@ -18,6 +18,12 @@ public record PageShareManifest
 {
     [JsonPropertyName("schemaVersion")] public int SchemaVersion { get; init; }
 
+    [JsonPropertyName("formatVersion")] public int? FormatVersion { get; init; }
+
+    [JsonPropertyName("bundleVersion")] public string? BundleVersion { get; init; }
+
+    [JsonPropertyName("reserveSpec")] public string? ReserveSpec { get; init; }
+
     [JsonPropertyName("rowCount")] public long RowCount { get; init; }
 
     [JsonPropertyName("readers")] public long Readers { get; init; }
@@ -59,6 +65,8 @@ public class PageShareInstaller(
     public const string HttpClientName = "page-share";
 
     public const int SupportedSchemaVersion = 1;
+
+    public const int SupportedFormatVersion = 1;
 
     /// <summary>A moving tag, so the manifest URL stays the same across republishes.</summary>
     public const string ReleaseTag = "page-share-latest";
@@ -120,11 +128,12 @@ public class PageShareInstaller(
             return new PageShareResult(false, "install.pageShare.manifestMalformed");
         }
 
-        if (manifest.SchemaVersion > SupportedSchemaVersion)
+        if (manifest.SchemaVersion > SupportedSchemaVersion
+            || ArtifactChecks.IsManifestFormatNewer(manifest.FormatVersion, SupportedFormatVersion))
         {
             logger.LogInformation(
-                "Ignoring the published page-share table: schema {Theirs}, this build reads {Ours}",
-                manifest.SchemaVersion, SupportedSchemaVersion);
+                "Ignoring the published page-share table: schema {Theirs}/format {FormatTheirs}, this build reads {Ours}/{FormatOurs}",
+                manifest.SchemaVersion, manifest.FormatVersion ?? 1, SupportedSchemaVersion, SupportedFormatVersion);
             return new PageShareResult(false, "install.pageShare.schemaNewer");
         }
 
@@ -133,11 +142,11 @@ public class PageShareInstaller(
             return new PageShareResult(false, "install.pageShare.truncated");
         }
 
-        if (IsFoldLimited(manifest.TrainingFold))
+        if (IsFoldLimited(manifest.TrainingFold) || ArtifactChecks.IsManifestReserveLimited(manifest.ReserveSpec))
         {
             logger.LogWarning(
-                "Refusing the published page-share table: built on folds '{Folds}', not the whole population",
-                manifest.TrainingFold);
+                "Refusing the published page-share table: built on folds '{Folds}' (reserve '{Reserve}'), not the whole population",
+                manifest.TrainingFold, manifest.ReserveSpec ?? "none");
             return new PageShareResult(false, "install.pageShare.evaluationBuild");
         }
 
@@ -242,6 +251,8 @@ public class PageShareInstaller(
 
         ArtifactChecks.RefusePerUserTables(conn, "page-share builder's");
         ArtifactChecks.RequireIntegrity(conn, "table");
+        ArtifactChecks.RequireCompatibleFormat(conn, SupportedFormatVersion, "page-share table");
+        ArtifactChecks.RefuseReservedBuild(conn, "page-share table");
 
         using (var shape = conn.CreateCommand())
         {
