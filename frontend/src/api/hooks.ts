@@ -1278,6 +1278,7 @@ export function useHomeRecentlyAdded(limit = HOME_RAIL_LIMIT, enabled = true) {
 export const HOME_SECTIONS = [
   'continue',
   'recent',
+  'weekly',
   'recommended',
   'fromanime',
   'following',
@@ -1295,6 +1296,7 @@ export type HomeSectionKey = (typeof HOME_SECTIONS)[number]
 export const HOME_SECTION_LABELS: Record<HomeSectionKey, MessageDescriptor> = {
   continue: msg`Continue reading`,
   recent: msg`Recently added`,
+  weekly: msg`Discover Weekly`,
   fromanime: msg`Continue from the anime`,
   following: msg`New from creators you follow`,
   recommended: msg`You might like`,
@@ -1316,6 +1318,7 @@ export const HOME_SECTION_OPTIONS: Record<string, Record<string, boolean>> = {
 /** Discover Browse tab section keys, in the order they ship. Mirrors `DiscoverSections.All`. */
 export const DISCOVER_SECTIONS = [
   'hero',
+  'weekly',
   'recent',
   'following',
   'sideinterests',
@@ -1329,6 +1332,7 @@ export type DiscoverSectionKey = (typeof DISCOVER_SECTIONS)[number]
 
 export const DISCOVER_SECTION_LABELS: Record<DiscoverSectionKey, MessageDescriptor> = {
   hero: msg`Start here`,
+  weekly: msg`Discover Weekly`,
   recent: msg`Based on your recent activity`,
   following: msg`New from creators you follow`,
   sideinterests: msg`Another side of your library`,

@@ -16,6 +16,7 @@ import { useDisclosure } from '@mantine/hooks'
 import {
   IconAffiliate,
   IconGraphicsCard,
+  IconCalendar,
   IconAlertTriangle,
   IconBell,
   IconBook,
@@ -259,6 +260,7 @@ const TYPE_ICONS: Record<InboxEventType, Icon> = {
   chapterDelisted: IconLinkOff,
   newRelatedWork: IconAffiliate,
   upscalingGpuFound: IconGraphicsCard,
+  discoverWeekly: IconCalendar,
 }
 
 /** A warning or error shows its severity; anything else shows what kind of event it was. */

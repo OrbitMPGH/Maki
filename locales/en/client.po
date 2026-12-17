@@ -403,6 +403,12 @@ msgstr "{0, plural, one {# page on the sample chapter.} other {# pages on the sa
 msgid "{0, plural, one {# page} other {# pages}}"
 msgstr "{0, plural, one {# page} other {# pages}}"
 
+#. placeholder {0}: picks.length
+#. placeholder {0}: w.count
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "{0, plural, one {# pick} other {# picks}}"
+msgstr "{0, plural, one {# pick} other {# picks}}"
+
 #. placeholder {0}: status.recoveryCodesLeft
 #: src/components/settings/AccountSection.tsx
 msgid "{0, plural, one {# recovery code left. A new set replaces the old codes.} other {# recovery codes left. A new set replaces the old codes.}}"
@@ -1168,6 +1174,7 @@ msgstr "{chapters, plural, one {# chapter in {series} series} other {# chapters 
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/DiscoverHero.tsx
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/components/discover/HeroLength.tsx
 #: src/components/ScanlationGroupsModal.tsx
 #: src/components/settings/CreditGroupsModal.tsx
@@ -1563,6 +1570,10 @@ msgstr "{cycles, plural, one {re-added #×} other {re-added #×}}"
 #: src/pages/HealthPage.tsx
 msgid "{damagedCount, plural, one {Get a new copy} other {Get # new copies}}"
 msgstr "{damagedCount, plural, one {Get a new copy} other {Get # new copies}}"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "{day}, day {n} of 7"
+msgstr "{day}, day {n} of 7"
 
 #: src/components/series/SeriesActionsMenu.tsx
 msgid "{days, plural, one {{defaultChapters} for each reader who read it in the last day.} other {{defaultChapters} for each reader who read it in the last # days.}}"
@@ -2714,6 +2725,10 @@ msgstr "{percent}% of your series carry {tag}"
 msgid "{perSitting} ch. per sitting"
 msgstr "{perSitting} ch. per sitting"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "{picksText}, {savedCount} shortlisted"
+msgstr "{picksText}, {savedCount} shortlisted"
+
 #: src/components/pageconversion/SplitPreview.tsx
 msgid "{pieces, plural, one {Becomes # page.} other {Becomes # pages. Each dashed line is a cut.}}"
 msgstr "{pieces, plural, one {Becomes # page.} other {Becomes # pages. Each dashed line is a cut.}}"
@@ -3008,6 +3023,10 @@ msgstr "{sampleChapters, plural, one {based on # similar read} other {based on #
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "{samples, plural, one {Measured from # chapter across {series} series in your library: {bpp} bits per pixel, JPG equivalent.} other {Measured from # chapters across {series} series in your library: {bpp} bits per pixel, JPG equivalent.}}"
 msgstr "{samples, plural, one {Measured from # chapter across {series} series in your library: {bpp} bits per pixel, JPG equivalent.} other {Measured from # chapters across {series} series in your library: {bpp} bits per pixel, JPG equivalent.}}"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "{saved} shortlisted"
+msgstr "{saved} shortlisted"
 
 #: src/pages/settings/DownloadCards.tsx
 msgid "{scanTime}, no daily cap"
@@ -3394,6 +3413,10 @@ msgstr "{target, plural, one {# series finished} other {# series finished}}"
 #: src/components/settings/KeyboardShortcutsSection.tsx
 msgid "{target} is back to its default keys"
 msgstr "{target} is back to its default keys"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "{term}, like {title}"
+msgstr "{term}, like {title}"
 
 #: src/pages/ActivityPage.tsx
 msgid "{tierLabel} ({score})"
@@ -4894,6 +4917,10 @@ msgstr "A watched anime counts for as much as a manga you rated yourself."
 msgid "A water creature with a shell and a water-filled dish on its head."
 msgstr "A water creature with a shell and a water-filled dish on its head."
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "A week keeps its picks and their order."
+msgstr "A week keeps its picks and their order."
+
 #. Glossary: what the manga term "Fujoshi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "A woman who is a fan of stories about romance between men."
@@ -5283,9 +5310,15 @@ msgstr "Add title"
 #: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/pages/discover/ShortlistTab.tsx
 msgid "Add to library"
 msgstr "Add to library"
+
+#. placeholder {0}: item.title
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Add to library: {0}"
+msgstr "Add to library: {0}"
 
 #: src/components/discover/DiscoverHero.tsx
 msgid "Add to library: {title}"
@@ -6526,6 +6559,10 @@ msgstr "Back to the library"
 msgid "Back to the series"
 msgstr "Back to the series"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Back to this week"
+msgstr "Back to this week"
+
 #: src/pages/settings/SystemCards.tsx
 msgid "Back up now"
 msgstr "Back up now"
@@ -6923,6 +6960,7 @@ msgid "Browse tags to include"
 msgstr "Browse tags to include"
 
 #: src/api/hooks.ts
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/DiscoverPage.tsx
 msgid "Browse the catalogue"
@@ -7342,6 +7380,10 @@ msgstr "Change the issuer URL?"
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 msgid "Change this title only"
 msgstr "Change this title only"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Change week"
+msgstr "Change week"
 
 #: src/components/series/MetadataHistoryModal.tsx
 msgid "Changed"
@@ -8130,6 +8172,10 @@ msgstr "Close Rewind"
 #: src/components/pageconversion/PlanTable.tsx
 msgid "Close rule {number}"
 msgstr "Close rule {number}"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Close to what you read"
+msgstr "Close to what you read"
 
 #: src/pages/discover/taste/TasteShelf.tsx
 msgid "Close to what you read."
@@ -9942,6 +9988,7 @@ msgstr "Detached CBZs stay in the Files section unless you choose to delete them
 msgid "Detailed"
 msgstr "Detailed"
 
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/components/ErrorMessage.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/HealthPage.tsx
@@ -10042,6 +10089,29 @@ msgstr "discord, webhook, telegram, notifiarr, ntfy, gotify, pushover, apprise, 
 #: src/pages/settings/PreferenceCards.tsx
 msgid "Discover"
 msgstr "Discover"
+
+#: src/api/hooks.ts
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Discover Weekly"
+msgstr "Discover Weekly"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Discover Weekly chooses from series you read or rate. Read or rate a few and picks arrive with the next week."
+msgstr "Discover Weekly chooses from series you read or rate. Read or rate a few and picks arrive with the next week."
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Discover Weekly chooses from the local MangaBaka database (Settings, then Metadata). Picks arrive once it is installed."
+msgstr "Discover Weekly chooses from the local MangaBaka database (Settings, then Metadata). Picks arrive once it is installed."
+
+#: src/api/inbox.ts
+#: src/pages/settings/registry.ts
+msgid "Discover Weekly is ready"
+msgstr "Discover Weekly is ready"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "discover weekly, weekly picks, new series, recommendations, monday, notification"
+msgstr "discover weekly, weekly picks, new series, recommendations, monday, notification"
 
 #: src/pages/discover/ShortlistTab.tsx
 msgid "Discover's catalogue is not downloaded yet"
@@ -10575,6 +10645,10 @@ msgstr "Each person gets their own account and reading history."
 msgid "Each series is searched at most once a week, even with the daily scan off."
 msgstr "Each series is searched at most once a week, even with the daily scan off."
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Earlier week"
+msgstr "Earlier week"
+
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 msgid "Earliest year"
@@ -11103,6 +11177,10 @@ msgstr "Every wanted chapter is already on disk"
 msgid "Every week"
 msgstr "Every week"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Every week you have had"
+msgstr "Every week you have had"
+
 #: src/components/settings/ProgressSection.tsx
 msgid "Every year"
 msgstr "Every year"
@@ -11145,6 +11223,10 @@ msgstr "Everything on this trail is already on your shortlist."
 #: src/components/SetupWizard.tsx
 msgid "Everything saves as you go."
 msgstr "Everything saves as you go."
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Everything that fit was already in your library, on your shortlist or picked before. Exploring more titles gives next week more to choose from."
+msgstr "Everything that fit was already in your library, on your shortlist or picked before. Exploring more titles gives next week more to choose from."
 
 #: src/pages/discover/taste/TastePortrait.tsx
 msgid "Everything you own"
@@ -11419,6 +11501,10 @@ msgstr "Feels like"
 #: src/components/ui/DiscoverRail.tsx
 msgid "Feels like {becauseOfTitle}"
 msgstr "Feels like {becauseOfTitle}"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Feels like {title}"
+msgstr "Feels like {title}"
 
 #: src/pages/DiscoverPage.tsx
 msgid "Feels like your seeds"
@@ -13245,6 +13331,7 @@ msgstr "In Continuous, the top and bottom move a screen."
 msgid "In Continuous. Drag the bar on the right edge."
 msgstr "In Continuous. Drag the bar on the right edge."
 
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/components/import/MihonReview.tsx
 #: src/components/ui/DiscoverRail.tsx
@@ -14160,6 +14247,10 @@ msgstr "Last volume search: {lastVolumeSearchText}"
 msgid "Later than expected. Maki guessed {range}."
 msgstr "Later than expected. Maki guessed {range}."
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Later week"
+msgstr "Later week"
+
 #: src/components/RequestForm.tsx
 #: src/pages/RequestsPage.tsx
 msgid "latest"
@@ -14619,6 +14710,10 @@ msgstr "Loading the page"
 #: src/pages/reader/ServerEnhanceStatus.tsx
 msgid "Loading the upscaled page"
 msgstr "Loading the upscaled page"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Loading weeks"
+msgstr "Loading weeks"
 
 #: src/components/ActivityButton.tsx
 #: src/components/DiscoverPresets.tsx
@@ -15742,6 +15837,10 @@ msgstr "Month"
 msgid "More"
 msgstr "More"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "More {term}"
+msgstr "More {term}"
+
 #: src/components/ui/OverflowButton.tsx
 msgid "More actions"
 msgstr "More actions"
@@ -16382,6 +16481,10 @@ msgstr "New path"
 msgid "New path of a missing file"
 msgstr "New path of a missing file"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "New picks every Monday"
+msgstr "New picks every Monday"
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
 msgid "New profile"
@@ -16949,6 +17052,10 @@ msgstr "No pages"
 #: src/pages/RequestsPage.tsx
 msgid "No pending requests"
 msgstr "No pending requests"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "No picks this week"
+msgstr "No picks this week"
 
 #: src/components/ScanlationGroupsModal.tsx
 msgid "No preferred groups."
@@ -17852,6 +17959,10 @@ msgstr "Nothing is wanted, so Downloads counts against every listed chapter."
 msgid "Nothing left to queue. Every wanted chapter is on disk or already queued."
 msgstr "Nothing left to queue. Every wanted chapter is on disk or already queued."
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Nothing left to show this week"
+msgstr "Nothing left to show this week"
+
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/NotificationsPage.tsx
 msgid "Nothing matches"
@@ -17880,6 +17991,10 @@ msgstr "nothing new"
 #: src/components/discover/FollowingRail.tsx
 msgid "Nothing new from them in the last {FOLLOWING_RAIL_MONTHS} months that you have not seen already."
 msgstr "Nothing new from them in the last {FOLLOWING_RAIL_MONTHS} months that you have not seen already."
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Nothing new matched this week"
+msgstr "Nothing new matched this week"
 
 #: src/pages/CreatorPage.tsx
 msgid "Nothing of theirs is in the searchable part of the catalogue."
@@ -18355,6 +18470,10 @@ msgid "On your shortlist"
 msgstr "On your shortlist"
 
 #: src/api/inbox.ts
+msgid "Once a week, when new picks arrive. Never names the titles."
+msgstr "Once a week, when new picks arrive. Never names the titles."
+
+#: src/api/inbox.ts
 msgid "Once for each Intel GPU that server upscaling's setup did not use."
 msgstr "Once for each Intel GPU that server upscaling's setup did not use."
 
@@ -18656,6 +18775,7 @@ msgstr "Open row {rowNumber} from {name} at full size"
 msgid "Open search"
 msgstr "Open search"
 
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/components/home/ContinueHero.tsx
 #: src/components/home/ReadingCardMenu.tsx
 #: src/components/series/AnimeResumeCallout.tsx
@@ -18666,6 +18786,11 @@ msgstr "Open search"
 #: src/pages/RequestsPage.tsx
 msgid "Open series"
 msgstr "Open series"
+
+#. placeholder {0}: item.title
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Open series: {0}"
+msgstr "Open series: {0}"
 
 #: src/components/CatalogueBrowser.tsx
 #: src/pages/ImportPage.tsx
@@ -19418,9 +19543,19 @@ msgstr "Picked by the root folder rules"
 msgid "Picked by your content rating rule in Settings."
 msgstr "Picked by your content rating rule in Settings."
 
+#. placeholder {0}: formatDay(issue.week)
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Picked for you on {0}"
+msgstr "Picked for you on {0}"
+
 #: src/components/discover/discoverSectionDefs.ts
 msgid "Picks based on the series you read most recently."
 msgstr "Picks based on the series you read most recently."
+
+#. placeholder {0}: formatWeekRange(issue.week, true)
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Picks for {0}"
+msgstr "Picks for {0}"
 
 #: src/components/rails/CustomRailEditor.tsx
 msgid "Picks for you, ranked the same way as the Recommended tab with these settings."
@@ -19429,6 +19564,10 @@ msgstr "Picks for you, ranked the same way as the Recommended tab with these set
 #: src/components/home/homeSectionDefs.ts
 msgid "Picks from the recommender, based on your whole library."
 msgstr "Picks from the recommender, based on your whole library."
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Picks need the local catalogue"
+msgstr "Picks need the local catalogue"
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 msgid "Pin one to a series from its Quality profile menu."
@@ -19660,6 +19799,10 @@ msgstr "Previous slide"
 #: src/components/SourceCompareModal.tsx
 msgid "Previous source"
 msgstr "Previous source"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Previous weeks"
+msgstr "Previous weeks"
 
 #: src/pages/stats/sections/RhythmSection.tsx
 msgid "Prime time"
@@ -20018,6 +20161,10 @@ msgstr "Rate limited. Retrying {time}."
 msgid "Rate limited. Retrying soon."
 msgstr "Rate limited. Retrying soon."
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Rate series"
+msgstr "Rate series"
+
 #: src/components/series/RateHint.tsx
 #: src/components/series/RatingPill.tsx
 msgid "Rate this series"
@@ -20203,6 +20350,10 @@ msgstr "Read a few chapters and this fills in."
 #: src/components/import/MihonImport.tsx
 msgid "Read backup"
 msgstr "Read backup"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Read by people with a shelf like yours"
+msgstr "Read by people with a shelf like yours"
 
 #: src/components/series/AnimeResumeCallout.tsx
 msgid "Read ch. {resumeAt}"
@@ -20405,6 +20556,10 @@ msgstr "Readers of {from} also finished this"
 msgid "Readers of {from} recommend this"
 msgstr "Readers of {from} recommend this"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Readers of {title} also read this"
+msgstr "Readers of {title} also read this"
+
 #: src/components/discover/hopLens.ts
 msgid "Readers recommend"
 msgstr "Readers recommend"
@@ -20416,6 +20571,10 @@ msgstr "Readers who finished {finished} also finished these"
 #: src/components/ui/DiscoverRail.tsx
 msgid "Readers who finished {finished} also finished this"
 msgstr "Readers who finished {finished} also finished this"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Readers who finished {title} finished this too"
+msgstr "Readers who finished {title} finished this too"
 
 #: src/components/settings/UsersSection.tsx
 msgid "Readers without a display name appear under their login name on shared notes, the leaderboard and edit history, instead of \"Another reader\". Anyone who can sign in then sees every username."
@@ -21530,6 +21689,7 @@ msgstr "Repositories"
 msgid "Repository address"
 msgstr "Repository address"
 
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/pages/discover/ShortlistTab.tsx
 msgid "Request"
 msgstr "Request"
@@ -21570,6 +21730,11 @@ msgstr "Request series"
 #: src/components/NotificationsSection.tsx
 msgid "Request submitted"
 msgstr "Request submitted"
+
+#. placeholder {0}: item.title
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Request: {0}"
+msgstr "Request: {0}"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
@@ -23939,6 +24104,7 @@ msgstr "Shortlist {title}"
 msgid "Shortlist trail ({count})"
 msgstr "Shortlist trail ({count})"
 
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/components/discover/ShortlistButton.tsx
 msgid "Shortlisted"
 msgstr "Shortlisted"
@@ -24049,6 +24215,10 @@ msgstr "Show newest {max} of {count}"
 #: src/components/settings/ReadingProfilesSection.tsx
 msgid "Show notes beside the page when there is room"
 msgstr "Show notes beside the page when there is room"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Show older weeks"
+msgstr "Show older weeks"
 
 #: src/components/rails/CustomRailEditor.tsx
 msgid "Show on"
@@ -26751,6 +26921,7 @@ msgstr "This trail"
 msgid "This upgrade was already reverted"
 msgstr "This upgrade was already reverted"
 
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/components/home/ReadingWeeks.tsx
 #: src/components/releases/UpcomingView.tsx
 #: src/lib/readingMetrics.ts
@@ -26760,6 +26931,10 @@ msgstr "This week"
 #: src/components/series/SeriesReadingPanel.tsx
 msgid "This week: {currentTime}"
 msgstr "This week: {currentTime}"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "This week's picks are hidden or no longer available to you."
+msgstr "This week's picks are hidden or no longer available to you."
 
 #: src/lib/readingMetrics.ts
 msgid "This year"
@@ -27756,6 +27931,14 @@ msgstr "Up to ch. {end}"
 #: src/pages/settings/SystemCards.tsx
 msgid "Up to date, last checked {checkedAtLabel}"
 msgstr "Up to date, last checked {checkedAtLabel}"
+
+#: src/components/home/homeSectionDefs.ts
+msgid "Up to five new series every Monday, the same ones Discover shows."
+msgstr "Up to five new series every Monday, the same ones Discover shows."
+
+#: src/components/discover/discoverSectionDefs.ts
+msgid "Up to five new series every Monday, the same ones Home shows."
+msgstr "Up to five new series every Monday, the same ones Home shows."
 
 #: src/pages/ActivityPage.tsx
 msgid "Upcoming"

@@ -5099,6 +5099,16 @@ msgstr "Takip ettiğiniz yaratıcılardan yeni"
 msgid "inbox.followedReleases.body"
 msgstr "Katalogda {count, plural, one {# yeni başlık} other {# yeni başlık}} var."
 
+#. English: Discover Weekly is ready
+#: src/Maki.Api/Services/DiscoverWeeklyService.cs
+msgid "inbox.discoverWeekly.title"
+msgstr ""
+
+#. English: {count, plural, one {# new series} other {# new series}} picked for this week.
+#: src/Maki.Api/Services/DiscoverWeeklyService.cs
+msgid "inbox.discoverWeekly.body"
+msgstr ""
+
 #. English: {kind, select, sequel {New sequel} prequel {New prequel} spinOff {New spin-off} sideStory {New side story} mainStory {New main story} other {New related work}}
 #: src/Maki.Api/Services/RelatedWorkWatchService.cs
 #, fuzzy
@@ -6930,6 +6940,11 @@ msgstr "Feel vektörlerini kur"
 #, fuzzy
 msgid "health.job.followedCreatorReleases"
 msgstr "Takip edilen yapımcılarda yeni seriler ara"
+
+#. English: Pick Discover Weekly series
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.discoverWeekly"
+msgstr ""
 
 #. English: Put idle series on hold or drop them
 #: src/Maki.Api/Services/JobLabels.cs

@@ -11,6 +11,7 @@ import { shellHandlers } from './shell'
 import { entryHandlers } from './entry'
 import { notesHandlers } from './notes'
 import { shortlistHandlers } from './shortlist'
+import { discoverWeeklyHandlers } from './discoverWeekly'
 
 /**
  * Requests no handler answered, collected so preview.tsx can fail the story: a page that silently
@@ -44,5 +45,6 @@ export const defaultHandlers: HttpHandler[] = [
   ...entryHandlers,
   ...notesHandlers,
   ...shortlistHandlers,
+  ...discoverWeeklyHandlers,
   ...catchAll,
 ]

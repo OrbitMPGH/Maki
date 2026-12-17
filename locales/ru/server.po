@@ -5101,6 +5101,16 @@ msgstr "Новое от создателей, на которых вы подп�
 msgid "inbox.followedReleases.body"
 msgstr "{count, plural, one {# новое произведение} few {# новых произведения} many {# новых произведений} other {# новых произведения}} в каталоге."
 
+#. English: Discover Weekly is ready
+#: src/Maki.Api/Services/DiscoverWeeklyService.cs
+msgid "inbox.discoverWeekly.title"
+msgstr ""
+
+#. English: {count, plural, one {# new series} other {# new series}} picked for this week.
+#: src/Maki.Api/Services/DiscoverWeeklyService.cs
+msgid "inbox.discoverWeekly.body"
+msgstr ""
+
 #. English: {kind, select, sequel {New sequel} prequel {New prequel} spinOff {New spin-off} sideStory {New side story} mainStory {New main story} other {New related work}}
 #: src/Maki.Api/Services/RelatedWorkWatchService.cs
 #, fuzzy
@@ -6932,6 +6942,11 @@ msgstr "Установка векторов ощущений"
 #, fuzzy
 msgid "health.job.followedCreatorReleases"
 msgstr "Проверка новых серий у отслеживаемых авторов"
+
+#. English: Pick Discover Weekly series
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.discoverWeekly"
+msgstr ""
 
 #. English: Put idle series on hold or drop them
 #: src/Maki.Api/Services/JobLabels.cs
