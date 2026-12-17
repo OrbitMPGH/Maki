@@ -192,6 +192,14 @@ class FetchTemporalEvalTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["status"], "COMPLETED")
         self.assertEqual(rows[0]["completed_y"], 2024)
+        self.assertNotIn("OrbitMPGH", fte.USER_AGENT)
+
+        # Float GraphQL scores should round cleanly instead of dropping to 0
+        st_f, rows_f = fte.parse_user_collection(
+            {"lists": [{"isCustomList": False, "entries": [{"mediaId": 88, "status": "COMPLETED", "score": 85.5, "progress": 10, "repeat": 0}]}]}
+        )
+        self.assertEqual(st_f, "ok")
+        self.assertEqual(rows_f[0]["score"], 86)
 
     def test_open_out_db_rejects_mismatched_reserve_or_fold(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -212,6 +220,9 @@ class FetchTemporalEvalTests(unittest.TestCase):
             # Expanding prefix with same seed/minEntries succeeds
             con2 = fte.open_out_db(out, "maki-reserve-v2:1500", "0/4", 20261217, min_entries=20, selected=[10, 20, 30])
             con2.close()
+            # Changing unfetched tail at same sample size must fail selectionDigest validation
+            with self.assertRaises(ValueError):
+                fte.open_out_db(out, "maki-reserve-v2:1500", "0/4", 20261217, min_entries=20, selected=[10, 20, 99])
 
     def test_empty_public_collection_is_ok_and_non_404_singleton_is_retryable_error(self):
         status, rows = fte.parse_user_collection({"lists": []})

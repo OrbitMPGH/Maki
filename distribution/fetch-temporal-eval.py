@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timezone
 import hashlib
+import inspect
 import json
 import os
 import random
@@ -30,7 +31,7 @@ from typing import Any
 import user_partition as up
 
 ANILIST_URL = "https://graphql.anilist.co"
-USER_AGENT = "Maki-temporal-eval/1.0 (+https://github.com/OrbitMPGH/Maki)"
+USER_AGENT = "Maki-temporal-eval/1.0"
 ENTRY_FIELDS = (
     "mediaId status score(format: POINT_100) progress repeat "
     "startedAt { year month day } completedAt { year month day } createdAt updatedAt"
@@ -178,7 +179,8 @@ def parse_user_collection(collection: Any) -> tuple[str, list[dict[str, Any]]]:
             if not isinstance(media_id, int) or media_id <= 0:
                 continue
             status = str(raw.get("status") or "").strip().upper()
-            score = int(raw["score"]) if isinstance(raw.get("score"), int) else 0
+            raw_score = raw.get("score")
+            score = int(round(raw_score)) if isinstance(raw_score, (int, float)) and not isinstance(raw_score, bool) else 0
             progress = int(raw["progress"]) if isinstance(raw.get("progress"), int) else 0
             repeat = int(raw["repeat"]) if isinstance(raw.get("repeat"), int) else 0
             sa = raw.get("startedAt") if isinstance(raw.get("startedAt"), dict) else {}
@@ -364,16 +366,22 @@ def post_graphql(
     return None
 
 
+def _call_poster(poster, query: str, cost: int) -> dict[str, Any] | None:
+    sig = inspect.signature(poster)
+    params = list(sig.parameters.values())
+    accepts_cost = any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in params) or len(params) >= 2
+    if accepts_cost:
+        return poster(query, cost)
+    return poster(query)
+
+
 def fetch_batch(
     user_ids: list[int],
     poster,
 ) -> tuple[list[tuple[str, list[dict[str, Any]], str | None]], int]:
     """Fetch a batch of user IDs with 404 alias blaming and recursive halving fallback."""
     query, columns = build_batch_query(user_ids)
-    try:
-        payload = poster(query, len(user_ids))
-    except TypeError:
-        payload = poster(query)
+    payload = _call_poster(poster, query, len(user_ids))
     requests = 1
 
     resolved = try_read_all_aliases(payload, len(user_ids))
@@ -466,10 +474,19 @@ def open_out_db(
                     f"output DB minEntries '{existing_meta['minEntries']}' does not match '{min_entries}'"
                 )
             if selected is not None:
-                if "sampleUsers" in existing_meta and int(existing_meta["sampleUsers"]) > len(selected):
-                    raise ValueError(
-                        f"output DB sampleUsers '{existing_meta['sampleUsers']}' exceeds requested {len(selected)}"
-                    )
+                if "sampleUsers" in existing_meta:
+                    old_n = int(existing_meta["sampleUsers"])
+                    if old_n > len(selected):
+                        raise ValueError(
+                            f"output DB sampleUsers '{old_n}' exceeds requested {len(selected)}"
+                        )
+                    if "selectionDigest" in existing_meta:
+                        expected_prefix_digest = _selection_digest(selected[:old_n])
+                        if existing_meta["selectionDigest"] != expected_prefix_digest:
+                            raise ValueError(
+                                f"output DB selectionDigest '{existing_meta['selectionDigest'][:12]}' "
+                                f"does not match requested sample prefix '{expected_prefix_digest[:12]}'"
+                            )
                 if "user_state" in tables:
                     selected_set = set(selected)
                     existing_uids = {int(r[0]) for r in ro_con.execute("SELECT user_id FROM user_state")}

@@ -221,6 +221,11 @@ class EvalTemporalTests(unittest.TestCase):
                     created_at INTEGER, updated_at INTEGER);
                 """
             )
+            con.execute(
+                "INSERT INTO meta VALUES ('purpose', 'wave0b-temporal-eval'), ('trainingFold', 'eval-only'), "
+                "('reserveSpec', ?), ('evalFold', '0/4')",
+                (up.DEFAULT_RESERVE_SPEC,),
+            )
             con.execute("INSERT INTO user_state VALUES (?, 'ok', 1, '2026-01-01', NULL)", (res_uid,))
             con.commit()
             con.close()
@@ -359,6 +364,49 @@ class EvalTemporalTests(unittest.TestCase):
         self.assertIsNone(et.is_post_cutoff_release(None, 2024, date(2024, 6, 15)))
         self.assertTrue(et.is_post_cutoff_release(None, 2025, date(2025, 1, 1)))
         self.assertFalse(et.is_post_cutoff_release(None, 2024, date(2025, 1, 1)))
+        # Mid-month cutoff + YYYY-MM publication date -> ambiguous (None), 1st-of-month cutoff -> post (True)
+        self.assertIsNone(et.is_post_cutoff_release("2024-06", 2024, date(2024, 6, 15)))
+        self.assertTrue(et.is_post_cutoff_release("2024-06", 2024, date(2024, 6, 1)))
+        # Malformed non-ASCII-digit dates rejected in Python (parity with C#)
+        self.assertIsNone(et.parse_iso_date("2025-+1-01"))
+        self.assertIsNone(et.parse_iso_date("2025- 1-01"))
+
+    def test_duplicate_alias_preserves_pre_cutoff_evidence_and_reader80_keeps_late_dropped_starts(self):
+        # Duplicate AniList->MangaBaka mapping: pre-cutoff DROPPED + post-cutoff COMPLETED -> must stay excluded
+        entries = [
+            _entry(1, "COMPLETED", date(2024, 1, 1), date(2024, 1, 2)),
+            _entry(50, "DROPPED", date(2024, 5, 1), None),
+            _entry(50, "COMPLETED", date(2025, 3, 1), date(2025, 3, 5)),
+        ]
+        res = et.split_reader_temporal(
+            entries,
+            mode="global",
+            global_cutoff=date(2025, 1, 1),
+            global_end=date(2025, 12, 31),
+        )
+        self.assertIn(50, res["exclude"])
+        self.assertNotIn(50, res["outcome_a"])
+        self.assertNotIn(50, res["outcome_b"])
+
+        # reader80: DROPPED start after the last positive-status start day must remain inside t_end
+        r80_entries = [
+            _entry(1, "COMPLETED", date(2023, 1, 1), date(2023, 1, 2)),
+            _entry(2, "COMPLETED", date(2023, 2, 1), date(2023, 2, 2)),
+            _entry(3, "COMPLETED", date(2023, 3, 1), date(2023, 3, 2)),
+            _entry(4, "COMPLETED", date(2023, 4, 1), date(2023, 4, 2)),
+            _entry(5, "CURRENT", date(2024, 1, 1), None),
+            _entry(6, "DROPPED", date(2024, 8, 1), None),
+        ]
+        r80 = et.split_reader_temporal(
+            r80_entries,
+            mode="reader80",
+            global_cutoff=None,
+            global_end=None,
+            snapshot_date=date(2026, 12, 17),
+        )
+        self.assertEqual(r80["t_end"], "2024-08-01")
+        self.assertIn(6, r80["outcome_a"])
+        self.assertNotIn(6, r80["outcome_a_retained"])
 
     def test_grade_refuses_mismatched_catalogue_or_missing_request_digest(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -378,10 +426,25 @@ class EvalTemporalTests(unittest.TestCase):
             listed = tdir / "listed.tsv"
             listed.write_text("id\tshare\tcount\n1\t0.05\t5\n2\t0.02\t2\n", encoding="utf-8")
 
-            in_index = {1, 2}
+            index_meta = et.load_index_meta(imeta)
+            in_index = set(index_meta.keys())
             _, sinfo = et.load_dump_crossref_and_series(dump, in_index)
             idx_dig = et.compute_index_id_digest(in_index)
+            idx_meta_dig = et.compute_index_meta_digest(index_meta)
             dump_dig = et.compute_dump_series_digest(sinfo)
+            listed_sha = et.sha256_file(listed)
+            (tdir / "listed.tsv.json").write_text(
+                json.dumps(
+                    {
+                        "reserveSpec": "maki-reserve-v2:1500",
+                        "foldUsers": "0/4",
+                        "referenceReaders": 100,
+                        "indexIdDigest": idx_dig,
+                        "listedSha256": listed_sha,
+                    }
+                ),
+                encoding="utf-8",
+            )
 
             cohort = {
                 "protocol": "wave0b-retrospective-ordering-test",
@@ -389,9 +452,11 @@ class EvalTemporalTests(unittest.TestCase):
                 "cutoff": "2025-01-01",
                 "end": "2025-12-31",
                 "reserveSpec": "maki-reserve-v2:1500",
+                "evalFold": "0/4",
                 "requestsJsonlSha256": "abc123",
                 "indexCount": 2,
                 "indexIdDigest": idx_dig,
+                "indexMetaDigest": idx_meta_dig,
                 "dumpSeriesDigest": dump_dig,
                 "filters": {"min_targets": 1},
                 "attrition": {"overall": {}, "by_list_size": {}, "by_format": {}, "by_date_completeness": {}},
@@ -419,83 +484,63 @@ class EvalTemporalTests(unittest.TestCase):
 
             picks_dir = tdir / "picks"
             picks_dir.mkdir()
-            (picks_dir / "picks-shipped-library.tsv").write_text("0;2;2;1;;1\n", encoding="utf-8")
-            # Missing requestDigest must fail
-            (picks_dir / "picks-shipped-library.json").write_text(
-                json.dumps(
-                    {
-                        "reserveSpec": "maki-reserve-v2:1500",
-                        "requestsJsonlSha256": "abc123",
-                        "indexIdDigest": idx_dig,
-                        "dumpSeriesDigest": dump_dig,
-                        "readerIds": [42],
-                        "limit": 40,
-                        "pageSize": 20,
-                        "appParity": True,
-                    }
-                ),
-                encoding="utf-8",
-            )
-            rc = et.main(
-                [
-                    "grade",
-                    "--cohort", str(cohort_p),
-                    "--picks-dir", str(picks_dir),
-                    "--variants", "shipped",
-                    "--index-meta", str(imeta),
-                    "--dump", str(dump),
-                    "--listed", str(listed),
-                ]
-            )
-            self.assertEqual(rc, 2)
+            picks_tsv = picks_dir / "picks-shipped-library.tsv"
+            picks_tsv.write_text("0;2;2;1;;1\n", encoding="utf-8")
+            picks_sha = et.sha256_file(picks_tsv)
 
-            # Valid sidecar succeeds, then mutating dump publish date must fail
-            (picks_dir / "picks-shipped-library.json").write_text(
-                json.dumps(
-                    {
-                        "requestDigest": "deadbeef",
-                        "reserveSpec": "maki-reserve-v2:1500",
-                        "requestsJsonlSha256": "abc123",
-                        "indexIdDigest": idx_dig,
-                        "dumpSeriesDigest": dump_dig,
-                        "readerIds": [42],
-                        "limit": 40,
-                        "pageSize": 20,
-                        "appParity": True,
-                    }
-                ),
-                encoding="utf-8",
-            )
-            rc_ok = et.main(
-                [
-                    "grade",
-                    "--cohort", str(cohort_p),
-                    "--picks-dir", str(picks_dir),
-                    "--variants", "shipped",
-                    "--index-meta", str(imeta),
-                    "--dump", str(dump),
-                    "--listed", str(listed),
-                ]
-            )
-            self.assertEqual(rc_ok, 0)
+            base_sidecar = {
+                "requestDigest": "deadbeef",
+                "picksTsvSha256": picks_sha,
+                "reserveSpec": "maki-reserve-v2:1500",
+                "foldUsers": "0/4",
+                "commonUnchecked": False,
+                "requestsJsonlSha256": "abc123",
+                "indexIdDigest": idx_dig,
+                "indexMetaDigest": idx_meta_dig,
+                "dumpSeriesDigest": dump_dig,
+                "readerIds": [42],
+                "limit": 40,
+                "pageSize": 20,
+                "appParity": True,
+                "artifactFolds": {"taste": "1,2,3", "feel": "1,2,3", "ease": "1,2,3", "coread": "1,2,3", "common": "all"},
+            }
+            grade_argv = [
+                "grade",
+                "--cohort", str(cohort_p),
+                "--picks-dir", str(picks_dir),
+                "--variants", "shipped",
+                "--index-meta", str(imeta),
+                "--dump", str(dump),
+                "--listed", str(listed),
+            ]
+
+            # Missing requestDigest must fail
+            bad_sc = dict(base_sidecar)
+            del bad_sc["requestDigest"]
+            (picks_dir / "picks-shipped-library.json").write_text(json.dumps(bad_sc), encoding="utf-8")
+            self.assertEqual(et.main(grade_argv), 2)
+
+            # Leaking artifactFolds (ease trained on fold 0) must fail
+            leak_fold = dict(base_sidecar)
+            leak_fold["artifactFolds"] = {"taste": "1,2,3", "feel": "1,2,3", "ease": "0,1,2,3", "coread": "1,2,3", "common": "all"}
+            (picks_dir / "picks-shipped-library.json").write_text(json.dumps(leak_fold), encoding="utf-8")
+            self.assertEqual(et.main(grade_argv), 2)
+
+            # commonUnchecked=True must fail
+            leak_common = dict(base_sidecar, commonUnchecked=True)
+            (picks_dir / "picks-shipped-library.json").write_text(json.dumps(leak_common), encoding="utf-8")
+            self.assertEqual(et.main(grade_argv), 2)
+
+            # Valid sidecar succeeds
+            (picks_dir / "picks-shipped-library.json").write_text(json.dumps(base_sidecar), encoding="utf-8")
+            self.assertEqual(et.main(grade_argv), 0)
 
             # Mutate dump publication date -> grade must fail on dumpSeriesDigest mismatch
             dcon = sqlite3.connect(str(dump))
             dcon.execute("UPDATE series SET published_start_date = '2026-06-01' WHERE id = 2")
             dcon.commit()
             dcon.close()
-            rc_bad_dump = et.main(
-                [
-                    "grade",
-                    "--cohort", str(cohort_p),
-                    "--picks-dir", str(picks_dir),
-                    "--variants", "shipped",
-                    "--index-meta", str(imeta),
-                    "--dump", str(dump),
-                    "--listed", str(listed),
-                ]
-            )
-            self.assertEqual(rc_bad_dump, 2)
+            self.assertEqual(et.main(grade_argv), 2)
 
 
 if __name__ == "__main__":

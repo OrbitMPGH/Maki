@@ -49,23 +49,33 @@ def parse_ymd(y: int | None, m: int | None, d: int | None, max_date: date | None
     return parsed
 
 
+def _ascii_digits(s: str) -> bool:
+    return bool(s) and s.isascii() and s.isdigit()
+
+
 def parse_iso_date(raw: str | None) -> date | None:
     if not raw:
         return None
     s = raw.strip()
     if len(s) >= 10 and s[4] == "-" and s[7] == "-":
+        ys, ms, ds = s[0:4], s[5:7], s[8:10]
+        if not (_ascii_digits(ys) and _ascii_digits(ms) and _ascii_digits(ds)):
+            return None
         try:
-            parsed = date(int(s[0:4]), int(s[5:7]), int(s[8:10]))
+            parsed = date(int(ys), int(ms), int(ds))
             return parsed if 1900 <= parsed.year <= 2100 else None
         except ValueError:
             return None
     if len(s) == 7 and s[4] == "-":
+        ys, ms = s[0:4], s[5:7]
+        if not (_ascii_digits(ys) and _ascii_digits(ms)):
+            return None
         try:
-            y, m = int(s[0:4]), int(s[5:7])
+            y, m = int(ys), int(ms)
             return date(y, m, 1) if 1900 <= y <= 2100 else None
         except ValueError:
             return None
-    if len(s) == 4 and s.isdigit():
+    if len(s) == 4 and _ascii_digits(s):
         y = int(s)
         if 1900 <= y <= 2100:
             return date(y, 1, 1)
@@ -85,8 +95,14 @@ def is_post_cutoff_release(pub_start: str | None, year: int | None, cutoff: date
     """Classify a title as post_cutoff_releases (True), pre_cutoff_catalog (False), or unknown/ambiguous (None)."""
     raw = pub_start.strip() if isinstance(pub_start, str) else ""
     d = parse_iso_date(raw) if raw else None
-    if d is not None and len(raw) >= 7:
+    if d is not None and len(raw) >= 10:
         return d >= cutoff
+    if d is not None and len(raw) == 7:
+        if (d.year, d.month) > (cutoff.year, cutoff.month):
+            return True
+        if (d.year, d.month) < (cutoff.year, cutoff.month):
+            return False
+        return True if cutoff.day == 1 else None
     # Year-only precision (bare YYYY in published_start_date or fallback year column)
     y: int | None = d.year if d is not None else (year if isinstance(year, int) and 1900 <= year <= 2100 else None)
     if y is None:
@@ -104,6 +120,16 @@ def is_post_cutoff_release(pub_start: str | None, year: int | None, cutoff: date
 def compute_index_id_digest(in_index: set[int]) -> str:
     payload = "".join(f"{sid}\n" for sid in sorted(in_index)).encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
+
+
+def compute_index_meta_digest(index_meta: dict[int, dict[str, Any]]) -> str:
+    lines: list[str] = []
+    for sid in sorted(index_meta.keys()):
+        m = index_meta[sid]
+        authors = ",".join(str(a) for a in m["authors"])
+        artists = ",".join(str(a) for a in m["artists"])
+        lines.append(f"{sid}\t{m['franchise']}\t{m['type_id']}\t{authors}\t{artists}\t{m['popularity']}\n")
+    return hashlib.sha256("".join(lines).encode("utf-8")).hexdigest()
 
 
 def compute_dump_series_digest(series_info: dict[int, dict[str, Any]]) -> str:
@@ -244,8 +270,12 @@ def split_reader_temporal(
       - Titles started before T_cut and completed after T_cut stay in pre-cutoff seeds/exclude
         and are counted in known_continuations rather than scored as false discoveries.
     """
-    # Deduplicate by series_id (two AniList entries mapping to one MangaBaka series)
+    # Deduplicate by series_id (two AniList entries mapping to one MangaBaka series),
+    # preserving all reading-date evidence across aliases so an earlier DROPPED/read alias
+    # can never be erased by a later COMPLETED alias.
     by_sid: dict[int, dict[str, Any]] = {}
+    all_dates_by_sid: dict[int, list[date]] = defaultdict(list)
+    pos_dates_by_sid: dict[int, list[date]] = defaultdict(list)
     status_rank = {"COMPLETED": 6, "REPEATING": 5, "CURRENT": 4, "PAUSED": 3, "DROPPED": 2, "PLANNING": 1}
     future_events_rejected = 0
     for raw_e in entries:
@@ -266,6 +296,11 @@ def split_reader_temporal(
             "completed": ca,
         }
         sid = e["series_id"]
+        for d in (sa, ca):
+            if d is not None:
+                all_dates_by_sid[sid].append(d)
+                if e["status"] in POSITIVE_SHELF_STATUSES:
+                    pos_dates_by_sid[sid].append(d)
         prev = by_sid.get(sid)
         e_dates = (1 if e["started"] else 0) + (1 if e["completed"] else 0)
         if prev is None:
@@ -295,10 +330,14 @@ def split_reader_temporal(
     elif mode == "reader80":
         # Group dated positive-shelf entries by earliest valid date into atomic day blocks
         day_blocks: dict[date, list[dict[str, Any]]] = defaultdict(list)
+        all_eligible_dates: list[date] = []
         for e in dedup:
+            sid = e["series_id"]
+            if e["status"] in START_ELIGIBLE_STATUSES:
+                all_eligible_dates.extend(all_dates_by_sid.get(sid, []))
             if e["status"] not in POSITIVE_SHELF_STATUSES:
                 continue
-            ds = [d for d in (e["started"], e["completed"]) if d is not None]
+            ds = pos_dates_by_sid.get(sid, [])
             if ds:
                 day_blocks[min(ds)].append(e)
         ordered_days = sorted(day_blocks.keys())
@@ -306,6 +345,7 @@ def split_reader_temporal(
             return {
                 "valid_split": False,
                 "list_size": len(dedup),
+                "all_listed": all_listed,
                 "date_completeness": date_completeness,
                 "pre_seed_count": 0,
                 "distinct_days": 0,
@@ -329,7 +369,9 @@ def split_reader_temporal(
                 break
         last_pre_day = ordered_days[split_idx]
         t_cut = last_pre_day + timedelta(days=1)
-        t_end = ordered_days[-1]
+        # Observation end is the reader's latest valid read/start/completion event (<= snapshot_date),
+        # so later DROPPED starts or completions are not truncated by positive-start day blocks.
+        t_end = max(all_eligible_dates) if all_eligible_dates else ordered_days[-1]
     else:
         raise ValueError(f"unsupported temporal split mode: {mode}")
 
@@ -358,14 +400,15 @@ def split_reader_temporal(
         sa: date | None = e["started"]
         ca: date | None = e["completed"]
 
-        pre_dates = [d for d in (sa, ca) if d is not None and d < t_cut]
-        if pre_dates:
-            if st in POSITIVE_SHELF_STATUSES:
+        any_pre_dates = [d for d in all_dates_by_sid.get(sid, []) if d < t_cut]
+        pos_pre_dates = [d for d in pos_dates_by_sid.get(sid, []) if d < t_cut]
+        if any_pre_dates:
+            if st in POSITIVE_SHELF_STATUSES and pos_pre_dates:
                 if not is_published_by_end(sid):
                     contradictory_pub_seeds += 1
                     exclude_ids.add(sid)
                 else:
-                    ev = min(pre_dates)
+                    ev = min(pos_pre_dates)
                     pre_seeds.append((ev, sid))
                     pre_seed_ids.add(sid)
                     pre_seed_days[ev] += 1
@@ -373,7 +416,7 @@ def split_reader_temporal(
                         known_continuations += 1
             else:
                 # Exclude any title with pre-cutoff reading evidence regardless of current status
-                # (including DROPPED and pre-cutoff dated PLANNING entries).
+                # (including DROPPED, pre-cutoff dated PLANNING, or duplicate pre-cutoff aliases).
                 exclude_ids.add(sid)
                 pre_cutoff_other_censored += 1
         else:
@@ -487,12 +530,36 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     in_index = set(index_meta.keys())
     crossref, series_info = load_dump_crossref_and_series(dump_path, in_index)
     index_id_digest = compute_index_id_digest(in_index)
+    index_meta_digest = compute_index_meta_digest(index_meta)
     dump_series_digest = compute_dump_series_digest(series_info)
 
     uri = f"file:{temporal_db.as_posix()}?mode=ro"
     con = sqlite3.connect(uri, uri=True)
     try:
         db_meta = dict(con.execute("SELECT key, value FROM meta").fetchall())
+        if db_meta.get("purpose") != "wave0b-temporal-eval" or db_meta.get("trainingFold") != "eval-only":
+            print(
+                f"error: temporal DB {temporal_db} has unexpected meta purpose='{db_meta.get('purpose')}' "
+                f"trainingFold='{db_meta.get('trainingFold')}'",
+                file=sys.stderr,
+            )
+            return 2
+        if db_meta.get("reserveSpec") != norm_reserve:
+            print(
+                f"error: temporal DB reserveSpec '{db_meta.get('reserveSpec')}' does not match '{norm_reserve}'",
+                file=sys.stderr,
+            )
+            return 2
+        eval_fold = db_meta.get("evalFold", "")
+        fold_parts = eval_fold.split("/")
+        if len(fold_parts) != 2 or not fold_parts[0].isdigit() or not fold_parts[1].isdigit():
+            print(f"error: temporal DB has missing or invalid evalFold '{eval_fold}'", file=sys.stderr)
+            return 2
+        eval_fold_idx, eval_fold_cnt = int(fold_parts[0]), int(fold_parts[1])
+        if eval_fold_cnt < 2 or not 0 <= eval_fold_idx < eval_fold_cnt:
+            print(f"error: temporal DB has out-of-range evalFold '{eval_fold}'", file=sys.stderr)
+            return 2
+
         default_snap = parse_iso_date(db_meta.get("updatedAt"))
         ok_rows = con.execute(
             "SELECT user_id, fetched_at FROM user_state WHERE fetch_status = 'ok' ORDER BY user_id"
@@ -503,11 +570,18 @@ def cmd_prepare(args: argparse.Namespace) -> int:
             sd = parse_iso_date(str(fetched_at) if fetched_at else None) or default_snap
             snap_by_user[int(uid_raw)] = sd
 
-        # Fail closed on any reserved reader
+        # Fail closed on any reserved reader or wrong-fold reader
         reserved_found = sum(1 for u in ok_users if up.is_reserved(u, parsed_reserve))
         if reserved_found > 0:
             print(
                 f"error: temporal DB contains {reserved_found} reserved users under '{norm_reserve}'",
+                file=sys.stderr,
+            )
+            return 2
+        wrong_fold = sum(1 for u in ok_users if up.user_fold(u, eval_fold_cnt) != eval_fold_idx)
+        if wrong_fold > 0:
+            print(
+                f"error: temporal DB contains {wrong_fold} users outside evalFold '{eval_fold}'",
                 file=sys.stderr,
             )
             return 2
@@ -582,7 +656,7 @@ def cmd_prepare(args: argparse.Namespace) -> int:
         total_known_continuations += split.get("known_continuations", 0)
 
         sz_b = list_size_bucket(split["list_size"])
-        fmt_b = dominant_format([e["series_id"] for e in entries], series_info)
+        fmt_b = dominant_format(split.get("all_listed") or [], series_info)
         comp_b = completeness_bucket(split["date_completeness"])
 
         def bump(stage: str) -> None:
@@ -595,6 +669,7 @@ def cmd_prepare(args: argparse.Namespace) -> int:
         if not split["valid_split"]:
             continue
         if snap_date is not None and parse_iso_date(split["t_end"]) is not None and parse_iso_date(split["t_end"]) > snap_date:
+            bump("t_end_after_snapshot")
             continue
         if split["pre_seed_count"] >= args.min_pre_seeds:
             bump("pre_seeds_ok")
@@ -654,7 +729,7 @@ def cmd_prepare(args: argparse.Namespace) -> int:
                 "date_completeness": round(split["date_completeness"], 4),
                 "pre_seed_count": split["pre_seed_count"],
                 "distinct_days": split["distinct_days"],
-                "single_day_share": round(split["single_day_share"], 4),
+                "single_day_share": split["single_day_share"],
                 "undated_censored": split["undated_censored"],
                 "pre_cutoff_other_censored": split["pre_cutoff_other_censored"],
                 "known_continuations": split["known_continuations"],
@@ -681,10 +756,12 @@ def cmd_prepare(args: argparse.Namespace) -> int:
         "cutoff": args.cutoff if args.mode == "global" else None,
         "end": args.end if args.mode == "global" else None,
         "reserveSpec": norm_reserve,
+        "evalFold": eval_fold,
         "excludedExternalReaders": excluded_overlap_count,
         "requestsJsonlSha256": requests_sha256,
         "indexCount": len(in_index),
         "indexIdDigest": index_id_digest,
+        "indexMetaDigest": index_meta_digest,
         "dumpSeriesDigest": dump_series_digest,
         "distinctCutoffs": len({r["t_cut"] for r in cohort_readers}),
         "distinctEnds": len({r["t_end"] for r in cohort_readers}),
@@ -778,6 +855,14 @@ def load_picks_tsv(
     if not sidecar_path.exists():
         raise FileNotFoundError(f"missing picks sidecar: {sidecar_path}")
     sidecar = json.loads(sidecar_path.read_text(encoding="utf-8"))
+    expected_tsv_sha = sidecar.get("picksTsvSha256")
+    if not isinstance(expected_tsv_sha, str) or not expected_tsv_sha.strip():
+        raise ValueError(f"picks sidecar {sidecar_path} is missing picksTsvSha256")
+    actual_tsv_sha = sha256_file(path)
+    if actual_tsv_sha != expected_tsv_sha:
+        raise ValueError(
+            f"picks TSV {path} SHA-256 '{actual_tsv_sha[:12]}' does not match sidecar '{expected_tsv_sha[:12]}'"
+        )
 
     pages: list[list[int]] = []
     with path.open("r", encoding="utf-8") as fh:
@@ -786,6 +871,10 @@ def load_picks_tsv(
             if not line:
                 continue
             cells = line.split(";")
+            if len(cells) < 4:
+                raise ValueError(
+                    f"{path} row {expected_idx}: expected at least 4 ';'-separated columns, got {len(cells)}"
+                )
             row_idx = int(cells[0])
             if row_idx != expected_idx:
                 raise ValueError(
@@ -793,18 +882,16 @@ def load_picks_tsv(
                 )
             if expected_idx >= len(readers):
                 raise ValueError(f"{path} has more rows than cohort ({len(readers)})")
-            picks = [int(x) for x in cells[1].split(",") if x] if len(cells) > 1 and cells[1] else []
+            picks = [int(x) for x in cells[1].split(",") if x] if cells[1] else []
             # Verify serialized positives and seeds match the cohort row
             r = readers[expected_idx]
-            if len(cells) > 2:
-                got_pos = sorted(int(x) for x in cells[2].split(",") if x)
-                exp_pos = sorted(set(r["outcome_a"]) | set(r["outcome_b"]))
-                if got_pos != exp_pos:
-                    raise ValueError(f"{path} row {expected_idx}: positives mismatch against cohort")
-            if len(cells) > 3:
-                got_seeds = [int(x) for x in cells[3].split(",") if x]
-                if got_seeds != list(r["seeds"]):
-                    raise ValueError(f"{path} row {expected_idx}: seeds mismatch against cohort")
+            got_pos = sorted(int(x) for x in cells[2].split(",") if x)
+            exp_pos = sorted(set(r["outcome_a"]) | set(r["outcome_b"]))
+            if got_pos != exp_pos:
+                raise ValueError(f"{path} row {expected_idx}: positives mismatch against cohort")
+            got_seeds = [int(x) for x in cells[3].split(",") if x]
+            if got_seeds != list(r["seeds"]):
+                raise ValueError(f"{path} row {expected_idx}: seeds mismatch against cohort")
             pages.append(picks)
     if len(pages) != len(readers):
         raise ValueError(f"{path} has {len(pages)} rows, expected {len(readers)}")
@@ -875,6 +962,7 @@ def evaluate_variant_on_subset(
     future_leaks = 0
     owned_leaks = 0
     impossible_targets = 0
+    undated_catalog_picks = 0
 
     for idx in subset_indices:
         r = readers[idx]
@@ -890,9 +978,13 @@ def evaluate_variant_on_subset(
             if sid in exclude_set:
                 owned_leaks += 1
             si = series_info.get(sid)
-            if si is not None:
+            if si is None:
+                undated_catalog_picks += 1
+            else:
                 eff = effective_publish_date(si.get("published_start_date"), si.get("year"))
-                if eff is not None and eff > t_end:
+                if eff is None:
+                    undated_catalog_picks += 1
+                elif eff > t_end:
                     future_leaks += 1
 
         seed_franchises: set[int] = set()
@@ -1050,6 +1142,7 @@ def evaluate_variant_on_subset(
         "future_leaks": future_leaks,
         "owned_leaks": owned_leaks,
         "impossible_targets": impossible_targets,
+        "undated_catalog_picks": undated_catalog_picks,
         "means": {
             "startN@40": mean_finite(cols["startn40"]),
             "startN_ret@40": mean_finite(cols["startn_ret40"]),
@@ -1089,18 +1182,36 @@ def cmd_grade(args: argparse.Namespace) -> int:
     awareness, ref_readers = load_awareness(listed_path)
 
     grade_index_digest = compute_index_id_digest(in_index)
+    grade_index_meta_digest = compute_index_meta_digest(index_meta)
     grade_dump_digest = compute_dump_series_digest(series_info)
     listed_sha256 = sha256_file(listed_path)
 
     cohort_index_digest = cohort.get("indexIdDigest")
+    cohort_index_meta_digest = cohort.get("indexMetaDigest")
     cohort_dump_digest = cohort.get("dumpSeriesDigest")
     cohort_req_sha = cohort.get("requestsJsonlSha256")
-    if not cohort_index_digest or not cohort_dump_digest or not cohort_req_sha:
-        print("error: cohort.json is missing required catalogue/request provenance digests (regenerate via prepare)", file=sys.stderr)
+    cohort_eval_fold = cohort.get("evalFold")
+    if (
+        not cohort_index_digest
+        or not cohort_index_meta_digest
+        or not cohort_dump_digest
+        or not cohort_req_sha
+        or not cohort_eval_fold
+    ):
+        print(
+            "error: cohort.json is missing required catalogue/fold/request provenance digests (regenerate via prepare)",
+            file=sys.stderr,
+        )
         return 2
     if grade_index_digest != cohort_index_digest:
         print(
-            f"error: --index-meta digest {grade_index_digest[:12]} does not match cohort {cohort_index_digest[:12]}",
+            f"error: --index-meta ID digest {grade_index_digest[:12]} does not match cohort {cohort_index_digest[:12]}",
+            file=sys.stderr,
+        )
+        return 2
+    if grade_index_meta_digest != cohort_index_meta_digest:
+        print(
+            f"error: --index-meta content digest {grade_index_meta_digest[:12]} does not match cohort {cohort_index_meta_digest[:12]}",
             file=sys.stderr,
         )
         return 2
@@ -1110,6 +1221,35 @@ def cmd_grade(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+
+    listed_sidecar_path = Path(str(listed_path) + ".json")
+    if not listed_sidecar_path.exists():
+        print(
+            f"error: missing awareness provenance sidecar {listed_sidecar_path} (regenerate next-listed.tsv)",
+            file=sys.stderr,
+        )
+        return 2
+    listed_sidecar = json.loads(listed_sidecar_path.read_text(encoding="utf-8"))
+    if listed_sidecar.get("listedSha256") != listed_sha256:
+        print("error: next-listed.tsv SHA-256 does not match its provenance sidecar", file=sys.stderr)
+        return 2
+    if listed_sidecar.get("reserveSpec") != cohort.get("reserveSpec"):
+        print(
+            f"error: next-listed.tsv reserveSpec '{listed_sidecar.get('reserveSpec')}' does not match cohort '{cohort.get('reserveSpec')}'",
+            file=sys.stderr,
+        )
+        return 2
+    if listed_sidecar.get("foldUsers") != cohort_eval_fold:
+        print(
+            f"error: next-listed.tsv foldUsers '{listed_sidecar.get('foldUsers')}' does not match cohort '{cohort_eval_fold}'",
+            file=sys.stderr,
+        )
+        return 2
+    if listed_sidecar.get("indexIdDigest") != cohort_index_digest:
+        print("error: next-listed.tsv indexIdDigest does not match cohort", file=sys.stderr)
+        return 2
+
+    eval_fold_idx = str(int(str(cohort_eval_fold).split("/")[0]))
 
     expected_user_ids = [r.get("user_id") for r in readers]
     if any(not isinstance(u, int) for u in expected_user_ids):
@@ -1148,6 +1288,12 @@ def cmd_grade(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 2
+        if sidecar.get("indexMetaDigest") != cohort_index_meta_digest:
+            print(
+                f"error: variant '{name}' indexMetaDigest does not match cohort",
+                file=sys.stderr,
+            )
+            return 2
         if sidecar.get("dumpSeriesDigest") != cohort_dump_digest:
             print(
                 f"error: variant '{name}' dumpSeriesDigest does not match cohort",
@@ -1163,6 +1309,30 @@ def cmd_grade(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 2
+        if sidecar.get("foldUsers") != cohort_eval_fold:
+            print(
+                f"error: variant '{name}' foldUsers '{sidecar.get('foldUsers')}' does not match cohort evalFold '{cohort_eval_fold}'",
+                file=sys.stderr,
+            )
+            return 2
+        if sidecar.get("commonUnchecked"):
+            print(
+                f"error: variant '{name}' was scored with --common-unchecked; refusing leaky page-share table",
+                file=sys.stderr,
+            )
+            return 2
+        art_folds = sidecar.get("artifactFolds") or {}
+        if isinstance(art_folds, dict):
+            for ch in ("taste", "feel", "ease", "coread"):
+                val = str(art_folds.get(ch, "off")).strip()
+                if val in ("off", "absent", ""):
+                    continue
+                if val == "all" or eval_fold_idx in {p.strip() for p in val.split(",")}:
+                    print(
+                        f"error: variant '{name}' channel '{ch}' trained on folds '{val}', which leaks eval fold {cohort_eval_fold}",
+                        file=sys.stderr,
+                    )
+                    return 2
         if int(sidecar.get("limit") or 0) < args.limit:
             print(
                 f"error: variant '{name}' sidecar limit {sidecar.get('limit')} < grading limit {args.limit}",
@@ -1197,10 +1367,13 @@ def cmd_grade(args: argparse.Namespace) -> int:
         "cutoff": cohort["cutoff"],
         "end": cohort["end"],
         "reserveSpec": cohort["reserveSpec"],
+        "evalFold": cohort_eval_fold,
         "requestsJsonlSha256": cohort_req_sha,
         "indexIdDigest": cohort_index_digest,
+        "indexMetaDigest": cohort_index_meta_digest,
         "dumpSeriesDigest": cohort_dump_digest,
         "listedSha256": listed_sha256,
+        "listedProvenance": listed_sidecar,
         "distinctCutoffs": cohort.get("distinctCutoffs"),
         "distinctEnds": cohort.get("distinctEnds"),
         "hygieneSummary": cohort.get("hygieneSummary"),
@@ -1209,13 +1382,18 @@ def cmd_grade(args: argparse.Namespace) -> int:
         "provenance": {
             name: {
                 "reserveSpec": sc.get("reserveSpec"),
+                "foldUsers": sc.get("foldUsers"),
                 "legacyUnreservedArtifacts": sc.get("legacyUnreservedArtifacts"),
+                "commonUnchecked": sc.get("commonUnchecked"),
                 "appParity": sc.get("appParity"),
+                "split": sc.get("split"),
                 "limit": sc.get("limit"),
                 "pageSize": sc.get("pageSize"),
                 "requestDigest": sc.get("requestDigest"),
+                "picksTsvSha256": sc.get("picksTsvSha256"),
                 "requestsJsonlSha256": sc.get("requestsJsonlSha256"),
                 "indexIdDigest": sc.get("indexIdDigest"),
+                "indexMetaDigest": sc.get("indexMetaDigest"),
                 "dumpSeriesDigest": sc.get("dumpSeriesDigest"),
                 "artifactReserves": sc.get("artifactReserves"),
                 "artifactFolds": sc.get("artifactFolds"),
@@ -1288,8 +1466,9 @@ def cmd_grade(args: argparse.Namespace) -> int:
     for name in variant_names:
         pr = report["provenance"][name]
         print(
-            f"  provenance[{name}]: reserve={pr['reserveSpec']} legacy={pr['legacyUnreservedArtifacts']} "
-            f"parity={pr['appParity']} limit={pr['limit']} page={pr['pageSize']}"
+            f"  provenance[{name}]: fold={pr['foldUsers']} reserve={pr['reserveSpec']} "
+            f"legacy={pr['legacyUnreservedArtifacts']} commonUnchecked={pr['commonUnchecked']} "
+            f"parity={pr['appParity']} split={pr['split']} limit={pr['limit']} page={pr['pageSize']}"
         )
     print("Note: retrospective ordering test; models trained on undated lists from other readers carry")
     print("      mild global-future co-occurrence for post-cutoff releases (stratified below).")

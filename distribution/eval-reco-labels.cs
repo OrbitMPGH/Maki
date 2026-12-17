@@ -178,6 +178,7 @@ string? modelOverride = null;
 var quantBits = 0;
 var quantTaste = false;
 var split = "dev";
+var splitExplicit = false;
 string? panelPath = null;
 var panelSet = "dev";
 string? syntheticPath = null;
@@ -376,6 +377,7 @@ for (var i = 0; i < args.Length; i++)
         // fifth, looked at once per decision; `all` is the request set every row before v7 used.
         case "--split":
             split = args[++i].ToLowerInvariant();
+            splitExplicit = true;
             break;
         // Judged mode: the seeds come from a fixed panel file instead of a label graph, and the
         // top --depth picks are graded against stored judgements rather than against edges.
@@ -1139,6 +1141,29 @@ long[] TargetBounds = [1_000L, 20_000L, long.MaxValue];
 /// </summary>
 static double AvoidStrength(double gap) => Math.Clamp(0.25 + (0.75 * (gap - 15.0) / 25.0), 0.25, 1.0);
 
+if (requestsJsonlPath is not null)
+{
+    if (panelPath is not null)
+    {
+        Console.Error.WriteLine("error: --panel and --requests-jsonl cannot be used together.");
+        return 2;
+    }
+
+    if (foldCount == 0)
+    {
+        Console.Error.WriteLine("error: --requests-jsonl requires --fold-users <k>/<n> so artifact fold checks are enforced.");
+        return 2;
+    }
+
+    if (splitExplicit && split != "all")
+    {
+        Console.Error.WriteLine($"error: --requests-jsonl uses its own prepared cohort and does not support --split {split} (use --split all or omit --split).");
+        return 2;
+    }
+
+    split = "all";
+}
+
 if (syntheticPath is not null)
 {
     var synDir = dumpPicks ?? Path.Combine(artifactsDir, "eval", "synthetic");
@@ -1261,6 +1286,9 @@ string? requestsJsonlSha256 = requestsJsonlPath is not null
     ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(requestsJsonlPath))).ToLowerInvariant()
     : null;
 
+string? cachedIndexIdDigest = null;
+string? cachedIndexMetaDigest = null;
+string? cachedDumpSeriesDigest = null;
 var requestDigest = RequestDigest.Of(
     requests, mode, labelKind, shelfStatus, split, foldCount == 0 ? "all" : $"{foldIndex}/{foldCount}",
     buildPages ? 0 : holdout, panelPath, activeReserveSpec, appParity, limit, pageSize);
@@ -1274,8 +1302,6 @@ List<long>? popularOrder = null;
 List<long>? recencyOrder = null;
 Dictionary<long, DateOnly>? publishDates = null;
 Dictionary<DateOnly, HashSet<long>> futureCensorCache = [];
-string? cachedIndexIdDigest = null;
-string? cachedDumpSeriesDigest = null;
 
 static bool TryParseEffectivePublishDate(string? raw, int? year, out DateOnly parsed)
 {
@@ -1328,8 +1354,31 @@ Dictionary<long, DateOnly> LoadPublishDates()
     publishDates = new Dictionary<long, DateOnly>(index.Count);
     using var conn = new SqliteConnection($"Data Source={dumpPath};Mode=ReadOnly;Pooling=False");
     conn.Open();
+    var hasPubStart = false;
+    using (var colCmd = conn.CreateCommand())
+    {
+        colCmd.CommandText = "PRAGMA table_info(series)";
+        using var colReader = colCmd.ExecuteReader();
+        while (colReader.Read())
+        {
+            if (colReader.GetString(1).Equals("published_start_date", StringComparison.OrdinalIgnoreCase))
+            {
+                hasPubStart = true;
+                break;
+            }
+        }
+    }
+
+    if (!hasPubStart && requestsJsonlPath is not null)
+    {
+        throw new InvalidOperationException(
+            $"dump {dumpPath} is missing required column series.published_start_date for temporal evaluation.");
+    }
+
     using var cmd = conn.CreateCommand();
-    cmd.CommandText = "SELECT id, published_start_date, year FROM series WHERE state = 'active' AND type != 'novel'";
+    cmd.CommandText = hasPubStart
+        ? "SELECT id, published_start_date, year FROM series WHERE state = 'active' AND type != 'novel'"
+        : "SELECT id, NULL, year FROM series WHERE state = 'active' AND type != 'novel'";
     using var reader = cmd.ExecuteReader();
     while (reader.Read())
     {
@@ -1366,6 +1415,32 @@ string IndexIdDigest()
 
     cachedIndexIdDigest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()))).ToLowerInvariant();
     return cachedIndexIdDigest;
+}
+
+string IndexMetaDigest()
+{
+    if (cachedIndexMetaDigest is not null)
+    {
+        return cachedIndexMetaDigest;
+    }
+
+    var ordered = Enumerable.Range(0, index.Count)
+        .Select(row => (Id: index.IdAt(row), Row: row))
+        .OrderBy(x => x.Id)
+        .ToArray();
+    var sb = new StringBuilder(ordered.Length * 32);
+    foreach (var (id, row) in ordered)
+    {
+        sb.Append(id).Append('\t')
+            .Append(index.FranchiseAt(row)).Append('\t')
+            .Append(index.TypeAt(row)).Append('\t')
+            .AppendJoin(',', index.AuthorsAt(row).ToArray()).Append('\t')
+            .AppendJoin(',', index.ArtistsAt(row).ToArray()).Append('\t')
+            .Append(index.PopularityAt(row)).Append('\n');
+    }
+
+    cachedIndexMetaDigest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()))).ToLowerInvariant();
+    return cachedIndexMetaDigest;
 }
 
 string DumpSeriesDigest()
@@ -1981,6 +2056,8 @@ List<Request> BuildJsonlRequests()
     Console.WriteLine($"jsonl    : {built.Count} temporal requests from {requestsJsonlPath} ({distinctCutoffs} distinct publish-date cutoffs)");
     return built;
 }
+/// <summary>
+/// What else each graded reader's list holds: statuses outside the shelf kind, plan-to-read and
 /// dropped. None of it is a seed or a label. It goes into the pick dump so a page can be read for
 /// how much of it the reader demonstrably already knew.
 /// </summary>
@@ -2442,7 +2519,10 @@ async Task<ResultRow> Score(Variant variant)
     if (pickRows is not null)
     {
         Directory.CreateDirectory(dumpPicks!);
-        File.WriteAllText(Path.Combine(dumpPicks!, $"picks-{variant.Name}-{csvSuffix}.tsv"), pickRows.ToString());
+        var picksTsvText = pickRows.ToString();
+        var picksTsvBytes = Encoding.UTF8.GetBytes(picksTsvText);
+        var picksTsvSha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(picksTsvBytes)).ToLowerInvariant();
+        File.WriteAllBytes(Path.Combine(dumpPicks!, $"picks-{variant.Name}-{csvSuffix}.tsv"), picksTsvBytes);
 
         // What made these pages, for distribution/build-page-share.py: a table is publishable only
         // when the pages came from every reader and every reader-trained artifact saw every reader.
@@ -2470,10 +2550,12 @@ async Task<ResultRow> Score(Variant variant)
             ["holdout"] = buildPages ? 0 : holdout,
             ["shelfExcluded"] = buildPages,
             ["requestDigest"] = requestDigest.Digest,
+            ["picksTsvSha256"] = picksTsvSha256,
             ["requestsJsonlSha256"] = requestsJsonlSha256,
             ["indexCount"] = index.Count,
             ["indexIdDigest"] = IndexIdDigest(),
-            ["dumpSeriesDigest"] = DumpSeriesDigest(),
+            ["indexMetaDigest"] = requestsJsonlPath is not null ? IndexMetaDigest() : null,
+            ["dumpSeriesDigest"] = requestsJsonlPath is not null ? DumpSeriesDigest() : null,
             ["readerIds"] = mode == "library" && panelPath is null
                 ? new System.Text.Json.Nodes.JsonArray(requests.Select(r => (System.Text.Json.Nodes.JsonNode?)r.User).ToArray())
                 : null,
@@ -4273,7 +4355,18 @@ NextData LoadNextData()
             .Append(count).Append('\n');
     }
 
-    File.WriteAllText(Path.Combine(evalDir, "next-listed.tsv"), shares.ToString());
+    var listedPath = Path.Combine(evalDir, "next-listed.tsv");
+    var listedBytes = Encoding.UTF8.GetBytes(shares.ToString());
+    File.WriteAllBytes(listedPath, listedBytes);
+    var listedMeta = new System.Text.Json.Nodes.JsonObject
+    {
+        ["reserveSpec"] = activeReserveSpec,
+        ["foldUsers"] = foldCount == 0 ? "all" : $"{foldIndex}/{foldCount}",
+        ["referenceReaders"] = reference,
+        ["indexIdDigest"] = IndexIdDigest(),
+        ["listedSha256"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(listedBytes)).ToLowerInvariant(),
+    };
+    File.WriteAllText(listedPath + ".json", listedMeta.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
     Console.WriteLine(
         $"next     : {reference} reference readers, {awareness.Count} titles on a list, " +
         $"{awareness.Values.Count(a => a >= householdShare)} household (listed by >= " +
@@ -5452,7 +5545,8 @@ file sealed record RequestDigest(
                 }
             }
 
-            if (requests[i].Scores is { Count: > 0 } reqScores)
+            var isTemporal = requests[i].MaxPublishDate is not null || requests[i].ExplicitExclude is not null;
+            if (isTemporal && requests[i].Scores is { Count: > 0 } reqScores)
             {
                 text.Append("|sc=");
                 var firstSc = true;

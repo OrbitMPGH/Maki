@@ -205,6 +205,30 @@ Console.WriteLine($"work     : {workPath}");
 Console.WriteLine($"mode     : {mode}");
 Console.WriteLine();
 
+if (File.Exists(workPath) && new FileInfo(workPath).Length > 0)
+{
+    using var checkConn = new SqliteConnection($"Data Source={workPath};Mode=ReadOnly;Pooling=False");
+    checkConn.Open();
+    using var tblCmd = checkConn.CreateCommand();
+    tblCmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND LOWER(name) = 'meta'";
+    if (tblCmd.ExecuteScalar() is not null)
+    {
+        using var metaCmd = checkConn.CreateCommand();
+        metaCmd.CommandText = "SELECT key, value FROM meta WHERE key IN ('trainingFold', 'purpose')";
+        using var reader = metaCmd.ExecuteReader();
+        while (reader.Read())
+        {
+            var k = reader.GetString(0);
+            var v = reader.GetString(1);
+            if ((k == "trainingFold" && v == "eval-only") || (k == "purpose" && v == "wave0b-temporal-eval"))
+            {
+                Console.Error.WriteLine($"error: refusing to open eval-only temporal database {workPath} in fetch-coread-graph.cs");
+                return 2;
+            }
+        }
+    }
+}
+
 using var work = Work.Open(workPath);
 
 return mode switch
