@@ -765,6 +765,9 @@ public sealed class CreditIndex
         return nameId >= 0;
     }
 
+    /// <summary>The longest run of query words <see cref="TryMatchLongestRun"/> tries as one name.</summary>
+    public const int MaxRunTokens = 12;
+
     /// <summary>
     /// The longest run of consecutive <paramref name="tokens"/> that names a credit.
     ///
@@ -789,9 +792,6 @@ public sealed class CreditIndex
     /// length, and one pasted paragraph held a CPU for minutes.
     /// </para>
     /// </summary>
-    /// <summary>The longest run of query words <see cref="TryMatchLongestRun"/> tries as one name.</summary>
-    public const int MaxRunTokens = 12;
-
     public bool TryMatchLongestRun(
         IReadOnlyList<string> tokens, CreditRole roles, int minRunChars, int minRunTokens,
         out CreditMatch match, out int runStart, out int runLength)
