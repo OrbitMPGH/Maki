@@ -45,4 +45,24 @@ describe('series queue rows', () => {
     expect(map.get(10)?.status).toBe('Downloading')
     expect(map.get(30)?.status).toBe('Failed')
   })
+
+  // The whole-series list comes oldest first, and the first bare row per chapter was kept, so an old failed row
+  // showed over its newer retry.
+  it('shows the newest row of a chapter that has several', () => {
+    const series = { id: 1, title: 'Series' }
+    const bare = queueByChapter([], [
+      { id: 5, chapterId: 10, status: 'Failed' },
+      { id: 9, chapterId: 10, status: 'Queued' },
+    ], series)
+    expect(bare.get(10)?.id).toBe(9)
+
+    const full = queueByChapter([item(9, 'Downloading', 10), item(5, 'Failed', 10)], [
+      { id: 5, chapterId: 10, status: 'Failed' },
+      { id: 9, chapterId: 10, status: 'Queued' },
+    ], series)
+    expect(full.get(10)?.status).toBe('Downloading')
+
+    const newerBare = queueByChapter([item(5, 'Failed', 10)], [{ id: 9, chapterId: 10, status: 'Queued' }], series)
+    expect(newerBare.get(10)?.id).toBe(9)
+  })
 })

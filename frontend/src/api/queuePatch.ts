@@ -61,8 +61,9 @@ export function patchSeriesQueueChapters(
 }
 
 /**
- * The queue row each chapter of a series shows. Full rows (the series' first page, with progress
- * and errors) win; a chapter only the whole-series list knows gets a bare row with its status.
+ * The queue row each chapter of a series shows: its newest one, so a retry shows over the failed row it
+ * replaced. For one row, the full version (the series' first page, with progress and errors) wins over
+ * the bare one the whole-series list gives.
  */
 export function queueByChapter(
   items: readonly QueueItemDto[],
@@ -71,10 +72,13 @@ export function queueByChapter(
 ): Map<number, QueueItemDto> {
   const map = new Map<number, QueueItemDto>()
   for (const q of items) {
-    if (q.seriesId === series.id && q.chapterId !== null) map.set(q.chapterId, q)
+    if (q.seriesId !== series.id || q.chapterId === null) continue
+    const shown = map.get(q.chapterId)
+    if (!shown || q.id > shown.id) map.set(q.chapterId, q)
   }
   for (const row of rows ?? []) {
-    if (map.has(row.chapterId)) continue
+    const shown = map.get(row.chapterId)
+    if (shown && shown.id >= row.id) continue
     map.set(row.chapterId, bareQueueItem(row, series))
   }
   return map
