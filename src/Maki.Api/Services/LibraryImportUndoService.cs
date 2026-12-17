@@ -212,6 +212,13 @@ public class LibraryImportUndoService(
             return Refused(row, "error.libraryImport.undoNeedsDeleteSeries");
         }
 
+        // The import needed ArchiveSeries to take the series out of the archive; putting it back needs it too.
+        if (!row.CreatedSeries && operations.PreviousArchivedAt is not null && series.ArchivedAt is null &&
+            !currentUser.Has(MakiPermission.ArchiveSeries))
+        {
+            return Refused(row, "error.libraryImport.undoNeedsArchiveSeries");
+        }
+
         var registered = operations.RegisteredFileIds.ToHashSet();
         if (await RefusalAsync(row, series.Id, registered, ct) is { } early)
         {

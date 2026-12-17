@@ -1345,6 +1345,11 @@ msgstr "Bu seri için kaynaklar hâlâ aranıyor. Bir dakika sonra yeniden deney
 msgid "error.libraryImport.undoNeedsDeleteSeries"
 msgstr "Bu içe aktarmayı geri almak bir seriyi kaldırır. Bunun için Seriyi sil izni gerekir; içe aktarmayı siz yaptıysanız gerekmez."
 
+#. English: Undoing this import puts the series back in the archive. That needs the Archive series permission.
+#: src/Maki.Api/Services/LibraryImportUndoService.cs
+msgid "error.libraryImport.undoNeedsArchiveSeries"
+msgstr ""
+
 #. English: The series was removed from the library since the import, so there is nothing to undo
 #: src/Maki.Api/Services/LibraryImportUndoService.cs
 #, fuzzy

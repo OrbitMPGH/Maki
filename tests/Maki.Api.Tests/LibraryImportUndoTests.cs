@@ -566,6 +566,59 @@ public class LibraryImportUndoTests : IDisposable
         Assert.Contains("\"providerId\":\"42\"", removed.PayloadJson);
     }
 
+    // The import needs ArchiveSeries to restore an archived series; an undo puts it back in the archive and
+    // cancels its queue, so it needs the permission too, even for the person who ran the import.
+    [Fact]
+    public async Task Putting_a_series_back_in_the_archive_needs_ArchiveSeries()
+    {
+        var rootId = SeedRoot();
+        var archivedAt = new DateTime(2026, 9, 1, 12, 0, 0, DateTimeKind.Utc);
+        await using (var db = _db.NewContext())
+        {
+            var series = new Series
+            {
+                Title = "Chainsaw Man", SortTitle = "Chainsaw Man", FolderName = "Chainsaw Man",
+                RootFolderId = rootId, MangaBakaId = 42, ArchivedAt = archivedAt,
+            };
+            db.Series.Add(series);
+            await db.SaveChangesAsync();
+            db.Chapters.Add(new Chapter { SeriesId = series.Id, Number = 1, Language = "en" });
+            await db.SaveChangesAsync();
+        }
+
+        Directory.CreateDirectory(At("Chainsaw Man"));
+        WriteZip(At("cm raws", "Chainsaw Man 001.cbz"));
+        await using (var db = _db.NewContext())
+        {
+            var result = await ImportService(db).ImportAsync(
+                rootId, new ImportRequestItem("cm raws", "42"), updateComicInfo: false, operationId: "batch-1");
+            Assert.True(result.Success, result.Error);
+        }
+
+        await using (var db = _db.NewContext())
+        {
+            Assert.Null((await db.Series.IgnoreQueryFilters().SingleAsync()).ArchivedAt);
+        }
+
+        var id = await RecordIdAsync();
+        var refused = await UndoAsync(id, new TestCurrentUser(1, permissions: MakiPermission.ImportLibrary));
+        Assert.False(refused.Undone);
+        Assert.StartsWith("error.libraryImport.undoNeedsArchiveSeries", refused.Error);
+        await using (var db = _db.NewContext())
+        {
+            Assert.Null((await db.Series.IgnoreQueryFilters().SingleAsync()).ArchivedAt);
+            Assert.Null((await db.ImportBatchFolders.SingleAsync()).UndoneAt);
+        }
+
+        var undone = await UndoAsync(id,
+            new TestCurrentUser(1, permissions: MakiPermission.ImportLibrary | MakiPermission.ArchiveSeries));
+        Assert.True(undone.Undone, undone.Error);
+        await using (var db = _db.NewContext())
+        {
+            Assert.Equal(archivedAt, (await db.Series.IgnoreQueryFilters().SingleAsync()).ArchivedAt);
+        }
+    }
+
     [Fact]
     public async Task Undo_refuses_when_the_series_files_were_renamed_since()
     {

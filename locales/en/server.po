@@ -941,6 +941,10 @@ msgid "error.libraryImport.undoNeedsDeleteSeries"
 msgstr "Undoing this import removes a series. That needs the Delete series permission, unless you ran the import yourself."
 
 #: src/Maki.Api/Services/LibraryImportUndoService.cs
+msgid "error.libraryImport.undoNeedsArchiveSeries"
+msgstr "Undoing this import puts the series back in the archive. That needs the Archive series permission."
+
+#: src/Maki.Api/Services/LibraryImportUndoService.cs
 msgid "error.libraryImport.undoSeriesGone"
 msgstr "The series was removed from the library since the import, so there is nothing to undo"
 

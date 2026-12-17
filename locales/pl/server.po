@@ -1348,6 +1348,11 @@ msgstr "Wciąż szukamy źródeł dla tej serii. Spróbuj ponownie za minutę."
 msgid "error.libraryImport.undoNeedsDeleteSeries"
 msgstr "Cofnięcie tego importu usuwa serię. Wymaga to uprawnienia Usuwanie serii, chyba że sam uruchomiłeś import."
 
+#. English: Undoing this import puts the series back in the archive. That needs the Archive series permission.
+#: src/Maki.Api/Services/LibraryImportUndoService.cs
+msgid "error.libraryImport.undoNeedsArchiveSeries"
+msgstr ""
+
 #. English: The series was removed from the library since the import, so there is nothing to undo
 #: src/Maki.Api/Services/LibraryImportUndoService.cs
 #, fuzzy

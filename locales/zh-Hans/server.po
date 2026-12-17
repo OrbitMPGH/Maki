@@ -1347,6 +1347,11 @@ msgstr "此系列的来源仍在搜索中。请稍后一分钟再试。"
 msgid "error.libraryImport.undoNeedsDeleteSeries"
 msgstr "撤销此导入会移除一个系列。这需要「删除系列」权限，除非导入是你自己执行的。"
 
+#. English: Undoing this import puts the series back in the archive. That needs the Archive series permission.
+#: src/Maki.Api/Services/LibraryImportUndoService.cs
+msgid "error.libraryImport.undoNeedsArchiveSeries"
+msgstr ""
+
 #. English: The series was removed from the library since the import, so there is nothing to undo
 #: src/Maki.Api/Services/LibraryImportUndoService.cs
 #, fuzzy

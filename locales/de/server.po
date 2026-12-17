@@ -1347,6 +1347,11 @@ msgstr "Für diese Serie werden noch Quellen gesucht. Versuche es in einer Minut
 msgid "error.libraryImport.undoNeedsDeleteSeries"
 msgstr "Das Rückgängigmachen dieses Imports entfernt eine Serie. Dafür braucht es die Berechtigung „Serie löschen“, außer du hast den Import selbst ausgeführt."
 
+#. English: Undoing this import puts the series back in the archive. That needs the Archive series permission.
+#: src/Maki.Api/Services/LibraryImportUndoService.cs
+msgid "error.libraryImport.undoNeedsArchiveSeries"
+msgstr ""
+
 #. English: The series was removed from the library since the import, so there is nothing to undo
 #: src/Maki.Api/Services/LibraryImportUndoService.cs
 #, fuzzy
