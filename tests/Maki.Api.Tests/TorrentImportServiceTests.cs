@@ -1171,19 +1171,49 @@ public class TorrentImportServiceTests : IDisposable
         Assert.NotEmpty(replaced);
     }
 
+    // Parked with an emptied list, a later Replace read it as "no restriction" and took chapters off every file.
     [Fact]
-    public async Task A_grab_whose_every_file_was_protected_since_parks()
+    public async Task A_grab_whose_every_file_was_protected_since_parks_and_keeps_its_verdict()
     {
+        static bool Named(ChapterFile f) => f.RelativePath.EndsWith("Ch.1.cbz", StringComparison.Ordinal) ||
+                                            f.RelativePath.EndsWith("Ch.2.cbz", StringComparison.Ordinal) ||
+                                            f.RelativePath.EndsWith("Ch.3.cbz", StringComparison.Ordinal);
         var (series, item) = SeedLibrary();
-        MakeUpgrade(series, item);
-        ProtectAfterGrab(series, _ => true);
-        TestQuality.WriteCbz(Path.Combine(_downloads, "Berserk v01 (Digital) (1r0n).cbz"), 120, 40, 60);
+        MakeUpgrade(series, item, replaces: rows => rows.Where(Named).Select(f => f.Id));
+        ProtectAfterGrab(series, Named);
+        SeedVolumeDownload(1, 2, 3, 4, 5, 6);
         var service = Service();
         var plan = await service.PlanAsync(item, series, _downloads, CancellationToken.None);
 
         var decision = await service.DecideUnattendedAsync(item, series, _downloads, plan, CancellationToken.None);
 
         Assert.Equal(new UnattendedDecision(true, null, null), decision);
+        Dictionary<int, int> fileOf;
+        HashSet<int> named;
+        using (var db = _db.NewContext())
+        {
+            named = db.ChapterFiles.Where(f => f.SeriesId == series.Id).AsEnumerable().Where(Named).Select(f => f.Id).ToHashSet();
+            Assert.Equal(named, TorrentUpgradeInfo.Parse(item.UpgradeInfoJson)!.ReplacedFileIds.ToHashSet());
+            db.DownloadQueue.Single(q => q.Id == item.Id).UpgradeInfoJson = item.UpgradeInfoJson;
+            db.SaveChanges();
+            fileOf = db.Chapters.Where(c => c.SeriesId == series.Id).ToDictionary(c => c.Id, c => c.ChapterFileId!.Value);
+        }
+
+        var outcome = await service.ImportAsync(item, series, _downloads, TorrentImportMode.Replace, CancellationToken.None);
+
+        Assert.True(outcome.Applied);
+        using var after = _db.NewContext();
+        foreach (var chapter in after.Chapters.Where(c => c.SeriesId == series.Id).ToList())
+        {
+            if (named.Contains(fileOf[chapter.Id]))
+            {
+                Assert.NotEqual(fileOf[chapter.Id], chapter.ChapterFileId);
+            }
+            else
+            {
+                Assert.Equal(fileOf[chapter.Id], chapter.ChapterFileId);
+            }
+        }
     }
 
     // An applied auto-grab is no longer blocked, so one that moved nothing was grabbed again every week.
@@ -1348,6 +1378,55 @@ public class TorrentImportServiceTests : IDisposable
         Assert.False(decision.Park);
         var replaced = TorrentUpgradeInfo.Parse(item.UpgradeInfoJson)!.ReplacedFileIds;
         Assert.DoesNotContain(readFileId, replaced);
+        Assert.NotEmpty(replaced);
+    }
+
+    private int MarkFirstChapterRead(Series series)
+    {
+        _settings.Set(SettingKeys.UpgradesUnreadOnly, "true");
+        var userId = _db.SeedUser();
+        using var db = _db.NewContext();
+        var read = db.Chapters.Where(c => c.SeriesId == series.Id).AsEnumerable().MinBy(c => c.Number)!;
+        var at = DateTime.UtcNow.AddDays(-1);
+        db.ChapterProgress.Add(new ChapterProgress
+        {
+            UserId = userId, SeriesId = series.Id, ChapterId = read.Id, Completed = true,
+            StartedAt = at, UpdatedAt = at, CompletedAt = at,
+        });
+        db.SaveChanges();
+        return read.ChapterFileId!.Value;
+    }
+
+    // upgrades.unreadOnly is about what the search grabs on its own; a release somebody grabbed on purpose
+    // still replaces a file whose chapters everyone has read since.
+    [Theory]
+    [InlineData("search", false)]
+    [InlineData("queued", true)]
+    [InlineData("proposal", true)]
+    public async Task Under_unread_only_only_an_automatic_grab_gives_up_read_files(string grab, bool replacesReadFile)
+    {
+        var (series, item) = SeedLibrary();
+        MakeUpgrade(series, item);
+        if (grab == "proposal")
+        {
+            var info = TorrentUpgradeInfo.Parse(item.UpgradeInfoJson)!;
+            info.ProposalId = 42;
+            item.UpgradeInfoJson = info.Serialize();
+        }
+        else if (grab == "queued")
+        {
+            item.QueuedByUserId = 1;
+        }
+
+        var readFileId = MarkFirstChapterRead(series);
+        TestQuality.WriteCbz(Path.Combine(_downloads, "Berserk v01 (Digital) (1r0n).cbz"), 120, 40, 60);
+        var service = Service();
+        var plan = await service.PlanAsync(item, series, _downloads, CancellationToken.None);
+
+        await service.DecideUnattendedAsync(item, series, _downloads, plan, CancellationToken.None);
+
+        var replaced = TorrentUpgradeInfo.Parse(item.UpgradeInfoJson)!.ReplacedFileIds;
+        Assert.Equal(replacesReadFile, replaced.Contains(readFileId));
         Assert.NotEmpty(replaced);
     }
 

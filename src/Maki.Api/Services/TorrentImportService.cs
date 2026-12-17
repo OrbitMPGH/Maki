@@ -356,9 +356,12 @@ public class TorrentImportService(
         // proposal Maki approved itself names them here, from the files that arrived: every file this
         // download is at least as good as, except files of chapters upgrades.unreadOnly keeps as they are,
         // as the verdict of a grab would. Null lets the linker take any chapter but an older volume's.
-        // A grab's verdict was taken when it was grabbed, which can be days ago: a file protected since, or
-        // whose chapters everyone has read since under upgrades.unreadOnly, is no longer the grab's to replace.
-        var heldBack = upgradeInfo is not null
+        // A grab's verdict was taken when it was grabbed, which can be days ago: a file protected since is no
+        // longer the grab's to replace. Nor, for a grab the search made on its own, is one whose chapters
+        // everyone has read since under upgrades.unreadOnly; a release somebody grabbed on purpose still is.
+        var automaticGrab = upgradeInfo is { AutoApproved: true } ||
+                            (upgradeInfo is { ProposalId: null } && item.QueuedByUserId is null);
+        var heldBack = automaticGrab
             ? await UpgradeReadChapters.HeldBackAsync(db, settings, series.Id, ct)
             : [];
         IReadOnlySet<int>? displaceable = upgradeInfo is { AutoApproved: true }
@@ -1111,19 +1114,22 @@ public class TorrentImportService(
 
         upgrade.SkipFileNames = [.. plan.SuggestedSkips];
         var named = upgrade.ReplacedFileIds.Count;
-        if (upgrade.AutoApproved || named > 0)
+        var stillReplaceable = plan.DisplaceableFileIds ?? new HashSet<int>();
+        // Every file the grab was for is protected or held back now. Imported as it stands, the linker would
+        // be free to take chapters off any file, so the user decides. The verdict's list stays as it was: an
+        // empty one would read as "no restriction" when the user settles the import with Replace.
+        var noneLeft = !upgrade.AutoApproved && named > 0 && stillReplaceable.Count == 0;
+        if (upgrade.AutoApproved || (named > 0 && !noneLeft))
         {
             // Decided on the files that arrived rather than the listing, and for a grab on the files its
             // verdict named that may still be replaced: the guard measures these and the import takes
-            // chapters off nothing else. A grab left with none parks below.
-            upgrade.ReplacedFileIds = [.. plan.DisplaceableFileIds ?? new HashSet<int>()];
+            // chapters off nothing else.
+            upgrade.ReplacedFileIds = [.. stillReplaceable];
         }
 
         item.UpgradeInfoJson = upgrade.Serialize();
 
-        // Every file the grab was for is protected or held back now. Imported as it stands, the linker would
-        // be free to take chapters off any file, so the user decides.
-        if (!upgrade.AutoApproved && named > 0 && upgrade.ReplacedFileIds.Count == 0)
+        if (noneLeft)
         {
             return new UnattendedDecision(true, null, null);
         }
