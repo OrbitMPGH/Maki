@@ -533,7 +533,7 @@ public class SemanticRecommender(
     /// precomputed genres, candidate tags, franchises, and seed ids so per-page hydration only needs
     /// a primary-key lookup against the dump.
     /// </summary>
-    public virtual async Task<RankedRecommendationPool> GetSimilarPoolAsync(
+    public virtual Task<RankedRecommendationPool> GetSimilarPoolAsync(
         IReadOnlyCollection<long> seedIds, IReadOnlyCollection<long> excludeIds,
         int limit, int depth, RecommendationFilters? filters = null, double obscurity = 0,
         IReadOnlyDictionary<long, double>? seedWeights = null,
@@ -542,17 +542,56 @@ public class SemanticRecommender(
         bool taste = true, bool ease = true, ICollection<EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
         IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
         bool stampFranchises = true, bool? feel = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default) =>
+        GetSimilarPoolCoreAsync(
+            seedIds, excludeIds, limit, depth, filters, obscurity, seedWeights, avoidWeights, diversity,
+            weights, coGraph, coRead, taste, ease, features, graphWeight, demote, common, lanes,
+            stampFranchises, feel, funnel: null, ct);
+
+    /// <summary>
+    /// Diagnostic variant of <see cref="GetSimilarPoolAsync"/> that populates <paramref name="funnel"/>
+    /// with per-stage candidate sets for offline loss-report analysis.
+    /// </summary>
+    public Task<RankedRecommendationPool> GetSimilarPoolWithTraceAsync(
+        IReadOnlyCollection<long> seedIds, IReadOnlyCollection<long> excludeIds,
+        int limit, int depth, RecommendationFunnelTrace funnel, RecommendationFilters? filters = null, double obscurity = 0,
+        IReadOnlyDictionary<long, double>? seedWeights = null,
+        IReadOnlyDictionary<long, double>? avoidWeights = null, double diversity = 0,
+        EmbeddingMath.Weights? weights = null, bool coGraph = true, bool coRead = true,
+        bool taste = true, bool ease = true, ICollection<EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
+        IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
+        bool stampFranchises = true, bool? feel = null,
+        CancellationToken ct = default) =>
+        GetSimilarPoolCoreAsync(
+            seedIds, excludeIds, limit, depth, filters, obscurity, seedWeights, avoidWeights, diversity,
+            weights, coGraph, coRead, taste, ease, features, graphWeight, demote, common, lanes,
+            stampFranchises, feel, funnel, ct);
+
+    private async Task<RankedRecommendationPool> GetSimilarPoolCoreAsync(
+        IReadOnlyCollection<long> seedIds, IReadOnlyCollection<long> excludeIds,
+        int limit, int depth, RecommendationFilters? filters, double obscurity,
+        IReadOnlyDictionary<long, double>? seedWeights,
+        IReadOnlyDictionary<long, double>? avoidWeights, double diversity,
+        EmbeddingMath.Weights? weights, bool coGraph, bool coRead,
+        bool taste, bool ease, ICollection<EmbeddingMath.CandidateFeatures>? features, double? graphWeight,
+        IReadOnlyDictionary<long, double>? demote, bool common, bool lanes,
+        bool stampFranchises, bool? feel, RecommendationFunnelTrace? funnel,
+        CancellationToken ct)
     {
         var targetDepth = Math.Max(depth, limit);
         using var shared = new RankSharedContext();
         // One index and one SQLite connection/setup for the whole build and any side-taste lanes.
         var (whole, index) = await RankAsync(
             seedIds, excludeIds, limit, targetDepth, filters, obscurity, seedWeights, avoidWeights, diversity, weights,
-            coGraph, coRead, taste, ease, features, graphWeight, demote, common, stampFranchises, feel, null, shared, ct);
+            coGraph, coRead, taste, ease, features, graphWeight, demote, common, stampFranchises, feel, null, shared, funnel, ct);
         if (!lanes || _tuning.Lanes <= 0 || seedIds.Count < 2 || whole.Picks.Count <= _tuning.LanesFrom
             || index is null || index.Count == 0)
         {
+            if (funnel is not null)
+            {
+                funnel.PostLaneTopIds.AddRange(whole.Picks.Take(limit).Select(p => p.SeriesId));
+            }
+
             return whole;
         }
 
@@ -562,6 +601,11 @@ public class SemanticRecommender(
         var size = Math.Min(_tuning.LanesPage, whole.Picks.Count);
         if (sides.Count == 0 || size <= _tuning.LanesFrom)
         {
+            if (funnel is not null)
+            {
+                funnel.PostLaneTopIds.AddRange(whole.Picks.Take(limit).Select(p => p.SeriesId));
+            }
+
             return whole;
         }
 
@@ -584,7 +628,7 @@ public class SemanticRecommender(
         {
             var (lane, _) = await RankAsync(
                 shortfall.Side.Ids, laneExclude, _tuning.LanesPage, _tuning.LanesPage, filters, obscurity, seedWeights, avoidWeights,
-                diversity, weights, coGraph, coRead, taste, ease, null, graphWeight, demote, common, stampFranchises, feel, index, shared, ct);
+                diversity, weights, coGraph, coRead, taste, ease, null, graphWeight, demote, common, stampFranchises, feel, index, shared, null, ct);
             foreach (var (id, seed) in lane.Seeds)
             {
                 mergedSeeds.TryAdd(id, seed);
@@ -601,6 +645,11 @@ public class SemanticRecommender(
 
         if (queues.Count == 0)
         {
+            if (funnel is not null)
+            {
+                funnel.PostLaneTopIds.AddRange(whole.Picks.Take(limit).Select(p => p.SeriesId));
+            }
+
             return whole;
         }
 
@@ -620,6 +669,11 @@ public class SemanticRecommender(
             "Topped up {Inserted} picks from {Lanes} side taste(s) in {Elapsed:F0}ms",
             merged.Count(p => p.LaneFloor > 0), queues.Count, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         var assembled = ShelfLanes.Assemble(merged, whole.Picks, size, p => p.SeriesId, targetDepth);
+        if (funnel is not null)
+        {
+            funnel.PostLaneTopIds.AddRange(assembled.Take(limit).Select(p => p.SeriesId));
+        }
+
         return new RankedRecommendationPool(assembled, mergedSeeds);
     }
 
@@ -684,7 +738,7 @@ public class SemanticRecommender(
         EmbeddingMath.Weights? weights, bool coGraph, bool coRead,
         bool taste, bool ease, ICollection<EmbeddingMath.CandidateFeatures>? features, double? graphWeight,
         IReadOnlyDictionary<long, double>? demote, bool common, bool stampFranchises, bool? feel, VectorIndex? pinned,
-        RankSharedContext shared,
+        RankSharedContext shared, RecommendationFunnelTrace? funnel,
         CancellationToken ct)
     {
         filters ??= RecommendationFilters.None;
@@ -983,6 +1037,14 @@ public class SemanticRecommender(
         var poolRows = pooled
             .Concat(injected).Concat(coReadInjected).Concat(tasteInjected).Concat(easeInjected).ToList();
 
+        if (funnel is not null)
+        {
+            foreach (var row in poolRows)
+            {
+                funnel.RetrievedIds.Add(index.IdAt(row));
+            }
+        }
+
         // First pass over the pool, before anything is scored: the raw resemblance to the avoided
         // set per row, and whatever the neutralization needs from the pool as a whole. Relative is
         // the one mode finished in the loop below, because it needs the row's own best cosine to
@@ -1082,19 +1144,28 @@ public class SemanticRecommender(
             CommonPower = _tuning.CommonPower,
         };
 
-        if (poolRows.Count >= PoolParallelThreshold && features is null)
+        if (poolRows.Count >= PoolParallelThreshold)
         {
             var chunkCount = (poolRows.Count + TextSummaryChunkMask) >> TextSummaryChunkShift;
             var candidateChunks = new Candidate[chunkCount][];
+            var featureChunks = features is null ? null : new EmbeddingMath.CandidateFeatures[chunkCount][];
             for (var c = 0; c < chunkCount; c++)
             {
                 var len = Math.Min(TextSummaryChunkSize, poolRows.Count - (c << TextSummaryChunkShift));
                 candidateChunks[c] = new Candidate[len];
+                if (featureChunks is not null)
+                {
+                    featureChunks[c] = new EmbeddingMath.CandidateFeatures[len];
+                }
             }
 
             var blockCount = (poolRows.Count + 63) >> 6;
             var keptPoolBits = new ulong[blockCount];
             var parallelOpts = new ParallelOptions { CancellationToken = ct };
+            var pooledCount = pooled.Count;
+            var injectedCount = injected.Count;
+            var coReadInjectedCount = coReadInjected.Count;
+            var tasteInjectedCount = tasteInjected.Count;
             Parallel.For(0, blockCount, parallelOpts, b =>
             {
                 var start = b << 6;
@@ -1129,7 +1200,20 @@ public class SemanticRecommender(
                         localTagAvoid++;
                     }
 
-                    candidateChunks[poolIndex >> TextSummaryChunkShift][poolIndex & TextSummaryChunkMask] = result.Candidate;
+                    var chunk = poolIndex >> TextSummaryChunkShift;
+                    var offset = poolIndex & TextSummaryChunkMask;
+                    candidateChunks[chunk][offset] = result.Candidate;
+                    if (featureChunks is not null)
+                    {
+                        var cand = result.Candidate;
+                        featureChunks[chunk][offset] = new EmbeddingMath.CandidateFeatures(
+                            result.SeriesId, result.BestCosine, result.GenreSum, result.TagScore, cand.AuthorMatch ? 1 : 0,
+                            index.RatingAt(cand.Row) / 100.0, result.GraphScore, result.CoReadScore, result.TasteScore,
+                            Math.Max(0, cand.Distinctiveness), result.ScaledRank, result.AvoidScore, result.TagAvoid, result.EaseScore,
+                            RouteOf(poolIndex, pooledCount, injectedCount, coReadInjectedCount, tasteInjectedCount),
+                            result.StoredRank == VectorIndex.Unknown ? 0 : result.StoredRank, cand.Score);
+                    }
+
                     keptWord |= 1UL << (poolIndex - start);
                 }
 
@@ -1154,7 +1238,13 @@ public class SemanticRecommender(
                     var bit = BitOperations.TrailingZeroCount(word);
                     word &= word - 1;
                     var poolIndex = baseIdx + bit;
-                    scored.Add(candidateChunks[poolIndex >> TextSummaryChunkShift][poolIndex & TextSummaryChunkMask]);
+                    var chunk = poolIndex >> TextSummaryChunkShift;
+                    var offset = poolIndex & TextSummaryChunkMask;
+                    scored.Add(candidateChunks[chunk][offset]);
+                    if (featureChunks is not null)
+                    {
+                        features!.Add(featureChunks[chunk][offset]);
+                    }
                 }
             }
         }
@@ -1201,7 +1291,15 @@ public class SemanticRecommender(
             }
         }
 
-        var winners = SelectWinners(index, scored, limit, depth, diversity, seedIds, seedWeights, _tuning, useFeel);
+        if (funnel is not null)
+        {
+            foreach (var cand in scored)
+            {
+                funnel.ScoredIds.Add(index.IdAt(cand.Row));
+            }
+        }
+
+        var winners = SelectWinners(index, scored, limit, depth, diversity, seedIds, seedWeights, _tuning, useFeel, funnel);
         // Calibrated against the head winners (`limit`), not the scored pool or the deeper tail.
         // The pool is RRF-fused, so it holds the top slice of every query at once - by construction
         // the most seed-specific rows in the catalogue, and nothing like what comes back. Pinning
@@ -4337,15 +4435,31 @@ public class SemanticRecommender(
     private static List<Candidate> SelectWinners(
         VectorIndex index, List<Candidate> scored, int limit, int depth, double diversity,
         IReadOnlyCollection<long> seedIds, IReadOnlyDictionary<long, double>? seedWeights,
-        RecommenderTuning tuning, bool useFeel)
+        RecommenderTuning tuning, bool useFeel, RecommendationFunnelTrace? funnel = null)
     {
         scored.Sort((a, b) => b.Score.CompareTo(a.Score));
         // Collapsed on the sorted list and BEFORE the pool is trimmed, so a suppressed franchise
         // gives its slots back to other candidates rather than leaving the page short.
         scored = CollapseFranchises(scored, index, seedIds, tuning);
+        if (funnel is not null)
+        {
+            foreach (var cand in scored)
+            {
+                funnel.PostCollapseIds.Add(index.IdAt(cand.Row));
+            }
+        }
+
         // Diversifying over the whole pool would let a wildly irrelevant outlier in on novelty
         // alone; three pages' worth is enough room to swap near-duplicates out of the first one.
         var pool = scored.Take(Math.Max(limit * 3, limit)).ToList();
+        if (funnel is not null)
+        {
+            foreach (var cand in pool)
+            {
+                funnel.WindowIds.Add(index.IdAt(cand.Row));
+            }
+        }
+
         if (pool.Count == 0)
         {
             return [];
@@ -4377,8 +4491,18 @@ public class SemanticRecommender(
                 diversity)
             : EmbeddingMath.SelectDiverse(relevance, similarity, capped ? pool.Count : limit, diversity);
         var winners = picked.Select(i => pool[i]).ToList();
+        if (funnel is not null)
+        {
+            funnel.PreFameTopIds.AddRange(winners.Take(limit).Select(c => index.IdAt(c.Row)));
+        }
+
         if (!capped)
         {
+            if (funnel is not null)
+            {
+                funnel.PostFameTopIds.AddRange(winners.Take(limit).Select(c => index.IdAt(c.Row)));
+            }
+
             if (targetDepth <= winners.Count)
             {
                 return winners;
@@ -4410,6 +4534,11 @@ public class SemanticRecommender(
         // Defer the calibrated head over the `limit * 3` window alone so `depth > limit` never pulls
         // tail rows into the first `limit` slots (or shifts `AttributionCutoff`).
         var head = ShelfFame.Defer(winners, c => index.PopularityAt(c.Row), limits, limit);
+        if (funnel is not null)
+        {
+            funnel.PostFameTopIds.AddRange(head.Take(limit).Select(c => index.IdAt(c.Row)));
+        }
+
         if (targetDepth <= head.Count)
         {
             return head;

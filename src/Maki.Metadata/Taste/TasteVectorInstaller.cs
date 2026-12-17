@@ -15,6 +15,12 @@ public record TasteVectorManifest
 {
     [JsonPropertyName("schemaVersion")] public int SchemaVersion { get; init; }
 
+    [JsonPropertyName("formatVersion")] public int? FormatVersion { get; init; }
+
+    [JsonPropertyName("bundleVersion")] public string? BundleVersion { get; init; }
+
+    [JsonPropertyName("reserveSpec")] public string? ReserveSpec { get; init; }
+
     [JsonPropertyName("itemCount")] public long ItemCount { get; init; }
 
     [JsonPropertyName("dimensions")] public int Dimensions { get; init; }
@@ -85,6 +91,8 @@ public class TasteVectorInstaller(
     /// </summary>
     public const int SupportedSchemaVersion = 1;
 
+    public const int SupportedFormatVersion = 1;
+
     /// <summary>A moving tag, so the manifest URL stays the same across republishes.</summary>
     public const string ReleaseTag = "taste-vectors-latest";
 
@@ -141,11 +149,12 @@ public class TasteVectorInstaller(
             return new TasteVectorResult(false, "install.tasteVectors.manifestMalformed");
         }
 
-        if (manifest.SchemaVersion > SupportedSchemaVersion)
+        if (manifest.SchemaVersion > SupportedSchemaVersion
+            || ArtifactChecks.IsManifestFormatNewer(manifest.FormatVersion, SupportedFormatVersion))
         {
             logger.LogInformation(
-                "Ignoring the published taste vectors: schema {Theirs}, this build reads {Ours}",
-                manifest.SchemaVersion, SupportedSchemaVersion);
+                "Ignoring the published taste vectors: schema {Theirs}/format {FormatTheirs}, this build reads {Ours}/{FormatOurs}",
+                manifest.SchemaVersion, manifest.FormatVersion ?? 1, SupportedSchemaVersion, SupportedFormatVersion);
             return new TasteVectorResult(false, "install.tasteVectors.schemaNewer");
         }
 
@@ -157,11 +166,11 @@ public class TasteVectorInstaller(
         // Checked from the manifest as well as from the file, so an evaluation build is not even
         // downloaded. The file-level check in ValidateStaged is the one that actually protects an
         // install, since a manifest can say anything.
-        if (IsFoldLimited(manifest.TrainingFold))
+        if (IsFoldLimited(manifest.TrainingFold) || ArtifactChecks.IsManifestReserveLimited(manifest.ReserveSpec))
         {
             logger.LogWarning(
-                "Refusing the published taste vectors: trained on folds '{Folds}', not the whole population",
-                manifest.TrainingFold);
+                "Refusing the published taste vectors: trained on folds '{Folds}' (reserve '{Reserve}'), not the whole population",
+                manifest.TrainingFold, manifest.ReserveSpec ?? "none");
             return new TasteVectorResult(false, "install.tasteVectors.evaluationBuild");
         }
 
@@ -277,6 +286,8 @@ public class TasteVectorInstaller(
         // downloaded and kept a copy.
         ArtifactChecks.RefusePerUserTables(conn, "trainer's");
         ArtifactChecks.RequireIntegrity(conn, "file");
+        ArtifactChecks.RequireCompatibleFormat(conn, SupportedFormatVersion, "taste vectors");
+        ArtifactChecks.RefuseReservedBuild(conn, "taste vectors");
 
         using (var shape = conn.CreateCommand())
         {

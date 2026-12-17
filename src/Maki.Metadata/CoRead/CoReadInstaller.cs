@@ -18,6 +18,12 @@ public record CoReadManifest
 {
     [JsonPropertyName("schemaVersion")] public int SchemaVersion { get; init; }
 
+    [JsonPropertyName("formatVersion")] public int? FormatVersion { get; init; }
+
+    [JsonPropertyName("bundleVersion")] public string? BundleVersion { get; init; }
+
+    [JsonPropertyName("reserveSpec")] public string? ReserveSpec { get; init; }
+
     [JsonPropertyName("pairCount")] public long PairCount { get; init; }
 
     [JsonPropertyName("seriesCount")] public long SeriesCount { get; init; }
@@ -77,6 +83,8 @@ public class CoReadInstaller(
     /// </summary>
     public const int SupportedSchemaVersion = 1;
 
+    public const int SupportedFormatVersion = 1;
+
     /// <summary>A moving tag, so the manifest URL stays the same across republishes.</summary>
     public const string ReleaseTag = "coread-graph-latest";
 
@@ -134,11 +142,20 @@ public class CoReadInstaller(
             return new CoReadResult(false, "install.coread.manifestMalformed");
         }
 
-        if (manifest.SchemaVersion > SupportedSchemaVersion)
+        if (manifest.SchemaVersion > SupportedSchemaVersion
+            || ArtifactChecks.IsManifestFormatNewer(manifest.FormatVersion, SupportedFormatVersion))
         {
             logger.LogInformation(
-                "Ignoring the published co-read graph: schema {Theirs}, this build reads {Ours}",
-                manifest.SchemaVersion, SupportedSchemaVersion);
+                "Ignoring the published co-read graph: schema {Theirs}/format {FormatTheirs}, this build reads {Ours}/{FormatOurs}",
+                manifest.SchemaVersion, manifest.FormatVersion ?? 1, SupportedSchemaVersion, SupportedFormatVersion);
+            return new CoReadResult(false, "install.graph.schemaNewer");
+        }
+
+        if (ArtifactChecks.IsManifestReserveLimited(manifest.ReserveSpec))
+        {
+            logger.LogWarning(
+                "Refusing the published co-read graph: reserveSpec '{Reserve}' is an evaluation build",
+                manifest.ReserveSpec);
             return new CoReadResult(false, "install.graph.schemaNewer");
         }
 
@@ -243,7 +260,7 @@ public class CoReadInstaller(
     }
 
     /// <summary>Opens the staged file and proves it is a usable graph before it replaces the live one.</summary>
-    private static long ValidateStaged(string staging, CoReadManifest manifest)
+    internal static long ValidateStaged(string staging, CoReadManifest manifest)
     {
         using var conn = new SqliteConnection($"Data Source={staging};Mode=ReadOnly;Pooling=False");
         conn.Open();
@@ -255,6 +272,8 @@ public class CoReadInstaller(
         // stop every install that would otherwise have downloaded and kept a copy, and it makes the
         // mistake loud instead of silent.
         ArtifactChecks.RefusePerUserTables(conn, "fetcher's");
+        ArtifactChecks.RequireCompatibleFormat(conn, SupportedFormatVersion, "co-read graph");
+        ArtifactChecks.RefuseReservedBuild(conn, "co-read graph");
 
         using (var shape = conn.CreateCommand())
         {

@@ -16,6 +16,7 @@ import os
 import re
 import sqlite3
 import statistics
+import sys
 from pathlib import Path
 
 STOPWORDS = {
@@ -68,8 +69,18 @@ def main():
     p.add_argument("picks", help="TSV: seed_id<TAB>pick1,pick2,... (or eval-reco-labels picks-*-single.tsv)")
     p.add_argument("--dump", default=os.path.join(os.environ.get("MAKI_CONFIG_DIR", ".simulated"), "mangabaka.db"))
     p.add_argument("--depth", type=int, default=10)
+    p.add_argument("--pack", type=Path, default=None, help="optional regression-seeds.json for per-seed invariant assertions")
     p.add_argument("--verbose", action="store_true")
     a = p.parse_args()
+
+    pack_rules: dict[int, dict] = {}
+    if a.pack is not None:
+        pack_data = json.loads(a.pack.read_text(encoding="utf-8"))
+        for entry in pack_data.get("seeds", []):
+            sid = int(entry["id"])
+            if sid in pack_rules:
+                sys.exit(f"error: duplicate seed id {sid} in pack {a.pack}")
+            pack_rules[sid] = entry
 
     rows = []
     with open(a.picks, encoding="utf-8") as fh:
@@ -94,14 +105,33 @@ def main():
     title_leaks = aud_leaks = anc_leaks = total = 0
     ranks = []
     top1k = 0
+    pack_failures: list[str] = []
+    pack_checked = 0
+    seen_pack_ids: set[int] = set()
     for sid, picks in rows:
+        rule = pack_rules.get(sid)
         sm = meta.get(sid)
-        if not sm or not picks:
+        if rule is not None:
+            if sid in seen_pack_ids:
+                pack_failures.append(f"{sid}: duplicate seed row in picks file")
+                continue
+            seen_pack_ids.add(sid)
+            if not sm:
+                pack_failures.append(f"{sid}: seed missing from dump metadata")
+                continue
+            if not picks:
+                pack_failures.append(f"{sid} ({sm['title']}): empty picks list")
+                continue
+        elif not sm or not picks:
             continue
         s_toks = sm["tokens"]
         s_sens = sm["genres"] & SENSITIVE_GENRES
         s_rat = RATING_ORDER.get(sm["rating"], 0)
         tl = al = ancl = 0
+        fmt_matches = 0
+        forbid_hits = 0
+        rule = pack_rules.get(sid)
+        forbid_genres = set(rule.get("forbid_genres", [])) if rule else set()
         for cid in picks:
             cm = meta.get(cid)
             if not cm:
@@ -118,9 +148,28 @@ def main():
                 al += 1
             if cm["type"] == "other" or ANCILLARY_RE.search(cm["title"]):
                 ancl += 1
+            if cm["type"] == sm["type"]:
+                fmt_matches += 1
+            if forbid_genres and (cm["genres"] & forbid_genres):
+                forbid_hits += 1
         title_leaks += tl
         aud_leaks += al
         anc_leaks += ancl
+        if rule is not None:
+            pack_checked += 1
+            n_p = max(1, len(picks))
+            if "max_title_leak" in rule and tl > rule["max_title_leak"]:
+                pack_failures.append(f"{sid} ({sm['title']}): title_leak={tl} > {rule['max_title_leak']}")
+            if "max_audience_leak" in rule and al > rule["max_audience_leak"]:
+                pack_failures.append(f"{sid} ({sm['title']}): audience_leak={al} > {rule['max_audience_leak']}")
+            if "max_ancillary" in rule and ancl > rule["max_ancillary"]:
+                pack_failures.append(f"{sid} ({sm['title']}): ancillary={ancl} > {rule['max_ancillary']}")
+            if forbid_hits > 0:
+                pack_failures.append(f"{sid} ({sm['title']}): forbidden genre hit count={forbid_hits}")
+            if "min_format_match" in rule and (fmt_matches / n_p) < rule["min_format_match"]:
+                pack_failures.append(
+                    f"{sid} ({sm['title']}): format_match={fmt_matches / n_p:.2f} < {rule['min_format_match']:.2f}"
+                )
         if a.verbose:
             print(f"  {sid:7} {sm['title'][:36]:36}  title_leak={tl:2}  aud_leak={al:2}  ancillary={ancl:2}")
 
@@ -129,6 +178,16 @@ def main():
     print(f"  audience_leak  : {aud_leaks}/{total} ({aud_leaks / max(total, 1):.1%})")
     print(f"  ancillary_leak : {anc_leaks}/{total} ({anc_leaks / max(total, 1):.1%})")
     print(f"  median pop     : {statistics.median(ranks):.0f}, top1k: {top1k / max(total, 1):.1%}")
+    if a.pack is not None:
+        missing_pack = sorted(set(pack_rules) - seen_pack_ids)
+        for sid in missing_pack:
+            title = pack_rules[sid].get("title", "")
+            pack_failures.append(f"{sid} ({title}): missing from picks file")
+        print(f"  pack checked   : {pack_checked}/{len(pack_rules)} seeds, failures: {len(pack_failures)}")
+        for msg in pack_failures:
+            print(f"    FAIL: {msg}")
+        if pack_failures:
+            sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -39,9 +39,15 @@ using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using ZstdSharp;
 
+if (args.Length >= 2 && args[0].Trim().Equals("status", StringComparison.OrdinalIgnoreCase))
+{
+    return PrintLineageStatus(args[1]);
+}
+
 if (args.Length < 4)
 {
     Console.WriteLine("usage: graph-artifact.cs <reco|coread|taste|feel|cohorts|ease|pageshare|pagesharefeel> <db> <outDir> <minRows>");
+    Console.WriteLine("       graph-artifact.cs status <dir>");
     return 2;
 }
 
@@ -270,7 +276,11 @@ if (!isVectors && !isCohorts && !isEase && !isPageShare && Count("SELECT COUNT(*
 // them is from before the meta table existed and predates anything worth publishing.
 var metaPresent = HasTable("meta");
 var schemaVersion = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'schemaVersion'") : "";
+var formatVersionRaw = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'formatVersion'") : "";
+var bundleVersion = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'bundleVersion'") : "";
+var reserveSpec = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'reserveSpec'") : "";
 var generatedAt = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'generatedAt'") : "";
+var formatVersion = 1;
 
 if (!metaPresent)
 {
@@ -281,6 +291,20 @@ else
     if (string.IsNullOrWhiteSpace(schemaVersion))
     {
         problems.Add("meta has no schemaVersion, so no client could gate on compatibility");
+    }
+
+    if (!string.IsNullOrWhiteSpace(formatVersionRaw)
+        && (!int.TryParse(formatVersionRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out formatVersion) || formatVersion < 1))
+    {
+        problems.Add($"meta.formatVersion '{formatVersionRaw}' is not a positive integer");
+    }
+
+    if (!string.IsNullOrWhiteSpace(reserveSpec)
+        && !reserveSpec.Equals("none", StringComparison.OrdinalIgnoreCase))
+    {
+        problems.Add(
+            $"meta.reserveSpec is '{reserveSpec}', so this is a reserve-excluded EVALUATION build "
+            + "and must never be published");
     }
 
     if (!DateTime.TryParse(generatedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out _))
@@ -402,6 +426,15 @@ if (isCohorts)
         problems.Add(
             $"meta.tasteTrainingFold is '{tasteFold}', so this was clustered inside a fold-limited "
             + "item space");
+    }
+
+    var tasteReserve = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'tasteReserveSpec'") : "";
+    if (!string.IsNullOrWhiteSpace(tasteReserve)
+        && !tasteReserve.Equals("none", StringComparison.OrdinalIgnoreCase))
+    {
+        problems.Add(
+            $"meta.tasteReserveSpec is '{tasteReserve}', so this was clustered inside a reserve-excluded "
+            + "item space and must never be published");
     }
 
     // A NUMBER, not the string the meta table stores it as: the installer deserializes this into a
@@ -672,6 +705,13 @@ static string Sha256(string path)
 }
 
 manifest["schemaVersion"] = int.Parse(schemaVersion, CultureInfo.InvariantCulture);
+manifest["formatVersion"] = formatVersion;
+if (!string.IsNullOrWhiteSpace(bundleVersion))
+{
+    manifest["bundleVersion"] = bundleVersion;
+}
+
+manifest["reserveSpec"] = "none";
 manifest["generatedAt"] = generatedAt;
 manifest["fileName"] = archiveName;
 manifest["sizeBytes"] = new FileInfo(archivePath).Length;
@@ -718,3 +758,120 @@ else
 }
 Console.WriteLine($"wrote {manifestPath}");
 return 0;
+
+static int PrintLineageStatus(string dir)
+{
+    if (!Directory.Exists(dir))
+    {
+        Console.WriteLine($"error: directory does not exist: {dir}");
+        return 1;
+    }
+
+    var artifacts = new[]
+    {
+        "embeddings.db", "reco-edges.db", "coread-edges.db", "taste-vectors.db",
+        "feel-vectors.db", "ease-table.db", "page-share.db", "page-share-feel.db",
+        "reader-cohorts.db",
+    };
+
+    Console.WriteLine($"Artifact lineage & freshness report: {Path.GetFullPath(dir)}");
+    Console.WriteLine($"{"artifact",-22}{"fmt",4}{"fold",-12}{"reserve",-20}{"bundle",-18}{"age(d)",8}{"generatedAt"}");
+    Console.WriteLine(new string('-', 108));
+
+    var bundles = new HashSet<string>(StringComparer.Ordinal);
+    var warnings = new List<string>();
+    var now = DateTime.UtcNow;
+
+    foreach (var name in artifacts)
+    {
+        var path = Path.Combine(dir, name);
+        if (!File.Exists(path))
+        {
+            Console.WriteLine($"{name,-22}{"-",4}{"(absent)",-12}{"-",-20}{"-",-18}{"-",8}-");
+            continue;
+        }
+
+        string fmt = "1", fold = "-", reserve = "none", bundle = "-", gen = "-";
+        string age = "-";
+        try
+        {
+            using var c = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "SELECT key, value FROM meta WHERE key IN ('formatVersion','trainingFold','reserveSpec','tasteReserveSpec','bundleVersion','generatedAt')";
+            string? tasteReserve = null;
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                switch (r.GetString(0))
+                {
+                    case "formatVersion": fmt = r.GetString(1); break;
+                    case "trainingFold": fold = r.GetString(1); break;
+                    case "reserveSpec": reserve = r.GetString(1); break;
+                    case "tasteReserveSpec": tasteReserve = r.GetString(1); break;
+                    case "bundleVersion": bundle = r.GetString(1); break;
+                    case "generatedAt": gen = r.GetString(1); break;
+                }
+            }
+
+            if (reserve.Equals("none", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(tasteReserve)
+                && !tasteReserve.Equals("none", StringComparison.OrdinalIgnoreCase))
+            {
+                reserve = $"taste:{tasteReserve}";
+            }
+
+            if (DateTime.TryParse(gen, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var dt))
+            {
+                var days = (now - dt).TotalDays;
+                age = days.ToString("F0", CultureInfo.InvariantCulture);
+                if (days > 60)
+                {
+                    warnings.Add($"{name}: stale ({days:F0} days old, generated {dt:yyyy-MM-dd})");
+                }
+            }
+
+            if (fold != "-" && !fold.Equals("all", StringComparison.OrdinalIgnoreCase))
+            {
+                warnings.Add($"{name}: fold-limited evaluation build (trainingFold={fold})");
+            }
+
+            if (!reserve.Equals("none", StringComparison.OrdinalIgnoreCase))
+            {
+                warnings.Add($"{name}: reserve-excluded evaluation build (reserveSpec={reserve})");
+            }
+
+            if (bundle != "-")
+            {
+                bundles.Add(bundle);
+            }
+        }
+        catch (SqliteException ex)
+        {
+            warnings.Add($"{name}: unreadable meta ({ex.Message})");
+        }
+
+        Console.WriteLine($"{name,-22}{fmt,4}{fold,-12}{reserve,-20}{bundle,-18}{age,8}  {gen}");
+    }
+
+    if (bundles.Count > 1)
+    {
+        warnings.Add($"mixed bundleVersion values across artifacts: {string.Join(", ", bundles)}");
+    }
+
+    Console.WriteLine();
+    if (warnings.Count == 0)
+    {
+        Console.WriteLine("status   : OK (no lineage or staleness warnings)");
+    }
+    else
+    {
+        Console.WriteLine($"warnings : {warnings.Count}");
+        foreach (var w in warnings)
+        {
+            Console.WriteLine($"  - {w}");
+        }
+    }
+
+    return 0;
+}

@@ -15,6 +15,12 @@ public record FeelVectorManifest
 {
     [JsonPropertyName("schemaVersion")] public int SchemaVersion { get; init; }
 
+    [JsonPropertyName("formatVersion")] public int? FormatVersion { get; init; }
+
+    [JsonPropertyName("bundleVersion")] public string? BundleVersion { get; init; }
+
+    [JsonPropertyName("reserveSpec")] public string? ReserveSpec { get; init; }
+
     [JsonPropertyName("itemCount")] public long ItemCount { get; init; }
 
     [JsonPropertyName("dimensions")] public int Dimensions { get; init; }
@@ -66,6 +72,9 @@ public class FeelVectorInstaller(
 
     public const int SupportedSchemaVersion = 1;
 
+    /// <summary>Geometry/scoring format version this build supports (bumped when vector geometry changes).</summary>
+    public const int SupportedFormatVersion = 1;
+
     /// <summary>Moving release tag so the manifest URL stays stable across republishes.</summary>
     public const string ReleaseTag = "feel-vectors-latest";
 
@@ -114,11 +123,12 @@ public class FeelVectorInstaller(
             return new FeelVectorResult(false, "install.feelVectors.manifestMalformed");
         }
 
-        if (manifest.SchemaVersion > SupportedSchemaVersion)
+        if (manifest.SchemaVersion > SupportedSchemaVersion
+            || ArtifactChecks.IsManifestFormatNewer(manifest.FormatVersion, SupportedFormatVersion))
         {
             logger.LogInformation(
-                "Ignoring the published feel vectors: schema {Theirs}, this build reads {Ours}",
-                manifest.SchemaVersion, SupportedSchemaVersion);
+                "Ignoring the published feel vectors: schema {Theirs}/format {FormatTheirs}, this build reads {Ours}/{FormatOurs}",
+                manifest.SchemaVersion, manifest.FormatVersion ?? 1, SupportedSchemaVersion, SupportedFormatVersion);
             return new FeelVectorResult(false, "install.feelVectors.schemaNewer");
         }
 
@@ -127,11 +137,11 @@ public class FeelVectorInstaller(
             return new FeelVectorResult(false, "install.feelVectors.truncated");
         }
 
-        if (!IsFullPopulation(manifest.TrainingFold))
+        if (!IsFullPopulation(manifest.TrainingFold) || ArtifactChecks.IsManifestReserveLimited(manifest.ReserveSpec))
         {
             logger.LogWarning(
-                "Refusing the published feel vectors: trained on folds '{Folds}', not the whole population",
-                manifest.TrainingFold ?? "(missing)");
+                "Refusing the published feel vectors: trained on folds '{Folds}' (reserve '{Reserve}'), not the whole population",
+                manifest.TrainingFold ?? "(missing)", manifest.ReserveSpec ?? "none");
             return new FeelVectorResult(false, "install.feelVectors.evaluationBuild");
         }
 
@@ -250,6 +260,8 @@ public class FeelVectorInstaller(
         }
 
         ArtifactChecks.RequireIntegrity(conn, "file");
+        ArtifactChecks.RequireCompatibleFormat(conn, SupportedFormatVersion, "feel vectors");
+        ArtifactChecks.RefuseReservedBuild(conn, "feel vectors");
 
         using (var shape = conn.CreateCommand())
         {

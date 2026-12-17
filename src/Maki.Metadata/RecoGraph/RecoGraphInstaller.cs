@@ -18,6 +18,10 @@ public record RecoGraphManifest
 {
     [JsonPropertyName("schemaVersion")] public int SchemaVersion { get; init; }
 
+    [JsonPropertyName("formatVersion")] public int? FormatVersion { get; init; }
+
+    [JsonPropertyName("bundleVersion")] public string? BundleVersion { get; init; }
+
     [JsonPropertyName("pairCount")] public long PairCount { get; init; }
 
     [JsonPropertyName("seriesCount")] public long SeriesCount { get; init; }
@@ -79,6 +83,8 @@ public class RecoGraphInstaller(
     /// </summary>
     public const int SupportedSchemaVersion = 1;
 
+    public const int SupportedFormatVersion = 1;
+
     /// <summary>A moving tag, so the manifest URL stays the same across republishes.</summary>
     public const string ReleaseTag = "reco-graph-latest";
 
@@ -135,11 +141,12 @@ public class RecoGraphInstaller(
             return new RecoGraphResult(false, "install.recoGraph.manifestMalformed");
         }
 
-        if (manifest.SchemaVersion > SupportedSchemaVersion)
+        if (manifest.SchemaVersion > SupportedSchemaVersion
+            || ArtifactChecks.IsManifestFormatNewer(manifest.FormatVersion, SupportedFormatVersion))
         {
             logger.LogInformation(
-                "Ignoring the published co-recommendation graph: schema {Theirs}, this build reads {Ours}",
-                manifest.SchemaVersion, SupportedSchemaVersion);
+                "Ignoring the published co-recommendation graph: schema {Theirs}/format {FormatTheirs}, this build reads {Ours}/{FormatOurs}",
+                manifest.SchemaVersion, manifest.FormatVersion ?? 1, SupportedSchemaVersion, SupportedFormatVersion);
             return new RecoGraphResult(false, "install.graph.schemaNewer");
         }
 
@@ -244,21 +251,13 @@ public class RecoGraphInstaller(
     }
 
     /// <summary>Opens the staged file and proves it is a usable graph before it replaces the live one.</summary>
-    private static long ValidateStaged(string staging, RecoGraphManifest manifest)
+    internal static long ValidateStaged(string staging, RecoGraphManifest manifest)
     {
         using var conn = new SqliteConnection($"Data Source={staging};Mode=ReadOnly;Pooling=False");
         conn.Open();
 
-        using (var check = conn.CreateCommand())
-        {
-            check.CommandText = "PRAGMA quick_check";
-            check.CommandTimeout = 600;
-            var result = check.ExecuteScalar()?.ToString();
-            if (!string.Equals(result, "ok", StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidOperationException($"downloaded graph failed its integrity check ({result})");
-            }
-        }
+        ArtifactChecks.RequireIntegrity(conn, "graph");
+        ArtifactChecks.RequireCompatibleFormat(conn, SupportedFormatVersion, "co-recommendation graph");
 
         // The fetcher's working database has an `edge` table and no `pair` table. Loading it would
         // yield an empty graph rather than an error, so name the mistake here instead.
