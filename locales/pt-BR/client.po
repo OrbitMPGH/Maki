@@ -707,7 +707,7 @@ msgstr "{0, plural, one {Baixada # série incorporada} many {Baixadas # séries 
 msgid "{0, plural, one {Fetch # chapter at {unreadLeft} unread} other {Fetch # chapters at {unreadLeft} unread}}"
 msgstr "{0, plural, one {Buscar # capítulo quando restarem {unreadLeft} não lidos} many {Buscar # capítulos quando restarem {unreadLeft} não lidos} other {Buscar # capítulos quando restarem {unreadLeft} não lidos}}"
 
-#. placeholder {0}: seed.value ?? 0
+#. placeholder {0}: seed.value
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #, fuzzy
 msgid "{0, plural, one {Finished # chapter} other {Finished # chapters}}"
@@ -18595,6 +18595,10 @@ msgstr "Marcado como já lido ou visto. Seu perfil de gosto não foi alterado. T
 #, fuzzy
 msgid "Marked ch. 1 to {to} watched"
 msgstr "Capítulos 1 a {to} marcados como assistidos"
+
+#: src/pages/discover/taste/TasteSignalsTop.tsx
+msgid "Marked completed"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy

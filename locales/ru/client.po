@@ -706,7 +706,7 @@ msgstr "{0, plural, one {Загружена # встроенная серия} f
 msgid "{0, plural, one {Fetch # chapter at {unreadLeft} unread} other {Fetch # chapters at {unreadLeft} unread}}"
 msgstr "{0, plural, one {Загрузить # главу, когда непрочитанных: {unreadLeft}} few {Загрузить # главы, когда непрочитанных: {unreadLeft}} many {Загрузить # глав, когда непрочитанных: {unreadLeft}} other {Загрузить # главы, когда непрочитанных: {unreadLeft}}}"
 
-#. placeholder {0}: seed.value ?? 0
+#. placeholder {0}: seed.value
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #, fuzzy
 msgid "{0, plural, one {Finished # chapter} other {Finished # chapters}}"
@@ -18597,6 +18597,10 @@ msgstr "Отмечено как уже прочитанное или просм�
 #, fuzzy
 msgid "Marked ch. 1 to {to} watched"
 msgstr "Главы с 1 по {to} отмечены как просмотренные"
+
+#: src/pages/discover/taste/TasteSignalsTop.tsx
+msgid "Marked completed"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy

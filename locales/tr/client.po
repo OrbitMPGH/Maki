@@ -706,7 +706,7 @@ msgstr "{0, plural, one {# gömülü seri indirildi} other {# gömülü seri ind
 msgid "{0, plural, one {Fetch # chapter at {unreadLeft} unread} other {Fetch # chapters at {unreadLeft} unread}}"
 msgstr "{0, plural, one {{unreadLeft} okunmamış bölümde # bölüm indirilir} other {{unreadLeft} okunmamış bölümde # bölüm indirilir}}"
 
-#. placeholder {0}: seed.value ?? 0
+#. placeholder {0}: seed.value
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #, fuzzy
 msgid "{0, plural, one {Finished # chapter} other {Finished # chapters}}"
@@ -18597,6 +18597,10 @@ msgstr "Zaten okunmuş ya da görülmüş olarak işaretlendi. Zevk profiliniz d
 #, fuzzy
 msgid "Marked ch. 1 to {to} watched"
 msgstr "1. bölümden {to}. bölüme kadar izlendi olarak işaretlendi"
+
+#: src/pages/discover/taste/TasteSignalsTop.tsx
+msgid "Marked completed"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy

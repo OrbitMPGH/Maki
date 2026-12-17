@@ -303,6 +303,7 @@ public class TasteInsightsService(
         long feedbackRevision;
         long signalRevision;
         long nextDismissalExpiry;
+        bool multiUser;
         using (var inputScope = scopeFactory.CreateScope())
         {
             var inputDb = inputScope.ServiceProvider.GetRequiredService<MakiDbContext>();
@@ -318,9 +319,10 @@ public class TasteInsightsService(
                 .Select(x => x.DismissedUntilUtc).FirstOrDefaultAsync(ct))?.Ticks ?? 0;
             snapshot = await seedWeights.SnapshotAsync(inputDb, scope, ct);
             suppressed = await RecommendationFeedbackService.SuppressedAsync(inputDb, scope.UserId, ct);
+            multiUser = await Maki.Api.Auth.SingleUserMode.EnabledAccountsAsync(inputDb, ct) > 1;
         }
         var key = $"{scope.UserId}:{view}:{feedbackRevision}:{signalRevision}:{nextDismissalExpiry}:{scope.MaxContentRating}:" +
-            $"{scope.AllRootFolders}:{string.Join(',', scope.RootFolderIds.Order())}:{snapshot.Fingerprint()}:" +
+            $"{scope.AllRootFolders}:{string.Join(',', scope.RootFolderIds.Order())}:{multiUser}:{snapshot.Fingerprint()}:" +
             CatalogueRules.TermsKey(hidden);
         TasteInsights insights;
         await _lock.WaitAsync(ct);
@@ -377,6 +379,7 @@ public class TasteInsightsService(
 
         var seeded = snapshot.Effective;
         var readIds = snapshot.Signals.Keys.ToHashSet();
+        var effectiveReadIds = (snapshot.EffectiveSignals ?? snapshot.Signals).Keys.ToHashSet();
         List<LibraryRow> library;
         Dictionary<int, DateTime> firstReadAt;
         ShelfState shelfState;
@@ -425,9 +428,12 @@ public class TasteInsightsService(
         var vocab = embeddings.GetVocab();
 
         // Both views get the same picks and lanes: they set the shelf against what was read, which the
-        // view switch does not change.
-        var shelfPicks = ShelfPicks(index, vocab, library, readIds, snapshot.Avoided, shelfState);
-        var sideLanes = SideLanes(library, readIds, seeded.Weights);
+        // view switch does not change. Intersect positive recommendation inputs with effective seeds
+        // and effective (non-dropped) read signals so Dropped, avoided, ignored, or untouched copies
+        // never steer picks or lanes, even when a duplicate local copy shares the MangaBaka id.
+        var effectiveIds = seeded.EligibleIds.ToHashSet();
+        var shelfPicks = ShelfPicks(index, vocab, library, readIds, effectiveReadIds, effectiveIds, shelfState);
+        var sideLanes = SideLanes(library, effectiveReadIds, effectiveIds, seeded.Weights);
 
         if (points.Count < TasteGroupMining.MinPoints)
         {
@@ -463,8 +469,11 @@ public class TasteInsightsService(
                 ShelfPicks: shelfPicks, SideLanes: sideLanes);
         }
 
+        var groupEffectiveIds = view == TasteView.Read
+            ? effectiveIds.Where(effectiveReadIds.Contains).ToHashSet()
+            : effectiveIds;
         var groups = await GroupsAsync(index, points, facets, mined, scope.MaxContentRating,
-            seeded.LibraryIds, seeded.EligibleIds.ToHashSet(), suppressed, hidden, ct);
+            seeded.LibraryIds, groupEffectiveIds, suppressed, hidden, ct);
         var (oddOneOut, oddSimilarity) = OddOneOut(points, mined, groups.Centroids);
 
         logger.LogInformation(
@@ -497,7 +506,7 @@ public class TasteInsightsService(
     /// </summary>
     private static IReadOnlyList<TasteShelfPick> ShelfPicks(
         VectorIndex index, IReadOnlyDictionary<int, TagInfo> vocab, List<LibraryRow> library,
-        HashSet<long> readIds, IReadOnlyDictionary<long, double> avoided, ShelfState state)
+        HashSet<long> readIds, HashSet<long> effectiveReadIds, HashSet<long> effectiveIds, ShelfState state)
     {
         var read = new List<Point>();
         var candidates = new List<(Point Point, bool OnHold)>();
@@ -513,10 +522,11 @@ public class TasteInsightsService(
                 row.SeriesId, row.Title, SeriesDto.CoverUrlFor(row.SeriesId, row.CoverPath, row.LastMetadataRefresh),
                 row.MangaBakaId, indexRow, index.VectorAt(indexRow), null, row.Genres);
             var status = state.Status.GetValueOrDefault(row.SeriesId);
-            // A series the reader read and rated low or thumbed down is read, so it is no candidate,
-            // but it does not pull the centre or name a reason: what they disliked is not their taste.
+            // A series the reader read and dropped, ignored, rated low or thumbed down is read, so
+            // it is no candidate, and it does not pull the centre or name a reason even if another
+            // untouched or unread duplicate copy is eligible.
             var wasRead = readIds.Contains(row.MangaBakaId);
-            if (wasRead && !avoided.ContainsKey(row.MangaBakaId))
+            if (effectiveReadIds.Contains(row.MangaBakaId) && effectiveIds.Contains(row.MangaBakaId))
             {
                 read.Add(point);
             }
@@ -667,7 +677,7 @@ public class TasteInsightsService(
     /// the library's own type and genres, so it needs no index.
     /// </summary>
     private static IReadOnlyList<TasteSideLane> SideLanes(
-        List<LibraryRow> library, HashSet<long> readIds, IReadOnlyDictionary<long, double> weights)
+        List<LibraryRow> library, HashSet<long> readIds, HashSet<long> effectiveIds, IReadOnlyDictionary<long, double> weights)
     {
         var types = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var keyOf = new Dictionary<long, ShelfLanes.Key>();
@@ -684,7 +694,7 @@ public class TasteInsightsService(
 
         var tuning = RecommenderTuning.Default;
         var sides = ShelfLanes.Sides(
-            readIds.Where(keyOf.ContainsKey)
+            readIds.Where(id => effectiveIds.Contains(id) && keyOf.ContainsKey(id))
                 .Order()
                 .Select(id => (id, (ShelfLanes.Key?)keyOf[id], weights.GetValueOrDefault(id, 1.0))),
             tuning.LanesMinShare,
@@ -960,7 +970,7 @@ public class TasteInsightsService(
                 Coherence: ranked.Average(x => x.Similarity),
                 Examples: [.. ranked.Take(ExamplesPerGroup)
                     .Select(x => new TasteMember(x.Member.SeriesId, x.Member.Title, x.Member.CoverUrl, x.Member.MangaBakaId))],
-                SeedIds: [.. members.Select(m => m.MangaBakaId)],
+                SeedIds: [.. members.Where(m => effectiveIds.Contains(m.MangaBakaId)).Select(m => m.MangaBakaId)],
                 Picks: Claim(picks, index, hydrated, claimed)));
             centroids.Add(centroid);
         }

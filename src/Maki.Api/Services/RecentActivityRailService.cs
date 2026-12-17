@@ -217,10 +217,16 @@ public class RecentActivityRailService(
             return [];
         }
 
+        using var versionScope = scopeFactory.CreateScope();
+        var versionDb = versionScope.ServiceProvider.GetRequiredService<MakiDbContext>();
+        versionDb.Scope.SetUser(scope.UserId, scope.AllRootFolders);
+        var versions = await RecommendationFeedbackService.VersionsAsync(versionDb, scope.UserId, ct);
+        var multiUser = await Maki.Api.Auth.SingleUserMode.EnabledAccountsAsync(versionDb, ct) > 1;
+
         var folders = scope.AllRootFolders
             ? "all"
             : string.Join(',', scope.RootFolderIds.Order());
-        var key = $"{scope.MaxContentRating}|{folders}";
+        var key = $"{scope.MaxContentRating}|{folders}|{versions.FeedbackRevision}|{versions.SignalRevision}|{StatsEventService.VisibilityVersion}|{multiUser}";
         if (!refresh
             && _seedsCache.TryGetValue(scope.UserId, out var cached)
             && string.Equals(cached.Key, key, StringComparison.Ordinal)
@@ -251,71 +257,89 @@ public class RecentActivityRailService(
         var db = dbScope.ServiceProvider.GetRequiredService<MakiDbContext>();
         db.Scope.SetUser(scope.UserId, scope.AllRootFolders);
 
-        // Over-fetch: the rows dropped below (no MangaBaka id, fully incognito, out of scope) are
-        // only knowable after the join, and taking exactly SeedCount here would hand back fewer
-        // seeds than asked for whenever any of them applies.
+        // Over-fetch: the rows dropped below (no MangaBaka id, fully incognito, out of scope,
+        // dropped or on hold) are only knowable after the join, and taking exactly SeedCount here
+        // would hand back fewer seeds than asked for whenever any of them applies.
+        // Bulk-marked chapters are skipped: ticking off a back catalogue must not take over recent reading.
         var newest = await ReadCounts.ReadFor(db, scope.UserId)
+            .Where(p => !p.BulkMarked)
             .OrderByDescending(p => p.UpdatedAt)
             .Take(RecentProgressScan)
             .Select(p => new { p.SeriesId, p.UpdatedAt })
             .ToListAsync(ct);
 
-        var lastRead = newest
+        var recent = newest
             .GroupBy(p => p.SeriesId)
             .Select(g => new { SeriesId = g.Key, LastReadAt = g.Max(p => p.UpdatedAt) })
             .OrderByDescending(x => x.LastReadAt)
-            .Take(SeedCount * 4)
             .ToList();
-
-        var recent = lastRead;
 
         if (recent.Count == 0)
         {
             return [];
         }
 
-        var candidates = recent.Select(r => r.SeriesId).ToList();
-        // Fully-incognito series are excluded for the same reason BehavioralTasteService excludes
-        // them, only more visibly: their ChapterProgress rows exist, and a rail that says "because
-        // you read X" would put a title the user asked to leave no trace of on the front page.
-        // ScrobbleOnly is kept — it already counts in Rewind and read history.
-        var visible = await db.Series
-            .Active()
-            .Where(s => candidates.Contains(s.Id)
-                        && s.MangaBakaId != null
-                        && s.Incognito != IncognitoMode.Full)
-            .Select(s => new
-            {
-                s.Id,
-                MangaBakaId = (long)s.MangaBakaId!.Value,
-                s.Title,
-            })
-            .ToListAsync(ct);
-        var byId = visible.ToDictionary(s => s.Id);
-        // Ignored, thumbed-down and low-rated titles are out of the effective population, and this
-        // rail seeds automatically, so it must not steer by them or name them in its subtitle.
-        var eligible = (await seedWeights.SnapshotAsync(db, scope, ct)).Effective.EligibleIds.ToHashSet();
+        // Ignored, thumbed-down, low-rated, over-ceiling and dropped copies are out of the
+        // effective population, and this rail seeds automatically, so it must not steer by them or
+        // name them in its subtitle (even when a duplicate copy shares the MangaBaka id).
+        var snapshot = await seedWeights.SnapshotAsync(db, scope, ct);
+        var eligible = snapshot.Effective.EligibleIds.ToHashSet();
+        var effectiveSeriesIds = snapshot.EffectiveSeriesIds;
+        if (eligible.Count == 0)
+        {
+            return [];
+        }
 
         var seeds = new List<RecentSeed>(SeedCount);
         var seen = new HashSet<long>();
-        foreach (var row in recent.OrderByDescending(r => r.LastReadAt))
+        // Walk recency batches until SeedCount eligible seeds are found so a stretch of Dropped,
+        // OnHold, incognito or out-of-scope series cannot crowd out older eligible reads.
+        const int batchSize = SeedCount * 4;
+        for (var offset = 0; offset < recent.Count && seeds.Count < SeedCount; offset += batchSize)
         {
-            if (!byId.TryGetValue(row.SeriesId, out var series) || !eligible.Contains(series.MangaBakaId))
-            {
-                continue;
-            }
+            var batch = recent.Skip(offset).Take(batchSize).ToList();
+            var candidates = batch.Select(r => r.SeriesId).ToList();
+            // Fully-incognito series are excluded for the same reason BehavioralTasteService excludes
+            // them, only more visibly: their ChapterProgress rows exist, and a rail that says "because
+            // you read X" would put a title the user asked to leave no trace of on the front page.
+            // ScrobbleOnly is kept because it already counts in Rewind and read history.
+            var visible = await db.Series
+                .Active()
+                .Where(s => candidates.Contains(s.Id)
+                            && s.MangaBakaId != null
+                            && s.Incognito != IncognitoMode.Full
+                            && !db.UserSeriesStates.Any(u => u.UserId == scope.UserId && u.SeriesId == s.Id
+                                && (u.Status == ReadingStatus.Dropped || u.Status == ReadingStatus.OnHold)))
+                .Select(s => new
+                {
+                    s.Id,
+                    MangaBakaId = (long)s.MangaBakaId!.Value,
+                    s.Title,
+                })
+                .ToListAsync(ct);
+            var byId = visible.ToDictionary(s => s.Id);
 
-            // MangaBakaId carries no unique index, so two local series can map to one catalogue
-            // entry; keep the more recently read of the pair rather than seeding it twice.
-            if (!seen.Add(series.MangaBakaId))
+            foreach (var row in batch)
             {
-                continue;
-            }
+                if (!byId.TryGetValue(row.SeriesId, out var series)
+                    || !eligible.Contains(series.MangaBakaId)
+                    || (effectiveSeriesIds is not null && !effectiveSeriesIds.Contains(series.Id)))
+                {
+                    continue;
+                }
 
-            seeds.Add(new RecentSeed(series.MangaBakaId, series.Title));
-            if (seeds.Count == SeedCount)
-            {
-                break;
+                // MangaBakaId carries no unique index, so two local series can map to one catalogue
+                // entry; keep the more recently read of the pair rather than seeding it twice.
+                if (!seen.Add(series.MangaBakaId))
+                {
+                    continue;
+                }
+
+                seeds.Add(new RecentSeed(series.MangaBakaId, series.Title));
+                if (seeds.Count == SeedCount)
+                {
+                    break;
+                }
             }
         }
 

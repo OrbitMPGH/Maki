@@ -51,9 +51,11 @@ public class ReadingStatusService(MakiDbContext db)
         var existing = await db.UserSeriesStates.IgnoreQueryFilters()
             .Where(s => s.UserId == userId && seriesIds.Contains(s.SeriesId))
             .ToListAsync(ct);
+        var touched = false;
         foreach (var state in existing)
         {
-            if (state.Status == status && state.StatusAuto == auto)
+            if (state.Status == status && state.StatusAuto == auto
+                && (auto || state.StatusChangedAt is not null))
             {
                 continue;
             }
@@ -67,24 +69,37 @@ public class ReadingStatusService(MakiDbContext db)
             state.StatusAuto = auto;
             state.StatusChangedAt = now;
             state.UpdatedAt = now;
+            touched = true;
         }
 
-        if (status != ReadingStatus.PlanToRead)
+        if (status != ReadingStatus.PlanToRead || !auto)
         {
             var missing = seriesIds.Except(existing.Select(s => s.SeriesId)).ToList();
-            db.UserSeriesStates.AddRange(missing.Select(seriesId => new UserSeriesState
+            if (missing.Count > 0)
             {
-                UserId = userId,
-                SeriesId = seriesId,
-                Status = status,
-                StatusAuto = auto,
-                StatusChangedAt = now,
-                UpdatedAt = now,
-            }));
-            changed.AddRange(missing);
+                db.UserSeriesStates.AddRange(missing.Select(seriesId => new UserSeriesState
+                {
+                    UserId = userId,
+                    SeriesId = seriesId,
+                    Status = status,
+                    StatusAuto = auto,
+                    StatusChangedAt = now,
+                    UpdatedAt = now,
+                }));
+                touched = true;
+                if (status != ReadingStatus.PlanToRead)
+                {
+                    changed.AddRange(missing);
+                }
+            }
         }
 
         await db.SaveChangesAsync(ct);
+        if (changed.Count > 0 || touched)
+        {
+            await RecommendationFeedbackService.BumpAsync(db, userId, feedback: false, signal: true, ct);
+        }
+
         return changed;
     }
 }

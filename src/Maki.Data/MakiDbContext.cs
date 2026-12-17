@@ -139,9 +139,21 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         StampFileAndCompletion();
         var reads = ReadsToPromote();
         var saved = base.SaveChanges();
+        HashSet<int>? bumpedUsers = null;
         foreach (var (userId, seriesId) in reads)
         {
-            Database.ExecuteSqlRaw(PromoteToReadingSql, userId, seriesId, DateTime.UtcNow);
+            if (Database.ExecuteSqlRaw(PromoteToReadingSql, userId, seriesId, DateTime.UtcNow) > 0)
+            {
+                (bumpedUsers ??= []).Add(userId);
+            }
+        }
+
+        if (bumpedUsers is not null)
+        {
+            foreach (var userId in bumpedUsers)
+            {
+                Database.ExecuteSqlRaw(BumpSignalRevisionSql, userId);
+            }
         }
 
         return saved;
@@ -153,9 +165,21 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
         StampFileAndCompletion();
         var reads = ReadsToPromote();
         var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
+        HashSet<int>? bumpedUsers = null;
         foreach (var (userId, seriesId) in reads)
         {
-            await Database.ExecuteSqlRawAsync(PromoteToReadingSql, [userId, seriesId, DateTime.UtcNow], ct);
+            if (await Database.ExecuteSqlRawAsync(PromoteToReadingSql, [userId, seriesId, DateTime.UtcNow], ct) > 0)
+            {
+                (bumpedUsers ??= []).Add(userId);
+            }
+        }
+
+        if (bumpedUsers is not null)
+        {
+            foreach (var userId in bumpedUsers)
+            {
+                await Database.ExecuteSqlRawAsync(BumpSignalRevisionSql, [userId], ct);
+            }
         }
 
         return saved;
@@ -183,8 +207,20 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
     /// Only from Plan to read or Reading: a watched tick or an import is not a read and does not undo
     /// a series the reader put on hold or dropped.
     /// </summary>
-    public Task PromoteToCompletedAsync(int userId, int seriesId, CancellationToken ct) =>
-        Database.ExecuteSqlRawAsync(PromoteToCompletedSql, [userId, seriesId, DateTime.UtcNow], ct);
+    public async Task PromoteToCompletedAsync(int userId, int seriesId, CancellationToken ct)
+    {
+        if (await Database.ExecuteSqlRawAsync(PromoteToCompletedSql, [userId, seriesId, DateTime.UtcNow], ct) > 0)
+        {
+            await Database.ExecuteSqlRawAsync(BumpSignalRevisionSql, [userId], ct);
+        }
+    }
+
+    private const string BumpSignalRevisionSql = """
+        INSERT INTO "RecommendationProfileStates" ("UserId", "FeedbackRevision", "SignalRevision")
+        VALUES ({0}, 0, 1)
+        ON CONFLICT ("UserId") DO UPDATE SET
+            "SignalRevision" = "SignalRevision" + 1
+        """;
 
     private bool _movingReads;
 

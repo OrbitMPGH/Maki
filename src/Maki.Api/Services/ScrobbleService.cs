@@ -1661,6 +1661,11 @@ public class ScrobbleService(
         }
 
         await db.SaveChangesAsync(ct);
+        if (ids.Count > 0)
+        {
+            await RecommendationFeedbackService.BumpAsync(db, userId, feedback: false, signal: true, ct);
+        }
+
         return ids.Count;
     }
 
