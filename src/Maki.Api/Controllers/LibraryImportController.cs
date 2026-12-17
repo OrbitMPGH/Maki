@@ -193,18 +193,20 @@ public class LibraryImportController(
         var notifyLocale = await locales.DefaultAsync(ct);
         var requestLocale = locale.Locale;
 
-        var results = new ImportResult[request.Items.Count];
+        var results = new ImportResult?[request.Items.Count];
+        // The request token is checked per folder below, not handed to the loop, which would throw once the
+        // lanes finished and skip the summary of the folders that did run.
         await Parallel.ForEachAsync(
             LibraryImportService.ImportLanes(request.Items),
-            new ParallelOptions { MaxDegreeOfParallelism = MaxConcurrentImports, CancellationToken = ct },
-            async (lane, laneCt) =>
+            new ParallelOptions { MaxDegreeOfParallelism = MaxConcurrentImports },
+            async (lane, _) =>
             {
                 foreach (var index in lane)
                 {
                     // An aborted request (a proxy's read timeout, a closed tab) stops the next folder, never
                     // one already started: cancelled midway, a folder kept the CBZs built so far with no
                     // undo record, as the undo endpoints already reason. Only shutdown stops one.
-                    if (laneCt.IsCancellationRequested)
+                    if (ct.IsCancellationRequested)
                     {
                         break;
                     }
@@ -230,25 +232,32 @@ public class LibraryImportController(
         // One inbox row for the whole request, not one per folder: the client batches 50 at a time,
         // and 50 rows saying the same thing is not a notification, it is a flood. The outbound
         // per-folder Dispatch above is left alone — a chat channel is a log, an inbox is not.
-        var imported = results.Count(r => r.Success);
-        var failed = results.Length - imported;
+        // An aborted request leaves the folders it never started without a result.
+        var ran = results.OfType<ImportResult>().ToList();
+        if (ran.Count == 0)
+        {
+            return Ok(ran);
+        }
+
+        var imported = ran.Count(r => r.Success);
+        var failed = ran.Count - imported;
         inbox.Raise(InboxEventType.ImportFinished, new InboxMessage(
                 Key: failed == 0 ? "inbox.libraryImport.finished" : "inbox.libraryImport.finishedWithErrors",
                 Params: InboxMessage.Args(new { imported, failed }),
                 // A merge that left files behind still succeeded, but somebody should look at it.
-                Level: failed == 0 ? results.Any(r => r.Warnings is { Count: > 0 }) ? NotificationLevel.Warning : NotificationLevel.Info :
+                Level: failed == 0 ? ran.Any(r => r.Warnings is { Count: > 0 }) ? NotificationLevel.Warning : NotificationLevel.Info :
                     imported > 0 ? NotificationLevel.Warning : NotificationLevel.Error,
                 Url: "/import"),
             InboxAudience.Admins);
 
         // Folders whose link waits on the background match are measured by the link stage, after
         // their ComicInfo rewrite.
-        if (results.Any(r => r.Success && !r.LinkPending))
+        if (ran.Any(r => r.Success && !r.LinkPending))
         {
             await ChapterFileMeasureJob.TriggerAsync(schedulerFactory, logger);
         }
 
-        return Ok(results);
+        return Ok(ran);
     }
 
     /// <summary>
