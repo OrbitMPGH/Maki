@@ -503,6 +503,7 @@ public class SeriesRenameService(
             logger.LogError(ex, "Saving the rename of {Title} failed; reversing {Count} moves",
                 series.Title, moves.Count);
             UndoMoves(moves, series.Title);
+            DiscardPending();
             throw;
         }
 
@@ -517,6 +518,30 @@ public class SeriesRenameService(
         kavitaScans.QueueScan(newFolder, series.Id);
 
         return new SeriesRenameResult(plan, true, null, warnings);
+    }
+
+    /// <summary>
+    /// Takes back every change a failed rename left tracked: the paths, the series folder and the health inventory
+    /// describe a layout the moves were just undone from. A caller sharing the context saves again after a failed
+    /// rename (credit-group apply takes its groups back), which would otherwise commit them. Callers save their own
+    /// changes before renaming, so everything pending here is the rename's.
+    /// </summary>
+    private void DiscardPending()
+    {
+        foreach (var entry in db.ChangeTracker.Entries().ToList())
+        {
+            switch (entry.State)
+            {
+                case EntityState.Added:
+                    entry.State = EntityState.Detached;
+                    break;
+                case EntityState.Modified:
+                case EntityState.Deleted:
+                    entry.CurrentValues.SetValues(entry.OriginalValues);
+                    entry.State = EntityState.Unchanged;
+                    break;
+            }
+        }
     }
 
     public async Task<IReadOnlyList<SeriesRenameResult>> RenameManyAsync(

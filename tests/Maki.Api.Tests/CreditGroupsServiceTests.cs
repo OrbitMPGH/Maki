@@ -289,6 +289,45 @@ public sealed class CreditGroupsServiceTests : IDisposable
         Assert.Equal((Path.Combine("Solo", "Solo Ch.1 (Asura Scans).cbz"), "Asura Scans"), (path, group));
     }
 
+    /// <summary>Fails the first save that writes a file's new path, as a full disk or a lock would.</summary>
+    private sealed class FailFirstRepath : SaveChangesInterceptor
+    {
+        private bool _failed;
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken ct = default)
+        {
+            if (!_failed && eventData.Context!.ChangeTracker.Entries<ChapterFile>().Any(e => e.Property(f => f.RelativePath).IsModified))
+            {
+                _failed = true;
+                throw new DbUpdateException("disk full");
+            }
+
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    // A failed rename save undid the moves on disk but left the new paths tracked, and taking the groups back
+    // saved the shared context, committing paths no file answers to.
+    [Fact]
+    public async Task A_rename_whose_save_fails_leaves_the_rows_on_the_files_on_disk()
+    {
+        _settings.Set(SettingKeys.LibraryChapterFormat, GroupFormat);
+        var chapter = AddChapter(1);
+        var notice = AddNotice(kind: CreditNoticeKind.Group, groupName: "Asura Scans", source: CreditGroupSource.Confirmed);
+        Link(notice, chapter);
+
+        await using (var db = new Maki.Data.MakiDbContext(new DbContextOptionsBuilder<Maki.Data.MakiDbContext>(_db.Options)
+                         .AddInterceptors(new FailFirstRepath()).Options))
+        {
+            await Assert.ThrowsAsync<DbUpdateException>(() => Service(db).ApplyAsync([notice], default));
+        }
+
+        var (path, group) = FileOf(chapter);
+        Assert.Equal(("Solo/Solo Ch.1.cbz", null), (path, group));
+        Assert.True(File.Exists(Path.Combine(_root, path)));
+    }
+
     [Fact]
     public async Task A_file_the_rename_skips_keeps_no_group()
     {
