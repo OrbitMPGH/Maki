@@ -104,6 +104,12 @@ body.reader-open {
   animation: reader-page-pulse var(--dur-loop) var(--ease-loop) infinite;
   transition: opacity var(--dur-medium) var(--ease);
 }
+/* A page whose size the manifest sent is outlined in its own shape (PagedView sets --reader-page-ratio). */
+.reader-page-skeleton[data-sized] {
+  height: auto;
+  width: min(92vw, 88dvh * var(--reader-page-ratio));
+  aspect-ratio: var(--reader-page-ratio);
+}
 .reader-page-skeleton[data-leaving] {
   position: absolute;
   z-index: 0;
@@ -346,7 +352,7 @@ body.reader-open {
    keeps painted underneath until the animation ends. */
 .reader-enhanced[data-fade],
 .reader-enhanced-server[data-fade] {
-  animation: reader-enhanced-in var(--dur-medium) ease-out;
+  animation: reader-enhanced-in var(--dur-medium) var(--ease);
 }
 @keyframes reader-enhanced-in {
   from {

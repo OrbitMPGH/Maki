@@ -230,7 +230,8 @@ public class ReaderController(
         [FromServices] EnhanceAvailability enhanceAvailability,
         [FromServices] CreditStore creditStore,
         [FromServices] ReadingTimeEstimateService estimates,
-        CancellationToken ct)
+        CancellationToken ct,
+        [FromServices] ReaderPageSizes? pageSizes = null)
     {
         var slice = await reader.SliceAsync(id, ct);
         if (slice is null)
@@ -238,6 +239,9 @@ public class ReaderController(
             return this.NotFoundMessage(localizer, "error.reader.chapterNotReadable");
         }
 
+        // Every page's box is held before its image arrives, so the strip does not reflow as pages
+        // decode. Read off the archive while the queries below run.
+        var sizesRead = pageSizes?.ForSliceAsync(slice, ct);
         var (previous, next) = await reader.NeighboursAsync(slice.Chapter, ct);
         var saved = await reader.ProgressAsync(id, ct);
         var userState = await db.UserSeriesStates.AsNoTracking()
@@ -287,6 +291,7 @@ public class ReaderController(
         var credits = resolved.Prefs.HideCredits && ReaderCreditsCache.Applies(slice)
             ? await creditStore.GetAsync(slice, ct)
             : null;
+        var sizes = sizesRead is null ? null : await sizesRead;
 
         return Ok(new
         {
@@ -318,6 +323,7 @@ public class ReaderController(
             pinnedProfileId = resolved.PinnedProfileId,
             autoProfileId = resolved.AutoProfileId,
             pageWidth,
+            pageSizes = sizes,
             pageVersion = PageVersion(slice.ChapterFileId, slice.ArchiveVersion, slice.ArchiveSize),
             credits = credits is null
                 ? null

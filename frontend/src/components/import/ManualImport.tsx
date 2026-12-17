@@ -183,7 +183,11 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
             <Text size="sm" className="modal-mono-text" style={{ overflowWrap: 'anywhere' }}>
               {listing?.path || t`Top`}
             </Text>
-            {browse.isFetching && <Loader size="xs" />}
+            {browse.isFetching && (
+              <span className="delayed-fallback" style={{ display: 'inline-flex' }}>
+                <Loader size="xs" />
+              </span>
+            )}
           </Group>
           {browse.isError && (
             <Note

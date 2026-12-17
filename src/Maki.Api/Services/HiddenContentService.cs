@@ -98,13 +98,20 @@ public class HiddenContentService(
             return null;
         }
 
+        var ids = candidates as IReadOnlyCollection<long> ?? candidates.ToList();
         if (vectorIndex.TryGetLoaded() is { } index)
         {
+            // The index leaves out unrated titles and novels, which relations carry; those are read from the
+            // dump, or a hidden one would read as allowed only while the index happens to be loaded.
+            var unindexed = ids.Where(id => !index.TryGetRow(id, out _)).ToList();
+            HashSet<long> hiddenUnindexed = unindexed.Count == 0
+                ? []
+                : await store.GetHiddenIdsAsync(unindexed, terms, ct);
             var plan = index.Plan(new RecommendationFilters(Hidden: terms));
-            return id => index.TryGetRow(id, out var row) && !index.Matches(row, plan);
+            return id => index.TryGetRow(id, out var row) ? !index.Matches(row, plan) : hiddenUnindexed.Contains(id);
         }
 
-        var hidden = await store.GetHiddenIdsAsync(candidates.ToList(), terms, ct);
+        var hidden = await store.GetHiddenIdsAsync(ids.ToList(), terms, ct);
         return hidden.Contains;
     }
 

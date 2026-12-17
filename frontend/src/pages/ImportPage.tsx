@@ -325,12 +325,19 @@ function FolderImport() {
     setFinderFor(null)
   }
 
+  // Only the latest scan of the root still selected may fill the table: an older one landing after
+  // the root was switched would pair the new root with the old root's folders.
+  const selectedRootRef = useRef(rootFolderId)
+  selectedRootRef.current = rootFolderId
+  const latestScanRef = useRef(0)
   const scan = useMutation({
     mutationFn: (folderId: number) =>
       api<ScanCandidate[]>(`/libraryimport/scan?rootFolderId=${folderId}`),
     // A first scan that fails says so in place of the results; a rescan over results keeps the toast.
     meta: candidates ? undefined : { silent: true },
-    onSuccess: (data, folderId) => {
+    onMutate: () => ++latestScanRef.current,
+    onSuccess: (data, folderId, scanId) => {
+      if (scanId !== latestScanRef.current || String(folderId) !== selectedRootRef.current) return
       setCandidates(data)
       setScannedRootFolderId(String(folderId))
       if (!keepResultsRef.current) setResults(null)
@@ -405,9 +412,17 @@ function FolderImport() {
         scan.mutate(Number(rootFolderId))
       }
     },
-    // Only the local cleanup; results-so-far were already recorded batch by batch above, and the
-    // error toast comes from the global handler in main.tsx.
-    onError: () => setProgress({}),
+    // Results-so-far were already recorded batch by batch above, and the error toast comes from the
+    // global handler in main.tsx. The rescan drops the folders the earlier batches imported, so
+    // trying again does not send them a second time.
+    onError: () => {
+      setProgress({})
+      void queryClient.invalidateQueries({ queryKey: ['libraryimport', 'batches'] })
+      if (rootFolderId) {
+        keepResultsRef.current = true
+        scan.mutate(Number(rootFolderId))
+      }
+    },
   })
 
   const afterUndo = () => {

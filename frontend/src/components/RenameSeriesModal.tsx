@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Anchor, Button, Modal, Skeleton, Stack, Text } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { notifications } from '../lib/toast'
@@ -5,6 +6,7 @@ import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { useRenameSeries, useSeriesRenamePreview } from '../api/hooks'
 import { ApiError } from '../api/client'
+import { errorText } from '../api/errorText'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
 import { Callout } from './ui/Callout'
 import { MODAL_SIZE } from './ui/modalSizes'
@@ -64,6 +66,9 @@ export function RenameSeriesModal({
   const { data: plan, isLoading, refetch } = preview
   const phase = listState(preview)
   const rename = useRenameSeries(seriesId)
+  // A refusal belongs to the plan it was asked for: a new preview may no longer be refused.
+  const [refusal, setRefusal] = useState<{ fingerprint: string; message: string } | null>(null)
+  const refused = refusal !== null && refusal.fingerprint === plan?.fingerprint ? refusal.message : null
 
   const conflicted = (plan?.conflicts.length ?? 0) > 0
   const fileCount = plan?.files.length ?? 0
@@ -123,6 +128,12 @@ export function RenameSeriesModal({
           </Callout>
         )}
 
+        {refused && (
+          <Callout tone="danger" title={<Trans>Nothing was renamed</Trans>}>
+            <Text size="sm">{refused}</Text>
+          </Callout>
+        )}
+
         {plan?.folderChanged && (
           <div>
             <Text fw={600} size="sm" mb={4}>
@@ -163,12 +174,17 @@ export function RenameSeriesModal({
         {plan?.hasChanges && (
           <Button
             loading={rename.isPending}
-            disabled={conflicted}
+            disabled={conflicted || refused !== null}
             onClick={() =>
               rename.mutate(plan.fingerprint, {
                 onError: (error) => {
                   // The plan moved on since this preview; show the current one before anything runs.
-                  if (error instanceof ApiError && error.status === 409) void refetch()
+                  if (error instanceof ApiError && error.code === 'error.seriesRename.planChanged') {
+                    notifications.show({ message: errorText(error), color: 'var(--warn)' })
+                    void refetch()
+                    return
+                  }
+                  setRefusal({ fingerprint: plan.fingerprint, message: errorText(error) })
                 },
                 onSuccess: (result) => {
                   for (const warning of result.warnings) {

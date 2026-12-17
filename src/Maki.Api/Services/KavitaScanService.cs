@@ -90,7 +90,7 @@ public class KavitaScanService(
         var mapFrom = await settings.GetAsync(SettingKeys.KavitaPathMapFrom, ct);
         var mapTo = await settings.GetAsync(SettingKeys.KavitaPathMapTo, ct);
 
-        foreach (var (folder, scan) in _pendingScans.ToList())
+        foreach (var (folder, scan) in _pendingScans.ToArray())
         {
             if (scan.NotBefore > now || !_pendingScans.TryRemove(new KeyValuePair<string, ScanWork>(folder, scan)))
             {
@@ -121,7 +121,7 @@ public class KavitaScanService(
             }
         }
 
-        foreach (var (seriesId, work) in _pendingPushes.ToList())
+        foreach (var (seriesId, work) in _pendingPushes.ToArray())
         {
             if (work.NotBefore > now)
             {

@@ -308,6 +308,12 @@
   display: grid;
   justify-items: start;
   transition: transform var(--dur-base) var(--ease);
+  animation: notes-strip-add-in var(--dur-medium) var(--ease);
+}
+@keyframes notes-strip-add-in {
+  from {
+    opacity: 0;
+  }
 }
 /* Rises clear of the bottom bar (and the thumbnail rail above it) while the chrome is up. */
 .notes-strip-add[data-lift='bar'] {

@@ -2,6 +2,7 @@ import { errorText } from '../api/errorText'
 import { useTabFade } from '../lib/useTabSwitch'
 import { archivedExistsSeriesId } from '../api/client'
 import { useEffect, useState, type FormEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import {
   ActionIcon,
@@ -41,6 +42,7 @@ import {
   useEditSeriesRequest,
   useRejectSeriesRequest,
   useSeriesRequests,
+  seriesRequestsQuery,
   type RequestFilter,
   type SeriesRequest,
 } from '../api/requests'
@@ -85,6 +87,16 @@ export default function RequestsPage() {
   const requestsQuery = useSeriesRequests(filter)
   const { data: requests, error, refetch } = requestsQuery
   const phase = listState(requestsQuery)
+  // The tabs hold different requests, so holding this tab's rows during a switch would show the
+  // wrong ones. Fetching the other two once this one lands makes the switch instant instead.
+  const queryClient = useQueryClient()
+  const landed = phase === 'ready' || phase === 'empty'
+  useEffect(() => {
+    if (!landed) return
+    for (const other of ['pending', 'resolved', 'all'] as const) {
+      if (other !== filter) void queryClient.prefetchQuery({ ...seriesRequestsQuery(other), staleTime: 30_000 })
+    }
+  }, [landed, filter, queryClient])
   const { data: rootFolders } = useRootFolders()
   const noRootFolders = rootFolders?.length === 0
   const { data: librarySettings } = useLibrarySettings()

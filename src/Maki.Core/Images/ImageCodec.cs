@@ -187,6 +187,43 @@ public static class ImageCodec
     }
 
     /// <summary>
+    /// The size a browser lays a page out at (EXIF orientation applied), read from the start of the file
+    /// without libvips, so a whole chapter's pages can be sized cheaply. Null when the bytes given do not
+    /// reach the size, or the format keeps its orientation past them (a WebP with EXIF).
+    /// </summary>
+    public static (int Width, int Height)? TryUprightSize(ReadOnlySpan<byte> prefix)
+    {
+        try
+        {
+            if (JpegXl.HasSignature(prefix))
+            {
+                var (jw, jh, _) = JpegXl.ReadHeader(prefix);
+                return jw > 0 && jh > 0 ? (jw, jh) : null;
+            }
+
+            if (TryFastHeaderShape(prefix, out var width, out var height, out _, out var rotated))
+            {
+                return rotated ? (height, width) : (width, height);
+            }
+
+            if (TryBmp(prefix, out var bmp))
+            {
+                return (bmp.Width, bmp.Height);
+            }
+
+            if (Download.ImageValidator.SniffMediaType(prefix) == "image/avif")
+            {
+                return AvifGrid.TryDisplayedSize(prefix);
+            }
+        }
+        catch (Exception e) when (e is JpegXlException or DllNotFoundException or EndOfStreamException or InvalidDataException or ArgumentException)
+        {
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Upright width, height and bands from the header, swapping width and height when EXIF orientation
     /// turns the page 90 or 270 degrees, or null when no permitted loader reads it.
     /// </summary>
@@ -1019,6 +1056,25 @@ public static class ImageCodec
         }
     }
 
+    /// <summary>Whether a PNG has a tRNS chunk ahead of its first IDAT; null when the bytes end before either.</summary>
+    private static bool? PngTransparency(ReadOnlySpan<byte> bytes)
+    {
+        var offset = 8;
+        while (offset + 8 <= bytes.Length)
+        {
+            var length = BinaryPrimitives.ReadUInt32BigEndian(bytes[offset..]);
+            var type = bytes.Slice(offset + 4, 4);
+            if (type.SequenceEqual("tRNS"u8)) return true;
+            if (type.SequenceEqual("IDAT"u8)) return false;
+            // Checked before the subtraction below, which would wrap with fewer than 12 bytes left and let a
+            // crafted length move the offset back.
+            if (offset + 12 > bytes.Length || length > (uint)(bytes.Length - offset - 12)) return null;
+            offset += 12 + (int)length;
+        }
+
+        return null;
+    }
+
     /// <summary>Parses PNG, JPEG (SOF + EXIF orientation), WebP, and GIF dimensions and bands without invoking libvips.</summary>
     private static bool TryFastHeaderShape(ReadOnlySpan<byte> bytes, out int width, out int height, out int bands, out bool rotated90)
     {
@@ -1043,6 +1099,21 @@ public static class ImageCodec
                     6 => 4,
                     _ => 3
                 };
+
+                // A tRNS chunk gives grey, RGB and palette pages an alpha band once loaded, which decides how
+                // their AVIF encode is weighed. Past the bytes given, libvips reads the header instead.
+                if (bytes[25] is 0 or 2 or 3)
+                {
+                    switch (PngTransparency(bytes))
+                    {
+                        case true:
+                            bands += 1;
+                            break;
+                        case null:
+                            return false;
+                    }
+                }
+
                 return true;
             }
         }

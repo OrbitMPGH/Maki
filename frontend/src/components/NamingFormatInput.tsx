@@ -15,6 +15,7 @@ export function NamingFormatInput({
   placeholder,
   value,
   example,
+  examplePending,
   examples,
   error,
   mode = 'file',
@@ -29,6 +30,8 @@ export function NamingFormatInput({
   value: string
   /** Rendered result from the server preview, shown under the field. */
   example?: string
+  /** The preview is still on its way: the example's line is held blank so the fields below stay put. */
+  examplePending?: boolean
   /** Multiple labelled preview examples (e.g. titled, untitled, one-shot). */
   examples?: { label: string; value: string }[]
   error?: string
@@ -76,9 +79,9 @@ export function NamingFormatInput({
           </ActionIcon>
         }
       />
-      {example && !error && (
+      {(example || examplePending) && !error && (
         <Text size="sm" c="var(--ink-3)" mt={4}>
-          <Trans>Example: {example}</Trans>
+          {example ? <Trans>Example: {example}</Trans> : '\u00a0'}
         </Text>
       )}
       {examples && examples.length > 0 && !error && (

@@ -107,10 +107,10 @@ public class LibraryImportScanTests : IDisposable
     private static readonly TestCurrentUser WithoutArchive =
         new(1, permissions: MakiPermission.ImportLibrary | MakiPermission.AddSeries);
 
-    private int SeedRoot()
+    private int SeedRoot(string? path = null)
     {
         using var db = _db.NewContext();
-        var root = new RootFolder { Path = _root };
+        var root = new RootFolder { Path = path ?? _root };
         db.RootFolders.Add(root);
         db.SaveChanges();
         return root.Id;
@@ -441,7 +441,8 @@ public class LibraryImportScanTests : IDisposable
     public async Task TheIgnoreListIsPerRootFolder()
     {
         var root = SeedRoot();
-        var other = SeedRoot();
+        // A separate folder: a second root naming the same one would own everything in it.
+        var other = SeedRoot(Path.Combine(Path.GetTempPath(), "maki-other-root-" + Guid.NewGuid().ToString("N")[..8]));
         WriteComic("Extras", "art book.cbz");
 
         await using (var db = _db.NewContext())

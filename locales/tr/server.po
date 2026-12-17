@@ -1154,6 +1154,11 @@ msgstr "Klasör artık yok"
 msgid "error.libraryImport.folderOwnedByOtherSeries"
 msgstr "Bu klasör zaten kitaplıktaki başka bir seriye ait"
 
+#. English: This folder belongs to another library folder
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.folderInOtherRoot"
+msgstr ""
+
 #. English: This folder is a library root folder or contains one, so Maki won't import from it
 #: src/Maki.Api/Services/ManualImportService.cs
 #: src/Maki.Api/Controllers/DropFolderController.cs
@@ -1191,6 +1196,11 @@ msgstr "Geçersiz klasör adı"
 #, fuzzy
 msgid "error.libraryImport.mergeLeftFiles"
 msgstr "Seri klasöründe aynı adlı dosyalar zaten bulunduğundan \"{folder}\" içinde {count} dosya kaldı"
+
+#. English: {count, plural, one {# file stayed in "{folder}" because it was in use} other {# files stayed in "{folder}" because they were in use}}
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.mergeLockedFiles"
+msgstr ""
 
 #. English: Metadata lookup failed
 #: src/Maki.Api/Services/LibraryImportService.cs
@@ -1339,6 +1349,11 @@ msgstr "Bu seri için kaynaklar hâlâ aranıyor. Bir dakika sonra yeniden deney
 #, fuzzy
 msgid "error.libraryImport.undoNeedsDeleteSeries"
 msgstr "Bu içe aktarmayı geri almak bir seriyi kaldırır. Bunun için Seriyi sil izni gerekir; içe aktarmayı siz yaptıysanız gerekmez."
+
+#. English: Undoing this import puts the series back in the archive. That needs the Archive series permission.
+#: src/Maki.Api/Services/LibraryImportUndoService.cs
+msgid "error.libraryImport.undoNeedsArchiveSeries"
+msgstr ""
 
 #. English: The series was removed from the library since the import, so there is nothing to undo
 #: src/Maki.Api/Services/LibraryImportUndoService.cs
@@ -2177,6 +2192,11 @@ msgstr "Bu istek daha önce onaylandı ve o seri o zamandan beri silindi. Redded
 #, fuzzy
 msgid "error.requests.chapterRangeInvalid"
 msgstr "Son bölüm, ilk bölümden daha küçük olamaz"
+
+#. English: A note can be at most {max} characters
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.noteTooLong"
+msgstr ""
 
 #. English: This series is above your content rating limit
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
@@ -3438,6 +3458,11 @@ msgstr "Model şu anda bir sayfayla meşgul. Birazdan yeniden deneyin."
 #, fuzzy
 msgid "error.upscaling.unknownModel"
 msgstr "Maki bu modeli tanımıyor."
+
+#. English: Tick at least one model.
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.noModel"
+msgstr ""
 
 #. English: You cannot delete your own account
 #: src/Maki.Api/Controllers/UsersController.cs
@@ -4903,6 +4928,18 @@ msgstr "Sayfa dönüştürme bir dosyayı değiştirilmiş bıraktı"
 #, fuzzy
 msgid "inbox.conversion.restoreFailedGone.body"
 msgstr "{series}: {file} dönüştürülmüş kopyasıyla değiştirilemedi ya da geri konamadı ve özgün dosya artık çöp kutusunda değil"
+
+#. English: Page conversion skipped a file
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.title"
+msgstr ""
+
+#. Admins only. {file} is a path inside the root folder, shown as it is. Maki stopped twice while converting
+#. this file, most likely because a page needed more memory than the server has. The file is left as it was.
+#. English: {series}: {file} was left as it was because Maki stopped twice while converting it
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.body"
+msgstr ""
 
 #. English: Chapters upgraded
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
@@ -7350,6 +7387,11 @@ msgstr "Dosya silinmeden önce silme işlemi kesintiye uğradı; bağlantılar k
 #, fuzzy
 msgid "health.operation.error.applyInterrupted"
 msgstr "Uygulama kesintiye uğradı ve geri alındı; yeniden denemeden önce tarayın"
+
+#. English: Interrupted operation could not be recovered because its files or records changed; check the folder before retrying
+#: src/Maki.Api/Services/HealthOperationService.cs
+msgid "health.operation.error.recoveryFailed"
+msgstr ""
 
 #. English: A replacement download failed. Request a new repair after reviewing Activity.
 #: src/Maki.Api/Services/HealthWorker.cs

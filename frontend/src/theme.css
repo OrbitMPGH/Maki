@@ -1963,6 +1963,165 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   border-radius: var(--mantine-radius-xs) 0 0 0;
   background: var(--surface);
 }
+/* A table row's series (Activity, Scrobble, Requests, ...): the cover beside the title, the chapter,
+   release or file under it. This block and the column handles below are shared by many pages, so
+   they live here rather than in the lazy stylesheet of the page that first used them. */
+.series-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 220px;
+}
+.series-cell-link {
+  display: flex;
+  flex-shrink: 0;
+}
+/* The small cover for rows, lists and tables (components/ui/Thumb.tsx). Without a cover it is the
+   brand tile, the same one lib/coverFallback.ts swaps in for a broken URL. */
+.thumb {
+  --thumb-w: 36px;
+  --thumb-r: var(--radius-control);
+  display: inline-block;
+  position: relative;
+  flex-shrink: 0;
+  width: var(--thumb-w);
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  vertical-align: middle;
+  border-radius: var(--thumb-r);
+  background: linear-gradient(
+    163deg,
+    color-mix(in srgb, var(--brand) 30%, var(--app-bg)),
+    color-mix(in srgb, var(--brand) 10%, var(--app-bg))
+  );
+}
+.thumb[data-size='sm'] {
+  --thumb-w: 28px;
+  --thumb-r: var(--mantine-radius-xs);
+}
+.thumb[data-size='lg'] {
+  --thumb-w: 56px;
+  --thumb-r: var(--radius-thumb);
+}
+.thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity var(--dur-base) var(--ease);
+}
+.thumb::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--cover-rim);
+  pointer-events: none;
+}
+/* A panel led by its series' cover: a volume release on Activity > Upgrades, a Scrobble review. */
+.cover-panel {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-md);
+}
+.cover-panel-body {
+  flex: 1;
+  min-width: 0;
+}
+.series-cell-text {
+  min-width: 0;
+}
+/* Titles that lead a card, next to the large thumbnail, sit one step up from a table row. */
+.cover-panel {
+  --series-title-size: var(--type-body);
+}
+.series-title {
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--ink-hi);
+  font-size: var(--series-title-size, var(--type-meta));
+  font-weight: var(--fw-semibold);
+  line-height: 1.3;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.series-title[data-lines='1'] {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+a.series-title:hover,
+button.series-title:hover {
+  color: var(--brand-fg);
+}
+@media (max-width: 47.9375em) {
+  .series-cell {
+    min-width: 0;
+    gap: 8px;
+  }
+  .series-cell .thumb {
+    --thumb-w: 28px;
+    --thumb-r: var(--mantine-radius-xs);
+  }
+}
+/* An announced release in a release outlook (components/releases). */
+.release-announced {
+  color: var(--info);
+}
+
+/* Drag handle on a header cell's trailing edge (lib/useColumnWidths.ts). The
+   hit area straddles the border; the visible rule only shows on hover, focus
+   or while dragging. */
+.column-resize-handle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: -5px;
+  width: 10px;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+}
+.column-resize-handle[data-edge='start'] {
+  inset-inline-end: auto;
+  inset-inline-start: -5px;
+}
+.column-resize-handle::after {
+  content: '';
+  position: absolute;
+  inset-block: 20%;
+  inset-inline-start: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--border);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+thead th:hover > .column-resize-handle::after,
+.column-resize-handle:focus-visible::after {
+  opacity: 1;
+}
+.column-resize-handle:hover::after,
+.column-resize-handle:focus-visible::after,
+.column-resize-handle[data-resizing]::after {
+  opacity: 1;
+  background: var(--brand);
+}
+.column-resize-handle:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+  border-radius: var(--radius-2xs);
+}
+body.column-resizing,
+body.column-resizing * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+
 /* A badge or bare icon in place of a poster: as wide as the .thumb it stands in for. */
 .inbox-visual-slot {
   display: flex;
@@ -2890,10 +3049,10 @@ img[data-fade] {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
   content-visibility: auto;
-  /* Poster height at the 150px item every surface but Discover uses (2/3 ratio) plus the gutters.
-     `auto` keeps the real measurement once a rail has been on screen; this is only the first
-     guess, so Discover's wider steps cost nothing more than a slightly stale one. */
-  contain-intrinsic-size: auto 251px;
+  /* Poster height at the 150px item every surface but Discover uses (2/3 ratio); the padding comes
+     on top of it. `auto` keeps the real measurement once a rail has been on screen; this is only the
+     first guess, so Discover's wider steps cost nothing more than a slightly stale one. */
+  contain-intrinsic-size: auto 225px;
 }
 .discover-rail-item {
   flex: 0 0 auto;
@@ -3383,6 +3542,10 @@ img[data-fade] {
   border-top: 1px solid var(--line-soft);
   border-radius: 0 0 var(--radius-overlay) var(--radius-overlay);
   background: color-mix(in srgb, var(--surface) 70%, var(--app-bg));
+}
+/* The first guess at the rail's height, as the page's rails make: a 132px card's poster. */
+.continue-tray .discover-rail {
+  contain-intrinsic-size: auto 198px;
 }
 .continue-tray .section-header {
   min-height: 22px;
@@ -6253,17 +6416,17 @@ button.tag-chip.site-chip:hover {
   visibility: hidden;
   transform: translateY(-8px);
   transition:
-    opacity 160ms ease,
-    transform 160ms ease,
-    visibility 0s linear 160ms;
+    opacity var(--dur-base) var(--ease),
+    transform var(--dur-base) var(--ease),
+    visibility 0s linear var(--dur-base);
 }
 .discover-bar[data-shown] {
   opacity: 1;
   visibility: visible;
   transform: none;
   transition:
-    opacity 160ms ease,
-    transform 160ms ease;
+    opacity var(--dur-base) var(--ease),
+    transform var(--dur-base) var(--ease);
 }
 :root[data-reduce-motion] .discover-bar,
 :root[data-reduce-motion] .discover-bar[data-shown] {

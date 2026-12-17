@@ -103,16 +103,16 @@
   transition:
     grid-template-rows var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
     margin-top var(--dur-medium) cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 140ms ease;
+    opacity var(--dur-base) var(--ease);
 }
 .dstrip-wrap[data-open] {
   grid-template-rows: 1fr;
   margin-top: 12px;
   opacity: 1;
   transition:
-    grid-template-rows 260ms var(--ease),
-    margin-top 260ms var(--ease),
-    opacity 120ms ease;
+    grid-template-rows var(--dur-slide) var(--ease),
+    margin-top var(--dur-slide) var(--ease),
+    opacity var(--dur-fast) var(--ease);
 }
 /* Side room, so the ring on the page you stopped on is not clipped by the height animation. */
 .dstrip-clip {
@@ -228,7 +228,7 @@
   scroll-snap-align: start;
   text-decoration: none;
   transition:
-    translate 180ms var(--ease),
+    translate var(--dur-medium) var(--ease),
     border-color var(--dur-fast) var(--ease);
 }
 .pg:hover {
@@ -249,7 +249,7 @@
   background: var(--pg-veil, var(--surface));
   opacity: min(0.25, calc(var(--i) * 0.04));
   pointer-events: none;
-  transition: opacity 150ms ease;
+  transition: opacity var(--dur-base) var(--ease);
 }
 .pg:hover::after,
 .pg:focus-visible::after {
@@ -801,7 +801,7 @@
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    opacity 120ms ease,
+    opacity var(--dur-fast) var(--ease),
     grid-template-rows 280ms var(--ease);
 }
 .series-progress[data-map] .pv-map {
@@ -1034,7 +1034,7 @@
   font-size: var(--type-meta);
   font-weight: 700;
   line-height: 1;
-  transition: scale 120ms var(--ease);
+  transition: scale var(--dur-fast) var(--ease);
 }
 button.run-c {
   cursor: pointer;
@@ -1149,6 +1149,14 @@ button.run-c {
   background: var(--surface-raised);
   box-shadow: var(--shadow-raised), 0 18px 44px -12px rgba(0, 0, 0, 0.6);
   font-size: var(--type-meta);
+  /* The house popover's entrance (theme.ts popoverScaleFade). */
+  animation: cpop-in var(--dur-base) var(--ease) both;
+}
+@keyframes cpop-in {
+  from {
+    opacity: 0;
+    scale: 0.97;
+  }
 }
 .cpop-t {
   display: flex;
@@ -1357,8 +1365,8 @@ button.run-c {
   grid-template-rows: 1fr;
   margin-top: 24px;
   transition:
-    grid-template-rows 240ms var(--ease),
-    margin-top 240ms var(--ease);
+    grid-template-rows var(--dur-slide) var(--ease),
+    margin-top var(--dur-slide) var(--ease);
 }
 .hstage-in {
   display: grid;
@@ -1378,7 +1386,7 @@ button.run-c {
   max-width: 100%;
   min-width: 0;
   opacity: 0;
-  transition: opacity 180ms ease;
+  transition: opacity var(--dur-medium) var(--ease);
 }
 .hstage[data-open] .hpanel {
   opacity: 1;

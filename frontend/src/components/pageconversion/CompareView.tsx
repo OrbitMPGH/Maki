@@ -235,7 +235,7 @@ export function CompareView({
       </div>
 
       {loading && (
-        <span className="pc-compare-busy" role="status">
+        <span className="pc-compare-busy delayed-fallback" role="status">
           <Loader size={14} />
           <VisuallyHidden>{t`Encoding the page`}</VisuallyHidden>
         </span>

@@ -1171,9 +1171,11 @@ export default function ActivityPage() {
   const stats = useMemo(() => {
     const listedReview = queueItems.filter((q) => needsImportReview(q.status)).length
     const listedFailed = queueItems.filter((q) => q.status === 'Failed').length
+    const listedActive = queueItems.filter((q) => isQueueActive(q.status)).length
+    const listedQueued = queueItems.filter((q) => q.status === 'Queued').length
     return {
-      active: queueItems.filter((q) => isQueueActive(q.status)).length,
-      queued: queueItems.filter((q) => q.status === 'Queued').length,
+      active: Math.max(summary?.active ?? 0, listedActive),
+      queued: Math.max(summary?.queued ?? 0, listedQueued),
       review: Math.max(summary?.awaitingImport ?? 0, listedReview),
       failed: Math.max(summary?.failed ?? 0, listedFailed),
     }
@@ -1247,7 +1249,8 @@ export default function ActivityPage() {
         queueQuery.isError ? (
           <LoadFailed query={queueQuery} />
         ) : (
-          <TableSkeleton columns={5} rows={4} />
+          // Two rows stand as tall as the empty state, so an idle queue does not pull History up.
+          <TableSkeleton columns={5} rows={2} />
         )
       ) : displayQueueRows.length === 0 ? (
         <EmptyState

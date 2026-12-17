@@ -7,6 +7,7 @@ import { serverChapterLabel } from '../../format'
 import { chapterShare } from './heroViews'
 import { useLabel } from '../../i18n-context'
 import { contentRatingVisual } from '../ui/status'
+import { fadeInImage } from '../../lib/useImageReveal'
 
 /**
  * The last pages read, newest first, each a link into the reader at that page. The page you stopped
@@ -93,7 +94,7 @@ export function LastPageTiles({
               tabIndex={hidden ? -1 : undefined}
               aria-hidden={hidden || undefined}
             >
-              {src && <img src={src} alt="" loading="lazy" decoding="async" />}
+              {src && <img {...fadeInImage} src={src} alt="" loading="lazy" decoding="async" />}
               <span className="pg-n tnum">{tile}</span>
             </Link>
           )

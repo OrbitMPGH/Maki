@@ -495,6 +495,7 @@ public class SourceMatchWorkerHostedService(
             }
 
             series.PendingImportLink = PendingImportLink.None;
+            await ImportOperations.SetChapterIdCeilingAsync(db, seriesId, ct);
             await db.SaveChangesAsync(ct);
         }
 

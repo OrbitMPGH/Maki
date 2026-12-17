@@ -7,6 +7,7 @@ import {
   Divider,
   PasswordInput,
   PinInput,
+  Skeleton,
   Stack,
   Text,
   TextInput,
@@ -253,7 +254,19 @@ export function LoginPage() {
             </>
           )}
 
-          {sso === null ? null : passwordHidden ? (
+          {sso === null ? (
+            // The password form's height while the sign-in options load, so the card does not grow
+            // under the wordmark when they land.
+            <Stack className="delayed-fallback" aria-hidden>
+              {[72, 70].map((w) => (
+                <Stack key={w} gap={2}>
+                  <Skeleton h={12} w={w} my={5.5} />
+                  <Skeleton h={36} radius="sm" />
+                </Stack>
+              ))}
+              <Skeleton h={36} radius="sm" />
+            </Stack>
+          ) : passwordHidden ? (
             <Button variant="subtle" size="compact-sm" fullWidth onClick={() => setShowPassword(true)}>
               <Trans>Sign in with a password</Trans>
             </Button>

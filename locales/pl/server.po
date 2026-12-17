@@ -1156,6 +1156,11 @@ msgstr "Folder już nie istnieje."
 msgid "error.libraryImport.folderOwnedByOtherSeries"
 msgstr "Ten folder należy już do innej serii w bibliotece"
 
+#. English: This folder belongs to another library folder
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.folderInOtherRoot"
+msgstr ""
+
 #. English: This folder is a library root folder or contains one, so Maki won't import from it
 #: src/Maki.Api/Services/ManualImportService.cs
 #: src/Maki.Api/Controllers/DropFolderController.cs
@@ -1194,6 +1199,11 @@ msgstr "Nieprawidłowa nazwa folderu"
 #, fuzzy
 msgid "error.libraryImport.mergeLeftFiles"
 msgstr "W „{folder}” pozostało plików: {count}, bo folder serii ma już pliki o takich samych nazwach"
+
+#. English: {count, plural, one {# file stayed in "{folder}" because it was in use} other {# files stayed in "{folder}" because they were in use}}
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.mergeLockedFiles"
+msgstr ""
 
 #. English: Metadata lookup failed
 #: src/Maki.Api/Services/LibraryImportService.cs
@@ -1342,6 +1352,11 @@ msgstr "Wciąż szukamy źródeł dla tej serii. Spróbuj ponownie za minutę."
 #, fuzzy
 msgid "error.libraryImport.undoNeedsDeleteSeries"
 msgstr "Cofnięcie tego importu usuwa serię. Wymaga to uprawnienia Usuwanie serii, chyba że sam uruchomiłeś import."
+
+#. English: Undoing this import puts the series back in the archive. That needs the Archive series permission.
+#: src/Maki.Api/Services/LibraryImportUndoService.cs
+msgid "error.libraryImport.undoNeedsArchiveSeries"
+msgstr ""
 
 #. English: The series was removed from the library since the import, so there is nothing to undo
 #: src/Maki.Api/Services/LibraryImportUndoService.cs
@@ -2180,6 +2195,11 @@ msgstr "To żądanie zostało wcześniej zatwierdzone, a ta seria została od te
 #, fuzzy
 msgid "error.requests.chapterRangeInvalid"
 msgstr "Ostatni rozdział nie może być niższy niż pierwszy"
+
+#. English: A note can be at most {max} characters
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.noteTooLong"
+msgstr ""
 
 #. English: This series is above your content rating limit
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
@@ -3441,6 +3461,11 @@ msgstr "Model jest teraz zajęty stroną. Spróbuj ponownie za chwilę."
 #, fuzzy
 msgid "error.upscaling.unknownModel"
 msgstr "Maki nie zna tego modelu."
+
+#. English: Tick at least one model.
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.noModel"
+msgstr ""
 
 #. English: You cannot delete your own account
 #: src/Maki.Api/Controllers/UsersController.cs
@@ -4906,6 +4931,18 @@ msgstr "Konwersja stron zostawiła zmieniony plik"
 #, fuzzy
 msgid "inbox.conversion.restoreFailedGone.body"
 msgstr "{series}: nie udało się zastąpić {file} przekonwertowaną kopią ani przywrócić pliku, a oryginału nie ma już w koszu"
+
+#. English: Page conversion skipped a file
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.title"
+msgstr ""
+
+#. Admins only. {file} is a path inside the root folder, shown as it is. Maki stopped twice while converting
+#. this file, most likely because a page needed more memory than the server has. The file is left as it was.
+#. English: {series}: {file} was left as it was because Maki stopped twice while converting it
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.body"
+msgstr ""
 
 #. English: Chapters upgraded
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
@@ -7354,6 +7391,11 @@ msgstr "Usuwanie przerwano przed usunięciem pliku. Powiązania zostały zachowa
 #, fuzzy
 msgid "health.operation.error.applyInterrupted"
 msgstr "Przerwane zastosowanie zostało cofnięte. Przed ponowną próbą wykonaj skanowanie."
+
+#. English: Interrupted operation could not be recovered because its files or records changed; check the folder before retrying
+#: src/Maki.Api/Services/HealthOperationService.cs
+msgid "health.operation.error.recoveryFailed"
+msgstr ""
 
 #. English: A replacement download failed. Request a new repair after reviewing Activity.
 #: src/Maki.Api/Services/HealthWorker.cs

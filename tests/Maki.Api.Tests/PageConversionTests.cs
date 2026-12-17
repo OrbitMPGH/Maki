@@ -225,6 +225,55 @@ public abstract class PageConversionTestBase : IDisposable
 
 public sealed class PageConversionTests : PageConversionTestBase
 {
+    // A page past the host's memory can get the process killed mid-encode; the pass resumes on the same
+    // file at startup, so without the marker it dies there on every restart (bug hunt L14-01).
+    [Fact]
+    public async Task A_file_whose_encode_the_process_died_in_twice_is_skipped_and_reported()
+    {
+        var (_, fileId, path) = JpegChapter(1, pages: 2);
+        var hash = Hash(path);
+        await _world.Settings.SetAsync(SettingKeys.PageConversionEncoding, $"{fileId}:{PageConversionService.MaxInterruptedEncodes}");
+        var encoded = false;
+
+        FileConversion result;
+        using (var db = _world.Db.NewContext())
+        {
+            result = await Service(db, converter: (_, _, _, _) =>
+            {
+                encoded = true;
+                throw new InvalidOperationException("not reached");
+            }).ConvertAsync(fileId, Webp, CancellationToken.None);
+        }
+
+        Assert.Equal(FileConversionStatus.Unchanged, result.Status);
+        Assert.False(encoded);
+        Assert.Equal(hash, Hash(path));
+        Assert.Equal(PlanAction.HardSkipName, Row(fileId).CheckedWith);
+        Assert.Null(await _world.Settings.GetAsync(SettingKeys.PageConversionEncoding));
+        Assert.Equal("inbox.conversion.interrupted", Assert.Single(_world.Inbox.Raised).Message.Key);
+    }
+
+    [Fact]
+    public async Task A_file_is_marked_while_it_encodes_and_one_interruption_is_retried()
+    {
+        var (_, fileId, _) = JpegChapter(1, pages: 2);
+        await _world.Settings.SetAsync(SettingKeys.PageConversionEncoding, $"{fileId}:1");
+        string? during = null;
+
+        FileConversion result;
+        using (var db = _world.Db.NewContext())
+        {
+            result = await Service(db, converter: async (source, target, settings, ct) =>
+            {
+                during = await _world.Settings.GetAsync(SettingKeys.PageConversionEncoding, ct);
+                return await ArchivePageConverter.ConvertAsync(source, target, settings, null, ct);
+            }).ConvertAsync(fileId, Webp, CancellationToken.None);
+        }
+
+        Assert.Equal(FileConversionStatus.Converted, result.Status);
+        Assert.Equal($"{fileId}:2", during);
+        Assert.Null(await _world.Settings.GetAsync(SettingKeys.PageConversionEncoding));
+    }
 
     [Fact]
     public async Task A_library_file_is_converted_in_place_and_its_original_waits_in_the_upgrade_trash()

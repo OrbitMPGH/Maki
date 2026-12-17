@@ -32,14 +32,24 @@ public class AccountApiKeyScopeTests : IDisposable
         PropertyNameCaseInsensitive = true,
     };
 
-    private AccountController Controller(int userId)
+    private static readonly DateTimeOffset Now = new(2026, 7, 30, 0, 0, 0, TimeSpan.Zero);
+
+    private AccountController Controller(int userId, DateTimeOffset? sessionSignedInAt = null)
     {
         var db = _db.NewContext(userId);
-        var clock = new StoppedClock(new DateTimeOffset(2026, 7, 30, 0, 0, 0, TimeSpan.Zero));
+        var clock = new StoppedClock(Now);
         return new AccountController(
             new TestLocalizer(), db, BuildUserManager(db), null!, new TestCurrentUser(userId),
             new AuthEventLogger(db, clock), new OidcRuntimeOptions(), clock,
-            new UserSnapshotCache(new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())));
+            new UserSnapshotCache(new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())))
+        {
+            ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext
+            {
+                HttpContext = sessionSignedInAt is { } at
+                    ? TestSessions.SignedInAt(at)
+                    : new Microsoft.AspNetCore.Http.DefaultHttpContext(),
+            },
+        };
     }
 
     private static UserManager<MakiUser> BuildUserManager(MakiDbContext db)
@@ -102,12 +112,11 @@ public class AccountApiKeyScopeTests : IDisposable
     [Fact]
     public async Task The_full_scope_is_accepted()
     {
-        // The controller's clock is stopped at 2026-07-30; a passwordless account needs a recent sign-in.
-        var userId = _db.SeedUser("alice", configure: u =>
-            u.LastLoginAt = new DateTime(2026, 7, 29, 23, 55, 0, DateTimeKind.Utc));
+        // A passwordless account needs a session that signed in recently.
+        var userId = _db.SeedUser("alice");
         var request = new CreateApiKeyRequest("a script", UserApiKeyScope.Full);
 
-        var result = await Controller(userId).CreateApiKey(request, CancellationToken.None);
+        var result = await Controller(userId, Now.AddMinutes(-5)).CreateApiKey(request, CancellationToken.None);
 
         Assert.IsType<OkObjectResult>(result);
     }

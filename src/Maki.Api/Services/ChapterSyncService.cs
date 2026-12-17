@@ -154,6 +154,15 @@ public class ChapterSyncService(
                 continue;
             }
 
+            // A source that answered 429 is left alone until its cooldown ends, like every other caller does:
+            // asking again is what gets an address banned. Its links stay as they were, as after a failure.
+            if (queue.CooldownRemaining(mapping.SourceName) is var cooling && cooling > TimeSpan.Zero)
+            {
+                mapping.LastError =
+                    $"Rate limited, downloads paused until {DateTime.Now.Add(cooling).ToString("HH:mm:ss", CultureInfo.InvariantCulture)}";
+                continue;
+            }
+
             (string Id, string Url)? movedFrom = null;
             Dictionary<int, string>? fileGroups = null;
             var addedHere = new List<Chapter>();
@@ -749,6 +758,7 @@ public class ChapterSyncService(
             // A browser source waits for the loop: two Chromium contexts at once cost more memory
             // than the overlap saves.
             if (source is null or IScanlationGroupSource ||
+                queue.CooldownRemaining(mapping.SourceName) > TimeSpan.Zero ||
                 source.Capabilities.HasFlag(SourceCapabilities.NeedsBrowser) ||
                 (source is INewestFirstChapterSource && depth == ChapterListingDepth.NewestFirst))
             {

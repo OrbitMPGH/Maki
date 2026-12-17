@@ -1238,6 +1238,7 @@ try
     builder.Services.AddSingleton<ReadingProgressGate>();
     builder.Services.AddScoped<ReadingProgressService>();
     builder.Services.AddSingleton<ReaderArchiveCache>();
+    builder.Services.AddSingleton<ReaderPageSizes>();
     builder.Services.AddSingleton<KavitaProgressPusher>();
     // Singleton like the two Kavita services that use it: it opens its own scope per call, so it
     // can be reached from both the import's background task and the scrobble job.
@@ -1924,7 +1925,10 @@ try
                 throw;
             }
         }
-        scope.ServiceProvider.GetRequiredService<HealthOperationService>().RecoverAsync(CancellationToken.None).GetAwaiter().GetResult();
+        // Recovery handles each operation on its own; this catch is for anything else (a locked
+        // database, a bad row), so an interrupted health operation never stops the start.
+        try { scope.ServiceProvider.GetRequiredService<HealthOperationService>().RecoverAsync(CancellationToken.None).GetAwaiter().GetResult(); }
+        catch (Exception ex) { startupLog.LogError(ex, "Recovering interrupted health operations failed; continuing startup"); }
         SqliteStartup.KeepAttached(paths);
 
         VersionHistory.RecordAsync(scope.ServiceProvider.GetRequiredService<IAppSettings>(), VersionInfo.Version, freshDatabase)

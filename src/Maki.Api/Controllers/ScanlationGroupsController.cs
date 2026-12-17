@@ -23,7 +23,9 @@ public class ScanlationGroupsController(
     SourceRegistry sourceRegistry,
     SourceAvailability sourceAvailability,
     ILocalizer localizer,
-    ILogger<ScanlationGroupsController> logger) : ControllerBase
+    ILogger<ScanlationGroupsController> logger,
+    SourceChapterListCache chapterLists,
+    Maki.Core.Http.IDownloadCooldown cooldown) : ControllerBase
 {
     public record GroupLists(IReadOnlyList<string> Preferred, IReadOnlyList<string> Blocked);
 
@@ -130,12 +132,20 @@ public class ScanlationGroupsController(
             }
 
             sources.Add(source.DisplayName);
+            // A source still cooling down after a 429 is not asked again for a dialog; it reads as unreachable.
+            if (cooldown.Remaining(mapping.SourceName) > TimeSpan.Zero)
+            {
+                unreachable.Add(source.DisplayName);
+                continue;
+            }
+
             // Read before the listing: a database failure is not the source being unreachable.
             var kept = await ScanlationGroupSettings.KeptAsync(db, mapping, null, ct);
             var folds = await db.ChapterFolds.AsNoTracking().Where(f => f.SourceMappingId == mapping.Id).ToListAsync(ct);
             try
             {
-                var listed = await source.ListUploadsAsync(mapping.SourceSeriesId, mapping.LanguageFilter, ct);
+                // Through the listing cache every sync seeds, so reopening the dialog does not walk the feed again.
+                var listed = await chapterLists.GetUploadsAsync(source, mapping.SourceSeriesId, mapping.LanguageFilter, ct);
                 uploads.AddRange(listed);
                 var decided = ScanlationGroupChoice.Decide(listed, groups, kept.Ids);
                 // One row per Maki chapter: a folded chapter's parts count once, as the sync lists them.

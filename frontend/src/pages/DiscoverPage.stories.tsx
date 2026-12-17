@@ -147,6 +147,33 @@ export const ExpandedRailBack: Story = {
   },
 }
 
+/** A cohort filter with zero matches returns null from the API and must render the empty state without looping. */
+export const EmptyFilteredCohort: Story = {
+  parameters: {
+    msw: discoverPage(
+      http.post(api('/recommendations/discover/cohort'), async ({ request }) => {
+        const body = (await request.json()) as { filters?: { statuses?: string[] } }
+        if (body.filters?.statuses?.length) return HttpResponse.json(null)
+        return undefined
+      }),
+    ),
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const heading = await canvas.findByRole('heading', { name: 'Readers like you also finished' })
+    const section = heading.closest('section')!
+    await userEvent.click(await within(section).findByRole('button', { name: 'Show more' }))
+    const view = await waitFor(() => {
+      const el = canvasElement.querySelector<HTMLElement>('section.rail-expand')
+      if (!el) throw new Error('Show more view not open')
+      return el
+    })
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await within(view).findByRole('button', { name: /^Status/ }))
+    await userEvent.click(await body.findByRole('button', { name: 'Completed' }))
+    await expect(await within(view).findByText('No matches')).toBeVisible()
+  },
+}
+
 /**
  * A card opened from "Show more" opens the detail modal over the view. Browser Back steps the
  * card's trail, then closes the card, then the "Show more" view, each in turn.

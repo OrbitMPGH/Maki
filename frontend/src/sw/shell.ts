@@ -58,6 +58,13 @@ export async function installShell(): Promise<void> {
       await Promise.allSettled(batch.map((request) => cache.add(request)))
     }
   }
+
+  // Activating deletes the previous shell, so an incomplete one must not install: a missing
+  // `/index.html` or entry chunk would break every offline launch until the next build. Failing here
+  // keeps the old worker and its shell, and the browser tries the update again later.
+  for (const url of toFetch) {
+    if (!(await cache.match(url))) throw new Error(`Precache incomplete: ${url}`)
+  }
 }
 
 export async function activateShell(): Promise<void> {
@@ -104,8 +111,7 @@ async function cacheFirst(event: FetchEvent, cacheName: string, keep: boolean, c
 
 /** Static files the shell owns. Undefined when the request is not one of them. */
 export function shellRoute(event: FetchEvent, url: URL): Promise<Response> | undefined {
-  // A precache entry that failed during install is stored on its first miss, or it stays missing
-  // offline until the next build.
+  // A precache entry missing from the shell is stored on its first miss.
   if (isPrecached(url)) return cacheFirst(event, SHELL, true)
   if (url.pathname.startsWith('/assets/')) return cacheFirst(event, cacheNames.assets, true)
   if (url.pathname.startsWith('/source-icons/') || url.pathname.startsWith('/site-icons/')) {

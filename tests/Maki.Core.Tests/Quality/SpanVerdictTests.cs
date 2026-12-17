@@ -82,6 +82,16 @@ public class SpanVerdictTests
         Assert.Equal([SpanVerdictReasons.OverBudget], verdict.Reasons);
     }
 
+    // Jackett and Prowlarr report a missing size as 0, which passed the ceiling and auto-grabbed packs of any size.
+    [Fact]
+    public void A_release_with_no_size_is_a_proposal()
+    {
+        var verdict = Evaluate(Volume3AllOnDisk(), size: 0);
+
+        Assert.Equal(SpanOutcome.Proposal, verdict.Outcome);
+        Assert.Equal([SpanVerdictReasons.OverBudget], verdict.Reasons);
+    }
+
     [Fact]
     public void Exactly_the_budget_is_not_over_it()
     {

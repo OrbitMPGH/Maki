@@ -67,7 +67,7 @@ export const ReaderCannotDeleteLeftovers: Story = {
   parameters: { auth: 'reader', msw: seriesMsw() },
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
-    await expect(await within(dialog).findByRole('radio', { name: /^Delete them, free/ })).toBeDisabled()
+    await expect(await within(dialog).findByRole('radio', { name: /^Move them to the recycle bin/ })).toBeDisabled()
     // Said in the dialog, not only in a tip on a control touch cannot hover.
     await expect(within(dialog).getByText('Deleting files needs the Delete series permission.')).toBeVisible()
   },
@@ -89,17 +89,17 @@ export const DeleteLeftoversAsksFirst: Story = {
     applied.mockClear()
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await dialogOf(canvasElement)
-    await userEvent.click(await within(dialog).findByRole('radio', { name: /^Delete them, free/ }))
-    await userEvent.click(within(dialog).getByRole('button', { name: /^Relink \d+ chapters? and delete$/ }))
-    const confirm = await body.findByRole('dialog', { name: 'Delete 1 file from disk?' })
+    await userEvent.click(await within(dialog).findByRole('radio', { name: /^Move them to the recycle bin/ }))
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Relink \d+ chapters? and remove$/ }))
+    const confirm = await body.findByRole('dialog', { name: 'Move 1 file to the recycle bin?' })
     await expect(within(confirm).getByText(/ - Ch\.1\.cbz$/)).toBeVisible()
-    await expect(within(confirm).getByText(/This can't be undone\.$/)).toBeVisible()
+    await expect(within(confirm).getByText(/can be restored from Settings until the bin empties\.$/)).toBeVisible()
     await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }))
-    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Delete 1 file from disk?' })).toBeNull())
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Move 1 file to the recycle bin?' })).toBeNull())
     await expect(applied).not.toHaveBeenCalled()
-    await userEvent.click(within(dialog).getByRole('button', { name: /^Relink \d+ chapters? and delete$/ }))
-    const again = await body.findByRole('dialog', { name: 'Delete 1 file from disk?' })
-    await userEvent.click(within(again).getByRole('button', { name: 'Relink and delete 1 file' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Relink \d+ chapters? and remove$/ }))
+    const again = await body.findByRole('dialog', { name: 'Move 1 file to the recycle bin?' })
+    await userEvent.click(within(again).getByRole('button', { name: 'Relink and remove 1 file' }))
     await waitFor(() => expect(applied).toHaveBeenCalledOnce())
   },
 }
@@ -109,11 +109,11 @@ export const EscapeClosesOnlyTheConfirm: Story = {
   play: async ({ args, canvasElement, userEvent }) => {
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await dialogOf(canvasElement)
-    await userEvent.click(await within(dialog).findByRole('radio', { name: /^Delete them, free/ }))
-    await userEvent.click(within(dialog).getByRole('button', { name: /^Relink \d+ chapters? and delete$/ }))
-    await body.findByRole('dialog', { name: 'Delete 1 file from disk?' })
+    await userEvent.click(await within(dialog).findByRole('radio', { name: /^Move them to the recycle bin/ }))
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Relink \d+ chapters? and remove$/ }))
+    await body.findByRole('dialog', { name: 'Move 1 file to the recycle bin?' })
     await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Delete 1 file from disk?' })).toBeNull())
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Move 1 file to the recycle bin?' })).toBeNull())
     await expect(args.onClose).not.toHaveBeenCalled()
     await expect(body.getByRole('dialog', { name: 'Relink files' })).toBeVisible()
   },

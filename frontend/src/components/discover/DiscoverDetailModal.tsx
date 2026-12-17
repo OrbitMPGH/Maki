@@ -98,7 +98,7 @@ function scrollContainerFor(el: HTMLElement | null): HTMLElement | null {
 }
 
 export function DiscoverDetailModal({
-  item: openedItem,
+  item: requestedItem,
   inLibrarySeriesId: openedInLibrary,
   rootFolders,
   onClose,
@@ -125,9 +125,24 @@ export function DiscoverDetailModal({
    */
   trailOrigin?: RecommendationItem | null
 }) {
+  // Kept through the close transition, so the card does not empty while it fades out, then cleared
+  // on exit so a closed modal does not hold onto the last series. Each open counts as a new one,
+  // so reopening the same series starts its trail again.
+  const [keptItem, setKeptItem] = useState(requestedItem)
+  if (requestedItem !== null && requestedItem !== keptItem) setKeptItem(requestedItem)
+  const openedItem = requestedItem ?? keptItem
+  const isOpen = requestedItem !== null
+  const isOpenRef = useRef(isOpen)
+  isOpenRef.current = isOpen
+  const [openCount, setOpenCount] = useState(0)
+  const [countedOpen, setCountedOpen] = useState(isOpen)
+  if (countedOpen !== isOpen) {
+    setCountedOpen(isOpen)
+    if (isOpen) setOpenCount((n) => n + 1)
+  }
   // The trail of hops from "Where next". It starts again whenever the parent opens another series
   // (a new card, or the dice), and the series shown is always the trail's current stop.
-  const startKey = openedItem ? `${openedItem.providerId}|${trailOrigin?.providerId ?? ''}` : null
+  const startKey = openedItem ? `${openCount}|${openedItem.providerId}|${trailOrigin?.providerId ?? ''}` : null
   const [trailKey, setTrailKey] = useState(startKey)
   const [trailState, setTrail] = useState<Trail | null>(() =>
     openedItem ? startTrail(openedItem, trailOrigin, openedFrom) : null,
@@ -211,7 +226,7 @@ export function DiscoverDetailModal({
   }
 
   const shortlisted = useIsShortlisted(item?.providerId ?? '')
-  useModalHistory(openedItem !== null, onClose, {
+  useModalHistory(isOpen, onClose, {
     canStepBack: trail != null && trail.at > first,
     stepBack: () => {
       const current = trailRef.current
@@ -220,7 +235,7 @@ export function DiscoverDetailModal({
       return current.at - 1 > firstStop(current)
     },
   })
-  const rabbit = useRabbitHole(item?.providerId ?? null, trail ? visitedIds(trail) : [], whereNextWanted)
+  const rabbit = useRabbitHole(item?.providerId ?? null, trail ? visitedIds(trail) : [], whereNextWanted && isOpen)
   const whereNextRef = useRef<HTMLElement>(null)
   // Known to have nothing for this stop, so the jump to it goes.
   const whereNextEmpty = rabbit.isSuccess && !rabbit.isPlaceholderData && rabbit.data.lanes.length === 0
@@ -228,14 +243,17 @@ export function DiscoverDetailModal({
     setWhereNextWanted(true)
     whereNextRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
-  const { data: detail, isLoading, isError, refetch } = useRecommendationDetail(item?.providerId ?? null, true)
+  const { data: detail, isLoading, isError, refetch } = useRecommendationDetail(item?.providerId ?? null, true, isOpen)
   // Started here so the external review sites are asked while the detail is still loading.
-  useCatalogueReviews(item?.providerId ?? null)
+  useCatalogueReviews(item?.providerId ?? null, isOpen)
   const { scope: diceScope, tumble } = useDiceTumble()
   const rerolling = useRef(false)
   const rerollTimer = useRef<number | undefined>(undefined)
-  const open = item != null
+  const open = isOpen
   const [previewFor, setPreviewFor] = useState<string | null>(null)
+  // Leaving the series (closing by Back, a hop, a reroll) releases its preview job, so coming back to
+  // it must not open the reader again on its own. Closed, this stays mounted with no item.
+  if (previewFor !== null && previewFor !== item?.providerId) setPreviewFor(null)
   const previewing = previewFor != null && previewFor === item?.providerId
 
   // The band scrolls away with the body, and once the add card has gone under the top edge a slim
@@ -427,7 +445,7 @@ export function DiscoverDetailModal({
   const volumes = detail?.finalVolume ?? null
   // The reader's own median, so the estimate is theirs rather than a site average. Null until the
   // native reader has timed enough chapters, and then the figure stays out rather than guessing.
-  const { data: behaviour } = useReadingBehaviour(0, Boolean(openedItem))
+  const { data: behaviour } = useReadingBehaviour(0, isOpen)
   const pace = behaviour?.medianSecondsPerChapter ?? null
   const catchUpMinutes = pace != null && chapters ? Math.max(1, Math.round((pace * chapters) / 60)) : null
   const paceMinutes = pace != null ? Math.max(1, Math.round(pace / 60)) : 0
@@ -471,8 +489,11 @@ export function DiscoverDetailModal({
     // No padding and no Mantine close button: the hero band bleeds to the modal's own edges, and a
     // header row above it would push the art down and put a hairline across the top of the card.
     <Modal
-      opened={item !== null}
+      opened={isOpen}
       onClose={onClose}
+      onExitTransitionEnd={() => {
+        if (!isOpenRef.current) setKeptItem(null)
+      }}
       // The preview reader portals out of the card, so while it is up the card must neither take
       // Escape for itself nor pull focus back from the reader's controls.
       // A deeper page of the add card takes Escape to step back a page.
@@ -821,7 +842,8 @@ export function DiscoverDetailModal({
                       <Trans>Synopsis</Trans>
                     </PanelTitle>
 
-                    {isLoading && !detail && (
+                    {/* Only when the card brought no synopsis of its own: above one, it pushes the text down and then away. */}
+                    {isLoading && !detail && !item.description && (
                       <Stack gap="xs">
                         <Skeleton h={12} />
                         <Skeleton h={12} />
@@ -898,6 +920,17 @@ export function DiscoverDetailModal({
                         </>
                     )}
 
+                    {/* The genre row's place while the details load under a synopsis the card already had. */}
+                    {isLoading && !detail && item.description && (
+                      <>
+                        <Divider color="var(--hairline)" />
+                        <Group gap={6} aria-hidden>
+                          {[64, 76, 58, 70].map((w) => (
+                            <Skeleton key={w} h={28} w={w} radius="sm" />
+                          ))}
+                        </Group>
+                      </>
+                    )}
                     {/* The genres close the synopsis they summarise. The band only carries what a
                         glance needs, and the tags have a panel of their own below. */}
                     {detail && detail.genres.length > 0 && (

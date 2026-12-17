@@ -80,12 +80,27 @@ function ChapterEndComplete({ seriesId, leftOut }: { seriesId: number; leftOut: 
   )
 }
 
-/** The newest two shared notes, or a way to leave the first one. Nothing while the list is unavailable. */
-function ChapterEndNotes({ chapterId, onOpenNotes }: { chapterId: number; onOpenNotes: () => void }) {
-  const { data } = useChapterNotes(chapterId)
+/**
+ * The newest two shared notes, or a way to leave the first one. Nothing while the list is unavailable,
+ * except on a chapter the manifest says has no notes, whose answer is known before the list loads.
+ */
+function ChapterEndNotes({
+  chapterId,
+  noteCount,
+  onOpenNotes,
+}: {
+  chapterId: number
+  noteCount: number
+  onOpenNotes: () => void
+}) {
+  const { data, isError } = useChapterNotes(chapterId)
   const authorLabel = useAuthorLabel()
-  if (!data) return null
-  const shared = data.filter((n) => n.visibility === 'shared' && n.deleted === null)
+  const shared = data
+    ? data.filter((n) => n.visibility === 'shared' && n.deleted === null)
+    : noteCount === 0 && !isError
+      ? []
+      : null
+  if (!shared) return null
   const count = shared.length
   const newest = shared.slice(-2).reverse()
   return (
@@ -329,7 +344,7 @@ export default function ChapterEnd({
           </div>
         )}
 
-        <ChapterEndNotes chapterId={manifest.chapterId} onOpenNotes={onOpenNotes} />
+        <ChapterEndNotes chapterId={manifest.chapterId} noteCount={manifest.noteCount ?? 0} onOpenNotes={onOpenNotes} />
       </div>
     </div>
   )

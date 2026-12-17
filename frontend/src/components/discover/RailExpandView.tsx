@@ -170,7 +170,7 @@ export function RailExpandView({
     }
     return { seedIds: seedIds ?? undefined, filters }
   }, [seedIds, rail.filters, applied])
-  const recQuery = useRecommendations(recRequest, personalised)
+  const recQuery = useRecommendations(recRequest, personalised, true)
   // Relations lead here for the same reason they lead the rail itself: a sequel to something just
   // finished is the most actionable pick. They come from page 0 only, since the pager walks `similar`.
   const recItems = useMemo(
@@ -199,12 +199,16 @@ export function RailExpandView({
   // screen the count is short of `PAGE_SIZE * pages`: that gap is what "loading more" means. A
   // placeholder answer that fills the old limit is instead the previous filters' list, shown dimmed.
   const shown = items?.length ?? 0
-  const placeholder = cohort ? cohortQuery.isPlaceholderData : feedQuery.isPlaceholderData
+  const placeholder = personalised
+    ? recQuery.isPlaceholderData
+    : cohort
+      ? cohortQuery.isPlaceholderData
+      : feedQuery.isPlaceholderData
   const ceiling = cohort ? COHORT_MAX : FEED_MAX
   const loadingMore = personalised ? recQuery.isFetchingNextPage : isFetching && shown > 0 && shown < PAGE_SIZE * pages
-  const stale = !personalised && placeholder && !loadingMore
+  const stale = placeholder && !loadingMore
   const hasMore = personalised
-    ? recQuery.hasNextPage && !recQuery.isFetchNextPageError
+    ? !placeholder && recQuery.hasNextPage && !recQuery.isFetchNextPageError
     : !error && !placeholder && shown >= PAGE_SIZE * pages && shown < ceiling
   const complete = items != null && shown > 0 && !isFetching && !error && !hasMore && (personalised || shown < ceiling)
 
@@ -293,7 +297,7 @@ export function RailExpandView({
       {items && items.length === 0 && <EmptyState title={t`No matches`} />}
 
       {items && items.length > 0 && (
-        <div className="filter-results" data-stale={stale || undefined}>
+        <div className="filter-results" data-stale={stale || undefined} aria-busy={stale || undefined}>
           {/* The personalised rails are recommender output, so they keep the engine card and its
               reason footer, as on the rail and the Recommended tab. Catalogue and cohort rails
               share the Add page's results. */}

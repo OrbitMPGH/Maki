@@ -55,7 +55,7 @@ import { FOLLOWED_CREATORS_KEY, followingFeedRequest, type FollowedCreators } fr
 import { SHORTLIST_IDS_KEY, type ShortlistIdsResponse } from './shortlist'
 import { SHORTCUTS_KEY } from '../lib/shortcuts'
 import { INBOX_UNREAD_KEY } from './inbox'
-import { READER_USED_KEY, readerContinueKey } from './reader'
+import { type LastPagesDto, READER_USED_KEY, lastPagesKey, readerContinueKey } from './reader'
 import { PENDING_REQUEST_COUNT_KEY } from './requests'
 import { HOME_FROM_ANIME_KEY, seriesAnimeResumeKey } from './animeResume'
 import { RATING_SETTINGS_KEY } from './ratings'
@@ -113,6 +113,8 @@ interface BootstrapPayload {
 
 interface HomeBundlePayload {
   reading?: unknown
+  /** The lead Continue card's Last pages; `pages` null when there are none (the endpoint's 204). */
+  leadLastPages?: { seriesId: number; pages: LastPagesDto | null } | null
   recentlyAdded?: unknown
   fromAnime?: unknown
   popular?: DiscoverRail[] | null
@@ -150,6 +152,8 @@ interface DiscoverBrowsePayload {
 interface SeriesPagePayload {
   series?: SeriesDto | null
   continueAt?: { chapterId: number; page: number } | null
+  /** Null when nothing in the series has been read or none of it is on disk (the endpoint's 204). */
+  lastPages?: LastPagesDto | null
   readingStats?: unknown
   filesSummary?: unknown
   queue?: unknown
@@ -339,6 +343,9 @@ function applyBootstrap(qc: QueryClient, data: BootstrapPayload, startedAt: numb
 function applyHomeBundle(qc: QueryClient, data: HomeBundlePayload, startedAt: number): void {
   const now = Date.now()
   seedIfPresent(qc, homeReadingKey(HOME_RAIL_LIMIT), data.reading, now, startedAt)
+  if (data.leadLastPages) {
+    seedDirect(qc, lastPagesKey(data.leadLastPages.seriesId), data.leadLastPages.pages ?? null, now, startedAt)
+  }
   seedIfPresent(qc, homeRecentlyAddedKey(HOME_RAIL_LIMIT), data.recentlyAdded, now, startedAt)
   seedIfPresent(qc, HOME_FROM_ANIME_KEY, data.fromAnime, now, startedAt)
   seedIfPresent(qc, discoverRailsKey(0, 'popular'), data.popular, now, startedAt)
@@ -404,6 +411,7 @@ function applySeriesPage(qc: QueryClient, seriesId: number, data: SeriesPagePayl
   if (!data.series) return
   seedDirect(qc, seriesDetailKey(seriesId), data.series, now, startedAt)
   seedDirect(qc, readerContinueKey(seriesId), data.continueAt ?? null, now, startedAt)
+  if (data.lastPages !== undefined) seedDirect(qc, lastPagesKey(seriesId), data.lastPages, now, startedAt)
   if (data.readingStats !== undefined) seedDirect(qc, seriesReadingStatsKey(seriesId), data.readingStats, now, startedAt)
   seedIfPresent(qc, seriesFilesSummaryKey(seriesId), data.filesSummary, now, startedAt)
   seedIfPresent(qc, seriesQueueKey(seriesId), data.queue, now, startedAt)

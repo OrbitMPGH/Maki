@@ -8,6 +8,7 @@ import { coverChapterLabel } from '../../lib/chapterLabel'
 import { relativeTime } from '../ui/time'
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
+import { fadeInImage } from '../../lib/useImageReveal'
 
 /**
  * Horizontal rail of series that recently gained chapters to read. Cards go to the series page;
@@ -56,6 +57,7 @@ const RecentCard = memo(function RecentCard({ item }: { item: HomeRecentSeriesIt
       <div className="cover-poster">
         {item.coverUrl ? (
           <img
+            {...fadeInImage}
             src={item.coverUrl}
             srcSet={coverSrcSet(item.coverUrl)}
             sizes={RAIL_CARD_SIZES}

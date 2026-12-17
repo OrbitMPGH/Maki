@@ -7,6 +7,7 @@ import { notifications } from '../../lib/toast'
 import { IconCheck, IconCopy, IconPlus } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from '../ui/EmptyState'
+import { ListState, SkeletonRows } from '../ui/ListState'
 import { plural, t as now } from '@lingui/core/macro'
 import {
   useApiKeys,
@@ -633,7 +634,8 @@ function TwoFactorRow() {
 
 function ApiKeysCard({ creating, onCloseCreate }: { creating: boolean; onCloseCreate: () => void }) {
   const { t } = useLingui()
-  const { data: keys } = useApiKeys()
+  const keysQuery = useApiKeys()
+  const { data: keys } = keysQuery
   const create = useCreateApiKey()
   const revoke = useRevokeApiKey()
   const mint = useMintConfirmation()
@@ -714,9 +716,29 @@ function ApiKeysCard({ creating, onCloseCreate }: { creating: boolean; onCloseCr
         </SettingsRowsBlock>
       )}
 
-      {fullKeys && fullKeys.length > 0 ? (
+      <ListState
+        query={keysQuery}
+        count={fullKeys?.length}
+        skeleton={
+          <SettingsRowsBlock>
+            <SkeletonRows rows={1} />
+          </SettingsRowsBlock>
+        }
+        errorTitle={t`Couldn't load this section`}
+        empty={
+          !creating && (
+            <SettingsRowsBlock>
+              <EmptyState
+                compact
+                title={t`No keys yet`}
+                description={t`Use one for a script or an app.`}
+              />
+            </SettingsRowsBlock>
+          )
+        }
+      >
         <SettingsRows>
-          {fullKeys.map((key) => (
+          {fullKeys?.map((key) => (
             <SettingsRow
               key={key.id}
               title={<span data-revoked={key.revokedAt ? '' : undefined}>{key.name}</span>}
@@ -746,17 +768,7 @@ function ApiKeysCard({ creating, onCloseCreate }: { creating: boolean; onCloseCr
             />
           ))}
         </SettingsRows>
-      ) : (
-        !creating && (
-          <SettingsRowsBlock>
-            <EmptyState
-              compact
-              title={t`No keys yet`}
-              description={t`Use one for a script or an app.`}
-            />
-          </SettingsRowsBlock>
-        )
-      )}
+      </ListState>
 
       <Modal
         opened={created !== null}

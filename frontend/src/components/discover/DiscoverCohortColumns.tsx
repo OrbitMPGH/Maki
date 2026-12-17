@@ -15,6 +15,7 @@ import type { OpenItem } from '../ui/DiscoverRail'
 import { formatNumber } from '../../format'
 import { recommendationCoverProps, smallCoverUrl } from '../../lib/coverSrcSet'
 import { FadeCover } from './FadeCover'
+import { fadeInImage } from '../../lib/useImageReveal'
 
 /** Rows per column on the page. */
 const ROWS = 3
@@ -103,7 +104,7 @@ function GroupColumn({
         {covers.length > 0 && (
           <span className="discover-cohort-yours" aria-hidden>
             {covers.map((c) => (
-              <img key={c} src={smallCoverUrl(c)} alt="" loading="lazy" decoding="async" />
+              <img {...fadeInImage} key={c} src={smallCoverUrl(c)} alt="" loading="lazy" decoding="async" />
             ))}
           </span>
         )}

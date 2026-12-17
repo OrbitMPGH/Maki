@@ -8,6 +8,7 @@ import { Panel } from '../../../components/ui/Panel'
 import { TagChip } from '../../../components/ui/TagChip'
 import { formatPercent } from '../../../format'
 import { smallCoverUrl } from '../../../lib/coverSrcSet'
+import { fadeInImage } from '../../../lib/useImageReveal'
 
 const TAGS = 3
 
@@ -43,7 +44,7 @@ function Quarter({ point }: { point: TasteDriftPoint }) {
       <div className="taste-quarter-covers">
         {examples.map((m) => (
           <Link key={m.seriesId} to={`/series/${m.seriesId}`} className="taste-cover" title={m.title} aria-label={m.title}>
-            {m.coverUrl && <img src={smallCoverUrl(m.coverUrl)} alt="" loading="lazy" decoding="async" />}
+            {m.coverUrl && <img {...fadeInImage} src={smallCoverUrl(m.coverUrl)} alt="" loading="lazy" decoding="async" />}
           </Link>
         ))}
       </div>

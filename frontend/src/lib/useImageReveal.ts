@@ -27,8 +27,13 @@ export function useImageReveal(
 
   useLayoutEffect(() => {
     const el = elRef.current
-    if (!el || !src || skip || reduceMotion()) {
+    if (!el || !src) {
       if (el) delete el.dataset.pending
+      return
+    }
+    if (el.complete && el.naturalWidth > 0) recordLoaded(el.getAttribute('src'))
+    if (skip || reduceMotion()) {
+      delete el.dataset.pending
       return
     }
     if (el.complete) {
@@ -38,7 +43,35 @@ export function useImageReveal(
     }
   }, [src, skip, elRef])
 
-  return { ref, onLoad: revealImage, onError: revealImage } as const
+  return { ref, onLoad: rememberImage, onError: revealImage } as const
+}
+
+const MAX_LOADED = 2000
+const loaded = new Set<string>()
+
+function recordLoaded(src: string | null) {
+  if (!src) return
+  if (loaded.has(src)) {
+    loaded.delete(src)
+  } else if (loaded.size >= MAX_LOADED) {
+    const oldest = loaded.values().next().value
+    if (oldest !== undefined) loaded.delete(oldest)
+  }
+  loaded.add(src)
+}
+
+/**
+ * Whether an image from `useImageReveal` has already loaded this session. A card that comes back
+ * (a library filter widening again) can then load and decode it at once instead of painting a
+ * blank frame while a lazy, async image catches up.
+ */
+export function imageLoadedBefore(src: string | null | undefined): boolean {
+  return src != null && loaded.has(src)
+}
+
+function rememberImage(e: SyntheticEvent<HTMLImageElement>) {
+  recordLoaded(e.currentTarget.getAttribute('src'))
+  revealImage(e)
 }
 
 function revealImage(e: SyntheticEvent<HTMLImageElement>) {

@@ -6,6 +6,7 @@ import { useSeriesLookup } from '../../api/seriesLookup'
 import { useSeries } from '../../api/hooks'
 import { formatNumber } from '../../format'
 import { IconX } from '../../lib/icons'
+import { fadeInImage } from '../../lib/useImageReveal'
 
 /**
  * The library series a personalised rail was built from, as the covers themselves.
@@ -76,7 +77,7 @@ export function DiscoverSeedStrip({
           const body = (
             <>
               {s.coverUrl ? (
-                <img src={smallCoverUrl(s.coverUrl)} alt="" loading="lazy" decoding="async" />
+                <img {...fadeInImage} src={smallCoverUrl(s.coverUrl)} alt="" loading="lazy" decoding="async" />
               ) : (
                 <span className="discover-seed-blank" aria-hidden />
               )}

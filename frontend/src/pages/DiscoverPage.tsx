@@ -1,7 +1,7 @@
 import '../styles/discover.css'
 import { errorText } from '../api/errorText'
 import { smallCoverUrl } from '../lib/coverSrcSet'
-import { Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -148,7 +148,8 @@ import { useTabFade } from '../lib/useTabSwitch'
 import { Callout } from '../components/ui/Callout'
 import { ListError } from '../components/ui/ListState'
 import { useShownInline } from '../lib/inlineErrors'
-import { realLoad } from '../lib/routePreload'
+import { whenIdle } from '../lib/routePreload'
+import { retryableLazy } from '../lib/retryableLazy'
 
 const DENSITY_VALUES: readonly Density[] = ['compact', 'default', 'comfortable']
 
@@ -202,8 +203,8 @@ function canonicalJson(value: unknown): string {
 }
 
 // Pulls in the charting library, which the Browse tab never needs.
-const TasteTab = lazy(realLoad(() => import('./discover/TasteTab').then((m) => ({ default: m.TasteTab }))))
-const ShortlistTab = lazy(realLoad(() => import('./discover/ShortlistTab').then((m) => ({ default: m.ShortlistTab }))))
+const TasteTab = retryableLazy(() => import('./discover/TasteTab').then((m) => ({ default: m.TasteTab })))
+const ShortlistTab = retryableLazy(() => import('./discover/ShortlistTab').then((m) => ({ default: m.ShortlistTab })))
 
 /** Whether a saved default constrains anything. An empty spec is how "no default" reads back. */
 function hasAnyDefault(d: RecommendationDefaults | undefined): boolean {
@@ -823,6 +824,17 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
           toolsTarget,
         )}
 
+      {/* The views strip arrives with the first page; until then its place is held, since a library
+          almost always has related titles. */}
+      {!data && !error && (
+        <div className="series-tabs sub-tabs recommended-sub-tabs" aria-hidden>
+          {[190, 170].map((w) => (
+            <span key={w} className="series-tab">
+              <Skeleton h={12} w={w} />
+            </span>
+          ))}
+        </div>
+      )}
       {showSubTabs && (
         <div
           className="series-tabs sub-tabs recommended-sub-tabs"
@@ -870,6 +882,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
       >
       {activeSection === 'similar' ? (
         <CatalogueFilterBar
+          pending={!hydrated}
           slots={filterSlots}
           isCustomized={isCustomized}
           onReset={reset}
@@ -1478,7 +1491,8 @@ function DiscoverBrowseTab({
             </Text>
           )
         )}
-        {recentSeed != null && !seedItems ? (
+        {/* The previous seed's picks are kept as placeholder while the new seed loads: not this seed's. */}
+        {recentSeed != null && (!seedItems || seedQuery.isPlaceholderData) ? (
           <RailSkeleton engine />
         ) : (
           <EngineRailRow items={recentItems} seriesIdFor={seriesIdFor} onOpen={openDetail} savedFrom={sectionSource('recent')} />
@@ -1739,7 +1753,6 @@ export default function DiscoverPage() {
   const viewPrefs = useViewPrefs('discover')
   const showTools = (active === 'browse' && !editing) || active === 'recommended'
   const [tabTools, setTabTools] = useState<HTMLDivElement | null>(null)
-
   // A rail's Show more replaces the header, the tabs and the sections, on the tabs' own fade. The
   // sections stay mounted, so closing it brings them back scrolled where they were.
   const [expanded, setExpanded] = useState<ExpandedRail | null>(null)
@@ -1785,6 +1798,15 @@ export default function DiscoverPage() {
   }, [location.key, expanded])
 
   const tabFade = useTabFade(expanded ? 'expanded' : active)
+  // Fetched once the page settles, so switching to either tab does not blank while its chunk loads.
+  useEffect(
+    () =>
+      whenIdle(() => {
+        TasteTab.preload()
+        ShortlistTab.preload()
+      }),
+    [],
+  )
 
   return (
     <SurfaceFrame width="full" pageStyle="editorial">
@@ -1858,10 +1880,10 @@ export default function DiscoverPage() {
             <Tabs.Tab value="recommended" disabled={editing}>
               <Trans>Recommended</Trans>
             </Tabs.Tab>
-            <Tabs.Tab value="taste" disabled={editing}>
+            <Tabs.Tab value="taste" disabled={editing} onPointerEnter={TasteTab.preload} onFocus={TasteTab.preload}>
               <Trans>Your taste</Trans>
             </Tabs.Tab>
-            <Tabs.Tab value="shortlist" disabled={editing}>
+            <Tabs.Tab value="shortlist" disabled={editing} onPointerEnter={ShortlistTab.preload} onFocus={ShortlistTab.preload}>
               <CountIndicator count={shortlistCount ?? 0} inline position="middle-end" offset={-14} withBorder={false}>
                 <Trans>Shortlist</Trans>
               </CountIndicator>

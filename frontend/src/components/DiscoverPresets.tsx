@@ -242,7 +242,15 @@ export function HiddenContentMenuItem({ onOpen }: { onOpen: () => void }) {
   )
 }
 
-export function HiddenContentModal({ onClose }: { onClose: () => void }) {
+export function HiddenContentModal({
+  opened,
+  onExited,
+  onClose,
+}: {
+  opened: boolean
+  onExited: () => void
+  onClose: () => void
+}) {
   const { t } = useLingui()
   const { data, isLoading, isError } = useHiddenContent()
   const save = useSaveHiddenContent()
@@ -256,7 +264,8 @@ export function HiddenContentModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal
-      opened
+      opened={opened}
+      onExitTransitionEnd={onExited}
       onClose={onClose}
       title={
         <ModalHeading

@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { api } from './client'
@@ -236,6 +236,8 @@ export function useInbox(filter?: { unreadOnly?: boolean; type?: InboxEventType 
     },
     getNextPageParam: (last) => last.nextCursor,
     enabled,
+    // Unread only narrows the same feed, so the last one stays up while the other loads.
+    placeholderData: keepPreviousData,
   })
 }
 

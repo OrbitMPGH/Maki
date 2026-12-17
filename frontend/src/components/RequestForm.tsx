@@ -98,6 +98,8 @@ export function RequestForm({
         placeholder={t`Anything the admin should know`}
         value={note}
         onChange={(e) => onNote(e.currentTarget.value)}
+        // The server refuses a longer note (error.requests.noteTooLong).
+        maxLength={1000}
         autosize
         minRows={2}
         maxRows={4}

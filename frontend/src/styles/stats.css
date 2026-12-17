@@ -1033,6 +1033,12 @@
     radial-gradient(90rem 60rem at 85% -10%, color-mix(in srgb, var(--brand) 34%, transparent), transparent 60%),
     radial-gradient(70rem 50rem at -10% 110%, color-mix(in srgb, var(--brand) 22%, transparent), transparent 55%),
     var(--rewind-ground);
+  animation: rewind-overlay-in var(--dur-slow) var(--ease) both;
+}
+@keyframes rewind-overlay-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .rewind-progress {

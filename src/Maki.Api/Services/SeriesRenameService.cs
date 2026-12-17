@@ -303,6 +303,18 @@ public class SeriesRenameService(
 
         var oldFolder = Path.Combine(root, plan.FolderFrom);
         var newFolder = Path.Combine(root, plan.FolderTo);
+
+        // Two works can standardize to one name, and a series whose own folder is not on disk yet skipped
+        // every check below, so it took another series' folder: downloads and rescans then mixed the two.
+        // Held to the save, so a series created meanwhile cannot claim the name either.
+        using var folderNameLock = plan.FolderChanged ? await SeriesLocks.FolderNamesAsync(ct) : null;
+        if (plan.FolderChanged &&
+            (await SeriesCreationService.SeriesFoldersInRootAsync(db, series.RootFolder.Id, series.Id, ct)).Contains(plan.FolderTo))
+        {
+            return new SeriesRenameResult(plan, false,
+                localizer.Get("error.series.destinationExists", new { folder = newFolder }), []);
+        }
+
         var warnings = new List<string>();
         var occupied = new OccupiedNames();
         var moves = new List<Move>();
@@ -491,6 +503,7 @@ public class SeriesRenameService(
             logger.LogError(ex, "Saving the rename of {Title} failed; reversing {Count} moves",
                 series.Title, moves.Count);
             UndoMoves(moves, series.Title);
+            DiscardPending();
             throw;
         }
 
@@ -505,6 +518,30 @@ public class SeriesRenameService(
         kavitaScans.QueueScan(newFolder, series.Id);
 
         return new SeriesRenameResult(plan, true, null, warnings);
+    }
+
+    /// <summary>
+    /// Takes back every change a failed rename left tracked: the paths, the series folder and the health inventory
+    /// describe a layout the moves were just undone from. A caller sharing the context saves again after a failed
+    /// rename (credit-group apply takes its groups back), which would otherwise commit them. Callers save their own
+    /// changes before renaming, so everything pending here is the rename's.
+    /// </summary>
+    private void DiscardPending()
+    {
+        foreach (var entry in db.ChangeTracker.Entries().ToList())
+        {
+            switch (entry.State)
+            {
+                case EntityState.Added:
+                    entry.State = EntityState.Detached;
+                    break;
+                case EntityState.Modified:
+                case EntityState.Deleted:
+                    entry.CurrentValues.SetValues(entry.OriginalValues);
+                    entry.State = EntityState.Unchanged;
+                    break;
+            }
+        }
     }
 
     public async Task<IReadOnlyList<SeriesRenameResult>> RenameManyAsync(

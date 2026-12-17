@@ -37,6 +37,8 @@ public sealed class DiscoverSearchFallbackTests : IDisposable
     {
         public int Searches { get; private set; }
 
+        public string? LastQuery { get; private set; }
+
         public override bool IsReady() => false;
 
         public override Task<bool> IsReadyWithinAsync(TimeSpan budget, CancellationToken ct = default) =>
@@ -50,6 +52,7 @@ public sealed class DiscoverSearchFallbackTests : IDisposable
             string query, RecommendationFilters? filters = null, int limit = 60, CancellationToken ct = default)
         {
             Searches++;
+            LastQuery = query;
             return Task.FromResult(outcome);
         }
     }
@@ -117,6 +120,18 @@ public sealed class DiscoverSearchFallbackTests : IDisposable
         Assert.Equal(1, searcher.Searches);
         Assert.Equal("title", response.Mode);
         Assert.Equal(["1", "3"], response.Items.Select(i => i.ProviderId).Order());
+    }
+
+    // The embedder encoded the whole text before cutting it to 512 tokens, so a multi-megabyte query cost
+    // CPU and memory per request (bug hunt L19-01).
+    [Fact]
+    public async Task A_query_is_cut_to_the_length_limit_before_it_is_searched()
+    {
+        var searcher = new StubSearcher(canEmbed: true, SemanticSearchOutcome.Empty, readyWithin: true);
+
+        await Service(searcher).SearchAsync(new DiscoverSearchRequest(new string('a', 1_000_000), null));
+
+        Assert.Equal(DiscoverService.MaxQueryLength, searcher.LastQuery?.Length);
     }
 
     [Fact]

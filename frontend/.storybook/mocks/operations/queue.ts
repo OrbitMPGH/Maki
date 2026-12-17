@@ -545,6 +545,13 @@ export const queueHandlers = [
     const items = seriesId ? queueItems.filter((q) => q.seriesId === Number(seriesId)) : queueItems
     return HttpResponse.json(queuePage(items))
   }),
+  http.get(api('/queue/series/:seriesId/chapters'), ({ params }) =>
+    HttpResponse.json(
+      queueItems
+        .filter((q) => q.seriesId === Number(params.seriesId) && q.chapterId !== null)
+        .map((q) => ({ id: q.id, chapterId: q.chapterId, status: q.status })),
+    ),
+  ),
   http.get(api('/queue/history'), ({ request }) => {
     const page = numberParam(request, 'page', 1)
     const pageSize = numberParam(request, 'pageSize', 25)

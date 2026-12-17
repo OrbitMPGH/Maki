@@ -82,7 +82,7 @@ function measureStrip(surface: HTMLElement, pages: number[]): StripGeometry | nu
   const tops = new Map<number, number>()
   let edge = 0
   for (const page of pages) {
-    const image = host.querySelector<HTMLElement>(`[data-page="${page}"]`)
+    const image = host.querySelector<HTMLElement>(`[data-chapter-page="${page}"]`)
     if (!image || image.offsetWidth === 0) continue
     // A strip page cut short is laid out in its own box (ContinuousView's StripPage), which is then its offset parent.
     const box = image.offsetParent !== host && image.offsetParent instanceof HTMLElement ? image.offsetParent : null
@@ -564,7 +564,9 @@ export default function NotesMargin({
     return () => resize.disconnect()
   })
 
-  if (workspace.notes.data === undefined) {
+  // The strip's add chip needs no notes, so it is up as soon as the pages have a place, not after the list.
+  const stripWhilePending = !notesFailed && roomy && geometry.kind !== 'paged'
+  if (workspace.notes.data === undefined && !stripWhilePending) {
     // Pending stays empty: the margin has no fixed shape to hold. A failure says so where the tabs sit.
     if (!notesFailed) return null
     return (

@@ -1274,15 +1274,19 @@ export function SourceMappingsSection({
             </Group>
           )}
           <Stack gap="xs" aria-busy={searching || undefined}>
+            {/* Framed like the results and as many as a search usually brings, so the dialog is at
+                its full height before they land. */}
             {searching &&
-              Array.from({ length: 3 }, (_, i) => (
-                <Group key={i} wrap="nowrap" p="xs" aria-hidden>
-                  <Skeleton w={40} h={60} radius="sm" />
-                  <Stack gap={6} style={{ flex: 1 }}>
-                    <Skeleton height={12} width="60%" radius="sm" />
-                    <Skeleton height={10} width="85%" radius="sm" />
-                  </Stack>
-                </Group>
+              Array.from({ length: 6 }, (_, i) => (
+                <Panel key={i} p="xs" aria-hidden>
+                  <Group wrap="nowrap">
+                    <Skeleton w={40} h={60} radius="sm" />
+                    <Stack gap={6} style={{ flex: 1 }}>
+                      <Skeleton height={12} width="60%" radius="sm" />
+                      <Skeleton height={10} width="85%" radius="sm" />
+                    </Stack>
+                  </Group>
+                </Panel>
               ))}
             {pastedUrl && resolved && (
               <Panel

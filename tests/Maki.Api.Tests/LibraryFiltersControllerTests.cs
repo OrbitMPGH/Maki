@@ -241,6 +241,20 @@ public class LibraryFiltersControllerTests : IDisposable
         Assert.Equal([false, true, false], listed.Select(f => f.IsDefault));
     }
 
+    // An id the table never issued moved the AUTOINCREMENT sequence; at int.MaxValue every later preset
+    // insert by anyone failed (bug hunt L11-01).
+    [Fact]
+    public async Task Restore_takes_a_new_id_for_one_the_table_never_issued()
+    {
+        var restored = Body<SavedFilterDto>(await Controller().Restore(
+            new RestoreFilterRequest(int.MaxValue, "Back", new LibraryFilterSpec(), 0, IsDefault: false), CancellationToken.None));
+        var next = Body<SavedFilterDto>(await Controller().Create(
+            new SaveFilterRequest("Next", new LibraryFilterSpec()), CancellationToken.None));
+
+        Assert.NotEqual(int.MaxValue, restored.Id);
+        Assert.True(next.Id > restored.Id);
+    }
+
     [Fact]
     public async Task Restore_takes_a_new_id_when_the_old_one_is_in_use()
     {

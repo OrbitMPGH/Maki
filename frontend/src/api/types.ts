@@ -587,6 +587,8 @@ export interface QueueSummaryDto {
   failed: number
   /** Rows parked until a source lifts early access. Absent from servers older than the field. */
   waiting?: number
+  /** Rows with status Queued. Absent from servers older than the field. */
+  queued?: number
 }
 
 /** Failed queue rows sharing a failure key and a source. `reasonKey` is null when the reason is another program's own text. */

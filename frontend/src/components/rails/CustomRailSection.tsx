@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { LazyOverlay } from '../LazyOverlay'
 import { useNavigate } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import {
@@ -220,7 +221,11 @@ export function CustomRailSection({
           <LazyCustomRailEditor {...editing} onClose={() => setEditing(null)} />
         </Suspense>
       )}
-      {libraryOpen && <LibraryRailModal rail={rail} onClose={() => setLibraryOpen(false)} />}
+      <LazyOverlay open={libraryOpen}>
+        {(committed, onExited) => (
+          <LibraryRailModal rail={rail} opened={committed && libraryOpen} onExited={onExited} onClose={() => setLibraryOpen(false)} />
+        )}
+      </LazyOverlay>
       {confirmDelete && (
         <Suspense fallback={null}>
           <LazyDeleteRailDialog
@@ -271,7 +276,17 @@ function LibraryRailRow({ ids }: { ids: number[] }) {
 }
 
 /** Every series a library rail matches, as a grid. */
-function LibraryRailModal({ rail, onClose }: { rail: CustomRail; onClose: () => void }) {
+function LibraryRailModal({
+  rail,
+  opened,
+  onExited,
+  onClose,
+}: {
+  rail: CustomRail
+  opened: boolean
+  onExited: () => void
+  onClose: () => void
+}) {
   const { t } = useLingui()
   const query = useCustomRailItems(rail.id, 500)
   const { data } = query
@@ -286,7 +301,7 @@ function LibraryRailModal({ rail, onClose }: { rail: CustomRail; onClose: () => 
   const failedQuery = query.isError && !data ? query : !byId && seriesQuery.isError ? seriesQuery : null
   const phase = failedQuery ? listState(failedQuery) : byId ? listState(query, count) : 'pending'
   return (
-    <Modal opened onClose={onClose} size={MODAL_SIZE.xwide} fullScreen={phone} title={<ModalHeading title={rail.name} />}>
+    <Modal opened={opened} onExitTransitionEnd={onExited} onClose={onClose} size={MODAL_SIZE.xwide} fullScreen={phone} title={<ModalHeading title={rail.name} />}>
       {phase === 'offline' ? (
         <EmptyState compact title={t`Not available offline`} />
       ) : phase === 'error' ? (

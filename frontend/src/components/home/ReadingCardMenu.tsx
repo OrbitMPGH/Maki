@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { LazyOverlay } from '../LazyOverlay'
 import { useQueryClient } from '@tanstack/react-query'
 import { errorText } from '../../api/errorText'
 import { useNavigate } from 'react-router-dom'
@@ -31,6 +32,7 @@ export function ReadingCardMenu({
 }) {
   const { t } = useLingui()
   const [open, setOpen] = useState(false)
+  const [menuMounted, setMenuMounted] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const closedByPress = useRef(false)
   const { seriesTitle } = item
@@ -75,20 +77,37 @@ export function ReadingCardMenu({
     if (!active || active === document.body) buttonRef.current?.focus()
   }, [open])
 
-  if (!open) return trigger
+  // The menu wraps the trigger, so mounting it remounts the button: it mounts on the first open and
+  // then stays, which keeps focus on the button after a close and lets the close transition run.
+  if (open && !menuMounted) setMenuMounted(true)
+  if (!menuMounted) return trigger
 
-  return <ReadingCardMenuDropdown item={item} trigger={trigger} anchorRef={buttonRef} onClose={close} />
+  return (
+    <LazyOverlay open={open}>
+      {(committed) => (
+        <ReadingCardMenuDropdown
+          item={item}
+          trigger={trigger}
+          anchorRef={buttonRef}
+          opened={committed && open}
+          onClose={close}
+        />
+      )}
+    </LazyOverlay>
+  )
 }
 
 function ReadingCardMenuDropdown({
   item,
   trigger,
   anchorRef,
+  opened,
   onClose,
 }: {
   item: HomeReadingItem
   trigger: React.ReactNode
   anchorRef: RefObject<HTMLButtonElement | null>
+  opened: boolean
   onClose: () => void
 }) {
   const { t } = useLingui()
@@ -204,7 +223,7 @@ function ReadingCardMenuDropdown({
   }
 
   return (
-    <Menu opened onChange={(opened) => !opened && onClose()} withinPortal position="bottom-end" shadow="md">
+    <Menu opened={opened} onChange={(next) => !next && onClose()} withinPortal position="bottom-end" shadow="md">
       <Menu.Target>{trigger}</Menu.Target>
       <Menu.Dropdown>
         <Menu.Item

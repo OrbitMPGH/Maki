@@ -151,6 +151,22 @@ public class MihonBackupReaderTests
         Assert.Equal(MihonBackupFailure.TooLarge, Fails(Gzip(flood)));
     }
 
+    // Within the byte cap, one manga of tiny read chapters grew to gigabytes of read numbers.
+    [Fact]
+    public void A_manga_with_more_chapters_than_the_cap_is_refused()
+    {
+        var chapter = Chapter(1, read: true);
+        var over = Manga("Flood", m =>
+        {
+            for (var i = 0; i <= MihonBackupReader.MaxChaptersPerManga; i++)
+            {
+                m.Message(16, chapter);
+            }
+        });
+
+        Assert.Equal(MihonBackupFailure.TooLarge, Fails(Backup(over)));
+    }
+
     [Fact]
     public void Manga_without_a_title_are_dropped_and_counted_as_skipped()
     {

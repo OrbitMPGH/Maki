@@ -29,13 +29,24 @@ export function SettingsRowsBlock({ children }: { children: ReactNode }) {
  * A settings-rows list fed by one query: row-shaped bars while pending, ListError when it failed,
  * otherwise the rows (and their empty state) the caller draws.
  */
-export function SettingsRowsState({ query, errorTitle, children }: { query: ListQuery; errorTitle: string; children: ReactNode }) {
+export function SettingsRowsState({
+  query,
+  errorTitle,
+  rows = 2,
+  children,
+}: {
+  query: ListQuery
+  errorTitle: string
+  /** How many bars while pending: the rows a typical install has, so the card does not grow on load. */
+  rows?: number
+  children: ReactNode
+}) {
   const { t } = useLingui()
   const phase = listState(query)
   if (phase === 'pending') {
     return (
       <div className="settings-rows delayed-fallback" aria-busy>
-        {[0, 1].map((i) => (
+        {Array.from({ length: rows }, (_, i) => (
           <div key={i} className="settings-row">
             <div className="settings-row-head">
               <div className="settings-row-text">
