@@ -808,6 +808,10 @@ msgstr "Folder no longer exists"
 msgid "error.libraryImport.folderOwnedByOtherSeries"
 msgstr "This folder already belongs to another series in the library"
 
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.folderInOtherRoot"
+msgstr "This folder belongs to another library folder"
+
 #: src/Maki.Api/Services/ManualImportService.cs
 #: src/Maki.Api/Controllers/DropFolderController.cs
 msgid "error.import.holdsRootFolder"

@@ -302,8 +302,8 @@ public class LibraryImportService(
     /// Every folder the scan offers: the root's own subfolders, and the subfolders of any grouping
     /// folder (<see cref="IsGroupingFolder"/>) down to <see cref="MaxGroupingDepth"/> levels.
     /// </summary>
-    /// <param name="otherRoots">Other root folders' paths. A folder that is or holds one belongs to that
-    /// root: offered here, importing it moved a whole nested root (or one of its series) out of it.</param>
+    /// <param name="otherRoots">Other root folders' paths. A folder that is, holds or sits inside one belongs
+    /// to that root: offered here, importing it moved a whole nested root (or one of its series) out of it.</param>
     internal static List<ImportFolder> ImportFolders(
         string rootPath, IReadOnlySet<string> claimed, IReadOnlySet<string> ignored, IReadOnlyList<string>? otherRoots = null)
     {
@@ -319,7 +319,8 @@ public class LibraryImportService(
                 var name = prefix is null ? leaf : $"{prefix}/{leaf}";
                 if (leaf.StartsWith('.') || LibraryPaths.IsLink(child) || ignored.Contains(name) ||
                     (prefix is null && claimed.Contains(leaf)) ||
-                    otherRoots?.Any(other => RootFolderPathService.Under(other, child)) == true)
+                    otherRoots?.Any(other =>
+                        RootFolderPathService.Under(other, child) || RootFolderPathService.Under(child, other)) == true)
                 {
                     continue;
                 }
@@ -798,10 +799,6 @@ public class LibraryImportService(
     }
 
     /// <summary>
-    /// Whether any series, archived or out of the caller's sight included, has the folder's top
-    /// segment as its own folder or holds a file under it.
-    /// </summary>
-    /// <summary>
     /// The paths of the root folders that can sit inside <paramref name="root"/>'s tree: nested below it, or
     /// naming the same folder another way (a trailing separator, another case on Windows). A root that
     /// holds this one is left out, since every folder here is inside it.
@@ -819,17 +816,14 @@ public class LibraryImportService(
             .ToList();
     }
 
+    /// <summary>
+    /// Whether any series, archived or out of the caller's sight included, has the folder's top
+    /// segment as its own folder or holds a file under it.
+    /// </summary>
     private async Task<bool> FolderClaimedAsync(RootFolder rootFolder, string folderName, CancellationToken ct)
     {
         var rootFolderId = rootFolder.Id;
         var top = folderName.Split('/')[0];
-        // A folder that is or holds another root folder belongs to that root, whoever's series live there.
-        if (RootFolderPathService.Normalize(Path.Combine(rootFolder.Path, folderName)) is { } full &&
-            (await OtherRootPathsAsync(rootFolder, ct)).Any(other => RootFolderPathService.Under(other, full)))
-        {
-            return true;
-        }
-
         var seriesFolders = await db.Series.IgnoreQueryFilters()
             .Where(s => s.RootFolderId == rootFolderId)
             .Select(s => s.FolderName)
@@ -1448,9 +1442,18 @@ public class LibraryImportService(
 
         if (!loose)
         {
-            return Directory.Exists(sourceDir)
-                ? (rootFolder, sourceDir, null)
-                : (rootFolder, sourceDir, "error.libraryImport.folderGone");
+            if (!Directory.Exists(sourceDir))
+            {
+                return (rootFolder, sourceDir, "error.libraryImport.folderGone");
+            }
+
+            // A folder that is, holds or sits inside another root folder belongs to that root, whoever's
+            // series live there: importing it would move files out of the root that owns them.
+            return RootFolderPathService.Normalize(sourceDir) is { } full &&
+                   (await OtherRootPathsAsync(rootFolder, ct)).Any(other =>
+                       RootFolderPathService.Under(other, full) || RootFolderPathService.Under(full, other))
+                ? (rootFolder, sourceDir, "error.libraryImport.folderInOtherRoot")
+                : (rootFolder, sourceDir, null);
         }
 
         if (SameVolumeMove.Occupied(sourceDir))

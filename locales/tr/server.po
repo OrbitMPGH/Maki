@@ -1154,6 +1154,11 @@ msgstr "Klasör artık yok"
 msgid "error.libraryImport.folderOwnedByOtherSeries"
 msgstr "Bu klasör zaten kitaplıktaki başka bir seriye ait"
 
+#. English: This folder belongs to another library folder
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.folderInOtherRoot"
+msgstr ""
+
 #. English: This folder is a library root folder or contains one, so Maki won't import from it
 #: src/Maki.Api/Services/ManualImportService.cs
 #: src/Maki.Api/Controllers/DropFolderController.cs

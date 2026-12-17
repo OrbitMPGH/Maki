@@ -1156,6 +1156,11 @@ msgstr "A pasta não existe mais"
 msgid "error.libraryImport.folderOwnedByOtherSeries"
 msgstr "Esta pasta já pertence a outra série da biblioteca"
 
+#. English: This folder belongs to another library folder
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.folderInOtherRoot"
+msgstr ""
+
 #. English: This folder is a library root folder or contains one, so Maki won't import from it
 #: src/Maki.Api/Services/ManualImportService.cs
 #: src/Maki.Api/Controllers/DropFolderController.cs

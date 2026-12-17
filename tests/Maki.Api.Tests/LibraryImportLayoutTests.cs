@@ -64,6 +64,18 @@ public class LibraryImportLayoutTests : IDisposable
         Assert.Equal(["Vagabond"], folders);
     }
 
+    // A second root naming the same folder owns everything in it, so neither scan may offer a folder the other holds.
+    [Fact]
+    public void A_root_that_another_root_duplicates_offers_nothing()
+    {
+        WriteZip("Vagabond", "Vagabond v01.cbz");
+
+        var folders = LibraryImportService.ImportFolders(
+            _root, new HashSet<string>(), new HashSet<string>(), [_root + Path.DirectorySeparatorChar]);
+
+        Assert.Empty(folders);
+    }
+
     [Fact]
     public void A_series_split_into_volume_folders_is_one_folder()
     {

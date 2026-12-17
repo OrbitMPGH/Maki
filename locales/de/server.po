@@ -1156,6 +1156,11 @@ msgstr "Ordner existiert nicht mehr"
 msgid "error.libraryImport.folderOwnedByOtherSeries"
 msgstr "Dieser Ordner gehört bereits zu einer anderen Serie in der Bibliothek"
 
+#. English: This folder belongs to another library folder
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.folderInOtherRoot"
+msgstr ""
+
 #. English: This folder is a library root folder or contains one, so Maki won't import from it
 #: src/Maki.Api/Services/ManualImportService.cs
 #: src/Maki.Api/Controllers/DropFolderController.cs
