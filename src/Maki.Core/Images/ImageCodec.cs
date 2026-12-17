@@ -1029,7 +1029,9 @@ public static class ImageCodec
             var type = bytes.Slice(offset + 4, 4);
             if (type.SequenceEqual("tRNS"u8)) return true;
             if (type.SequenceEqual("IDAT"u8)) return false;
-            if (length > (uint)(bytes.Length - offset - 12)) return null;
+            // Checked before the subtraction below, which would wrap with fewer than 12 bytes left and let a
+            // crafted length move the offset back.
+            if (offset + 12 > bytes.Length || length > (uint)(bytes.Length - offset - 12)) return null;
             offset += 12 + (int)length;
         }
 
