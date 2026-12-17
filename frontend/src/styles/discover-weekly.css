@@ -8,6 +8,11 @@
   margin-top: var(--section-space);
 }
 
+/* The layout editor hides the heading inside its frame, and the space above goes with it. */
+.layout-frames[data-trim] .layout-frame[data-own-heading] .layout-frame-inner > .weekly:first-child {
+  margin-top: 0;
+}
+
 .weekly .weekly-heading {
   flex-wrap: wrap;
   row-gap: 8px;

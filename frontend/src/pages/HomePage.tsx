@@ -451,7 +451,6 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
       unavailable={(key) =>
         !discoverAvailable &&
         (key === 'recommended' ||
-          key === 'weekly' ||
           key === 'popular' ||
           key === 'following' ||
           (isRailKey(key) && homeRails?.find((r) => r.id === railIdOf(key))?.spec.source !== 'library'))
