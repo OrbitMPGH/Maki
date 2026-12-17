@@ -4,7 +4,6 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Maki.Core.Io;
 using Microsoft.Data.Sqlite;
-using Microsoft.Extensions.Logging;
 using SQLitePCL;
 
 namespace Maki.Metadata.MangaBaka;
@@ -42,7 +41,7 @@ public sealed record ScoreShares(int GroupSize, IReadOnlyList<double> AtOrAbove)
 /// </para>
 /// </summary>
 public class ScoreStandings(
-    MangaBakaDumpOptions options, int minGroupSize = ScoreStandings.MinGroupSize, ILogger<ScoreStandings>? logger = null)
+    MangaBakaDumpOptions options, int minGroupSize = ScoreStandings.MinGroupSize)
 {
     public const double PopularShare = 0.2;
     public const int MinGroupSize = 1000;
