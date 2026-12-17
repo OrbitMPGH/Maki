@@ -1,7 +1,6 @@
 import { msg } from '@lingui/core/macro'
 import {
   IconBell,
-  IconCalendar,
   IconBookmarks,
   IconDeviceTv,
   IconFlame,
@@ -55,11 +54,6 @@ export const HOME_SECTION_DEFS: SectionRegistry = {
   recent: {
     icon: IconBookmarks,
     label: HOME_SECTION_LABELS.recent,
-  },
-  weekly: {
-    icon: IconCalendar,
-    label: HOME_SECTION_LABELS.weekly,
-    description: msg`Up to five new series every Monday, the same ones Discover shows.`,
   },
   following: {
     icon: IconBell,

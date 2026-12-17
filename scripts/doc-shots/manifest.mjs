@@ -369,7 +369,6 @@ export const SHOTS = [
   { name: 'reader/settings-open', path: reader, steps: [...SHOW_READER_BARS, { click: { label: 'Reader settings' } }, { waitFor: '.reader-settings' }] },
 
   // Discover
-  { name: 'discover/hero', path: '/discover', capture: { css: '.discover-hero' }, pad: 0 },
   { name: 'discover/rail', path: '/discover', capture: { rail: 'Based on your recent activity' } },
   {
     name: 'discover/detail-modal',

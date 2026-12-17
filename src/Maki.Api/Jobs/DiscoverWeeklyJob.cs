@@ -13,8 +13,8 @@ namespace Maki.Api.Jobs;
 /// The Discover Weekly due check. Every half hour it looks for readers whose local Monday has begun
 /// without an issue and generates one, one reader at a time, through the same idempotent path a
 /// reader's first visit uses; only the current week is ever generated, so a server that was down
-/// for a fortnight catches up with one issue, not three. Readers who switched Discover Weekly off on
-/// both Home and Discover are skipped, and so is everyone while no catalogue is installed. Every
+/// for a fortnight catches up with one issue, not three. Readers who switched Discover Weekly off
+/// on Discover are skipped, and so is everyone while no catalogue is installed. Every
 /// published issue sends the optional inbox notification once, whichever path published it; the
 /// notification is off unless the reader turned it on.
 /// </summary>
@@ -85,7 +85,7 @@ public class DiscoverWeeklyJob(
             .Select(u => new { u.Id, u.UserName, u.Permissions, u.AllRootFolders, u.MaxContentRating })
             .ToListAsync(ct);
         var layouts = await db.UserSettings.IgnoreQueryFilters().AsNoTracking()
-            .Where(s => s.Key == SettingKeys.UiHomeSections || s.Key == SettingKeys.UiDiscoverSections)
+            .Where(s => s.Key == SettingKeys.UiDiscoverSections)
             .Select(s => new { s.UserId, s.Key, s.Value })
             .ToListAsync(ct);
         var folders = await db.UserRootFolders.AsNoTracking()
@@ -96,7 +96,7 @@ public class DiscoverWeeklyJob(
         foreach (var user in users)
         {
             var mine = layouts.Where(l => l.UserId == user.Id).ToDictionary(l => l.Key, l => l.Value);
-            if (!ShowsWeekly(mine.GetValueOrDefault(SettingKeys.UiHomeSections), mine.GetValueOrDefault(SettingKeys.UiDiscoverSections)))
+            if (!ShowsWeekly(mine.GetValueOrDefault(SettingKeys.UiDiscoverSections)))
             {
                 continue;
             }
@@ -120,12 +120,10 @@ public class DiscoverWeeklyJob(
         return due;
     }
 
-    /// <summary>Whether either page still has the section switched on. Unset layouts are the defaults, which do.</summary>
-    internal static bool ShowsWeekly(string? homeLayout, string? discoverLayout)
+    /// <summary>Whether Discover still has the section switched on. An unset layout is the default, which does.</summary>
+    internal static bool ShowsWeekly(string? discoverLayout)
     {
-        var home = HomeLayoutSpec.Parse(homeLayout).Sections ?? [];
         var discover = DiscoverLayoutSpec.Parse(discoverLayout, []).Sections ?? [];
-        return home.Any(s => s.Key == HomeSections.Weekly && s.Enabled)
-            || discover.Any(s => s.Key == DiscoverSections.Weekly && s.Enabled);
+        return discover.Any(s => s.Key == DiscoverSections.Weekly && s.Enabled);
     }
 }

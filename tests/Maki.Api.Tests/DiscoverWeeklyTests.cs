@@ -352,9 +352,9 @@ public class DiscoverWeeklyTests
     }
 
     [Theory]
-    [InlineData(null, null, true)]
-    [InlineData("""{"sections":[{"key":"weekly","enabled":false}]}""", null, true)]
-    [InlineData("""{"sections":[{"key":"weekly","enabled":false}]}""", """{"sections":[{"key":"weekly","enabled":false}]}""", false)]
-    public void The_schedule_skips_readers_who_switched_the_section_off_everywhere(string? home, string? discover, bool due) =>
-        Assert.Equal(due, DiscoverWeeklyJob.ShowsWeekly(home, discover));
+    [InlineData(null, true)]
+    [InlineData("""{"sections":[{"key":"hero","enabled":false}]}""", true)]
+    [InlineData("""{"sections":[{"key":"weekly","enabled":false}]}""", false)]
+    public void The_schedule_skips_readers_who_switched_the_section_off(string? discover, bool due) =>
+        Assert.Equal(due, DiscoverWeeklyJob.ShowsWeekly(discover));
 }

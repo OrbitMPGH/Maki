@@ -360,7 +360,7 @@ export interface RecommendationApplyState {
   recommendationFilters: RecommendationFilters
   /** Seeds to recommend from, for "more like this group". Their titles ride along as labels. */
   seeds?: { id: number; title: string | null }[]
-  source: 'taste-profile' | 'discover-hero' | 'custom-rail'
+  source: 'taste-profile' | 'custom-rail'
   /** Carried by a custom rail's "Show more", so the tab ranks exactly as the rail did. */
   obscurity?: number
   diversity?: number
@@ -1278,7 +1278,6 @@ export function useHomeRecentlyAdded(limit = HOME_RAIL_LIMIT, enabled = true) {
 export const HOME_SECTIONS = [
   'continue',
   'recent',
-  'weekly',
   'recommended',
   'fromanime',
   'following',
@@ -1296,7 +1295,6 @@ export type HomeSectionKey = (typeof HOME_SECTIONS)[number]
 export const HOME_SECTION_LABELS: Record<HomeSectionKey, MessageDescriptor> = {
   continue: msg`Continue reading`,
   recent: msg`Recently added`,
-  weekly: msg`Discover Weekly`,
   fromanime: msg`Continue from the anime`,
   following: msg`New from creators you follow`,
   recommended: msg`You might like`,
@@ -1317,7 +1315,6 @@ export const HOME_SECTION_OPTIONS: Record<string, Record<string, boolean>> = {
 
 /** Discover Browse tab section keys, in the order they ship. Mirrors `DiscoverSections.All`. */
 export const DISCOVER_SECTIONS = [
-  'hero',
   'weekly',
   'recent',
   'following',
@@ -1331,7 +1328,6 @@ export const DISCOVER_SECTIONS = [
 export type DiscoverSectionKey = (typeof DISCOVER_SECTIONS)[number]
 
 export const DISCOVER_SECTION_LABELS: Record<DiscoverSectionKey, MessageDescriptor> = {
-  hero: msg`Start here`,
   weekly: msg`Discover Weekly`,
   recent: msg`Based on your recent activity`,
   following: msg`New from creators you follow`,

@@ -34,9 +34,6 @@ public static class HomeSections
     public const string FromAnime = "fromanime";
     public const string Recommended = "recommended";
 
-    /// <summary>The reader's Discover Weekly picks, the same ones Discover shows.</summary>
-    public const string Weekly = "weekly";
-
     /// <summary>The newest titles from the creators and studios the reader follows.</summary>
     public const string Following = "following";
     public const string Popular = "popular";
@@ -47,14 +44,13 @@ public static class HomeSections
     /// </summary>
     public static readonly string[] All =
     [
-        ContinueReading, RecentlyAdded, Weekly, Recommended, FromAnime, Following, Popular
+        ContinueReading, RecentlyAdded, Recommended, FromAnime, Following, Popular
     ];
 
     /// <summary>
     /// Earlier shipping orders, which <see cref="HomeLayoutSpec.MigrateShippingOrder"/> recognises.
     /// Without <see cref="Glance"/>, which led the oldest, and <see cref="JumpBackIn"/>, which followed
     /// Continue reading in each: both have been folded into Continue reading by the time the move runs.
-    /// The order before this one is the current order once Jump back in is folded away.
     /// </summary>
     internal static readonly string[][] ShippingOrderPredecessors =
     [
@@ -62,8 +58,6 @@ public static class HomeSections
         [Downloading, ContinueReading, FromAnime, RecentlyAdded, Following, Recommended, Popular],
         // Hero first, with discovery shipping switched off.
         [ContinueReading, FromAnime, RecentlyAdded, Downloading, Following, Recommended, Popular],
-        // Library rails first, before Discover Weekly.
-        [ContinueReading, RecentlyAdded, Recommended, FromAnime, Following, Popular],
     ];
 
     public static bool IsValid(string? key) => key is not null && All.Contains(key);

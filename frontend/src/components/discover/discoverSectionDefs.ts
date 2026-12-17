@@ -6,7 +6,6 @@ import {
   IconFlame,
   IconLayoutGrid,
   IconLibrary,
-  IconStar,
   IconUsers,
   IconIntersect,
 } from '../../lib/icons'
@@ -23,15 +22,10 @@ export const DISCOVER_LAYOUT_CONFIG: LayoutConfig = {
 }
 
 export const DISCOVER_SECTION_DEFS: SectionRegistry = {
-  hero: {
-    icon: IconStar,
-    label: DISCOVER_SECTION_LABELS.hero,
-    description: msg`Three picks from different sections, each with its synopsis. Without reading history, the popular titles of a genre you pick.`,
-  },
   weekly: {
     icon: IconCalendar,
     label: DISCOVER_SECTION_LABELS.weekly,
-    description: msg`Up to five new series every Monday, the same ones Home shows.`,
+    description: msg`Up to five new series every Monday.`,
   },
   recent: {
     icon: IconLibrary,

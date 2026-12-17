@@ -1022,7 +1022,6 @@ msgstr "{0} ({deletedBy})"
 
 #. placeholder {0}: item.totalChapters
 #: src/components/discover/DiscoverCohortColumns.tsx
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
 #, fuzzy
 msgid "{0} ch."
@@ -1381,7 +1380,6 @@ msgid "{chapters, plural, one {# chapter in {series} series} other {# chapters i
 msgstr "{chapters, plural, other {{series} 시리즈의 챕터 #개}}"
 
 #: src/components/discover/DiscoverDetailModal.tsx
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverWeekly.tsx
 #: src/components/discover/HeroLength.tsx
 #: src/components/ScanlationGroupsModal.tsx
@@ -1390,7 +1388,6 @@ msgstr "{chapters, plural, other {{series} 시리즈의 챕터 #개}}"
 msgid "{chapters, plural, one {# chapter} other {# chapters}}"
 msgstr "{chapters, plural, other {챕터 #개}}"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/HeroLength.tsx
 #, fuzzy
 msgid "{chapters, plural, one {# chapter} other {# chapters}} in {volumes, plural, one {# volume} other {# volumes}}"
@@ -4609,7 +4606,6 @@ msgstr "{vectorCount, plural, other {시리즈 #개 임베딩됨.}}"
 msgid "{visibleCount} of {totalCount}"
 msgstr "{totalCount}개 중 {visibleCount}개"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/HeroLength.tsx
 #, fuzzy
 msgid "{volumes, plural, one {# volume} other {# volumes}}"
@@ -6293,7 +6289,6 @@ msgstr "소스 추가"
 msgid "Add title"
 msgstr "제목 추가"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
 #: src/components/discover/DiscoverWeekly.tsx
@@ -6306,11 +6301,6 @@ msgstr "라이브러리에 추가"
 #: src/components/discover/DiscoverWeekly.tsx
 msgid "Add to library: {0}"
 msgstr ""
-
-#: src/components/discover/DiscoverHero.tsx
-#, fuzzy
-msgid "Add to library: {title}"
-msgstr "라이브러리에 추가: {title}"
 
 #: src/pages/SetupAccountPage.tsx
 #, fuzzy
@@ -7076,11 +7066,6 @@ msgstr "이 챕터는 이미 다른 파일로 뒷받침되고 있습니다. 둘 
 msgid "Another reader"
 msgstr "다른 독자"
 
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "Another side of you: {theme}"
-msgstr "당신의 다른 면: {theme}"
-
 #: src/api/hooks.ts
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -7390,7 +7375,6 @@ msgid "Archive series"
 msgstr "시리즈 보관"
 
 #: src/components/CommandPalette.tsx
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/LibraryPage.tsx
@@ -14551,11 +14535,6 @@ msgstr "MangaBaka 설정에서 가져옵니다. OAuth는 필요하지 않습니�
 msgid "From your own shelf"
 msgstr "내 보유 목록에서"
 
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "From your recent reading"
-msgstr "최근에 읽은 작품에서"
-
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "From your shelf"
@@ -14638,7 +14617,6 @@ msgstr "통계의 장르 및 태그 수"
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/components/TagBrowserModal.tsx
-#: src/pages/DiscoverPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Genres"
@@ -19079,7 +19057,6 @@ msgstr "{origin}과(와) 비슷한 작품 더 보기"
 msgid "More like it"
 msgstr "이와 비슷한 작품 더 보기"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/SimilarSeriesSection.tsx
 #: src/pages/discover/taste/TasteThemes.tsx
@@ -23616,11 +23593,6 @@ msgstr "폴란드어"
 msgid "Popular"
 msgstr "인기"
 
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "Popular in {genre}"
-msgstr "{genre} 인기작"
-
 #: src/api/hooks.ts
 #: src/components/ui/status.tsx
 #, fuzzy
@@ -24723,11 +24695,6 @@ msgstr "나와 비슷한 독자도 이 항목을 완료함"
 #, fuzzy
 msgid "Readers like you also recommended this"
 msgstr "나와 비슷한 독자도 이 항목을 추천함"
-
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "Readers like you finished this"
-msgstr "나와 비슷한 독자가 완독했습니다"
 
 #: src/components/discover/hopLens.ts
 #, fuzzy
@@ -26441,7 +26408,6 @@ msgstr "{displayTitle} 복원"
 msgid "Restore {fileName}"
 msgstr "{fileName} 복원"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -29187,11 +29153,6 @@ msgstr "{label}만 보기"
 msgid "Show or hide keyboard shortcuts"
 msgstr "키보드 단축키 보이기 또는 숨기기"
 
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "Show other picks"
-msgstr "다른 추천 보기"
-
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -30174,12 +30135,6 @@ msgstr "챕터 시작"
 #, fuzzy
 msgid "Start from a template"
 msgstr "템플릿에서 시작"
-
-#: src/api/hooks.ts
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "Start here"
-msgstr "여기서 시작"
 
 #: src/components/MetadataDumpProgress.tsx
 #, fuzzy
@@ -32474,11 +32429,6 @@ msgstr "페이지당 스레드 수"
 msgid "Threads, the engine and the device can be changed by hand later under Advanced."
 msgstr "스레드, 엔진, 장치는 나중에 고급에서 직접 바꿀 수 있습니다."
 
-#: src/components/discover/discoverSectionDefs.ts
-#, fuzzy
-msgid "Three picks from different sections, each with its synopsis. Without reading history, the popular titles of a genre you pick."
-msgstr "서로 다른 섹션에서 고른 세 개의 추천으로, 각각 줄거리를 함께 보여 줍니다. 읽은 기록 없이 고른 장르의 인기작입니다."
-
 #: src/components/CatalogueFilters.tsx
 #, fuzzy
 msgid "Thriller"
@@ -33013,7 +32963,6 @@ msgid "Trash: {trashSize} across {trashFilesText}"
 msgstr "휴지통: {trashFilesText}, {trashSize}"
 
 #: src/api/hooks.ts
-#: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Trending now"
 msgstr "지금 인기 급상승 중"
@@ -33668,12 +33617,8 @@ msgstr "챕터 {end}까지"
 msgid "Up to date, last checked {checkedAtLabel}"
 msgstr "최신 상태, 마지막 확인: {checkedAtLabel}"
 
-#: src/components/home/homeSectionDefs.ts
-msgid "Up to five new series every Monday, the same ones Discover shows."
-msgstr ""
-
 #: src/components/discover/discoverSectionDefs.ts
-msgid "Up to five new series every Monday, the same ones Home shows."
+msgid "Up to five new series every Monday."
 msgstr ""
 
 #: src/pages/ActivityPage.tsx
@@ -34324,14 +34269,11 @@ msgid "View"
 msgstr "보기"
 
 #. placeholder {0}: first.title
-#. placeholder {0}: item.title
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
 #, fuzzy
 msgid "View {0}"
 msgstr "{0} 보기"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/ui/DiscoverRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -34355,28 +34297,16 @@ msgstr "보기 및 추가"
 msgid "View and add {title}"
 msgstr "{title} 보고 추가"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
 #, fuzzy
 msgid "View in library"
 msgstr "라이브러리에서 보기"
 
-#: src/components/discover/DiscoverHero.tsx
-#, fuzzy
-msgid "View in library: {title}"
-msgstr "라이브러리에서 보기: {title}"
-
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
 msgid "View series"
 msgstr "시리즈 보기"
-
-#: src/components/discover/DiscoverHero.tsx
-#, fuzzy
-msgid "View series: {title}"
-msgstr "시리즈 보기: {title}"
 
 #. placeholder {0}: segment.volume
 #: src/pages/ActivityPage.tsx

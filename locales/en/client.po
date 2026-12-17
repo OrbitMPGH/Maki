@@ -873,7 +873,6 @@ msgstr "{0} by {deletedBy}"
 
 #. placeholder {0}: item.totalChapters
 #: src/components/discover/DiscoverCohortColumns.tsx
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
 msgid "{0} ch."
 msgstr "{0} ch."
@@ -1173,7 +1172,6 @@ msgid "{chapters, plural, one {# chapter in {series} series} other {# chapters i
 msgstr "{chapters, plural, one {# chapter in {series} series} other {# chapters in {series} series}}"
 
 #: src/components/discover/DiscoverDetailModal.tsx
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverWeekly.tsx
 #: src/components/discover/HeroLength.tsx
 #: src/components/ScanlationGroupsModal.tsx
@@ -1181,7 +1179,6 @@ msgstr "{chapters, plural, one {# chapter in {series} series} other {# chapters 
 msgid "{chapters, plural, one {# chapter} other {# chapters}}"
 msgstr "{chapters, plural, one {# chapter} other {# chapters}}"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/HeroLength.tsx
 msgid "{chapters, plural, one {# chapter} other {# chapters}} in {volumes, plural, one {# volume} other {# volumes}}"
 msgstr "{chapters, plural, one {# chapter} other {# chapters}} in {volumes, plural, one {# volume} other {# volumes}}"
@@ -3830,7 +3827,6 @@ msgstr "{vectorCount, plural, one {# series embedded.} other {# series embedded.
 msgid "{visibleCount} of {totalCount}"
 msgstr "{visibleCount} of {totalCount}"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/HeroLength.tsx
 msgid "{volumes, plural, one {# volume} other {# volumes}}"
 msgstr "{volumes, plural, one {# volume} other {# volumes}}"
@@ -5307,7 +5303,6 @@ msgstr "Add source"
 msgid "Add title"
 msgstr "Add title"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
 #: src/components/discover/DiscoverWeekly.tsx
@@ -5319,10 +5314,6 @@ msgstr "Add to library"
 #: src/components/discover/DiscoverWeekly.tsx
 msgid "Add to library: {0}"
 msgstr "Add to library: {0}"
-
-#: src/components/discover/DiscoverHero.tsx
-msgid "Add to library: {title}"
-msgstr "Add to library: {title}"
 
 #: src/pages/SetupAccountPage.tsx
 msgid "Add two-factor authentication under Settings → Account → Sign-in."
@@ -5956,10 +5947,6 @@ msgstr "Another file already backs the chapter. Open each one to compare the two
 msgid "Another reader"
 msgstr "Another reader"
 
-#: src/pages/DiscoverPage.tsx
-msgid "Another side of you: {theme}"
-msgstr "Another side of you: {theme}"
-
 #: src/api/hooks.ts
 #: src/pages/DiscoverPage.tsx
 msgid "Another side of your library"
@@ -6213,7 +6200,6 @@ msgid "Archive series"
 msgstr "Archive series"
 
 #: src/components/CommandPalette.tsx
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/LibraryPage.tsx
@@ -12166,10 +12152,6 @@ msgstr "From your MangaBaka settings. No OAuth needed."
 msgid "From your own shelf"
 msgstr "From your own shelf"
 
-#: src/pages/DiscoverPage.tsx
-msgid "From your recent reading"
-msgstr "From your recent reading"
-
 #: src/pages/discover/FeedbackLab.tsx
 msgid "From your shelf"
 msgstr "From your shelf"
@@ -12239,7 +12221,6 @@ msgstr "Genre and tag counts in Stats"
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/components/TagBrowserModal.tsx
-#: src/pages/DiscoverPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 msgid "Genres"
 msgstr "Genres"
@@ -15889,7 +15870,6 @@ msgstr "More like {origin}"
 msgid "More like it"
 msgstr "More like it"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/SimilarSeriesSection.tsx
 #: src/pages/discover/taste/TasteThemes.tsx
@@ -19637,10 +19617,6 @@ msgstr "Polish"
 msgid "Popular"
 msgstr "Popular"
 
-#: src/pages/DiscoverPage.tsx
-msgid "Popular in {genre}"
-msgstr "Popular in {genre}"
-
 #: src/api/hooks.ts
 #: src/components/ui/status.tsx
 msgid "Pornographic"
@@ -20547,10 +20523,6 @@ msgstr "Readers like you also finished this"
 #: src/components/ui/DiscoverRail.tsx
 msgid "Readers like you also recommended this"
 msgstr "Readers like you also recommended this"
-
-#: src/pages/DiscoverPage.tsx
-msgid "Readers like you finished this"
-msgstr "Readers like you finished this"
 
 #: src/components/discover/hopLens.ts
 msgid "Readers of {from} also finished this"
@@ -21960,7 +21932,6 @@ msgstr "Restore {displayTitle}"
 msgid "Restore {fileName}"
 msgstr "Restore {fileName}"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/pages/ImportPage.tsx
 msgctxt "series"
@@ -24236,10 +24207,6 @@ msgstr "Show only: {label}"
 msgid "Show or hide keyboard shortcuts"
 msgstr "Show or hide keyboard shortcuts"
 
-#: src/pages/DiscoverPage.tsx
-msgid "Show other picks"
-msgstr "Show other picks"
-
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 msgid "Show page number"
@@ -25049,11 +25016,6 @@ msgstr "Start chapter"
 #: src/pages/PageConversionWizardPage.tsx
 msgid "Start from a template"
 msgstr "Start from a template"
-
-#: src/api/hooks.ts
-#: src/pages/DiscoverPage.tsx
-msgid "Start here"
-msgstr "Start here"
 
 #: src/components/MetadataDumpProgress.tsx
 msgid "Start now"
@@ -26956,10 +26918,6 @@ msgstr "Threads per page"
 msgid "Threads, the engine and the device can be changed by hand later under Advanced."
 msgstr "Threads, the engine and the device can be changed by hand later under Advanced."
 
-#: src/components/discover/discoverSectionDefs.ts
-msgid "Three picks from different sections, each with its synopsis. Without reading history, the popular titles of a genre you pick."
-msgstr "Three picks from different sections, each with its synopsis. Without reading history, the popular titles of a genre you pick."
-
 #: src/components/CatalogueFilters.tsx
 msgid "Thriller"
 msgstr "Thriller"
@@ -27399,7 +27357,6 @@ msgid "Trash: {trashSize} across {trashFilesText}"
 msgstr "Trash: {trashSize} across {trashFilesText}"
 
 #: src/api/hooks.ts
-#: src/pages/DiscoverPage.tsx
 msgid "Trending now"
 msgstr "Trending now"
 
@@ -27936,13 +27893,9 @@ msgstr "Up to ch. {end}"
 msgid "Up to date, last checked {checkedAtLabel}"
 msgstr "Up to date, last checked {checkedAtLabel}"
 
-#: src/components/home/homeSectionDefs.ts
-msgid "Up to five new series every Monday, the same ones Discover shows."
-msgstr "Up to five new series every Monday, the same ones Discover shows."
-
 #: src/components/discover/discoverSectionDefs.ts
-msgid "Up to five new series every Monday, the same ones Home shows."
-msgstr "Up to five new series every Monday, the same ones Home shows."
+msgid "Up to five new series every Monday."
+msgstr "Up to five new series every Monday."
 
 #: src/pages/ActivityPage.tsx
 msgid "Upcoming"
@@ -28472,13 +28425,10 @@ msgid "View"
 msgstr "View"
 
 #. placeholder {0}: first.title
-#. placeholder {0}: item.title
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
 msgid "View {0}"
 msgstr "View {0}"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/ui/DiscoverRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 msgid "View {title}"
@@ -28498,24 +28448,14 @@ msgstr "View and add"
 msgid "View and add {title}"
 msgstr "View and add {title}"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
 msgid "View in library"
 msgstr "View in library"
 
-#: src/components/discover/DiscoverHero.tsx
-msgid "View in library: {title}"
-msgstr "View in library: {title}"
-
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 msgid "View series"
 msgstr "View series"
-
-#: src/components/discover/DiscoverHero.tsx
-msgid "View series: {title}"
-msgstr "View series: {title}"
 
 #. placeholder {0}: segment.volume
 #: src/pages/ActivityPage.tsx

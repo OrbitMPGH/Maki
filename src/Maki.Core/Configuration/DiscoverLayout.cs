@@ -5,13 +5,18 @@ namespace Maki.Core.Configuration;
 /// <summary>The sections of Discover's Browse tab, in the order they ship in.</summary>
 public static class DiscoverSections
 {
+    /// <summary>
+    /// A retired section key: Start here, three picks drawn from the personal sections. Discover
+    /// Weekly took its place at the top; <see cref="DiscoverLayoutSpec.WeeklyReplacesHero"/> reads
+    /// layouts that still hold it, and the merge drops it.
+    /// </summary>
     public const string Hero = "hero";
     /// <summary>
     /// A retired section key: the "Steering these picks" strip, which moved to the Your taste tab.
     /// Kept for the tests and readers of old layouts; the merge drops it.
     /// </summary>
     public const string Taste = "taste";
-    /// <summary>Up to five new series each week, the same ones Home shows.</summary>
+    /// <summary>Up to five new series each week.</summary>
     public const string Weekly = "weekly";
 
     public const string RecentActivity = "recent";
@@ -25,11 +30,7 @@ public static class DiscoverSections
     public const string Genres = "genres";
 
     public static readonly string[] All =
-        [Hero, Weekly, RecentActivity, Following, SideInterests, Cohort, Trending, Catalogue, Genres];
-
-    /// <summary>The shipping order before <see cref="Weekly"/>, which <see cref="DiscoverLayoutSpec.PlaceWeekly"/> recognises.</summary>
-    internal static readonly string[] BeforeWeekly =
-        [Hero, RecentActivity, Following, SideInterests, Cohort, Trending, Catalogue, Genres];
+        [Weekly, RecentActivity, Following, SideInterests, Cohort, Trending, Catalogue, Genres];
 }
 
 /// <summary>
@@ -45,25 +46,26 @@ public record DiscoverLayoutSpec(IReadOnlyList<PageSection>? Sections = null)
         new Dictionary<string, bool>(),
         new Dictionary<string, IReadOnlyList<string>>(),
         RailAnchor: DiscoverSections.Trending,
-        Upgrade: PlaceWeekly);
+        Upgrade: WeeklyReplacesHero);
 
     /// <summary>
-    /// A stored layout still in the previous shipping order gets Discover Weekly where a new one has
-    /// it, above recent activity, rather than at the end. A layout the reader arranged is left to the
-    /// merge, which appends it.
+    /// Discover Weekly takes Start here's slot in a stored layout, whatever else the reader arranged.
+    /// It keeps its own switch when the layout already placed it elsewhere, and is on otherwise. A
+    /// layout without Start here is left to the merge, which appends Discover Weekly if missing.
     /// </summary>
-    public static IReadOnlyList<PageSection> PlaceWeekly(IReadOnlyList<PageSection> stored)
+    public static IReadOnlyList<PageSection> WeeklyReplacesHero(IReadOnlyList<PageSection> stored)
     {
-        var keys = stored.Where(s => !LayoutRails.TryParse(s.Key, out _) && s.Key != DiscoverSections.Taste)
-            .Select(s => s.Key).ToList();
-        if (!keys.SequenceEqual(DiscoverSections.BeforeWeekly))
+        var heroAt = stored.ToList().FindIndex(s => s.Key == DiscoverSections.Hero);
+        if (heroAt < 0)
         {
             return stored;
         }
 
-        var placed = stored.ToList();
-        placed.Insert(placed.FindIndex(s => s.Key == DiscoverSections.RecentActivity), new PageSection(DiscoverSections.Weekly));
-        return placed;
+        var weekly = stored.FirstOrDefault(s => s.Key == DiscoverSections.Weekly) ?? new PageSection(DiscoverSections.Weekly);
+        return stored
+            .Select((s, i) => i == heroAt ? weekly : s)
+            .Where((s, i) => i == heroAt || s.Key is not (DiscoverSections.Hero or DiscoverSections.Weekly))
+            .ToList();
     }
 
     public static DiscoverLayoutSpec Default => new DiscoverLayoutSpec().Merge([]);

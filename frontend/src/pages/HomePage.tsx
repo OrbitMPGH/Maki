@@ -67,7 +67,6 @@ import { RailSkeleton } from '../components/ui/RailSkeleton'
 import { SectionHeader, SectionTagContext } from '../components/ui/SectionHeader'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { SectionErrorBoundary } from '../components/SectionErrorBoundary'
-import { HomeWeeklySection, useWeeklyPreviewCovers } from '../components/discover/DiscoverWeekly'
 import { useConnectivity } from '../lib/connectivity'
 import { pwaSupported, workerControlsPage } from '../lib/pwa/serviceWorker'
 import { useOfflineChapters } from '../pwa/offlineChapters'
@@ -168,7 +167,6 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
   // An empty request object is deliberate: it hits the same server-side cache slot as Discover's
   // default Recommended tab, so this rail can never thrash that shared pool with different seeds.
   const recommendations = useRecommendations({}, needsDiscover && on('recommended') && !homeBundlePending)
-  const weeklyCovers = useWeeklyPreviewCovers(needsDiscover && on('weekly'))
   // Fetched in the layout editor too, which says why the glance would be hidden.
   // list-state: the glance hides without progress data; it never draws an empty state
   const { data: progress, isLoading: progressLoading } = useProgressSummary(undefined, glanceOn || editing)
@@ -355,10 +353,6 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
       )
     ),
 
-    weekly: (
-      <HomeWeeklySection enabled={needsDiscover && on('weekly')} seriesIdFor={seriesIdFor} onOpen={openDetail} />
-    ),
-
     following: (
       <FollowingRail
         enabled={needsDiscover && on('following') && !homeBundlePending}
@@ -446,8 +440,6 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
           ? covers(continueReading)
           : key === 'recent'
             ? covers(recent)
-            : key === 'weekly'
-              ? weeklyCovers
             : key === 'recommended'
               ? covers(youMightLike)
               : key === 'popular'

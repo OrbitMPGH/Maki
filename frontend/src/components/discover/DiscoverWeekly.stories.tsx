@@ -6,7 +6,7 @@ import { discoverPage, resetTabState } from '../../../.storybook/mocks/discover'
 import { LAST_WEEK, weeklyHandlers, weeklyIssue } from '../../../.storybook/mocks/discoverWeekly'
 import type { ShortlistIdsResponse } from '../../api/shortlist'
 import type { RecommendationItem } from '../../api/hooks'
-import { DiscoverWeeklySection, HomeWeeklySection } from './DiscoverWeekly'
+import { DiscoverWeeklySection } from './DiscoverWeekly'
 
 const five = weeklyIssue(5)
 const ownedId = five.picks[2].item.providerId
@@ -103,25 +103,5 @@ export const Restricted: Story = {
   parameters: { msw: discoverPage(...weeklyHandlers(weeklyIssue(0))) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Nothing left to show this week')).toBeVisible()
-  },
-}
-
-/** Home's row: equal posters with their reasons. */
-export const HomeRow: StoryObj<typeof HomeWeeklySection> = {
-  render: (args) => <HomeWeeklySection {...args} />,
-  parameters: { msw: discoverPage(saved([Number(five.picks[1].item.providerId)]), ...weeklyHandlers(five)) },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: 'Discover Weekly' })).toBeVisible()
-    await waitFor(() => expect(canvas.getAllByRole('article')).toHaveLength(5))
-  },
-}
-
-/** Home leaves the row out when the week has nothing to show. */
-export const HomeEmpty: StoryObj<typeof HomeWeeklySection> = {
-  render: (args) => <HomeWeeklySection {...args} />,
-  parameters: { msw: discoverPage(...weeklyHandlers(weeklyIssue(0, { state: 'NoMatches' }))) },
-  play: async ({ canvas }) => {
-    await new Promise((r) => setTimeout(r, 300))
-    await expect(canvas.queryByRole('heading', { name: 'Discover Weekly' })).toBeNull()
   },
 }
