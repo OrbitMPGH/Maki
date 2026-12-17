@@ -95,6 +95,25 @@ function DeferredStatsSection({
   return <Suspense fallback={<Skeleton h={260} radius="md" />}>{children}</Suspense>
 }
 
+const PICKER_SHOWN_KEY = 'maki.stats.reader-picker'
+
+function readPickerShown(): boolean {
+  try {
+    return localStorage.getItem(PICKER_SHOWN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writePickerShown(shown: boolean) {
+  try {
+    if (shown) localStorage.setItem(PICKER_SHOWN_KEY, '1')
+    else localStorage.removeItem(PICKER_SHOWN_KEY)
+  } catch {
+    // Storage can be unavailable; the picker then arrives without a held place, as before.
+  }
+}
+
 /**
  * The Stats page shell: who is being looked at, which window, and the Rewind launcher. Each
  * section fetches its own data; Library is the one that is not per-reader.
@@ -106,7 +125,15 @@ export default function StatsPage() {
 
   const { me } = useAuth()
   const isAdmin = me?.isAdmin ?? false
-  const { data: users } = useUsers(isAdmin)
+  const usersQuery = useUsers(isAdmin)
+  const users = usersQuery.data
+  const showPicker = isAdmin && !!users && users.length > 1
+  // Whether this browser last saw more than one reader, so the picker's place is held while the
+  // list loads instead of Play Rewind sliding over when it lands.
+  const [pickerLastTime] = useState(() => readPickerShown())
+  useEffect(() => {
+    if (users) writePickerShown(showPicker)
+  }, [users, showPicker])
   // undefined means "me", which is what every endpoint defaults to. Only an admin can set it, and
   // the server re-checks that. This picker is cosmetic like every other permission check here.
   const [viewUserId, setViewUserId] = useState<number | undefined>(undefined)
@@ -204,7 +231,10 @@ export default function StatsPage() {
         className="stats-page-header"
         actions={
           <>
-            {isAdmin && users && users.length > 1 && (
+            {isAdmin && pickerLastTime && usersQuery.isLoading && (
+              <Skeleton h={36} w={{ base: 120, xs: 180 }} radius="sm" aria-hidden />
+            )}
+            {showPicker && (
               <Select
                 data={users
                   .filter((u) => !u.pendingSetup)

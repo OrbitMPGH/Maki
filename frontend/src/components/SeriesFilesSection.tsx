@@ -16,7 +16,7 @@ import {
   IconX,
 } from '../lib/icons'
 import { notifications } from '../lib/toast'
-import { useSeriesFiles, useDeleteSeriesFiles } from '../api/hooks'
+import { useSeriesFiles, useSeriesFilesSummary, useDeleteSeriesFiles } from '../api/hooks'
 import { isOfflineUnavailable } from '../api/client'
 import { offersPermanentDelete, useRecycleBinDays } from '../api/recycleBin'
 import { PermanentDeleteFallback } from './PermanentDeleteFallback'
@@ -93,6 +93,8 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [confirmOpen, setConfirmOpen] = useState(false)
   const { data: fetchedFiles, isLoading, isFetching, refetch, error: filesError } = useSeriesFiles(seriesId)
+  // The tab's count, already in from the page: Select takes its place before the listing lands.
+  const { data: filesSummary } = useSeriesFilesSummary(seriesId)
   // Rows render in a deferred pass, like the chapter table's: a long folder took a second or two to
   // render, and the old tab stayed on screen until it had. The skeleton shows in the meantime. The
   // initial value is null, not undefined: React ignores an undefined one, so a cached listing would
@@ -181,7 +183,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
 
   // While the missing-files banner shows, its button is the one place Relink lives.
   const showRelink = !!files && files.length > 0 && !selectMode && canLink && !mostlyMissing
-  const showSelect = !!files && files.length > 0 && !selectMode
+  const showSelect = (files ? files.length > 0 : (filesSummary?.count ?? 0) > 0) && !selectMode
   const relinkTip = t`Rebuild chapter links from the folder, volumes first`
 
   return (
@@ -221,6 +223,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                   variant="default"
                   aria-label={t`Select`}
                   data-tip={t`Select`}
+                  disabled={!files}
                   onClick={() => setSelectMode(true)}
                 >
                   <IconListCheck size={16} />
@@ -254,6 +257,7 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                   size="xs"
                   variant="default"
                   leftSection={<IconListCheck size={16} />}
+                  disabled={!files}
                   onClick={() => setSelectMode(true)}
                 >
                   <Trans>Select</Trans>

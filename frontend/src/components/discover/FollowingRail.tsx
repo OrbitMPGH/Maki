@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Anchor, Button, Group, Modal } from '@mantine/core'
 import { IconBell, IconChevronRight, IconSettings } from '../../lib/icons'
@@ -24,6 +24,17 @@ import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
 import { TagChip } from '../ui/TagChip'
 import { useLabel } from '../../i18n-context'
+
+/** Whether this browser last saw the reader follow nobody, so a load does not hold a rail that then goes. */
+const FOLLOWS_NOBODY_KEY = 'maki.following.none'
+
+function followsNobody(): boolean {
+  try {
+    return localStorage.getItem(FOLLOWS_NOBODY_KEY) === '1'
+  } catch {
+    return false
+  }
+}
 
 export function creatorHref(c: CatalogueCredit) {
   return `/creator/${encodeURIComponent(c.name)}${c.role ? `?role=${c.role}` : ''}`
@@ -52,6 +63,17 @@ export function FollowingRail({
   const [managing, setManaging] = useState(false)
   const followedQuery = useFollowedCreators(enabled)
   const { data: followed } = followedQuery
+  const [nobodyLastTime] = useState(followsNobody)
+  const followsNone = followed ? (followed.creators?.length ?? 0) === 0 : undefined
+  useEffect(() => {
+    if (followsNone === undefined) return
+    try {
+      if (followsNone) localStorage.setItem(FOLLOWS_NOBODY_KEY, '1')
+      else localStorage.removeItem(FOLLOWS_NOBODY_KEY)
+    } catch {
+      // Storage can be unavailable; the rail then shows its skeleton while it loads, as before.
+    }
+  }, [followsNone])
   const creators = followed?.creators ?? []
   const request = enabled ? followingFeedRequest(creators, limit) : null
   const feed = useDiscoverFeed(request, true)
@@ -76,7 +98,8 @@ export function FollowingRail({
 
   return (
     <>
-      {listState(followedQuery) === 'pending' || (request && listState(feed) === 'pending') ? (
+      {listState(followedQuery) === 'pending' && nobodyLastTime ? null : listState(followedQuery) === 'pending' ||
+        (request && listState(feed) === 'pending') ? (
         <RailSkeleton title />
       ) : failed ? (
         <div>

@@ -961,7 +961,9 @@ function TermSearch({
           ) : (
             <div className="term-results-empty">
               {isLoading && kinds.includes('tag') ? (
-                <Loader size="xs" />
+                <span className="delayed-fallback" style={{ display: 'inline-flex' }}>
+                  <Loader size="xs" />
+                </span>
               ) : isError && kinds.includes('tag') && !kinds.includes('genre') ? (
                 t`Couldn't load tags`
               ) : noTags && !kinds.includes('genre') ? (
@@ -1352,7 +1354,11 @@ export function FilterMatchCount({
   const count = data?.count
 
   if (count == null) {
-    return isFetching ? <Loader size="xs" /> : null
+    return isFetching ? (
+      <span className="delayed-fallback" style={{ display: 'inline-flex' }}>
+        <Loader size="xs" />
+      </span>
+    ) : null
   }
   return (
     <Text size="sm" c="var(--ink-3)" style={{ opacity: isFetching ? 0.6 : 1 }}>

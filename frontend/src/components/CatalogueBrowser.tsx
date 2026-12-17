@@ -376,6 +376,7 @@ export function CatalogueBrowser({
           </Group>
 
           <CatalogueFilterBar
+            pending={!hydrated}
             slots={filterSlots}
             isCustomized={catalogue.isCustomized || appliedCount > 0}
             onReset={() => {

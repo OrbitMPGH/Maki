@@ -373,15 +373,19 @@ export default function HealthPage() {
     `/files?${query}`,
     tab === 'files',
     scanning ? 5000 : false,
+    true,
   )
   const operations = useHealthData<{ items: OperationGroupData[]; total: number }>(
     `/operations?page=${repairPage}`,
     tab === 'repairs',
     (data) => (data?.items.some((g) => RUNNING_STATES.includes(g.status)) ? 5000 : false),
+    true,
   )
   const history = useHealthData<{ items: HistoryEntry[]; total: number }>(
     `/history?page=${historyPage}`,
     tab === 'history',
+    false,
+    true,
   )
   useClampedPage(page, setPage, files.data?.total)
   useClampedPage(repairPage, setRepairPage, operations.data?.total)
@@ -627,12 +631,6 @@ export default function HealthPage() {
             </Panel>
           )
         })}
-      {partialScanError && (
-        <Note tone="warn" mb>
-          <Trans>Last partial scan: {partialScanError}</Trans>
-        </Note>
-      )}
-
       <Tabs
         value={tab}
         onChange={(value) => setParams({ tab: value ?? 'overview' })}
@@ -655,6 +653,12 @@ export default function HealthPage() {
             <Trans>History</Trans>
           </Tabs.Tab>
         </Tabs.List>
+        {/* Under the tabs, so the note arriving with the overview moves only the panel still filling in. */}
+        {partialScanError && (
+          <Note tone="warn" mb>
+            <Trans>Last partial scan: {partialScanError}</Trans>
+          </Note>
+        )}
 
         <Tabs.Panel value="overview">
           <Stack gap="xl">
@@ -911,7 +915,12 @@ export default function HealthPage() {
                 description={t`Run a scan to inventory the library.`}
               />
             ) : (
-              <Panel p={0} className="table-panel">
+              <Panel
+                p={0}
+                className="table-panel filter-results"
+                data-stale={files.isPlaceholderData || undefined}
+                aria-busy={files.isPlaceholderData || undefined}
+              >
                 <Table.ScrollContainer minWidth={880}>
                   {/* Fixed, so the archive path takes what the other columns leave and loses its middle. */}
                   <Table highlightOnHover className="panel-table" layout="fixed">
@@ -1046,7 +1055,11 @@ export default function HealthPage() {
         </Tabs.Panel>
 
         <Tabs.Panel value="repairs">
-          <Stack>
+          <Stack
+            className="filter-results"
+            data-stale={operations.isPlaceholderData || undefined}
+            aria-busy={operations.isPlaceholderData || undefined}
+          >
             {operations.data?.items.map((group) => (
               <OperationGroup key={group.key} group={group} onReview={setOperationId} />
             ))}
@@ -1066,7 +1079,15 @@ export default function HealthPage() {
         <Tabs.Panel value="history">
           <Stack>
             {history.isLoading && <TableSkeleton columns={2} />}
-            {!!history.data?.items.length && <HistoryTimeline entries={history.data.items} />}
+            {!!history.data?.items.length && (
+              <div
+                className="filter-results"
+                data-stale={history.isPlaceholderData || undefined}
+                aria-busy={history.isPlaceholderData || undefined}
+              >
+                <HistoryTimeline entries={history.data.items} />
+              </div>
+            )}
             {history.data?.items.length === 0 && (
               <EmptyState compact framed mood="asleep" title={t`Nothing in the history yet`} />
             )}

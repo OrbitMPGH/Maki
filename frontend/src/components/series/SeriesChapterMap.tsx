@@ -103,8 +103,12 @@ export function SeriesChapterMap({
   const navigate = useNavigate()
   const phone = useMediaQuery('(max-width: 40em)') ?? false
   const chaptersQuery = useChapters(seriesId, open)
-  const chapters = chaptersQuery.data
-  const { data: progressRows } = useSeriesReadProgress(seriesId, open)
+  const progressQuery = useSeriesReadProgress(seriesId, open)
+  const { data: progressRows } = progressQuery
+  // Cells are coloured by read state, so the map waits for it rather than painting every chapter
+  // unread first and the Read figure as 0.
+  const progressPending = listState(progressQuery) === 'pending'
+  const chapters = progressPending ? undefined : chaptersQuery.data
 
   const chapterCells = useMemo<MapCell[]>(() => {
     if (!chapters) return []
@@ -415,7 +419,7 @@ export function SeriesChapterMap({
             pulseKey={pulseKey + jumpPulse}
             focusKey={focusKey}
           />
-        ) : listState(chaptersQuery) === 'pending' ? (
+        ) : listState(chaptersQuery) === 'pending' || progressPending ? (
           <div className="cmap-loading" aria-hidden />
         ) : (
           <ListError

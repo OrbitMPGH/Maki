@@ -14,7 +14,7 @@ import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { CoverCardMenu } from './CoverCardMenu'
 import { useCardProgress } from '../../lib/cardProgress'
-import { useImageReveal } from '../../lib/useImageReveal'
+import { imageLoadedBefore, useImageReveal } from '../../lib/useImageReveal'
 
 /** What a library entry offers while the server is out of reach. */
 export type OfflineAvailability = 'saved' | 'unavailable'
@@ -66,7 +66,8 @@ export const CoverCard = memo(function CoverCard({
   const renderLabel = useLabel()
   const { t } = useLingui()
   const progressMode = useCardProgress()
-  const coverReveal = useImageReveal(series.coverUrl, eager)
+  const coverSeen = imageLoadedBefore(series.coverUrl)
+  const coverReveal = useImageReveal(series.coverUrl, eager || coverSeen)
   const download = seriesDownloadStateVisual(series)
   const status = seriesStatusVisual(series.status)
   const statusLabel = renderLabel(status.label)
@@ -183,9 +184,9 @@ export const CoverCard = memo(function CoverCard({
             srcSet={coverSrcSet(series.coverUrl)}
             sizes={COVER_CARD_SIZES}
             alt=""
-            loading={eager ? 'eager' : 'lazy'}
+            loading={eager || coverSeen ? 'eager' : 'lazy'}
             fetchPriority={eager ? 'high' : undefined}
-            decoding="async"
+            decoding={coverSeen ? 'sync' : 'async'}
           />
         ) : (
           <div className="cover-placeholder" aria-hidden>{series.displayTitle}</div>

@@ -104,12 +104,25 @@ export default function PageConversionWizardPage() {
           retrying={statusFetching}
         />
       ) : !draft || !status ? (
-        <Panel p="md">
-          <Stack gap="sm">
-            <Skeleton height={28} width="40%" />
-            <Skeleton height={220} />
-          </Stack>
-        </Panel>
+        // The switch card and the save bar, as the page opens with conversion off; switched on, the
+        // plan only adds below them.
+        <Stack gap="md" aria-hidden>
+          <Panel p="md" mih={78}>
+            <Group justify="space-between" wrap="nowrap" align="flex-start">
+              <Stack gap={10}>
+                <Skeleton h={14} w={120} />
+                <Skeleton h={12} w={420} maw="100%" />
+              </Stack>
+              <Skeleton h={24} w={46} radius="xl" />
+            </Group>
+          </Panel>
+          <Panel p="md" mih={62}>
+            <Group justify="space-between" wrap="nowrap">
+              <Skeleton h={12} w={320} maw="100%" />
+              <Skeleton h={30} w={74} radius="sm" />
+            </Group>
+          </Panel>
+        </Stack>
       ) : (
         <Plan
           value={draft}

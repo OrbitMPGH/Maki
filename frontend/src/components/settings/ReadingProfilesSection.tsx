@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Button, Group, Input, MultiSelect, SegmentedControl, Select, Stack, Switch, TextInput, VisuallyHidden } from '@mantine/core'
+import { Button, Collapse, Group, Input, MultiSelect, SegmentedControl, Select, Stack, Switch, TextInput, VisuallyHidden } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { IconPlus, IconTrash } from '../../lib/icons'
 import {
@@ -148,7 +148,7 @@ export function ReadingProfilesSection() {
       }
       panelProps={{ p: 0 }}
     >
-      {creating && (
+      <Collapse expanded={creating} keepMounted={false}>
         <SettingsRowsBlock>
           <ProfileEditor
             key="new"
@@ -168,10 +168,11 @@ export function ReadingProfilesSection() {
             }
           />
         </SettingsRowsBlock>
-      )}
+      </Collapse>
 
       <div id="setting-adaptive-scrolling" {...mark}>
-        <SettingsRowsState query={rowsQuery} errorTitle={t`Couldn't load your reader profiles`}>
+        {/* Default and the three profiles a new install starts with. */}
+        <SettingsRowsState query={rowsQuery} errorTitle={t`Couldn't load your reader profiles`} rows={4}>
           <SettingsRows>
             <DefaultRow />
             {(profiles ?? []).map((profile) => (

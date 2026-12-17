@@ -749,7 +749,7 @@ export default function ScrobblePage() {
       <div className="scrobble-connections" role="group" aria-label={t`Connections`}>
         {data
           ? data.connections.map((c) => <ConnectionChip key={c.service} connection={c} />)
-          : Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={28} w={110} radius="xl" aria-hidden />)}
+          : Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={58} radius="md" aria-hidden />)}
       </div>
 
       <Stack gap="xl" mt="xl">
@@ -761,7 +761,7 @@ export default function ScrobblePage() {
             count={data && data.unmatched.length > 0 ? data.unmatched.length : undefined}
           />
           {!data ? (
-            <Skeleton h={72} aria-hidden />
+            <Skeleton h={90} aria-hidden />
           ) : data.unmatched.length > 0 ? (
             <Stack gap="sm">
               {data.unmatched.map((u) => (
@@ -776,7 +776,7 @@ export default function ScrobblePage() {
         <Stack gap="sm">
           <SectionHeader icon={IconHistory} title={t`Recent syncs`} action={data ? syncTimes : undefined} />
           {!data ? (
-            <TableSkeleton columns={3} rows={4} />
+            <TableSkeleton columns={3} rows={8} rowHeight={55} />
           ) : data.recent.length > 0 ? (
             <Panel p={0} className="table-panel scrobble-recent-panel">
               <Table.ScrollContainer minWidth={600}>

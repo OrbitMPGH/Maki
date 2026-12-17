@@ -39,6 +39,7 @@ import { OfflineBanner } from '../OfflineBanner'
 import { SeriesChapterMap } from './SeriesChapterMap'
 import { useChapterMapOpen } from './heroViews'
 import { reduceMotion } from '../../lib/a11yPrefs'
+import { fadeInImage } from '../../lib/useImageReveal'
 
 /** Where the back link points for a series nobody navigated to: a bookmark, or a pasted link. */
 const LIBRARY_FALLBACK = { to: '/library', label: msg`Library` }
@@ -264,6 +265,10 @@ export function SeriesHero({
     const [pulse, setPulse] = useState(0)
     const [entering, setEntering] = useState(false)
     const chipRef = useRef<HTMLButtonElement>(null)
+    // Fetched when a pointer or focus reaches the chip, so the map usually opens on its cells
+    // rather than on a placeholder that resizes the panel a second time.
+    const [mapIntent, setMapIntent] = useState(false)
+    useChapters(series.id, mapIntent)
     useEffect(() => {
         if (!entering) return
         const timer = window.setTimeout(() => setEntering(false), 520)
@@ -314,6 +319,7 @@ export function SeriesHero({
                     <Group align="flex-end" gap={32} wrap="nowrap" className="series-hero-row">
                         {series.coverUrl && (
                             <img
+                                {...fadeInImage}
                                 className="series-hero-poster"
                                 src={series.coverUrl}
                                 alt={series.displayTitle}
@@ -448,6 +454,8 @@ export function SeriesHero({
                                     aria-label={t`Chapter map`}
                                     aria-expanded={mapShown}
                                     aria-controls={mapRegionId}
+                                    onPointerEnter={() => setMapIntent(true)}
+                                    onFocus={() => setMapIntent(true)}
                                     onClick={() => toggleMap(!mapShown)}
                                 >
                                     {mapShown ? (

@@ -48,6 +48,22 @@ interface PageShape {
   aspect: number
 }
 
+type PageSize = readonly [number, number]
+
+/** The median shape of the pages shown, from the manifest's sizes; null when it sent none. */
+function shapeOfSizes(sizes: readonly (PageSize | null)[] | null | undefined, first: number, count: number): PageShape | null {
+  if (!sizes) return null
+  const widths: number[] = []
+  const aspects: number[] = []
+  for (let index = first; index < first + count; index++) {
+    const size = sizes[index]
+    if (!size || size[0] <= 0 || size[1] <= 0) continue
+    widths.push(size[0])
+    aspects.push(size[1] / size[0])
+  }
+  return widths.length > 0 ? { width: median(widths), aspect: median(aspects) } : null
+}
+
 const ENHANCE_MAX_PAGES = 32
 /** Share of the engine's budget spent on the pages ahead; the rest keeps the pages just read. */
 const ENHANCE_AHEAD_SHARE = 0.75
@@ -167,6 +183,8 @@ interface StripPageProps {
   useHeld: boolean
   /** The share of this page, from its bottom, left out: set on the strip's last page only, else 0. */
   cut: number
+  /** The page's [width, height] from the manifest, which holds its box before the image arrives. */
+  size: PageSize | null
 }
 
 /**
@@ -191,6 +209,7 @@ const StripPage = memo(function StripPage({
   onSettled,
   useHeld,
   cut,
+  size,
 }: StripPageProps) {
   const { t } = useLingui()
   const image = useRef<HTMLImageElement | null>(null)
@@ -270,7 +289,9 @@ const StripPage = memo(function StripPage({
           ...(fit === 'original' && scale !== 100 && !shaped ? { zoom: scale / 100 } : undefined),
           ...(tone ? { filter: tone } : undefined),
           ...(failed ? { display: 'none' } : undefined),
-          ...((parked || !loaded) && measured ? { aspectRatio: `${measured.w} / ${measured.h}` } : undefined),
+          ...((parked || !loaded) && (measured ?? size)
+            ? { aspectRatio: measured ? `${measured.w} / ${measured.h}` : `${size![0]} / ${size![1]}` }
+            : undefined),
         }}
         // A window around the current page rather than the whole prefix: resuming at page 300
         // of a webtoon strip would otherwise fetch and decode 300 pages at once. Only the
@@ -370,6 +391,7 @@ export default memo(function ContinuousView({
   onRailSeek,
   lastCut = 0,
   zoom = 1,
+  sizes = null,
 }: {
   /** The pages shown: the chapter's from `first` on, past any credit pages left out. */
   urls: string[]
@@ -431,6 +453,8 @@ export default memo(function ContinuousView({
   lastCut?: number
   /** The reader's pinch zoom, drawn as a scale from the strip's top-left corner (useStripZoom). */
   zoom?: number
+  /** Each chapter page's [width, height] from the manifest, null where unknown; absent on an older manifest. */
+  sizes?: readonly (PageSize | null)[] | null
 }) {
   // Inside, pages count from the first one shown.
   const page = chapterPage - first
@@ -524,7 +548,10 @@ export default memo(function ContinuousView({
     aspects: [],
     seen: new Set(),
   })
-  const [shape, setShape] = useState<PageShape | null>(null)
+  const [measuredShape, setShape] = useState<PageShape | null>(null)
+  // With the manifest's sizes every page's box is exact before anything loads, so loads never move it.
+  const knownShape = useMemo(() => shapeOfSizes(sizes, first, urls.length), [sizes, first, urls.length])
+  const shape = knownShape ?? measuredShape
   const pageWidthRef = useRef(onPageWidth)
   pageWidthRef.current = onPageWidth
   // 1:1 and Fit height draw at the series' page width, so a chapter at another resolution matches the rest.
@@ -1037,6 +1064,7 @@ export default memo(function ContinuousView({
             onSettled={onPageSettled}
             useHeld={openedAtStart}
             cut={index === urls.length - 1 ? lastCut : 0}
+            size={sizes?.[first + index] ?? null}
           />
         ))}
         <div ref={sentinel} style={{ height: 1 }} />

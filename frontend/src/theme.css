@@ -2890,10 +2890,10 @@ img[data-fade] {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
   content-visibility: auto;
-  /* Poster height at the 150px item every surface but Discover uses (2/3 ratio) plus the gutters.
-     `auto` keeps the real measurement once a rail has been on screen; this is only the first
-     guess, so Discover's wider steps cost nothing more than a slightly stale one. */
-  contain-intrinsic-size: auto 251px;
+  /* Poster height at the 150px item every surface but Discover uses (2/3 ratio); the padding comes
+     on top of it. `auto` keeps the real measurement once a rail has been on screen; this is only the
+     first guess, so Discover's wider steps cost nothing more than a slightly stale one. */
+  contain-intrinsic-size: auto 225px;
 }
 .discover-rail-item {
   flex: 0 0 auto;
@@ -3383,6 +3383,10 @@ img[data-fade] {
   border-top: 1px solid var(--line-soft);
   border-radius: 0 0 var(--radius-overlay) var(--radius-overlay);
   background: color-mix(in srgb, var(--surface) 70%, var(--app-bg));
+}
+/* The first guess at the rail's height, as the page's rails make: a 132px card's poster. */
+.continue-tray .discover-rail {
+  contain-intrinsic-size: auto 198px;
 }
 .continue-tray .section-header {
   min-height: 22px;
@@ -6253,17 +6257,17 @@ button.tag-chip.site-chip:hover {
   visibility: hidden;
   transform: translateY(-8px);
   transition:
-    opacity 160ms ease,
-    transform 160ms ease,
-    visibility 0s linear 160ms;
+    opacity var(--dur-base) var(--ease),
+    transform var(--dur-base) var(--ease),
+    visibility 0s linear var(--dur-base);
 }
 .discover-bar[data-shown] {
   opacity: 1;
   visibility: visible;
   transform: none;
   transition:
-    opacity 160ms ease,
-    transform 160ms ease;
+    opacity var(--dur-base) var(--ease),
+    transform var(--dur-base) var(--ease);
 }
 :root[data-reduce-motion] .discover-bar,
 :root[data-reduce-motion] .discover-bar[data-shown] {
@@ -8551,6 +8555,115 @@ a.empty-shelf-slot:hover .empty-shelf-cover {
     margin-inline-end: 14px;
     border-radius: var(--radius-cover);
     box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.8);
+  }
+}
+
+/* --- Series cells, thumbs and cover panels ------------------------------------ */
+/* Here rather than in a route stylesheet: pages all over the app use them, and before that
+   stylesheet loaded a thumb drew at its natural size. */
+/* A table row's series (Activity, Scrobble, Health): the cover beside the title, the chapter, release or
+   file under it. */
+.series-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 220px;
+}
+.series-cell-link {
+  display: flex;
+  flex-shrink: 0;
+}
+/* The small cover for rows, lists and tables (components/ui/Thumb.tsx). Without a cover it is the
+   brand tile, the same one lib/coverFallback.ts swaps in for a broken URL. */
+.thumb {
+  --thumb-w: 36px;
+  --thumb-r: var(--radius-control);
+  display: inline-block;
+  position: relative;
+  flex-shrink: 0;
+  width: var(--thumb-w);
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  vertical-align: middle;
+  border-radius: var(--thumb-r);
+  background: linear-gradient(
+    163deg,
+    color-mix(in srgb, var(--brand) 30%, var(--app-bg)),
+    color-mix(in srgb, var(--brand) 10%, var(--app-bg))
+  );
+}
+.thumb[data-size='sm'] {
+  --thumb-w: 28px;
+  --thumb-r: var(--mantine-radius-xs);
+}
+.thumb[data-size='lg'] {
+  --thumb-w: 56px;
+  --thumb-r: var(--radius-thumb);
+}
+.thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity var(--dur-base) var(--ease);
+}
+.thumb::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--cover-rim);
+  pointer-events: none;
+}
+/* A panel led by its series' cover: a volume release on Activity > Upgrades, a Scrobble review. */
+.cover-panel {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-md);
+}
+.cover-panel-body {
+  flex: 1;
+  min-width: 0;
+}
+.series-cell-text {
+  min-width: 0;
+}
+/* Titles that lead a card, next to the large thumbnail, sit one step up from a table row. */
+.cover-panel {
+  --series-title-size: var(--type-body);
+}
+.series-title {
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--ink-hi);
+  font-size: var(--series-title-size, var(--type-meta));
+  font-weight: var(--fw-semibold);
+  line-height: 1.3;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.series-title[data-lines='1'] {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+a.series-title:hover,
+button.series-title:hover {
+  color: var(--brand-fg);
+}
+@media (max-width: 47.9375em) {
+  .series-cell {
+    min-width: 0;
+    gap: 8px;
+  }
+  .series-cell .thumb {
+    --thumb-w: 28px;
+    --thumb-r: var(--mantine-radius-xs);
   }
 }
 

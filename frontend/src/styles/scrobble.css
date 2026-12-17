@@ -111,17 +111,10 @@
 }
 
 @media (max-width: 47.9375em) {
-  .scrobble-table thead th {
-    width: auto;
-  }
   /* The scroll container's inner wrapper carries the `minWidth` prop, not the
      table, so the table itself cannot relax it. */
-  .mantine-TableScrollContainer-scrollContainerInner:has(> .scrobble-table),
   .mantine-TableScrollContainer-scrollContainerInner:has(> .scrobble-recent-table) {
     min-width: 0;
-  }
-  .scrobble-review-input {
-    width: 100%;
   }
   /* Two columns left the title a word wide ("Solo / Leveling"). Each sync becomes a block instead:
      the series on its own line, the result under it. */

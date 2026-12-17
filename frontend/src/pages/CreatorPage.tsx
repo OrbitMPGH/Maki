@@ -283,7 +283,12 @@ export default function CreatorPage() {
                 )
               })}
             </span>
-          ) : undefined
+          ) : (
+            // An unseen chip keeps the roles' line, so the figures below do not drop when they land.
+            <span className="creator-header-meta" aria-hidden style={{ visibility: 'hidden' }}>
+              <TagChip size="sm">{'\u00a0'}</TagChip>
+            </span>
+          )
         }
         actions={
           data ? (

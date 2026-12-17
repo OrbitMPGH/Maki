@@ -1,5 +1,5 @@
 import '../styles/settings.css'
-import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { SETTINGS_TARGET_EVENT } from '../components/settings/SettingsDrill'
 import { Link, useSearchParams } from 'react-router-dom'
 import { msg } from '@lingui/core/macro'
@@ -15,7 +15,6 @@ import {
   SETTINGS_TABS,
   settingsPath,
   type SettingsEntry,
-  type SettingsTabKey,
 } from './settings/registry'
 import { NewSettingsContext, SettingsFocusContext, useNewSettingIds } from './settings/newSettings'
 import { IconArrowRight } from '../lib/icons'
@@ -29,28 +28,28 @@ import { SettingsIndex, SettingsJump } from '../components/settings/SettingsInde
 import { onPageScroll, pageScroller } from '../lib/pageScroll'
 import { scrollBehavior } from '../lib/scrollBehavior'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
-import { retryableLazy } from '../lib/retryableLazy'
+import { TAB_CHUNKS, useWarmSettingsTabs } from './settings/tabChunks'
 import AccountTabSection from './settings/tabs/AccountTabSection'
 
-const TAB_SECTIONS: Record<SettingsTabKey, ComponentType<{ id: string }>> = {
-  account: AccountTabSection,
-  preferences: retryableLazy(() => import('./settings/tabs/PreferencesTabSection')),
-  reading: retryableLazy(() => import('./settings/tabs/ReadingTabSection')),
-  library: retryableLazy(() => import('./settings/tabs/LibraryTabSection')),
-  downloads: retryableLazy(() => import('./settings/tabs/DownloadsTabSection')),
-  integrations: retryableLazy(() => import('./settings/tabs/IntegrationsTabSection')),
-  users: retryableLazy(() => import('./settings/tabs/UsersTabSection')),
-  system: retryableLazy(() => import('./settings/tabs/SystemTabSection')),
-}
-
 const SettingsEntrySection = memo(function SettingsEntrySection({ entry }: { entry: SettingsEntry }) {
-  const TabSection = TAB_SECTIONS[entry.tab]
-  if (entry.tab === 'account') {
-    return <TabSection id={entry.id} />
+  const renderLabel = useLabel()
+  const chunk = TAB_CHUNKS[entry.tab]
+  if (!chunk) {
+    return <AccountTabSection id={entry.id} />
   }
+  // A cold tab still shows each card's heading above a card-shaped block, not a bare bar.
   return (
-    <Suspense fallback={<Skeleton h={140} radius="md" />}>
-      <TabSection id={entry.id} />
+    <Suspense
+      fallback={
+        <section className="settings-section" aria-busy="true">
+          <div className="settings-section-head">
+            <h2 className="settings-section-title">{renderLabel(entry.title)}</h2>
+          </div>
+          <Skeleton h={140} radius="md" />
+        </section>
+      }
+    >
+      <chunk.Section id={entry.id} />
     </Suspense>
   )
 })
@@ -312,6 +311,7 @@ export default function SettingsPage() {
   }, [target, awaitingTarget, activeTab, setSearchParams, visible])
 
   const tabSwitched = useTabSwitched(activeTab)
+  useWarmSettingsTabs()
 
   return (
     <SurfaceFrame pageStyle="operational" className="settings-surface">

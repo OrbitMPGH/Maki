@@ -12,6 +12,7 @@ import { smallCoverUrl } from '../../lib/coverSrcSet'
 import { useLabel } from '../../i18n-context'
 import { IconBrandMark } from '../../components/IconBrandMark'
 import { TagChip, TagChips } from '../../components/ui/TagChip'
+import { fadeInImage } from '../../lib/useImageReveal'
 
 /** Staggered fade-up wrapper used by every slide; collapses to instant cuts under reduced motion. */
 function Reveal({ children, delay = 0 }: { children: ReactNode; delay?: number }) {
@@ -90,7 +91,7 @@ function Poster({ url, delay = 0 }: { url: string | null; delay?: number }) {
   if (!url) return null
   return (
     <Reveal delay={delay}>
-      <img className="rewind-poster" src={url} alt="" />
+      <img {...fadeInImage} className="rewind-poster" src={url} alt="" />
     </Reveal>
   )
 }
@@ -103,7 +104,7 @@ function CoverFan({ urls, muted }: { urls: (string | null)[]; muted?: boolean })
   const shown = [...new Set(urls.filter((u): u is string => !!u))].slice(0, 5)
   if (shown.length === 0) return null
   if (shown.length === 1) {
-    return <img className="rewind-poster" data-muted={muted || undefined} src={shown[0]} alt="" />
+    return <img {...fadeInImage} className="rewind-poster" data-muted={muted || undefined} src={shown[0]} alt="" />
   }
   const mid = (shown.length - 1) / 2
   // Fewer cards fan wider, or two of them overlap into what reads as one book.
@@ -128,7 +129,7 @@ function CoverFan({ urls, muted }: { urls: (string | null)[]; muted?: boolean })
 }
 
 function Thumb({ url }: { url: string | null }) {
-  return url ? <img className="rewind-thumb" src={smallCoverUrl(url)} alt="" loading="lazy" decoding="async" /> : <span className="rewind-thumb" />
+  return url ? <img {...fadeInImage} className="rewind-thumb" src={smallCoverUrl(url)} alt="" loading="lazy" decoding="async" /> : <span className="rewind-thumb" />
 }
 
 /** Every distinct cover in the period, most-read first, for the opening wall. */

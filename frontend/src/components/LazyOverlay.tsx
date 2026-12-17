@@ -21,9 +21,11 @@ export class LazyBoundary extends Component<{ children: ReactNode; onError: () =
 }
 
 /**
- * Mounts a lazily loaded overlay on its first open and keeps it mounted, so its close transition
- * runs. `children` gets `committed`, false on the overlay's first commit: a Mantine modal that
- * mounts already open skips its enter transition, so the caller holds it closed until then.
+ * Mounts an overlay on its first open and keeps it mounted, so its close transition runs. Also for
+ * an overlay that is not lazy but should not sit mounted while closed. `children` gets `committed`,
+ * false on the overlay's first commit: a Mantine modal or menu that mounts already open skips its
+ * enter transition, so the caller holds it closed until then. Passing `onExited` to the overlay's
+ * exit callback (`onExitTransitionEnd`) unmounts it again once it has closed.
  * If the overlay fails to load, a toast says so, `onFailed` runs (reset the lazy, close) and the next
  * open tries again.
  */
@@ -33,13 +35,19 @@ export function LazyOverlay({
   children,
 }: {
   open: boolean
-  onFailed: () => void
-  children: (committed: boolean) => ReactNode
+  onFailed?: () => void
+  children: (committed: boolean, onExited: () => void) => ReactNode
 }) {
   const [wanted, setWanted] = useState(false)
   const [committed, setCommitted] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [exited, setExited] = useState(false)
   if (!open && failed) setFailed(false)
+  if (open && exited) setExited(false)
+  if (!open && exited && wanted) {
+    setWanted(false)
+    setCommitted(false)
+  }
   if (open && !wanted && !failed) setWanted(true)
   if (!wanted) return null
   return (
@@ -52,11 +60,11 @@ export function LazyOverlay({
           color: 'var(--danger)',
           message: now`This part of Maki didn't load. Check the connection and open it again.`,
         })
-        onFailed()
+        onFailed?.()
       }}
     >
       <Suspense fallback={null}>
-        {children(committed)}
+        {children(committed, () => setExited(true))}
         <Committed onCommit={setCommitted} />
       </Suspense>
     </LazyBoundary>
@@ -64,6 +72,11 @@ export function LazyOverlay({
 }
 
 function Committed({ onCommit }: { onCommit: (committed: boolean) => void }) {
-  useEffect(() => onCommit(true), [onCommit])
+  // In a task of its own: Mantine's Portal mounts its children from a layout effect, and an update
+  // made in this commit's effects lands in that same render, so the overlay would still mount open.
+  useEffect(() => {
+    const id = setTimeout(() => onCommit(true), 0)
+    return () => clearTimeout(id)
+  }, [onCommit])
   return null
 }

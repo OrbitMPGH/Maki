@@ -701,6 +701,7 @@ export function NamingSection() {
           label={t`Series folder format`}
           value={folderFormat}
           example={preview.data?.seriesFolder}
+          examplePending={preview.isLoading}
           error={folderError}
           onChange={setFolderDraft}
           onCommit={saveFormats}
@@ -709,6 +710,7 @@ export function NamingSection() {
           label={t`Chapter file format`}
           value={chapterFormat}
           example={preview.data?.chapterFile}
+          examplePending={preview.isLoading}
           error={chapterError}
           onChange={setChapterDraft}
           onCommit={saveFormats}

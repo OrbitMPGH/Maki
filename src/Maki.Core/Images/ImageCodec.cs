@@ -187,6 +187,45 @@ public static class ImageCodec
     }
 
     /// <summary>
+    /// The size a browser lays a page out at (EXIF orientation applied), read from the start of the file
+    /// without libvips, so a whole chapter's pages can be sized cheaply. Null when the bytes given do not
+    /// reach the size, or the format keeps its orientation past them (a WebP with EXIF).
+    /// </summary>
+    public static (int Width, int Height)? TryUprightSize(ReadOnlySpan<byte> prefix)
+    {
+        try
+        {
+            if (JpegXl.HasSignature(prefix))
+            {
+                var (jw, jh, _) = JpegXl.ReadHeader(prefix);
+                return jw > 0 && jh > 0 ? (jw, jh) : null;
+            }
+
+            if (TryFastHeaderShape(prefix, out var width, out var height, out _, out var rotated))
+            {
+                return rotated ? (height, width) : (width, height);
+            }
+
+            if (TryBmp(prefix, out var bmp))
+            {
+                return (bmp.Width, bmp.Height);
+            }
+
+            if (Download.ImageValidator.SniffMediaType(prefix) == "image/avif")
+            {
+                using var stream = new MemoryStream(prefix.ToArray(), writable: false);
+                var info = AvifGrid.Inspect(stream);
+                return info.Width > 0 && info.Height > 0 ? (info.Width, info.Height) : null;
+            }
+        }
+        catch (Exception e) when (e is JpegXlException or DllNotFoundException or EndOfStreamException or InvalidDataException or ArgumentException)
+        {
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Upright width, height and bands from the header, swapping width and height when EXIF orientation
     /// turns the page 90 or 270 degrees, or null when no permitted loader reads it.
     /// </summary>

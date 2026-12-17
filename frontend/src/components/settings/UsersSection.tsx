@@ -1,5 +1,7 @@
 import '../../styles/settings.css'
 import { type FormEvent, type ReactNode, useMemo, useState } from 'react'
+import { LazyOverlay } from '../LazyOverlay'
+import { useKeptValue } from '../../lib/useKeptValue'
 import {
   ActionIcon,
   Button,
@@ -192,6 +194,7 @@ export function UsersSection() {
   const phase = listState(usersQuery)
   const { me, singleUser } = useAuth()
   const [editing, setEditing] = useState<UserSummary | 'new' | null>(null)
+  const shownEditing = useKeptValue(editing)
   const [deleting, setDeleting] = useState<UserSummary | null>(null)
   const remove = useDeleteUser()
   const deletingName = deleting ? deleting.displayName?.trim() || deleting.userName : ''
@@ -342,7 +345,18 @@ export function UsersSection() {
         </Table.ScrollContainer>
       )}
 
-      {editing && <UserModal target={editing} onClose={() => setEditing(null)} />}
+      <LazyOverlay open={editing != null}>
+        {(committed, onExited) =>
+          shownEditing && (
+            <UserModal
+              target={shownEditing}
+              opened={committed && editing != null}
+              onExited={onExited}
+              onClose={() => setEditing(null)}
+            />
+          )
+        }
+      </LazyOverlay>
 
       <ConfirmDialog
         opened={deleting !== null}
@@ -363,7 +377,17 @@ export function UsersSection() {
   )
 }
 
-function UserModal({ target, onClose }: { target: UserSummary | 'new'; onClose: () => void }) {
+function UserModal({
+  target,
+  opened,
+  onExited,
+  onClose,
+}: {
+  target: UserSummary | 'new'
+  opened: boolean
+  onExited: () => void
+  onClose: () => void
+}) {
   const { t } = useLinguiMacro()
   const renderLabel = useLabel()
   const grantable = useGrantablePermissions()
@@ -441,7 +465,8 @@ function UserModal({ target, onClose }: { target: UserSummary | 'new'; onClose: 
 
   return (
     <Modal
-      opened
+      opened={opened}
+      onExitTransitionEnd={onExited}
       onClose={onClose}
       closeOnEscape={!confirming}
       closeOnClickOutside={!confirming}

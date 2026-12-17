@@ -316,7 +316,12 @@ export default function NotificationsPage() {
             description={olderMayMatch ? t`Older ones may match. Load more to look further back.` : undefined}
           />
         ) : (
-          <Panel className="notifications-feed" p={0}>
+          <Panel
+            className="notifications-feed filter-results"
+            p={0}
+            data-stale={inbox.isPlaceholderData || undefined}
+            aria-busy={inbox.isPlaceholderData || undefined}
+          >
             <Stack ref={feedRef} gap={0}>
               {groups.map((group) => (
                 <section
@@ -377,12 +382,12 @@ export default function NotificationsPage() {
 function FeedSkeleton() {
   return (
     <Panel className="notifications-feed" p={0} aria-hidden>
-      <Box px="md" pt="md" pb={4}>
+      <Box px="md" pt="md" pb={10}>
         <Skeleton h={10} w={72} />
       </Box>
       {[64, 48, 72, 56, 44, 60].map((width, i) => (
-        <Group key={i} className="inbox-record" gap="sm" wrap="nowrap" align="flex-start" px="md" py="sm">
-          <Skeleton w={34} h={49} radius="xs" mt={2} style={{ flexShrink: 0 }} />
+        <Group key={i} className="inbox-record" gap="sm" wrap="nowrap" align="flex-start" px="md" py="sm" mih={87}>
+          <Skeleton w={36} h={54} radius="xs" mt={2} style={{ flexShrink: 0 }} />
           <Stack gap={7} style={{ flex: 1 }} pt={3}>
             <Skeleton h={12} w={width * 5} maw="80%" />
             <Skeleton h={10} w={(width - 12) * 5} maw="70%" />

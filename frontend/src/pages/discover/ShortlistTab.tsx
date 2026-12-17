@@ -377,12 +377,11 @@ function ShortlistRow({
 
           {item && !inLibrary && (
             <Menu withinPortal position="bottom-end" width={220}
-              transitionProps={{
-                onExited: () => {
-                  if (!editAfterMenu.current) return
-                  editAfterMenu.current = false
-                  startEdit()
-                },
+              // Not transitionProps.onExited: a transitionProps object replaces the house transition.
+              onExitTransitionEnd={() => {
+                if (!editAfterMenu.current) return
+                editAfterMenu.current = false
+                startEdit()
               }}
             >
               <Menu.Target>
@@ -489,9 +488,10 @@ function EmptyShortlist() {
   )
 }
 
+/** Waits out a fast load like the list-state skeletons, so an empty shortlist does not flash three tall cards. */
 function ShortlistSkeleton() {
   return (
-    <Stack gap="sm" aria-hidden inert>
+    <Stack gap="sm" className="delayed-fallback" aria-hidden inert>
       {[0, 1, 2].map((i) => (
         <Panel key={i} p="md">
           <Group wrap="nowrap" align="flex-start" gap="md">

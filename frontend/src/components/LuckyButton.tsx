@@ -5,6 +5,7 @@ import type { MantineSize } from '@mantine/core'
 import { IconDice5 } from '../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { pickRandom, prefersReducedMotion, useDiceTumble } from '../lib/lucky'
+import { fadeInImage } from '../lib/useImageReveal'
 
 export interface LuckyCandidate {
   key: string
@@ -115,7 +116,7 @@ export function LuckyButton({
     <Popover.Dropdown className="lucky-roll" p="xs">
       <div className="lucky-roll-cover">
         {face?.coverUrl ? (
-          <img src={face.coverUrl} alt="" decoding="async" />
+          <img {...fadeInImage} src={face.coverUrl} alt="" decoding="async" />
         ) : face ? (
           <div className="cover-placeholder" aria-hidden />
         ) : null}

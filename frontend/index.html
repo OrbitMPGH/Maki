@@ -28,9 +28,56 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <!-- External rather than inline: the CSP's script-src is 'self'. Runs before first paint. -->
     <script src="/theme-init.js"></script>
+    <!-- The mark shown while the bundle loads. It waits 400 ms, so a fast or repeat visit never
+         sees it; main.tsx fades it out once the app has rendered. -->
+    <style>
+      #boot-shell {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 12px;
+        pointer-events: none;
+        color: #efe6e9;
+        font: 700 20px/1 'Bricolage Grotesque Variable', system-ui, sans-serif;
+        opacity: 0;
+        animation: boot-shell-in 0.24s ease 0.4s forwards;
+        transition: opacity 0.18s ease;
+      }
+      html[data-theme='light'] #boot-shell {
+        color: #1a1a1a;
+      }
+      #boot-shell[data-done] {
+        animation: none;
+        opacity: 0;
+      }
+      html.boot-reveal #root {
+        animation: boot-shell-in 0.18s ease;
+      }
+      html[data-reduce-motion] #boot-shell {
+        animation-duration: 1ms;
+        transition: none;
+      }
+      html[data-reduce-motion].boot-reveal #root {
+        animation: none;
+      }
+      @keyframes boot-shell-in {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="boot-shell" aria-hidden="true">
+      <img src="/favicon.svg" width="72" height="72" alt="" />
+      <span>Maki</span>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

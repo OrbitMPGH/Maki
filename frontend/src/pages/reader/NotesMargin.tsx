@@ -564,7 +564,9 @@ export default function NotesMargin({
     return () => resize.disconnect()
   })
 
-  if (workspace.notes.data === undefined) {
+  // The strip's add chip needs no notes, so it is up as soon as the pages have a place, not after the list.
+  const stripWhilePending = !notesFailed && roomy && geometry.kind !== 'paged'
+  if (workspace.notes.data === undefined && !stripWhilePending) {
     // Pending stays empty: the margin has no fixed shape to hold. A failure says so where the tabs sit.
     if (!notesFailed) return null
     return (

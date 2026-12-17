@@ -3,6 +3,7 @@ import { SettingsGroupTitle } from './SettingsGroupTitle'
 import {
   ActionIcon,
   Button,
+  Collapse,
   Group,
   MultiSelect,
   NumberInput,
@@ -163,7 +164,7 @@ export function UpgradeProfilesSection() {
       }
       panelProps={{ p: 0 }}
     >
-      {creating && (
+      <Collapse expanded={creating} keepMounted={false}>
         <SettingsRowsBlock>
           <ProfileEditor
             key="new"
@@ -182,7 +183,7 @@ export function UpgradeProfilesSection() {
             }
           />
         </SettingsRowsBlock>
-      )}
+      </Collapse>
 
       <SettingsRowsState query={profilesQuery} errorTitle={t`Couldn't load quality profiles`}>
         <SettingsRows>
@@ -712,7 +713,7 @@ export function QualityFormatsSection() {
       panelProps={{ p: 0 }}
     >
 
-      {creating && (
+      <Collapse expanded={creating} keepMounted={false}>
         <SettingsRowsBlock>
           <FormatEditor
             key="new"
@@ -730,7 +731,7 @@ export function QualityFormatsSection() {
             }
           />
         </SettingsRowsBlock>
-      )}
+      </Collapse>
 
       <SettingsRowsState query={formatsQuery} errorTitle={t`Couldn't load quality formats`}>
         <SettingsRows>

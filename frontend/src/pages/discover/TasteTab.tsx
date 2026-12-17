@@ -148,9 +148,12 @@ export function TasteTab() {
       })),
     )
 
-  if (insightsLoading && behaviourLoading && profileLoading) {
+  // The headline takes its themes from insights and falls back to the profile's tags, so painting
+  // before both have answered shows one set of tags and then another.
+  if (insightsLoading || profileLoading) {
     return <TasteSkeleton />
   }
+  const switching = insightsQuery.isPlaceholderData || profileQuery.isPlaceholderData
 
   if (profileQuery.isError && !profile) {
     if (isOfflineUnavailable(profileQuery.error)) return <EmptyState compact framed title={t`Not available offline`} />
@@ -205,7 +208,12 @@ export function TasteTab() {
   const groupsNote = insights?.unavailable ?? insights?.groupsUnavailable
 
   return (
-    <Stack gap="md" className="discover-tab-body taste-tab">
+    <Stack
+      gap="md"
+      className="discover-tab-body taste-tab filter-results"
+      data-stale={switching || undefined}
+      aria-busy={switching || undefined}
+    >
       <TastePortrait
         view={view}
         onView={setView}

@@ -711,3 +711,20 @@ body.column-resizing * {
     overflow: visible;
   }
 }
+
+/* The confidence badge under "Next chapter" follows the Upcoming timeline's two levels. */
+.release-announced {
+  color: var(--info);
+}
+
+@media (max-width: 47.9375em) {
+  .scrobble-table thead th {
+    width: auto;
+  }
+  .mantine-TableScrollContainer-scrollContainerInner:has(> .scrobble-table) {
+    min-width: 0;
+  }
+  .scrobble-review-input {
+    width: 100%;
+  }
+}

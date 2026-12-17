@@ -17,6 +17,8 @@ import { t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { ActionIcon, Button, Drawer, Group, Popover, Text, Tooltip, VisuallyHidden } from '@mantine/core'
 import { DelayedLoader } from '../ui/DelayedLoader'
+import { LazyOverlay } from '../LazyOverlay'
+import { useKeptValue } from '../../lib/useKeptValue'
 import { useMediaQuery } from '@mantine/hooks'
 import { notifications } from '../../lib/toast'
 import {
@@ -1494,6 +1496,9 @@ function LayoutFrame({
   const settingsRef = useRef<HTMLButtonElement>(null)
   const titleId = useId()
   const visible = sectionVisible(section)
+  // Kept through the popover's exit transition: the parent clears both on close.
+  const shownAnchor = useKeptValue(anchor)
+  const shownSettings = useKeptValue(settings ?? null)
   const covers = useCovers(section.key, rail, railLimit, visible ? undefined : preview)
 
   const openAt = (clientX: number, clientY: number) => {
@@ -1630,14 +1635,15 @@ function LayoutFrame({
         </div>
       )}
 
-      {anchor && (
+      <LazyOverlay open={anchor != null}>{(committed, onExited) => shownAnchor && (
         <Popover
-          opened
+          opened={committed && anchor != null}
+          onExitTransitionEnd={onExited}
           onChange={(opened) => {
             if (!opened) onClose()
           }}
           closeOnEscape={false}
-          position={anchor.w != null ? 'bottom-end' : 'bottom-start'}
+          position={shownAnchor.w != null ? 'bottom-end' : 'bottom-start'}
           offset={6}
           width={320}
           shadow="md"
@@ -1648,7 +1654,7 @@ function LayoutFrame({
           <Popover.Target>
             <span
               className="layout-frame-anchor"
-              style={{ left: Math.max(0, anchor.x), top: anchor.y, width: anchor.w, height: anchor.h }}
+              style={{ left: Math.max(0, shownAnchor.x), top: shownAnchor.y, width: shownAnchor.w, height: shownAnchor.h }}
             />
           </Popover.Target>
           <Popover.Dropdown
@@ -1675,10 +1681,10 @@ function LayoutFrame({
                 <IconX size={16} />
               </ActionIcon>
             </div>
-            {settings}
+            {shownSettings}
           </Popover.Dropdown>
         </Popover>
-      )}
+      )}</LazyOverlay>
     </section>
   )
 }

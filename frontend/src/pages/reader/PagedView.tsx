@@ -187,6 +187,7 @@ function PagedPage({
   standby,
   onReady,
   revealOnReady,
+  size,
 }: {
   src: string
   alt: string
@@ -202,6 +203,8 @@ function PagedPage({
   standby: boolean
   onReady: (src: string) => void
   revealOnReady: boolean
+  /** The page's [width, height] from the manifest, which the loading outline takes. */
+  size: readonly [number, number] | null
 }) {
   const [state, setState] = useState<PageState>('loading')
   const [attempt, setAttempt] = useState(0)
@@ -253,6 +256,8 @@ function PagedPage({
     return () => cancelAnimationFrame(frame)
   }, [loading])
   const showSkeleton = loading && skeletonArmed
+  // A wide page split or turned is shown in another shape than its own, so its outline stays typical.
+  const outline = size && !(size[0] > size[1] && (shaping.part !== 'whole' || shaping.rotate !== 0)) ? size : null
 
   const ready = state === 'ready' && image !== null
   const natural = ready ? { width: image.naturalWidth, height: image.naturalHeight } : null
@@ -267,7 +272,12 @@ function PagedPage({
   return (
     <>
       {showSkeleton && !standby && (
-        <div className="reader-page-skeleton" aria-hidden />
+        <div
+          className="reader-page-skeleton"
+          data-sized={outline ? true : undefined}
+          style={outline ? ({ '--reader-page-ratio': outline[0] / outline[1] } as React.CSSProperties) : undefined}
+          aria-hidden
+        />
       )}
       {state === 'failed' && !standby && (
         <Stack align="center" gap="xs" onClick={(event) => event.stopPropagation()}>
@@ -358,6 +368,7 @@ export default function PagedView({
   server = null,
   preload,
   onStretched,
+  sizes = null,
 }: {
   urls: string[]
   spread: Spread
@@ -389,6 +400,8 @@ export default function PagedView({
   preload?: number[]
   /** The pages `auto` enhances: shown at 1.2x their size or more (measured on screen or matched to a measured size), or soft. */
   onStretched?: StretchedReport
+  /** Each page's [width, height] from the manifest, null where unknown; absent on an older manifest. */
+  sizes?: readonly (readonly [number, number] | null)[] | null
 }) {
   const { t } = useLingui()
   const root = useRef<HTMLDivElement>(null)
@@ -694,6 +707,7 @@ export default function PagedView({
             standby={standby}
             onReady={onReady}
             revealOnReady={!standby && initialReveal}
+            size={sizes?.[page] ?? null}
           />
         )
       })}

@@ -37,6 +37,8 @@ import NotesMargin from './NotesMargin'
 import { RatingCheckpointPrompt } from '../../components/series/RatingCheckpointPrompt'
 import { useDismissRatingCheckpoint, useRatingCheckpoint, useSetProvisionalRating } from '../../api/hooks'
 import { useRatingFormat } from '../../api/ratings'
+import { useChapterNotes } from '../../api/notes'
+import { useSeriesOutlook } from '../../api/releases'
 import { notifications } from '../../lib/toast'
 import { t as now } from '@lingui/core/macro'
 import ShortcutSheet from './ShortcutSheet'
@@ -49,7 +51,7 @@ import PagedView from './PagedView'
 import PageStrip from './PageStrip'
 import ReaderToolbar from './ReaderToolbar'
 import { OVERLAY_Z } from './overlayZ'
-import { peekWebtoonGuess, probeWebtoon } from './pageShape'
+import { peekWebtoonGuess, probeWebtoon, webtoonFromSizes } from './pageShape'
 import { BACKGROUNDS, enhanceFor, toneFilter, useReaderPrefs, type ReaderPrefs } from './prefs'
 import { effectiveEnhanceMethod } from './enhanceMethods'
 import { usePageUrls, usePreload, useWarmChapter } from './usePageUrls'
@@ -130,8 +132,13 @@ const MAX_STRIP_HISTORY = 64
  * Whether the chapter at `urls` reads as a webtoon, once known; undefined while the probe runs.
  * False whenever detection does not apply, so nothing waits on it.
  */
-function useWebtoonGuess(urls: string[], active: boolean, from: number): boolean | undefined {
-  const cached = active && urls.length > 0 ? peekWebtoonGuess(urls, from) : undefined
+function useWebtoonGuess(
+  urls: string[],
+  active: boolean,
+  from: number,
+  sizes: ReaderManifest['pageSizes'],
+): boolean | undefined {
+  const cached = active && urls.length > 0 ? (webtoonFromSizes(sizes, from) ?? peekWebtoonGuess(urls, from)) : undefined
   const [guess, setGuess] = useState<{ urls: string[]; webtoon: boolean } | null>(null)
   useEffect(() => {
     if (!active || urls.length === 0 || cached !== undefined) return
@@ -318,7 +325,7 @@ export default function ReaderPage() {
   const shownUrls = useMemo(() => (first === 0 && last === urls.length - 1 ? urls : urls.slice(first, last + 1)), [urls, first, last])
 
   const autoWanted = prefs.autoWebtoon && prefs.mode !== 'vertical' && !picked?.mode && pageCount > 0
-  const webtoon = useWebtoonGuess(urls, autoWanted, manifest?.resumePage ?? 0)
+  const webtoon = useWebtoonGuess(urls, autoWanted, manifest?.resumePage ?? 0, manifest?.pageSizes)
   const autoVertical = autoWanted && webtoon === true
   const mode = autoVertical ? 'vertical' : prefs.mode
   // Only the strip can end part way down a page; the paged layouts show the last page whole.
@@ -571,6 +578,11 @@ export default function ReaderPage() {
       (mode === 'vertical'
         ? page >= last + 1 - WARM_NEXT_WITHIN
         : spreadIndex >= spreads.length - WARM_NEXT_WITHIN))
+  // What the end screen adds below its centred heading, loaded while the last pages are up so it opens
+  // whole instead of growing and re-centring when they land: the chapter's notes (a chapter with none
+  // needs no list) and, with no next chapter, when the next one is likely.
+  useChapterNotes(manifest?.chapterId ?? 0, nearEnd && (manifest?.noteCount ?? 0) > 0)
+  useSeriesOutlook(manifest?.seriesId ?? 0, nearEnd && manifest != null && manifest.nextChapterId == null)
   useWarmChapter(
     manifest?.nextChapterId ?? null,
     resumedFor === manifest?.chapterId && nearEnd && prefs.preload > 0,
@@ -1767,6 +1779,7 @@ export default function ReaderPage() {
               onRailSeek={clearStripStep}
               lastCut={lastCut}
               zoom={zoom}
+              sizes={manifest.pageSizes}
             />
           ) : (
             <PagedView
@@ -1793,6 +1806,7 @@ export default function ReaderPage() {
               server={server}
               preload={preloadPages}
               onStretched={onStretched}
+              sizes={manifest.pageSizes}
             />
           )}
         </div>

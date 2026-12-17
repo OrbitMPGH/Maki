@@ -6,6 +6,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import type { HomeReadingItem } from '../../api/hooks'
 import { warmReaderCredits } from '../../api/reader'
 import { reduceMotion } from '../../lib/a11yPrefs'
+import { fadeInImage } from '../../lib/useImageReveal'
 import { useCoverTint } from '../../lib/coverTint'
 import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
 import { HeroBackdrop } from '../series/HeroBackdrop'
@@ -261,6 +262,7 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
           )}
           {posterLayer.shown ? (
             <img
+              {...fadeInImage}
               key={posterLayer.shown}
               src={posterLayer.shown}
               alt=""

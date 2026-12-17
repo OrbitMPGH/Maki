@@ -467,6 +467,8 @@ export function useTasteInsights(view: TasteView, refreshNonce = 0, enabled = tr
     enabled,
     staleTime: 30 * 60 * 1000,
     retry: false,
+    // Switching between the read and shelf views keeps the last answer up while the other loads.
+    placeholderData: keepPreviousData,
   })
 }
 
@@ -657,6 +659,7 @@ export function useTasteProfile(view: TasteView, refreshNonce = 0, enabled = tru
     enabled,
     staleTime: 30 * 60 * 1000,
     retry: false,
+    placeholderData: keepPreviousData,
   })
 }
 

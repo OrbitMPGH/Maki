@@ -89,6 +89,8 @@ export function SecuritySection() {
       <SecurityCardShell
         id="security"
         title={<Trans>Sign-in policy</Trans>}
+        description={<Trans>Changes take effect after Maki restarts.</Trans>}
+        bodyHeight={121}
         query={query}
         errorTitle={t`Couldn't load the sign-in policy`}
       />
@@ -161,24 +163,29 @@ export function SecuritySection() {
 function SecurityCardShell({
   id,
   title,
+  description,
+  bodyHeight = 36,
   query,
   errorTitle,
 }: {
   id: string
   title: ReactNode
+  description?: ReactNode
+  /** The loaded card's inner height, so the card does not grow when its record arrives. */
+  bodyHeight?: number
   query: ListQuery
   errorTitle: string
 }) {
   const { t } = useLingui()
   const phase = listState(query)
   return (
-    <SettingsSection id={id} title={title}>
+    <SettingsSection id={id} title={title} description={description}>
       {phase === 'error' ? (
         <ListError title={errorTitle} error={query.error} onRetry={query.refetch} />
       ) : phase === 'offline' ? (
         <EmptyState compact title={t`Not available offline`} />
       ) : (
-        <Skeleton height={36} radius="md" className="delayed-fallback" />
+        <Skeleton height={bodyHeight} radius="md" className="delayed-fallback" />
       )}
     </SettingsSection>
   )
@@ -203,6 +210,7 @@ export function SignInPageSection() {
       <SecurityCardShell
         id="signin-page"
         title={<Trans>Sign-in page</Trans>}
+        bodyHeight={26}
         query={query}
         errorTitle={t`Couldn't load the sign-in page settings`}
       />
@@ -260,6 +268,8 @@ export function NetworkSection() {
       <SecurityCardShell
         id="network"
         title={<Trans>Network</Trans>}
+        description={<Trans>Changes take effect after Maki restarts.</Trans>}
+        bodyHeight={185}
         query={query}
         errorTitle={t`Couldn't load the network settings`}
       />
@@ -436,6 +446,8 @@ export function OidcSection() {
       <SecurityCardShell
         id="oidc"
         title={<Trans>Single sign-on</Trans>}
+        description={<Trans>Changes take effect after Maki restarts.</Trans>}
+        bodyHeight={26}
         query={query}
         errorTitle={t`Couldn't load the single sign-on settings`}
       />

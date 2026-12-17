@@ -38,7 +38,24 @@ export function useImageReveal(
     }
   }, [src, skip, elRef])
 
-  return { ref, onLoad: revealImage, onError: revealImage } as const
+  return { ref, onLoad: rememberImage, onError: revealImage } as const
+}
+
+const loaded = new Set<string>()
+
+/**
+ * Whether an image from `useImageReveal` has already loaded this session. A card that comes back
+ * (a library filter widening again) can then load and decode it at once instead of painting a
+ * blank frame while a lazy, async image catches up.
+ */
+export function imageLoadedBefore(src: string | null | undefined): boolean {
+  return src != null && loaded.has(src)
+}
+
+function rememberImage(e: SyntheticEvent<HTMLImageElement>) {
+  const src = e.currentTarget.getAttribute('src')
+  if (src) loaded.add(src)
+  revealImage(e)
 }
 
 function revealImage(e: SyntheticEvent<HTMLImageElement>) {

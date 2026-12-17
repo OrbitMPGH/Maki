@@ -183,6 +183,13 @@ public sealed class ReaderArchiveHandles(TimeProvider? time = null)
     public Task<List<PageEntry>?> PageEntriesAsync(string path, CancellationToken ct) =>
         WithArchiveAsync(path, CbzReader.PageEntries, ct);
 
+    /// <summary>
+    /// Runs <paramref name="read"/> over the file's parsed archive under its lock, so page requests that
+    /// need the archive wait meanwhile. Null when the file is not a readable zip.
+    /// </summary>
+    public Task<T?> ReadArchiveAsync<T>(string path, Func<ZipArchive, T?> read, CancellationToken ct)
+        where T : class => WithArchiveAsync(path, read, ct);
+
     public void Invalidate(string path) => _handles.TryRemove(path, out _);
 
     private async Task<T?> WithArchiveAsync<T>(string path, Func<ZipArchive, T?> read, CancellationToken ct)
