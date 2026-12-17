@@ -5,7 +5,7 @@
    whatever is open. Motion is opacity and height; page tiles and cells may lift, covers never do. */
 
 /* One focus ring for every control in them. */
-:where(.m-chip, .range-pill, .stepper button, .you-btn, .home-pill, .pg, .pg-gate, .run-c, .cpop button, .hero-pages-seg):focus-visible {
+:where(.m-chip, .range-pill, .stepper button, .you-btn, .home-pill, .pg, .pg-gate, .run-c, .cpop button, .hero-pages-seg, .lpe-btn, .lpe-nav, .lpe-page-open):focus-visible {
   outline: 2px solid var(--brand-fg);
   outline-offset: 2px;
 }
@@ -137,6 +137,13 @@
   height: 24px;
   min-width: 0;
 }
+.dstrip-actions,
+.hhead-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
 .dstrip-title,
 .hhead-l {
   display: inline-flex;
@@ -174,6 +181,10 @@
 .lp-row {
   position: relative;
   min-width: 0;
+}
+.lp-row[data-enlarged] {
+  visibility: hidden;
+  pointer-events: none;
 }
 .lp-tiles {
   --pg-veil: var(--hero-scrim, var(--app-bg));
@@ -360,6 +371,9 @@
 .lp-clip {
   overflow: hidden;
 }
+.lp-flow {
+  position: relative;
+}
 .lp-slice {
   position: relative;
 }
@@ -444,6 +458,315 @@
   from {
     opacity: 0;
     translate: 0 6px;
+  }
+}
+
+/* --- Enlarged Last pages overlay ------------------------------------------------------------------ */
+.lpe-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  overflow: clip;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 14px 0 18px;
+  overscroll-behavior: contain;
+}
+.lpe-backdrop[data-state='closing'] {
+  pointer-events: none;
+}
+.lpe-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(6, 7, 11, 0.68);
+  pointer-events: none;
+}
+.lpe-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: min(calc(100vw - 32px), 760px);
+  max-width: calc(100vw - 24px);
+  min-height: 40px;
+  padding: 5px 6px 5px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--radius-surface);
+  background: rgba(13, 14, 18, 0.92);
+  /* Fixed light ink: the bar stays dark over the darkened app on every theme. */
+  color: #f1f3f5;
+  box-shadow: 0 16px 36px -14px rgba(0, 0, 0, 0.8);
+}
+.lpe-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+}
+.lpe-title svg {
+  flex: none;
+  color: var(--brand-fg-on-art, var(--brand-fg));
+}
+.lpe-where {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lpe-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.lpe-btn {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--radius-control);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1f3f5;
+  font-family: inherit;
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+.lpe-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+.lpe-btn-read {
+  border-color: transparent;
+  background: var(--brand);
+  color: var(--brand-on);
+}
+.lpe-btn-read:hover {
+  background: var(--brand-hover);
+  border-color: transparent;
+}
+.lpe-btn-close {
+  width: 30px;
+  padding: 0;
+}
+.lpe-stage {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  transform-origin: center center;
+  will-change: transform, clip-path;
+}
+.lpe-stage-paged {
+  --lpe-h: min(calc(100dvh - 102px), 940px);
+  width: 100%;
+  flex: 1 1 auto;
+}
+.lpe-track {
+  --fade-l: 0px;
+  --fade-r: 0px;
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: clamp(20px, 5vw, 64px);
+  scrollbar-width: none;
+  padding: 8px clamp(20px, 5vw, 64px) 14px;
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
+}
+.lpe-track::-webkit-scrollbar {
+  display: none;
+}
+.lpe-track[data-animating] {
+  overflow: visible;
+  mask-image: none;
+}
+.lpe-track:focus {
+  outline: none;
+}
+.lpe-track[data-more-l] {
+  --fade-l: 48px;
+}
+.lpe-track[data-more-r] {
+  --fade-r: 48px;
+}
+.lpe-track-inner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: max-content;
+  margin-inline: auto;
+}
+.lpe-page {
+  --ratio: 0.67;
+  --page-h: min(var(--lpe-h), calc((100vw - 48px) / var(--ratio)));
+  position: relative;
+  flex: none;
+  height: var(--page-h);
+  width: calc(var(--page-h) * var(--ratio));
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: var(--radius-surface);
+  background: var(--surface-sunken);
+  box-shadow: 0 22px 48px -18px rgba(0, 0, 0, 0.92);
+}
+.lpe-page[data-here] {
+  border-color: transparent;
+  box-shadow:
+    0 0 0 2px var(--brand),
+    0 22px 48px -18px rgba(0, 0, 0, 0.92);
+}
+.lpe-thumb {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.lpe-page[data-loaded] .lpe-thumb {
+  display: none;
+}
+.lpe-img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+}
+.lpe-page[data-loaded] .lpe-img {
+  opacity: 1;
+}
+.lpe-page .pg-n {
+  bottom: 8px;
+  left: 8px;
+  padding: 2px 7px;
+  font-size: 0.75rem;
+}
+.lpe-page[data-here] .pg-n {
+  background: var(--brand);
+  color: var(--brand-on);
+}
+.lpe-page-open {
+  position: absolute;
+  z-index: 1;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  background: rgba(13, 13, 13, 0.88);
+  color: #e9ecef;
+  text-decoration: none;
+  opacity: 0.72;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+.lpe-page:hover .lpe-page-open,
+.lpe-page-open:focus-visible {
+  opacity: 1;
+}
+.lpe-page-open:hover {
+  background: var(--brand);
+  border-color: transparent;
+  color: var(--brand-on);
+}
+.lpe-nav {
+  all: unset;
+  box-sizing: border-box;
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  translate: 0 -50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(13, 14, 18, 0.86);
+  color: #f1f3f5;
+  box-shadow: 0 8px 20px -6px rgba(0, 0, 0, 0.75);
+  cursor: pointer;
+  animation: lpe-nav-in 180ms ease 140ms backwards;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+@keyframes lpe-nav-in {
+  from {
+    opacity: 0;
+  }
+}
+.lpe-nav:hover {
+  background: rgba(26, 28, 36, 0.96);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+.lpe-nav-l {
+  left: 16px;
+}
+.lpe-nav-r {
+  right: 16px;
+}
+.lpe-stage-strip {
+  width: min(calc(100vw - 32px), 760px);
+  height: calc(100dvh - 88px);
+}
+.lpe-win {
+  --fade-t: 0px;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.32) transparent;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: var(--radius-surface);
+  background: #fff;
+  box-shadow: 0 22px 48px -18px rgba(0, 0, 0, 0.92);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-t), #000 100%);
+}
+.lpe-win:focus {
+  outline: none;
+}
+.lpe-win[data-more-t] {
+  --fade-t: 32px;
+}
+@media (hover: none) {
+  .lpe-nav {
+    display: none;
+  }
+  .lpe-page-open {
+    width: 36px;
+    height: 36px;
+    opacity: 1;
   }
 }
 
@@ -1221,8 +1544,10 @@ button.run-c {
   }
   .dstrip .m-chip.quiet {
     height: 44px;
-    margin-right: -8px;
     border-color: transparent;
+  }
+  .dstrip-actions {
+    margin-right: -8px;
   }
   .you-btn {
     height: 44px;
@@ -1267,6 +1592,53 @@ button.run-c {
     --win-w: 100%;
     --win-h: 300px;
   }
+  .lpe-backdrop {
+    gap: 10px;
+    padding: 10px 0 12px;
+  }
+  .lpe-bar {
+    gap: 8px;
+    padding: 5px 6px 5px 10px;
+  }
+  .lpe-btn {
+    height: 34px;
+    padding: 0 9px;
+  }
+  .lpe-btn-close {
+    width: 34px;
+    padding: 0;
+  }
+  .lpe-nav {
+    display: none;
+  }
+  .lpe-stage-paged {
+    --lpe-h: calc(100dvh - 96px);
+  }
+  .lpe-track {
+    padding: 6px 16px 10px;
+    scroll-padding-inline: 16px;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .lpe-track::-webkit-scrollbar {
+    display: none;
+  }
+  .lpe-track[data-more-l],
+  .lpe-track[data-more-r] {
+    --fade-l: 0px;
+    --fade-r: 0px;
+  }
+  .lpe-track-inner {
+    gap: 12px;
+  }
+  .lpe-page {
+    --page-h: min(var(--lpe-h), calc((100vw - 48px) / var(--ratio)));
+    scroll-snap-align: center;
+  }
+  .lpe-stage-strip {
+    width: calc(100vw - 16px);
+    height: calc(100dvh - 84px);
+  }
 }
 
 /* Reduced motion: nothing lifts or scales, and the height and entrance animations go too. */
@@ -1278,5 +1650,9 @@ button.run-c {
 }
 :root[data-reduce-motion] :is(.pg, .lp-win, .cmap-row, .run-c) {
   animation: none;
+}
+:root[data-reduce-motion] :is(.lpe-nav) {
+  animation: none;
+  transition: none;
 }
 

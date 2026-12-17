@@ -2638,6 +2638,14 @@ msgstr "{outcomeLine}. {resolutionNote}"
 msgid "{owned} owned, {read} read"
 msgstr "{owned} owned, {read} read"
 
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "{pageChapter} · p. {pageNumber}"
+msgstr "{pageChapter} · p. {pageNumber}"
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "{pageChapter}, page {pageNumber}"
+msgstr "{pageChapter}, page {pageNumber}"
+
 #: src/components/series/FileQualityBadge.tsx
 #: src/components/series/UpgradeNowResultModal.tsx
 #: src/pages/HealthPage.tsx
@@ -8085,6 +8093,7 @@ msgstr "Client secret"
 #: src/components/RenameSeriesModal.tsx
 #: src/components/ScanlationGroupsModal.tsx
 #: src/components/series/ChapterMap.tsx
+#: src/components/series/LastPagesEnlarged.tsx
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/components/series/SeriesReviews.tsx
 #: src/components/series/UpgradeNowResultModal.tsx
@@ -10859,6 +10868,14 @@ msgstr "Enhancing pages for readers"
 #: src/api/ratings.ts
 msgid "Enjoyment"
 msgstr "Enjoyment"
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Enlarge"
+msgstr "Enlarge"
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Enlarge last pages"
+msgstr "Enlarge last pages"
 
 #: src/components/settings/CreditGroupsModal.tsx
 msgid "Enlarge the image"
@@ -14058,9 +14075,14 @@ msgid "Last page"
 msgstr "Last page"
 
 #: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/LastPagesEnlarged.tsx
 #: src/components/series/SeriesLastPages.tsx
 msgid "Last pages"
 msgstr "Last pages"
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Last pages of {chapter}"
+msgstr "Last pages of {chapter}"
 
 #: src/pages/HealthPage.tsx
 msgid "Last partial scan: {partialScanError}"
@@ -18526,6 +18548,10 @@ msgstr "Open {chapter} where you stopped"
 msgid "Open {label}"
 msgstr "Open {label}"
 
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Open {pageChapter} at page {pageNumber}"
+msgstr "Open {pageChapter} at page {pageNumber}"
+
 #: src/pages/RequestsPage.tsx
 msgid "Open {title}"
 msgstr "Open {title}"
@@ -18566,6 +18592,10 @@ msgstr "Open file problems"
 #: src/pages/MetadataGatePage.tsx
 msgid "Open health"
 msgstr "Open health"
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Open in reader"
+msgstr "Open in reader"
 
 #: src/components/import/MihonSummary.tsx
 #: src/pages/ActivityPage.tsx
@@ -18858,6 +18888,7 @@ msgstr "Own settings"
 msgid "p. {herePage}"
 msgstr "p. {herePage}"
 
+#: src/components/series/LastPagesEnlarged.tsx
 #: src/components/series/LastPagesStrip.tsx
 msgid "p. {pageNumber}"
 msgstr "p. {pageNumber}"
@@ -22910,6 +22941,14 @@ msgstr "Scroll for next chapter"
 #: src/components/ui/Rail.tsx
 msgid "Scroll forward"
 msgstr "Scroll forward"
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Scroll left"
+msgstr "Scroll left"
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Scroll right"
+msgstr "Scroll right"
 
 #: src/pages/reader/ReaderToolbar.tsx
 msgid "Scroll slower"

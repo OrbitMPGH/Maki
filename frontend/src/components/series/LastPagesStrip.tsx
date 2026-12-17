@@ -1,4 +1,4 @@
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
+import { type CSSProperties, type Ref, useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { IconEyeOff } from '../../lib/icons'
@@ -21,6 +21,10 @@ export function LastPageTiles({
   rating,
   scroll,
   seriesId,
+  revealed: controlledRevealed,
+  onReveal,
+  enlarged,
+  originRef,
 }: {
   data: LastPagesDto
   /** The series' content rating when it is mature (see `isMatureRating`), else null. */
@@ -28,13 +32,30 @@ export function LastPageTiles({
   /** Home and the phone: a scroll-snapped row with fades on the side that has more. */
   scroll: boolean
   seriesId: number
+  /** Optional controlled reveal state so a parent header can hide Enlarge while blurred. */
+  revealed?: boolean
+  onReveal?: () => void
+  /** Hides the inline strip while the enlarged overlay holds it. */
+  enlarged?: boolean
+  /** Ref to the tiles row for animating the enlarged overlay from its box. */
+  originRef?: Ref<HTMLDivElement>
 }) {
   const { t } = useLingui()
   const mature = rating !== null
-  const [revealed, setRevealed] = useState<number | null>(null)
-  const hidden = mature && revealed !== seriesId
-  const rowRef = useRef<HTMLDivElement>(null)
+  const [localRevealed, setLocalRevealed] = useState<number | null>(null)
+  const revealed = controlledRevealed ?? localRevealed === seriesId
+  const hidden = mature && !revealed
+  const rowRef = useRef<HTMLDivElement | null>(null)
   const firstTile = useRef<HTMLAnchorElement>(null)
+
+  const setRowNode = useCallback(
+    (node: HTMLDivElement | null) => {
+      rowRef.current = node
+      if (typeof originRef === 'function') originRef(node)
+      else if (originRef) originRef.current = node
+    },
+    [originRef],
+  )
 
   const fades = useCallback(() => {
     const row = rowRef.current
@@ -52,8 +73,8 @@ export function LastPageTiles({
   }, [fades, data])
 
   return (
-    <div className="lp-row" data-mature={hidden || undefined}>
-      <div ref={rowRef} className="lp-tiles" data-scroll={scroll || undefined} onScroll={scroll ? fades : undefined}>
+    <div className="lp-row" data-mature={hidden || undefined} data-enlarged={enlarged || undefined}>
+      <div ref={setRowNode} className="lp-tiles" data-scroll={scroll || undefined} onScroll={scroll ? fades : undefined}>
         {data.pages.map((p, i) => {
           const sameChapter = p.chapterId === data.chapterId
           const chapter = serverChapterLabel(p.chapterLabel, false)
@@ -82,7 +103,8 @@ export function LastPageTiles({
         <PagesGate
           rating={rating}
           onShow={() => {
-            setRevealed(seriesId)
+            if (onReveal) onReveal()
+            else setLocalRevealed(seriesId)
             requestAnimationFrame(() => firstTile.current?.focus())
           }}
         />

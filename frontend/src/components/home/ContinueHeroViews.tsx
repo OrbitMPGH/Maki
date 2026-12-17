@@ -20,6 +20,7 @@ import {
   useBoxWidth,
 } from '../series/ChapterMap'
 import { CELL_STATES, CELL_WORDS } from '../series/SeriesChapterMap'
+import { EnlargeLastPagesChip, LastPagesEnlarged, useLastPagesSurface } from '../series/LastPagesEnlarged'
 import { LastPageTiles } from '../series/LastPagesStrip'
 import { LastPagesWindow } from '../series/LastPagesWindow'
 import { chapterShare, type HomeHeroPanel, isMatureRating, useHomeHeroPanel } from '../series/heroViews'
@@ -138,6 +139,8 @@ export function HomeHeroPills({ views }: { views: HomeHeroViews }) {
 /** The space between the copy and the five-week grid where the chosen panel opens. */
 export function HomeHeroStage({ views }: { views: HomeHeroViews }) {
   const { item, panel, closing } = views
+  const rating = views.mature ? (item.contentRating ?? null) : null
+  const surface = useLastPagesSurface(item.seriesId, rating)
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return
     event.preventDefault()
@@ -162,20 +165,41 @@ export function HomeHeroStage({ views }: { views: HomeHeroViews }) {
                   <PagesWhere data={views.pages} />
                 </span>
               </span>
-              <CloseChip onClose={() => views.close()} />
+              <div className="hhead-actions">
+                {surface.revealed && (
+                  <EnlargeLastPagesChip buttonRef={surface.enlargeBtnRef} onClick={surface.openEnlarged} />
+                )}
+                <CloseChip onClose={() => views.close()} />
+              </div>
             </div>
             {views.pages.strip ? (
               <LastPagesWindow
                 data={views.pages}
-                rating={views.mature ? (item.contentRating ?? null) : null}
+                rating={rating}
                 seriesId={item.seriesId}
+                revealed={surface.revealed}
+                onReveal={surface.reveal}
+                enlarged={surface.enlarged}
+                originRef={surface.originRef}
               />
             ) : (
               <LastPageTiles
                 data={views.pages}
-                rating={views.mature ? (item.contentRating ?? null) : null}
+                rating={rating}
                 scroll
                 seriesId={item.seriesId}
+                revealed={surface.revealed}
+                onReveal={surface.reveal}
+                enlarged={surface.enlarged}
+                originRef={surface.originRef}
+              />
+            )}
+            {surface.enlarged && !closing && (
+              <LastPagesEnlarged
+                data={views.pages}
+                next={null}
+                originRef={surface.originRef}
+                onClose={surface.closeEnlarged}
               />
             )}
           </div>

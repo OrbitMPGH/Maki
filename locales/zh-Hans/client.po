@@ -3182,6 +3182,14 @@ msgstr ""
 msgid "{owned} owned, {read} read"
 msgstr "拥有 {owned}，已读 {read}"
 
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "{pageChapter} · p. {pageNumber}"
+msgstr ""
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "{pageChapter}, page {pageNumber}"
+msgstr ""
+
 #: src/components/series/FileQualityBadge.tsx
 #: src/components/series/UpgradeNowResultModal.tsx
 #: src/pages/HealthPage.tsx
@@ -9667,6 +9675,7 @@ msgstr "客户端密钥"
 #: src/components/RenameSeriesModal.tsx
 #: src/components/ScanlationGroupsModal.tsx
 #: src/components/series/ChapterMap.tsx
+#: src/components/series/LastPagesEnlarged.tsx
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/components/series/SeriesReviews.tsx
 #: src/components/series/UpgradeNowResultModal.tsx
@@ -12979,6 +12988,14 @@ msgstr "正在为读者增强页面"
 #, fuzzy
 msgid "Enjoyment"
 msgstr "趣味"
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Enlarge"
+msgstr ""
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Enlarge last pages"
+msgstr ""
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -16885,8 +16902,13 @@ msgid "Last page"
 msgstr "最后一页"
 
 #: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/LastPagesEnlarged.tsx
 #: src/components/series/SeriesLastPages.tsx
 msgid "Last pages"
+msgstr ""
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Last pages of {chapter}"
 msgstr ""
 
 #: src/pages/HealthPage.tsx
@@ -22311,6 +22333,10 @@ msgstr ""
 msgid "Open {label}"
 msgstr "打开 {label}"
 
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Open {pageChapter} at page {pageNumber}"
+msgstr ""
+
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Open {title}"
@@ -22361,6 +22387,10 @@ msgstr "未解决的文件问题"
 #, fuzzy
 msgid "Open health"
 msgstr "打开「健康」"
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Open in reader"
+msgstr ""
 
 #: src/components/import/MihonSummary.tsx
 #: src/pages/ActivityPage.tsx
@@ -22714,6 +22744,7 @@ msgstr "自有设置"
 msgid "p. {herePage}"
 msgstr ""
 
+#: src/components/series/LastPagesEnlarged.tsx
 #: src/components/series/LastPagesStrip.tsx
 msgid "p. {pageNumber}"
 msgstr ""
@@ -27641,6 +27672,14 @@ msgstr "滚动以阅读下一章"
 #, fuzzy
 msgid "Scroll forward"
 msgstr "向前滚动"
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Scroll left"
+msgstr ""
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Scroll right"
+msgstr ""
 
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy

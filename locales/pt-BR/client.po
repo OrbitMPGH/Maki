@@ -3181,6 +3181,14 @@ msgstr ""
 msgid "{owned} owned, {read} read"
 msgstr "{owned} possuídas, {read} lidas"
 
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "{pageChapter} · p. {pageNumber}"
+msgstr ""
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "{pageChapter}, page {pageNumber}"
+msgstr ""
+
 #: src/components/series/FileQualityBadge.tsx
 #: src/components/series/UpgradeNowResultModal.tsx
 #: src/pages/HealthPage.tsx
@@ -9796,6 +9804,7 @@ msgstr "Segredo do cliente"
 #: src/components/RenameSeriesModal.tsx
 #: src/components/ScanlationGroupsModal.tsx
 #: src/components/series/ChapterMap.tsx
+#: src/components/series/LastPagesEnlarged.tsx
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/components/series/SeriesReviews.tsx
 #: src/components/series/UpgradeNowResultModal.tsx
@@ -13113,6 +13122,14 @@ msgstr "Melhorando páginas para os leitores"
 #, fuzzy
 msgid "Enjoyment"
 msgstr "Diversão"
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Enlarge"
+msgstr ""
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Enlarge last pages"
+msgstr ""
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -17031,8 +17048,13 @@ msgid "Last page"
 msgstr "Última página"
 
 #: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/LastPagesEnlarged.tsx
 #: src/components/series/SeriesLastPages.tsx
 msgid "Last pages"
+msgstr ""
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Last pages of {chapter}"
 msgstr ""
 
 #: src/pages/HealthPage.tsx
@@ -22466,6 +22488,10 @@ msgstr ""
 msgid "Open {label}"
 msgstr "Abrir {label}"
 
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Open {pageChapter} at page {pageNumber}"
+msgstr ""
+
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Open {title}"
@@ -22516,6 +22542,10 @@ msgstr "Problemas com arquivos abertos"
 #, fuzzy
 msgid "Open health"
 msgstr "Abrir integridade"
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Open in reader"
+msgstr ""
 
 #: src/components/import/MihonSummary.tsx
 #: src/pages/ActivityPage.tsx
@@ -22870,6 +22900,7 @@ msgstr "Configurações próprias"
 msgid "p. {herePage}"
 msgstr ""
 
+#: src/components/series/LastPagesEnlarged.tsx
 #: src/components/series/LastPagesStrip.tsx
 msgid "p. {pageNumber}"
 msgstr ""
@@ -27805,6 +27836,14 @@ msgstr "Rolar para o próximo capítulo"
 #, fuzzy
 msgid "Scroll forward"
 msgstr "Rolar para a frente"
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Scroll left"
+msgstr ""
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Scroll right"
+msgstr ""
 
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy

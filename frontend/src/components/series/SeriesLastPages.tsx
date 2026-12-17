@@ -5,6 +5,7 @@ import { IconChevronUp, IconPhotoScan } from '../../lib/icons'
 import { useLastPages } from '../../api/reader'
 import { scrollBehavior } from '../../lib/scrollBehavior'
 import { isMatureRating, lastPagesHintDue, useLastPagesOpen } from './heroViews'
+import { EnlargeLastPagesChip, LastPagesEnlarged, useLastPagesSurface } from './LastPagesEnlarged'
 import { LastPageTiles, LastPagesWhere } from './LastPagesStrip'
 import { LastPagesWindow } from './LastPagesWindow'
 
@@ -102,6 +103,7 @@ export function LastPagesPanel({
   next: string | null
 }) {
   const { t } = useLingui()
+  const surface = useLastPagesSurface(seriesId, state.rating)
   if (!state.data) return null
   return (
     <div className="dstrip">
@@ -113,15 +115,45 @@ export function LastPagesPanel({
             <LastPagesWhere data={state.data} next={next} />
           </span>
         </span>
-        <button type="button" className="m-chip quiet" aria-label={t`Hide last pages`} onClick={state.close}>
-          <IconChevronUp size={13} aria-hidden />
-          <Trans>Hide</Trans>
-        </button>
+        <div className="dstrip-actions">
+          {surface.revealed && (
+            <EnlargeLastPagesChip buttonRef={surface.enlargeBtnRef} onClick={surface.openEnlarged} />
+          )}
+          <button type="button" className="m-chip quiet" aria-label={t`Hide last pages`} onClick={state.close}>
+            <IconChevronUp size={13} aria-hidden />
+            <Trans>Hide</Trans>
+          </button>
+        </div>
       </div>
       {state.data.strip ? (
-        <LastPagesWindow data={state.data} rating={state.rating} seriesId={seriesId} />
+        <LastPagesWindow
+          data={state.data}
+          rating={state.rating}
+          seriesId={seriesId}
+          revealed={surface.revealed}
+          onReveal={surface.reveal}
+          enlarged={surface.enlarged}
+          originRef={surface.originRef}
+        />
       ) : (
-        <LastPageTiles data={state.data} rating={state.rating} scroll seriesId={seriesId} />
+        <LastPageTiles
+          data={state.data}
+          rating={state.rating}
+          scroll
+          seriesId={seriesId}
+          revealed={surface.revealed}
+          onReveal={surface.reveal}
+          enlarged={surface.enlarged}
+          originRef={surface.originRef}
+        />
+      )}
+      {surface.enlarged && state.open && (
+        <LastPagesEnlarged
+          data={state.data}
+          next={next}
+          originRef={surface.originRef}
+          onClose={surface.closeEnlarged}
+        />
       )}
     </div>
   )
