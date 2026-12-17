@@ -947,6 +947,8 @@ export const discoverCohortKey = (request: DiscoverCohortRequest | null) => ['di
 export function useDiscoverCohort(
   request: DiscoverCohortRequest | null,
   enabled = true,
+  /** Keeps the previous answer up while a wider or refiltered request loads. */
+  keepPrevious = false,
 ) {
   return useQuery({
     queryKey: discoverCohortKey(request),
@@ -958,6 +960,7 @@ export function useDiscoverCohort(
     enabled: enabled && request != null,
     staleTime: 30 * 60 * 1000,
     retry: false,
+    ...(keepPrevious ? { placeholderData: keepPreviousData } : {}),
     meta: { silent: true },
   })
 }

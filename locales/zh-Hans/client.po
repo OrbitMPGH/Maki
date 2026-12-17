@@ -593,7 +593,6 @@ msgstr "{0, plural, other {# 个限时章节}}"
 #: src/components/discover/DiscoverCatalogue.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #: src/components/home/AnimeResumeRail.tsx
-#: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "{0, plural, one {# title} other {# titles}}"
 msgstr "{0, plural, other {# 个标题}}"
@@ -3869,6 +3868,10 @@ msgstr "{shelfCount, plural, other {来自你 # 个系列中 {readCount} 个已�
 msgid "{shelfPct} of your shelf is in the catalogue's top {top1000}. Of what you read, {readPct}."
 msgstr "你书架上有 {shelfPct} 进入目录前 {top1000}，你读过的作品中则有 {readPct}。"
 
+#: src/components/discover/RailExpandView.tsx
+msgid "{shown, plural, one {All # title shown} other {All # titles shown}}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{shown, plural, one {Relink it} other {Relink all #}}"
@@ -6465,6 +6468,7 @@ msgstr "聚合站"
 
 #: src/components/CatalogueRules.tsx
 #: src/components/ChapterMapParts.tsx
+#: src/components/discover/RailExpandView.tsx
 #: src/components/import/MihonReview.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #: src/components/settings/RecycleBinModal.tsx
@@ -10486,6 +10490,7 @@ msgstr "无法从 {backendName} 加载索引器：{indexersErrorMessage}"
 msgid "Could not load libraries from Kavita: {kavitaLibrariesErrorMessage}"
 msgstr "无法从 Kavita 加载图书馆：{kavitaLibrariesErrorMessage}"
 
+#: src/components/discover/RailExpandView.tsx
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Could not load more recommendations."
@@ -10779,7 +10784,7 @@ msgstr ""
 msgid "Couldn't load these notices"
 msgstr "无法加载这些提示"
 
-#: src/pages/DiscoverPage.tsx
+#: src/components/discover/RailExpandView.tsx
 msgid "Couldn't load these picks"
 msgstr ""
 
@@ -11971,6 +11976,7 @@ msgstr "discord, webhook, telegram, notifiarr, ntfy, gotify, pushover, apprise, 
 
 #: src/api/autoTagRules.ts
 #: src/api/inbox.ts
+#: src/components/discover/RailExpandView.tsx
 #: src/components/rails/CustomRailEditor.tsx
 #: src/components/SetupWizard.tsx
 #: src/nav.ts
@@ -14908,7 +14914,7 @@ msgstr "组：{groupName}，由你设置"
 msgid "Groups credited: {groupList}"
 msgstr "已署名的组：{groupList}"
 
-#: src/pages/DiscoverPage.tsx
+#: src/components/discover/RailExpandView.tsx
 #, fuzzy
 msgid "Groups of readers"
 msgstr "读者群体"
@@ -20282,6 +20288,7 @@ msgstr "未找到匹配项。"
 #: src/components/CommandPalette.tsx
 #: src/components/CreditPicker.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
+#: src/components/discover/RailExpandView.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/TagBrowserModal.tsx
 #: src/pages/CreatorPage.tsx
@@ -32864,6 +32871,7 @@ msgstr "受信任的代理"
 
 #: src/auth/OfflineStartPage.tsx
 #: src/components/discover/PreviewChapterButton.tsx
+#: src/components/discover/RailExpandView.tsx
 #: src/components/home/OfflineHome.tsx
 #: src/components/MetadataDumpProgress.tsx
 #: src/components/pageconversion/PlanEstimate.tsx

@@ -593,7 +593,6 @@ msgstr "{0, plural, one {# chapitre programmé} many {# chapitres programmés} o
 #: src/components/discover/DiscoverCatalogue.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #: src/components/home/AnimeResumeRail.tsx
-#: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "{0, plural, one {# title} other {# titles}}"
 msgstr "{0, plural, one {# titre} many {# titres} other {# titres}}"
@@ -3869,6 +3868,10 @@ msgstr "{shelfCount, plural, one {Vos tags les plus fréquents, tirés de {readC
 msgid "{shelfPct} of your shelf is in the catalogue's top {top1000}. Of what you read, {readPct}."
 msgstr "{shelfPct} de votre étagère figure dans le top {top1000} du catalogue. Parmi vos lectures, {readPct}."
 
+#: src/components/discover/RailExpandView.tsx
+msgid "{shown, plural, one {All # title shown} other {All # titles shown}}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{shown, plural, one {Relink it} other {Relink all #}}"
@@ -6575,6 +6578,7 @@ msgstr "Agrégateur"
 
 #: src/components/CatalogueRules.tsx
 #: src/components/ChapterMapParts.tsx
+#: src/components/discover/RailExpandView.tsx
 #: src/components/import/MihonReview.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #: src/components/settings/RecycleBinModal.tsx
@@ -10619,6 +10623,7 @@ msgstr "Impossible de charger les indexeurs depuis {backendName} : {indexersErro
 msgid "Could not load libraries from Kavita: {kavitaLibrariesErrorMessage}"
 msgstr "Impossible de charger les bibliothèques depuis Kavita : {kavitaLibrariesErrorMessage}"
 
+#: src/components/discover/RailExpandView.tsx
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Could not load more recommendations."
@@ -10912,7 +10917,7 @@ msgstr ""
 msgid "Couldn't load these notices"
 msgstr "Impossible de charger ces mentions"
 
-#: src/pages/DiscoverPage.tsx
+#: src/components/discover/RailExpandView.tsx
 msgid "Couldn't load these picks"
 msgstr ""
 
@@ -12104,6 +12109,7 @@ msgstr "discord, webhook, telegram, notifiarr, ntfy, gotify, pushover, apprise, 
 
 #: src/api/autoTagRules.ts
 #: src/api/inbox.ts
+#: src/components/discover/RailExpandView.tsx
 #: src/components/rails/CustomRailEditor.tsx
 #: src/components/SetupWizard.tsx
 #: src/nav.ts
@@ -15051,7 +15057,7 @@ msgstr "Groupe : {groupName}, défini par vous"
 msgid "Groups credited: {groupList}"
 msgstr "Groupes crédités : {groupList}"
 
-#: src/pages/DiscoverPage.tsx
+#: src/components/discover/RailExpandView.tsx
 #, fuzzy
 msgid "Groups of readers"
 msgstr "Groupes de lecteurs"
@@ -20439,6 +20445,7 @@ msgstr "Aucune association trouvée."
 #: src/components/CommandPalette.tsx
 #: src/components/CreditPicker.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
+#: src/components/discover/RailExpandView.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/TagBrowserModal.tsx
 #: src/pages/CreatorPage.tsx
@@ -33078,6 +33085,7 @@ msgstr "Proxys approuvés"
 
 #: src/auth/OfflineStartPage.tsx
 #: src/components/discover/PreviewChapterButton.tsx
+#: src/components/discover/RailExpandView.tsx
 #: src/components/home/OfflineHome.tsx
 #: src/components/MetadataDumpProgress.tsx
 #: src/components/pageconversion/PlanEstimate.tsx

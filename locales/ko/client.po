@@ -593,7 +593,6 @@ msgstr "{0, plural, other {시간이 기록된 챕터 #개}}"
 #: src/components/discover/DiscoverCatalogue.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #: src/components/home/AnimeResumeRail.tsx
-#: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "{0, plural, one {# title} other {# titles}}"
 msgstr "{0, plural, other {제목 #개}}"
@@ -3869,6 +3868,10 @@ msgstr "{shelfCount, plural, other {보유 시리즈 #개 중 {readCount}개에�
 msgid "{shelfPct} of your shelf is in the catalogue's top {top1000}. Of what you read, {readPct}."
 msgstr "보유 목록의 {shelfPct}가 카탈로그 상위 {top1000}에 들어 있습니다. 읽은 작품 중에서는 {readPct}입니다."
 
+#: src/components/discover/RailExpandView.tsx
+msgid "{shown, plural, one {All # title shown} other {All # titles shown}}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{shown, plural, one {Relink it} other {Relink all #}}"
@@ -6465,6 +6468,7 @@ msgstr "애그리게이터"
 
 #: src/components/CatalogueRules.tsx
 #: src/components/ChapterMapParts.tsx
+#: src/components/discover/RailExpandView.tsx
 #: src/components/import/MihonReview.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #: src/components/settings/RecycleBinModal.tsx
@@ -10486,6 +10490,7 @@ msgstr "{backendName}에서 인덱서를 불러올 수 없습니다: {indexersEr
 msgid "Could not load libraries from Kavita: {kavitaLibrariesErrorMessage}"
 msgstr "Kavita 라이브러리를 불러오지 못했습니다: {kavitaLibrariesErrorMessage}"
 
+#: src/components/discover/RailExpandView.tsx
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Could not load more recommendations."
@@ -10779,7 +10784,7 @@ msgstr ""
 msgid "Couldn't load these notices"
 msgstr "이 고지를 불러오지 못했습니다"
 
-#: src/pages/DiscoverPage.tsx
+#: src/components/discover/RailExpandView.tsx
 msgid "Couldn't load these picks"
 msgstr ""
 
@@ -11971,6 +11976,7 @@ msgstr "discord, webhook, telegram, notifiarr, ntfy, gotify, pushover, apprise, 
 
 #: src/api/autoTagRules.ts
 #: src/api/inbox.ts
+#: src/components/discover/RailExpandView.tsx
 #: src/components/rails/CustomRailEditor.tsx
 #: src/components/SetupWizard.tsx
 #: src/nav.ts
@@ -14908,7 +14914,7 @@ msgstr "그룹: {groupName}, 직접 설정함"
 msgid "Groups credited: {groupList}"
 msgstr "표기된 그룹: {groupList}"
 
-#: src/pages/DiscoverPage.tsx
+#: src/components/discover/RailExpandView.tsx
 #, fuzzy
 msgid "Groups of readers"
 msgstr "독자 그룹"
@@ -20282,6 +20288,7 @@ msgstr "일치하는 항목을 찾지 못했습니다."
 #: src/components/CommandPalette.tsx
 #: src/components/CreditPicker.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
+#: src/components/discover/RailExpandView.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/TagBrowserModal.tsx
 #: src/pages/CreatorPage.tsx
@@ -32864,6 +32871,7 @@ msgstr "신뢰할 수 있는 프록시"
 
 #: src/auth/OfflineStartPage.tsx
 #: src/components/discover/PreviewChapterButton.tsx
+#: src/components/discover/RailExpandView.tsx
 #: src/components/home/OfflineHome.tsx
 #: src/components/MetadataDumpProgress.tsx
 #: src/components/pageconversion/PlanEstimate.tsx

@@ -593,7 +593,6 @@ msgstr "{0, plural, one {# Kapitel mit gemessener Lesezeit} other {# Kapitel mit
 #: src/components/discover/DiscoverCatalogue.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #: src/components/home/AnimeResumeRail.tsx
-#: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "{0, plural, one {# title} other {# titles}}"
 msgstr "{0, plural, one {# Titel} other {# Titel}}"
@@ -3868,6 +3867,10 @@ msgstr "{shelfCount, plural, one {Deine häufigsten Tags aus {readCount} deiner 
 msgid "{shelfPct} of your shelf is in the catalogue's top {top1000}. Of what you read, {readPct}."
 msgstr "{shelfPct} deines Regals gehört zu den Top {top1000} des Katalogs. Von dem, was du liest, {readPct}."
 
+#: src/components/discover/RailExpandView.tsx
+msgid "{shown, plural, one {All # title shown} other {All # titles shown}}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{shown, plural, one {Relink it} other {Relink all #}}"
@@ -6574,6 +6577,7 @@ msgstr "Aggregator"
 
 #: src/components/CatalogueRules.tsx
 #: src/components/ChapterMapParts.tsx
+#: src/components/discover/RailExpandView.tsx
 #: src/components/import/MihonReview.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #: src/components/settings/RecycleBinModal.tsx
@@ -10618,6 +10622,7 @@ msgstr "Indexer konnten nicht aus {backendName} geladen werden: {indexersErrorMe
 msgid "Could not load libraries from Kavita: {kavitaLibrariesErrorMessage}"
 msgstr "Bibliotheken aus Kavita konnten nicht geladen werden: {kavitaLibrariesErrorMessage}"
 
+#: src/components/discover/RailExpandView.tsx
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Could not load more recommendations."
@@ -10911,7 +10916,7 @@ msgstr ""
 msgid "Couldn't load these notices"
 msgstr "Diese Hinweise konnten nicht geladen werden"
 
-#: src/pages/DiscoverPage.tsx
+#: src/components/discover/RailExpandView.tsx
 msgid "Couldn't load these picks"
 msgstr ""
 
@@ -12103,6 +12108,7 @@ msgstr "discord, webhook, telegram, notifiarr, ntfy, gotify, pushover, apprise, 
 
 #: src/api/autoTagRules.ts
 #: src/api/inbox.ts
+#: src/components/discover/RailExpandView.tsx
 #: src/components/rails/CustomRailEditor.tsx
 #: src/components/SetupWizard.tsx
 #: src/nav.ts
@@ -15050,7 +15056,7 @@ msgstr "Gruppe: {groupName}, von dir gesetzt"
 msgid "Groups credited: {groupList}"
 msgstr "Genannte Gruppen: {groupList}"
 
-#: src/pages/DiscoverPage.tsx
+#: src/components/discover/RailExpandView.tsx
 #, fuzzy
 msgid "Groups of readers"
 msgstr "Lesergruppen"
@@ -20438,6 +20444,7 @@ msgstr "Keine Zuordnung gefunden."
 #: src/components/CommandPalette.tsx
 #: src/components/CreditPicker.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
+#: src/components/discover/RailExpandView.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/TagBrowserModal.tsx
 #: src/pages/CreatorPage.tsx
@@ -33077,6 +33084,7 @@ msgstr "Vertrauenswürdige Proxys"
 
 #: src/auth/OfflineStartPage.tsx
 #: src/components/discover/PreviewChapterButton.tsx
+#: src/components/discover/RailExpandView.tsx
 #: src/components/home/OfflineHome.tsx
 #: src/components/MetadataDumpProgress.tsx
 #: src/components/pageconversion/PlanEstimate.tsx

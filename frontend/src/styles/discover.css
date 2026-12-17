@@ -678,6 +678,53 @@
 .discover-cohort-tabs {
   margin-bottom: var(--mantine-spacing-md);
 }
+
+/* --- Show more: a rail as a page in place of the sections ---------------------------------------- */
+/* The tab stage fades it in; it also rises a little, as a page opened from the row would. */
+.rail-expand {
+  animation: rail-expand-in var(--dur-medium) var(--ease) backwards;
+}
+.rail-expand:focus {
+  outline: none;
+}
+@keyframes rail-expand-in {
+  from {
+    transform: translateY(12px);
+  }
+}
+:root[data-reduce-motion] .rail-expand {
+  animation: none;
+}
+button.page-back-link {
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+/* Pinned under the top bar on the same ground, like the Library toolbar, so the filters stay in
+   reach however far the list runs. */
+.rail-expand-bar {
+  position: sticky;
+  top: var(--app-shell-header-offset, 58px);
+  z-index: var(--z-sticky);
+  margin: 0 calc(-1 * var(--mantine-spacing-md)) var(--mantine-spacing-md);
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  background: var(--app-bg);
+  border-bottom: 1px solid transparent;
+  transition:
+    border-color var(--dur-base) var(--ease),
+    box-shadow var(--dur-base) var(--ease);
+}
+.rail-expand-bar > .filter-bar {
+  margin-bottom: 0;
+}
+.rail-expand-bar > .discover-cohort-tabs {
+  margin-bottom: var(--mantine-spacing-xs);
+}
+.rail-expand-bar[data-stuck] {
+  border-bottom-color: var(--hairline);
+  box-shadow: var(--shadow-stuck);
+}
 @media (max-width: 74.9375em) {
   .discover-cohorts,
   .discover-cohorts[data-columns='2'] {

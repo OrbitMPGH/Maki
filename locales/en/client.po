@@ -506,7 +506,6 @@ msgstr "{0, plural, one {# timed chapter} other {# timed chapters}}"
 #: src/components/discover/DiscoverCatalogue.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #: src/components/home/AnimeResumeRail.tsx
-#: src/pages/DiscoverPage.tsx
 msgid "{0, plural, one {# title} other {# titles}}"
 msgstr "{0, plural, one {# title} other {# titles}}"
 
@@ -3204,6 +3203,10 @@ msgstr "{shelfCount, plural, one {Your most common tags, from {readCount} of you
 msgid "{shelfPct} of your shelf is in the catalogue's top {top1000}. Of what you read, {readPct}."
 msgstr "{shelfPct} of your shelf is in the catalogue's top {top1000}. Of what you read, {readPct}."
 
+#: src/components/discover/RailExpandView.tsx
+msgid "{shown, plural, one {All # title shown} other {All # titles shown}}"
+msgstr "{shown, plural, one {All # title shown} other {All # titles shown}}"
+
 #: src/pages/HealthPage.tsx
 msgid "{shown, plural, one {Relink it} other {Relink all #}}"
 msgstr "{shown, plural, one {Relink it} other {Relink all #}}"
@@ -5435,6 +5438,7 @@ msgstr "Aggregator"
 
 #: src/components/CatalogueRules.tsx
 #: src/components/ChapterMapParts.tsx
+#: src/components/discover/RailExpandView.tsx
 #: src/components/import/MihonReview.tsx
 #: src/components/series/SeriesChapterMap.tsx
 #: src/components/settings/RecycleBinModal.tsx
@@ -8763,6 +8767,7 @@ msgstr "Could not load indexers from {backendName}: {indexersErrorMessage}"
 msgid "Could not load libraries from Kavita: {kavitaLibrariesErrorMessage}"
 msgstr "Could not load libraries from Kavita: {kavitaLibrariesErrorMessage}"
 
+#: src/components/discover/RailExpandView.tsx
 #: src/pages/DiscoverPage.tsx
 msgid "Could not load more recommendations."
 msgstr "Could not load more recommendations."
@@ -9030,7 +9035,7 @@ msgstr "Couldn't load the upscaling settings"
 msgid "Couldn't load these notices"
 msgstr "Couldn't load these notices"
 
-#: src/pages/DiscoverPage.tsx
+#: src/components/discover/RailExpandView.tsx
 msgid "Couldn't load these picks"
 msgstr "Couldn't load these picks"
 
@@ -10033,6 +10038,7 @@ msgstr "discord, webhook, telegram, notifiarr, ntfy, gotify, pushover, apprise, 
 
 #: src/api/autoTagRules.ts
 #: src/api/inbox.ts
+#: src/components/discover/RailExpandView.tsx
 #: src/components/rails/CustomRailEditor.tsx
 #: src/components/SetupWizard.tsx
 #: src/nav.ts
@@ -12439,7 +12445,7 @@ msgstr "Group: {groupName}, set by you"
 msgid "Groups credited: {groupList}"
 msgstr "Groups credited: {groupList}"
 
-#: src/pages/DiscoverPage.tsx
+#: src/components/discover/RailExpandView.tsx
 msgid "Groups of readers"
 msgstr "Groups of readers"
 
@@ -16847,6 +16853,7 @@ msgstr "No match found."
 #: src/components/CommandPalette.tsx
 #: src/components/CreditPicker.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
+#: src/components/discover/RailExpandView.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/TagBrowserModal.tsx
 #: src/pages/CreatorPage.tsx
@@ -27232,6 +27239,7 @@ msgstr "Trusted proxies"
 
 #: src/auth/OfflineStartPage.tsx
 #: src/components/discover/PreviewChapterButton.tsx
+#: src/components/discover/RailExpandView.tsx
 #: src/components/home/OfflineHome.tsx
 #: src/components/MetadataDumpProgress.tsx
 #: src/components/pageconversion/PlanEstimate.tsx

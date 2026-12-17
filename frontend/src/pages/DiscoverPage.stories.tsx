@@ -115,31 +115,49 @@ export const DetailModal: Story = {
   },
 }
 
+/** Opens the first rail's Show more and returns its view. */
+async function openShowMore(canvas: ReturnType<typeof within>, canvasElement: HTMLElement, click: (el: Element) => Promise<void>) {
+  await click((await canvas.findAllByRole('button', { name: 'Show more' }))[0])
+  return waitFor(() => {
+    const view = canvasElement.querySelector<HTMLElement>('section.rail-expand')
+    if (!view) throw new Error('Show more view not open')
+    return view
+  })
+}
+
 export const ExpandedRail: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const buttons = await canvas.findAllByRole('button', { name: 'Show more' })
-    buttons[0].click()
+    // Drawn in place of the sections, not as a dialog: the page's tabs give way to it.
+    const view = await openShowMore(canvas, canvasElement, (el) => userEvent.click(el))
+    await waitFor(() => expect(canvas.queryByRole('tab', { name: 'Recommended' })).toBeNull())
+    await expect(await within(view).findByRole('toolbar', { name: 'Filters' })).toBeVisible()
+    await userEvent.click(await within(view).findByRole('button', { name: 'More filter actions' }))
     const body = within(canvasElement.ownerDocument.body)
-    const dialog = await body.findByRole('dialog')
-    await expect(await within(dialog).findByRole('toolbar', { name: 'Filters' })).toBeVisible()
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'More filter actions' }))
     await expect(await body.findByRole('menuitem', { name: 'Hidden everywhere (2)' })).toBeVisible()
   },
 }
 
+/** Its back link brings the sections and the tabs back. */
+export const ExpandedRailBack: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const view = await openShowMore(canvas, canvasElement, (el) => userEvent.click(el))
+    await userEvent.click(within(view).getByRole('button', { name: 'Discover' }))
+    await expect(await canvas.findByRole('tab', { name: 'Recommended' })).toBeVisible()
+    await expect(view).not.toBeInTheDocument()
+  },
+}
+
 /**
- * A card opened from "Show more" stacks a second modal over the first. Browser Back steps the
+ * A card opened from "Show more" opens the detail modal over the view. Browser Back steps the
  * card's trail, then closes the card, then the "Show more" view, each in turn.
  */
 export const DetailOverExpandedRail: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const body = within(canvasElement.ownerDocument.body)
     const history = canvasElement.ownerDocument.defaultView!.history
-    await userEvent.click((await canvas.findAllByRole('button', { name: 'Show more' }))[0])
-    const rail = await body.findByRole('dialog')
-    await userEvent.click((await within(rail).findAllByRole('button', { name: /^View and add / }))[0])
-    await waitFor(() => expect(body.getAllByRole('dialog')).toHaveLength(2))
-    const detail = (await body.findAllByRole('dialog')).find((d) => d !== rail)!
+    const view = await openShowMore(canvas, canvasElement, (el) => userEvent.click(el))
+    await userEvent.click((await within(view).findAllByRole('button', { name: /^View and add / }))[0])
+    const detail = await body.findByRole('dialog')
     await userEvent.click(await within(detail).findByRole('button', { name: 'Where next' }))
     const section = await within(detail).findByRole('region', { name: 'Where next' })
     await userEvent.click((await within(section).findAllByRole('button', { name: /^View and add / }))[0])
@@ -152,13 +170,15 @@ export const DetailOverExpandedRail: Story = {
     await waitFor(() =>
       expect(within(trail).getByRole('button', { name: /^Stop 1:/ })).toHaveAttribute('aria-current', 'step'),
     )
-    await waitFor(() => expect(body.getAllByRole('dialog')).toHaveLength(2))
-
-    history.back()
-    await waitFor(() => expect(body.getAllByRole('dialog')).toEqual([rail]))
+    await expect(body.getByRole('dialog')).toBe(detail)
 
     history.back()
     await waitFor(() => expect(body.queryAllByRole('dialog')).toHaveLength(0))
+    await expect(view).toBeVisible()
+
+    history.back()
+    await waitFor(() => expect(view).not.toBeInTheDocument())
+    await expect(await canvas.findByRole('tab', { name: 'Recommended' })).toBeVisible()
   },
 }
 
