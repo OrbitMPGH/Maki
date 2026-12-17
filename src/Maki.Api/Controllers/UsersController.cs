@@ -242,7 +242,7 @@ public class UsersController(
 
         if (user.Id == currentUser.UserId && user.SecurityStamp != stampBefore)
         {
-            await signInManager.RefreshSessionAsync(user);
+            await signInManager.RefreshSessionAsync(user, HttpContext);
         }
 
         var isAdmin = user.Permissions.Grants(MakiPermission.Admin);
@@ -393,7 +393,7 @@ public class UsersController(
 
         if (user.Id == currentUser.UserId)
         {
-            await signInManager.RefreshSessionAsync(user);
+            await signInManager.RefreshSessionAsync(user, HttpContext);
         }
 
         await WebPushSender.DropSubscriptionsAsync(db, user.Id, ct);

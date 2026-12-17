@@ -81,9 +81,9 @@ public static class AccountCredentials
     /// Reissues the session cookie after a security stamp change. Every <c>RefreshSignInAsync</c> goes through
     /// here, so <see cref="StampSignIn"/> can tell a refresh from a sign-in.
     /// </summary>
-    public static async Task RefreshSessionAsync(this SignInManager<MakiUser> signIn, MakiUser user)
+    public static async Task RefreshSessionAsync(this SignInManager<MakiUser> signIn, MakiUser user, HttpContext http)
     {
-        var items = signIn.Context.Items;
+        var items = http.Items;
         items[RefreshingSignInItem] = true;
         try
         {

@@ -962,7 +962,10 @@ public class OidcTests
         var controller = new Maki.Api.Controllers.AccountController(
             new TestLocalizer(), db, users, signIn, new TestCurrentUser(userId),
             new AuthEventLogger(db, clock), options, clock,
-            new UserSnapshotCache(new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())));
+            new UserSnapshotCache(new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())))
+        {
+            ControllerContext = new ControllerContext { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext() }
+        };
 
         // Linked to SSO, but the password path still works and auth.oidconly is off: refusing
         // enrolment here would be a security downgrade, not a consequence of SSO delegating anything.
