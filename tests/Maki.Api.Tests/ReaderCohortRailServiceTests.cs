@@ -106,4 +106,17 @@ public sealed class ReaderCohortRailServiceTests : IDisposable
         Assert.NotNull(unfiltered);
         Assert.Null(hidden);
     }
+
+    // The server attaches empty never-show, rule and credit lists to every request, and the check compared the
+    // filters with None by record equality, which compares lists by reference: every reader lost the rail.
+    [Fact]
+    public async Task Without_the_index_empty_lists_still_count_as_no_filter()
+    {
+        _db.SeedSeries("Owned", configure: s => s.MangaBakaId = 99);
+
+        var rail = await Rail(indexed: false).GetAsync(new TestCurrentUser(1),
+            new RecommendationFilters(Rules: [], Hidden: [], Credits: []), limit: 4);
+
+        Assert.NotNull(rail);
+    }
 }

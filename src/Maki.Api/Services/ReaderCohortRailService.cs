@@ -167,7 +167,7 @@ public class ReaderCohortRailService(
     private async Task<Func<long, bool>?> BuildFilterAsync(
         RecommendationFilters? filters, CancellationToken ct)
     {
-        if (filters is null || filters == RecommendationFilters.None)
+        if (filters is null || (filters.ContentRatings is null && !filters.NarrowsBeyondContentRatings))
         {
             return null;
         }
@@ -178,7 +178,7 @@ public class ReaderCohortRailService(
             // Only the content ratings can be applied without the index, at hydration. A never-show list or a
             // Discover filter dropped silently would offer exactly what the reader asked not to see, so the rail
             // is left out until the index is built.
-            return filters with { ContentRatings = null } == RecommendationFilters.None ? null : _ => false;
+            return filters.NarrowsBeyondContentRatings ? _ => false : null;
         }
 
         return AcceptFor(index, filters);
