@@ -156,7 +156,7 @@ public class CoReadInstaller(
             logger.LogWarning(
                 "Refusing the published co-read graph: reserveSpec '{Reserve}' is an evaluation build",
                 manifest.ReserveSpec);
-            return new CoReadResult(false, "install.graph.schemaNewer");
+            return new CoReadResult(false, "install.graph.evaluationBuild");
         }
 
         if (manifest.PairCount < MinPairs)

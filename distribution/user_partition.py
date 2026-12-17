@@ -38,10 +38,9 @@ def parse_reserve_spec(raw: str | None) -> tuple[str, int] | None:
     salt, sep, bps_str = s.partition(":")
     if not sep or not _SALT_RE.match(salt):
         raise ValueError(f"invalid reserve spec '{raw}' (expected '<salt>:<bps>', 'default', or 'none')")
-    try:
-        bps = int(bps_str)
-    except ValueError as exc:
-        raise ValueError(f"invalid basis points in reserve spec '{raw}'") from exc
+    if not bps_str.isascii() or not bps_str.isdigit():
+        raise ValueError(f"invalid basis points in reserve spec '{raw}'")
+    bps = int(bps_str)
     if not 1 <= bps <= 9999:
         raise ValueError(f"reserve basis points must be in 1..9999, got {bps}")
     return salt, bps

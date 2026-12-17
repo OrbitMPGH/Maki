@@ -156,6 +156,18 @@ def test_openai_auth_and_rubric_cache_identity():
         finally:
             t.join(timeout=2)
             srv.server_close()
+
+        # 7. Shared payload validation rejects out-of-range scores, booleans, and invalid winners
+        good = {"fit_a": 2, "fit_b": 3, "coverage_a": 1, "coverage_b": 2, "variety_a": 2, "variety_b": 2, "winner": "B", "reason": "x" * 500}
+        res = jp.validate_judge_payload(good)
+        assert res is not None and res[1] == "B" and len(res[2]) == 400
+        for bad in (
+            {**good, "winner": "Page B"},
+            {**good, "fit_a": 5},
+            {**good, "fit_b": True},
+            {**good, "coverage_a": -1},
+        ):
+            assert jp.validate_judge_payload(bad) is None, f"expected None for {bad}"
     finally:
         for k, v in (
             ("OPENAI_API_KEY", prev_openai),

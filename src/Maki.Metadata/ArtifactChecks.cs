@@ -4,7 +4,7 @@ using Microsoft.Data.Sqlite;
 namespace Maki.Metadata;
 
 /// <summary>Lineage and format metadata read from a downloaded recommendation artifact's <c>meta</c> table.</summary>
-public sealed record ArtifactLineageInfo(
+internal sealed record ArtifactLineageInfo(
     int FormatVersion,
     string? BundleVersion,
     string? TrainingFold,
@@ -102,7 +102,7 @@ internal static class ArtifactChecks
     }
 
     public static bool IsManifestFormatNewer(int? formatVersion, int maxSupportedFormatVersion) =>
-        formatVersion is > 0 && formatVersion.Value > maxSupportedFormatVersion;
+        formatVersion is not null && (formatVersion.Value < 1 || formatVersion.Value > maxSupportedFormatVersion);
 
     public static bool IsManifestReserveLimited(string? reserveSpec) =>
         !string.IsNullOrWhiteSpace(reserveSpec)

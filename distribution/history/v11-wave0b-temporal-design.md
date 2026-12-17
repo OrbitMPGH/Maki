@@ -27,7 +27,7 @@ If permission is granted and the owner approves a scoped eval-only refetch, the 
 
 ### 2.1 Scope and Storage Isolation
 
-- **Readers:** Strictly limited to non-reserved dev evaluation readers (or a dedicated temporal evaluation slice outside the 15% outer reserve `maki-reserve-v1:1500`). Never touch training folds or overwrite `.artifacts/coread-graph.db`.
+- **Readers:** Strictly limited to non-reserved dev evaluation readers (or a dedicated temporal evaluation slice outside the 15% outer reserve `maki-reserve-v2:1500`). Never touch training folds or overwrite `.artifacts/coread-graph.db`.
 - **Separate snapshot file:** Write to `.artifacts/coread-temporal-eval.db` (strictly local, git-ignored, refused by `graph-artifact.cs` via the `user_*` prefix gate). Never mutate `.artifacts/coread-graph.db`.
 - **Fields:** `startedAt`, `completedAt`, `createdAt`, `updatedAt`, `progress`, `repeat`, `score`, `status` (matching `research/recommender/2026-11-20-dated-lists/probe.py`).
 - **Withdrawal / reconciliation:** Record `fetch_status` (`ok`, `404_private`, `error`) and snapshot timestamp per user so deleted/private accounts are tracked explicitly rather than silently left stale.

@@ -920,7 +920,9 @@ if (mode == "library" && syntheticPath is null && activeReserveParsed is not nul
             reserveChecked.Add(("feel", feelPath));
         }
 
-        if (variants.Any(v => v.CoRead) && (reserveMode || foldCount > 0 || buildPages))
+        if (variants.Any(v => v.CoRead)
+            && (reserveMode || buildPages
+                || (foldCount > 0 && ReadTrainingFolds(coReadPath) is { Count: > 0 } coReadFoldsForReserve && HoldsOut(coReadFoldsForReserve, foldIndex, foldCount))))
         {
             reserveChecked.Add(("coread", coReadPath));
         }
@@ -1177,6 +1179,12 @@ Console.WriteLine($"requests : {requests.Count}");
 
 // The page-share table is read off reader pages, so like the taste vectors and EASE it carries the
 // shelves it was built from. A table holding a graded reader's page is refused, not graded.
+if ((appParity || lossReport) && variants.Any(v => v.Lanes > 0))
+{
+    Console.WriteLine("error: --app-parity and --loss-report use the engine's compact pool and cannot be combined with legacy harness `lanes=` overrides (use `lanes2=` instead).");
+    return 2;
+}
+
 if (mode == "library" && panelPath is null)
 {
     var graded = requests.Select(r => r.User).ToHashSet();
@@ -1186,7 +1194,10 @@ if (mode == "library" && panelPath is null)
                  .OfType<string>()
                  .Distinct(StringComparer.OrdinalIgnoreCase))
     {
-        if (CommonTableLeak(path, graded, activeReserveParsed is not null && !allowLegacyUnreservedArtifacts ? activeReserveSpec : null) is not { } problem)
+        if (CommonTableLeak(
+                path, graded,
+                activeReserveParsed is not null && !allowLegacyUnreservedArtifacts ? activeReserveSpec : null,
+                foldIndex, foldCount) is not { } problem)
         {
             continue;
         }
@@ -1207,7 +1218,7 @@ if (mode == "library" && panelPath is null)
 
 var requestDigest = RequestDigest.Of(
     requests, mode, labelKind, shelfStatus, split, foldCount == 0 ? "all" : $"{foldIndex}/{foldCount}",
-    buildPages ? 0 : holdout, panelPath, activeReserveSpec, appParity);
+    buildPages ? 0 : holdout, panelPath, activeReserveSpec, appParity, limit, pageSize);
 var next = nextRead || appParity ? LoadNextData() : null;
 Console.WriteLine();
 
@@ -1330,6 +1341,12 @@ void AppendReserveLookLog(string runId, string phase, string? error)
             ["coread"] = ArtifactFingerprint(coReadPath),
             ["ease"] = ArtifactFingerprint(easePathOverride ?? Path.Combine(configDir, "ease-table.db")),
             ["common"] = ArtifactFingerprint(commonPathOverride),
+            ["variantEase"] = new System.Text.Json.Nodes.JsonArray(
+                variants.Select(v => v.EasePath).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Select(p => (System.Text.Json.Nodes.JsonNode?)ArtifactFingerprint(p)).ToArray()),
+            ["variantCommon"] = new System.Text.Json.Nodes.JsonArray(
+                variants.Select(v => v.CommonPath).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Select(p => (System.Text.Json.Nodes.JsonNode?)ArtifactFingerprint(p)).ToArray()),
         },
     };
     if (error is not null)
@@ -2032,6 +2049,7 @@ async Task<ResultRow> Score(Variant variant)
     // One file per next-read column, so eval-compare.py can put an interval on any of them:
     // `eval-compare.py <a> <b> next-wantn`. A request where a column is undefined (no plan list, no
     // label in the band) is left out, and the comparison runs on the requests both variants have.
+    var variantRunId = Guid.NewGuid().ToString("N");
     if (nextScorer is not null)
     {
         foreach (var metric in NextScorer.Metrics)
@@ -2050,10 +2068,11 @@ async Task<ResultRow> Score(Variant variant)
                 Path.Combine(artifactsDir, "eval", $"rr-{variant.Name}-next-{metric}.csv"), text.ToString());
         }
 
-        // Which ordered request set those rows belong to, so eval-next-gates.py can refuse to pair
-        // files from different runs.
+        // Which ordered request set and run those rows belong to, so eval-decision.py can refuse to
+        // pair files or picks from different runs or cutoffs.
         File.WriteAllText(
-            Path.Combine(artifactsDir, "eval", $"rr-{variant.Name}-next.requests.json"), requestDigest.Json());
+            Path.Combine(artifactsDir, "eval", $"rr-{variant.Name}-next.requests.json"),
+            requestDigest.Json(variantRunId));
 
         // How many of the graded readers' pages each title is on, for reading one real page
         // against the panel: "this pick is on 31% of 500 readers' pages".
@@ -2111,11 +2130,14 @@ async Task<ResultRow> Score(Variant variant)
             : ReadTrainingFolds(path) is { Count: > 0 } folds ? string.Join(',', folds.Order()) : "all";
         string Reserve(string? path) =>
             path is null || !File.Exists(path) ? "absent" : ReadReserveSpec(path);
+        var activeCommonPath = variant.Recommender.CommonWeight > 0 ? (variant.CommonPath ?? commonPathOverride) : null;
         var about = new System.Text.Json.Nodes.JsonObject
         {
             ["variant"] = variant.Name,
+            ["runId"] = variantRunId,
             ["readers"] = requests.Count,
             ["limit"] = limit,
+            ["pageSize"] = pageSize,
             ["foldUsers"] = foldCount == 0 ? "all" : $"{foldIndex}/{foldCount}",
             ["reserveSpec"] = activeReserveSpec,
             ["legacyUnreservedArtifacts"] = allowLegacyUnreservedArtifacts,
@@ -2135,14 +2157,16 @@ async Task<ResultRow> Score(Variant variant)
                 ["taste"] = variant.Taste.Weight > 0 ? Folds(tastePath) : "off",
                 ["feel"] = variant.Recommender.UseFeelVectors && !forbidFeel ? Folds(feelPath) : "off",
                 ["ease"] = variant.Ease.Weight > 0 ? Folds(variant.EasePath) : "off",
-                ["coread"] = Folds(coReadPath),
+                ["coread"] = variant.CoRead && !forbidCoRead ? Folds(coReadPath) : "off",
+                ["common"] = activeCommonPath is not null ? Folds(activeCommonPath) : "off",
             },
             ["artifactReserves"] = new System.Text.Json.Nodes.JsonObject
             {
                 ["taste"] = variant.Taste.Weight > 0 ? Reserve(tastePath) : "off",
                 ["feel"] = variant.Recommender.UseFeelVectors && !forbidFeel ? Reserve(feelPath) : "off",
                 ["ease"] = variant.Ease.Weight > 0 ? Reserve(variant.EasePath) : "off",
-                ["coread"] = Reserve(coReadPath),
+                ["coread"] = variant.CoRead && !forbidCoRead ? Reserve(coReadPath) : "off",
+                ["common"] = activeCommonPath is not null ? Reserve(activeCommonPath) : "off",
             },
         };
         File.WriteAllText(
@@ -3840,26 +3864,34 @@ NextData LoadNextData()
 
         if (useNextCache)
         {
-            var tmpCache = cachePath + ".tmp";
-            using (var writer = new BinaryWriter(new BufferedStream(File.Create(tmpCache), 1 << 18)))
+            var tmpCache = $"{cachePath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+            try
             {
-                writer.Write(0x4E585432);
-                writer.Write(reference);
-                writer.Write(listed.Count);
-                foreach (var (id, count) in listed)
+                using (var writer = new BinaryWriter(new BufferedStream(File.Create(tmpCache), 1 << 18)))
                 {
-                    writer.Write(id);
-                    writer.Write(count);
+                    writer.Write(0x4E585432);
+                    writer.Write(reference);
+                    writer.Write(listed.Count);
+                    foreach (var (id, count) in listed)
+                    {
+                        writer.Write(id);
+                        writer.Write(count);
+                    }
+
+                    writer.Write(anime.Count);
+                    foreach (var id in anime)
+                    {
+                        writer.Write(id);
+                    }
                 }
 
-                writer.Write(anime.Count);
-                foreach (var id in anime)
-                {
-                    writer.Write(id);
-                }
+                File.Move(tmpCache, cachePath, overwrite: true);
             }
-
-            File.Move(tmpCache, cachePath, overwrite: true);
+            catch
+            {
+                try { if (File.Exists(tmpCache)) File.Delete(tmpCache); } catch { }
+                throw;
+            }
         }
     }
 
@@ -4295,7 +4327,8 @@ static IReadOnlyList<RankedRecommendationPick> SpreadCompact(IReadOnlyList<Ranke
     return ordered;
 }
 
-static string? CommonTableLeak(string path, HashSet<int> graded, string? requiredReserve = null)
+static string? CommonTableLeak(
+    string path, HashSet<int> graded, string? requiredReserve = null, int foldIndex = -1, int foldCount = 0)
 {
     if (!File.Exists(path))
     {
@@ -4358,6 +4391,43 @@ static string? CommonTableLeak(string path, HashSet<int> graded, string? require
                     && !string.Equals(val, requiredReserve, StringComparison.Ordinal))
                 {
                     return $"the page-share table at {path} used {kv.Key} artifact with reserveSpec '{val}', expected '{requiredReserve}'.";
+                }
+            }
+        }
+
+        if (foldCount > 0 && about?["artifactFolds"] is System.Text.Json.Nodes.JsonObject artFolds)
+        {
+            foreach (var kv in artFolds)
+            {
+                var val = kv.Value?.GetValue<string>();
+                if (string.IsNullOrWhiteSpace(val) || val is "off" or "absent")
+                {
+                    continue;
+                }
+
+                if (val.Equals("all", StringComparison.OrdinalIgnoreCase))
+                {
+                    return $"the page-share table at {path} used {kv.Key} artifact with trainingFold 'all' (includes graded fold {foldIndex}/{foldCount}).";
+                }
+
+                var parsedFolds = new HashSet<int>();
+                var allInts = true;
+                foreach (var tok in val.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (int.TryParse(tok, NumberStyles.Integer, CultureInfo.InvariantCulture, out var f))
+                    {
+                        parsedFolds.Add(f);
+                    }
+                    else
+                    {
+                        allInts = false;
+                        break;
+                    }
+                }
+
+                if (!allInts || !HoldsOut(parsedFolds, foldIndex, foldCount))
+                {
+                    return $"the page-share table at {path} used {kv.Key} artifact trained on folds '{val}', which does not hold out graded fold {foldIndex}/{foldCount}.";
                 }
             }
         }
@@ -4980,42 +5050,63 @@ file sealed class FeelIndex
 /// </summary>
 file sealed record RequestDigest(
     string Digest, int Count, string Mode, string Labels, string Shelf, string Split, string Fold, double Holdout,
-    string Reserve = "none", bool AppParity = false)
+    string Reserve = "none", bool AppParity = false, int Limit = 40, int PageSize = 20)
 {
     public static RequestDigest Of(
         IReadOnlyList<Request> requests, string mode, string labels, string shelf, string split, string fold,
-        double holdout, string? panel, string reserve = "none", bool appParity = false)
+        double holdout, string? panel, string reserve = "none", bool appParity = false, int limit = 40, int pageSize = 20)
     {
         var context = panel is not null ? $"panel={Path.GetFileName(panel)}" : $"mode={mode};labels={labels}";
         var text = new StringBuilder(context)
             .Append(";shelf=").Append(shelf).Append(";split=").Append(split).Append(";fold=").Append(fold)
             .Append(";reserve=").Append(reserve).Append(";parity=").Append(appParity ? '1' : '0')
+            .Append(";limit=").Append(limit).Append(";page=").Append(pageSize)
             .Append(";holdout=").Append(holdout.ToString("R", CultureInfo.InvariantCulture)).Append('\n');
         var keys = RequestKeys.Of(requests);
         for (var i = 0; i < requests.Count; i++)
         {
-            text.Append(requests[i].User).Append(':').Append(keys[i]).Append('\n');
+            text.Append(requests[i].User).Append(':').Append(keys[i]).Append(':');
+            var first = true;
+            foreach (var pid in requests[i].Positives.Keys.Order())
+            {
+                if (!first) text.Append(',');
+                text.Append(pid);
+                first = false;
+            }
+
+            text.Append('\n');
         }
 
         var hash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString()));
         return new RequestDigest(
             Convert.ToHexString(hash).ToLowerInvariant(), requests.Count, mode, labels, shelf, split, fold, holdout,
-            reserve, appParity);
+            reserve, appParity, limit, pageSize);
     }
 
-    public string Json() => new System.Text.Json.Nodes.JsonObject
+    public string Json(string? runId = null)
     {
-        ["digest"] = Digest,
-        ["requests"] = Count,
-        ["mode"] = Mode,
-        ["labels"] = Labels,
-        ["shelfStatus"] = Shelf,
-        ["split"] = Split,
-        ["fold"] = Fold,
-        ["reserveSpec"] = Reserve,
-        ["appParity"] = AppParity,
-        ["holdout"] = Holdout,
-    }.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        var obj = new System.Text.Json.Nodes.JsonObject
+        {
+            ["digest"] = Digest,
+            ["requests"] = Count,
+            ["mode"] = Mode,
+            ["labels"] = Labels,
+            ["shelfStatus"] = Shelf,
+            ["split"] = Split,
+            ["fold"] = Fold,
+            ["reserveSpec"] = Reserve,
+            ["appParity"] = AppParity,
+            ["limit"] = Limit,
+            ["pageSize"] = PageSize,
+            ["holdout"] = Holdout,
+        };
+        if (!string.IsNullOrWhiteSpace(runId))
+        {
+            obj["runId"] = runId;
+        }
+
+        return obj.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+    }
 }
 
 file static class RequestKeys

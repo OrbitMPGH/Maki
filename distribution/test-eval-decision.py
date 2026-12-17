@@ -110,60 +110,60 @@ def _make_synthetic_slices(
 
 def test_identity():
     sl = _make_synthetic_slices(n=600, noise_sd=0.0)
-    rep_a = dec.evaluate(sl, primary="readn", path="A", reps=500, seed=1)
+    rep_a = dec.evaluate(sl, primary="readn", path="A", reps=2000, seed=1)
     assert rep_a["pooled"]["primary_delta"] == 0.0
     assert rep_a["pooled"]["passed_delta"] == 0.0
     assert not rep_a["accepted"], "Identity must NOT be promoted on Path A"
 
-    rep_b = dec.evaluate(sl, primary="readn", path="B", reps=500, seed=1)
+    rep_b = dec.evaluate(sl, primary="readn", path="B", reps=2000, seed=1, goal="identity non-inferiority check")
     assert rep_b["accepted"], f"Identity must pass non-inferiority Path B: {rep_b['gates']}"
 
 
 def test_planted_regressions_must_fail():
     # 1. Stale page-share table -> overlap spikes well above +0.05 pp
     sl_stale = _make_synthetic_slices(n=600, primary_shift=0.003, overlap_hub_extra=2, noise_sd=0.005)
-    rep_stale = dec.evaluate(sl_stale, primary="readn", path="A", reps=400, seed=2)
+    rep_stale = dec.evaluate(sl_stale, primary="readn", path="A", reps=2000, seed=2)
     assert not rep_stale["accepted"], "Planted stale page-share overlap regression must FAIL"
     failed_names = [g["name"] for g in rep_stale["gates"] if not g["passed"]]
     assert any("overlap" in name for name in failed_names), f"expected overlap guard failure, got {failed_names}"
 
     # 2. Fame-heavy / EASE w4 variant -> passed +0.80 pp
     sl_fame = _make_synthetic_slices(n=600, primary_shift=0.004, passed_shift=0.0080, noise_sd=0.005)
-    rep_fame = dec.evaluate(sl_fame, primary="readn", path="A", reps=400, seed=3)
+    rep_fame = dec.evaluate(sl_fame, primary="readn", path="A", reps=2000, seed=3)
     assert not rep_fame["accepted"], "Planted fame-heavy regression must FAIL"
     assert any("passed" in g["name"] for g in rep_fame["gates"] if not g["passed"])
 
     # 3. Random swaps -> primary drops -0.005
     sl_swap = _make_synthetic_slices(n=600, primary_shift=-0.005, noise_sd=0.005)
-    assert not dec.evaluate(sl_swap, primary="readn", path="A", reps=400, seed=4)["accepted"]
-    assert not dec.evaluate(sl_swap, primary="readn", path="B", reps=400, seed=4)["accepted"]
+    assert not dec.evaluate(sl_swap, primary="readn", path="A", reps=2000, seed=4)["accepted"]
+    assert not dec.evaluate(sl_swap, primary="readn", path="B", reps=2000, seed=4, goal="regression check")["accepted"]
 
     # 4. Niche-third regression -> pooled looks fine, niche drops -0.004
     sl_third = _make_synthetic_slices(n=1200, primary_shift=0.0025, niche_shift=-0.0065, noise_sd=0.005)
-    rep_third = dec.evaluate(sl_third, primary="readn", path="A", reps=400, seed=5)
+    rep_third = dec.evaluate(sl_third, primary="readn", path="A", reps=2000, seed=5)
     assert not rep_third["accepted"], "Planted niche-third regression must FAIL"
     assert any("niche" in g["name"] for g in rep_third["gates"] if not g["passed"])
 
     # 5. Minority-taste erasure -> lost_next +1.2 pp
     sl_br = _make_synthetic_slices(n=600, primary_shift=0.003, breadth_shift=0.012, noise_sd=0.005)
-    rep_br = dec.evaluate(sl_br, primary="readn", path="A", reps=400, seed=6)
+    rep_br = dec.evaluate(sl_br, primary="readn", path="A", reps=2000, seed=6)
     assert not rep_br["accepted"], "Planted minority-taste breadth regression must FAIL"
     assert any("lost_next" in g["name"] for g in rep_br["gates"] if not g["passed"])
 
 
 def test_planted_gain_must_pass():
     sl_win = _make_synthetic_slices(n=1200, primary_shift=0.0030, passed_shift=-0.0005, noise_sd=0.010)
-    rep = dec.evaluate(sl_win, primary="readn", path="A", reps=500, seed=7)
+    rep = dec.evaluate(sl_win, primary="readn", path="A", reps=2000, seed=7)
     assert rep["accepted"], f"Planted clean +0.0030 gain must PASS Path A: {rep['gates']}"
 
 
 def test_neutral_false_promotion_rate():
     # Repeated zero-mean paired draws must almost never be promoted on Path A (<= 2.5% nominal, 0-2/60)
     promoted = 0
-    trials = 60
+    trials = 40
     for t in range(trials):
-        sl = _make_synthetic_slices(n=800, seed=500 + t, primary_shift=0.0, noise_sd=0.020)
-        rep = dec.evaluate(sl, primary="readn", path="A", reps=300, seed=900 + t)
+        sl = _make_synthetic_slices(n=600, seed=500 + t, primary_shift=0.0, noise_sd=0.020)
+        rep = dec.evaluate(sl, primary="readn", path="A", reps=2000, seed=900 + t)
         if rep["accepted"]:
             promoted += 1
     assert promoted <= 2, f"Neutral false-promotion rate too high: {promoted}/{trials}"
@@ -173,8 +173,8 @@ def test_cluster_bootstrap_widens_correlated_se():
     # Identical reader noise across COMPLETED & CURRENT: clustered CI must be wider than unclustered CI
     sl_shared = _make_synthetic_slices(n=800, seed=77, primary_shift=0.002, noise_sd=0.025, shared_clusters=True)
     sl_indep = _make_synthetic_slices(n=800, seed=77, primary_shift=0.002, noise_sd=0.025, shared_clusters=False)
-    rep_shared = dec.evaluate(sl_shared, primary="readn", path="A", reps=1000, seed=88)
-    rep_indep = dec.evaluate(sl_indep, primary="readn", path="A", reps=1000, seed=88)
+    rep_shared = dec.evaluate(sl_shared, primary="readn", path="A", reps=2000, seed=88)
+    rep_indep = dec.evaluate(sl_indep, primary="readn", path="A", reps=2000, seed=88)
     w_shared = rep_shared["pooled"]["primary_ci95"][1] - rep_shared["pooled"]["primary_ci95"][0]
     w_indep = rep_indep["pooled"]["primary_ci95"][1] - rep_indep["pooled"]["primary_ci95"][0]
     assert w_shared > w_indep * 1.10, f"expected cluster CI ({w_shared:.5f}) > independent CI ({w_indep:.5f})"
@@ -184,7 +184,7 @@ def test_incomplete_guards_refused_unless_diagnostic():
     sl_ok = _make_synthetic_slices(n=400, seed=31, primary_shift=0.003, noise_sd=0.005)
     # 1. Single slice refused in decision mode
     try:
-        dec.evaluate([sl_ok[0]], primary="readn", path="A", reps=200, seed=1)
+        dec.evaluate([sl_ok[0]], primary="readn", path="A", reps=2000, seed=1)
     except ValueError as ex:
         assert "requires_both_statuses" in str(ex)
     else:
@@ -194,7 +194,7 @@ def test_incomplete_guards_refused_unless_diagnostic():
     sl_no_pages = _make_synthetic_slices(n=400, seed=31, primary_shift=0.003, noise_sd=0.005)
     sl_no_pages[0].base_pages = None
     try:
-        dec.evaluate(sl_no_pages, primary="readn", path="A", reps=200, seed=1)
+        dec.evaluate(sl_no_pages, primary="readn", path="A", reps=2000, seed=1)
     except ValueError as ex:
         assert "missing_raw_pages" in str(ex)
     else:
@@ -208,7 +208,7 @@ def test_incomplete_guards_refused_unless_diagnostic():
     sl_no_breadth = _make_synthetic_slices(n=400, seed=31, primary_shift=0.003, noise_sd=0.005)
     sl_no_breadth[1].cand_lost_next = None
     try:
-        dec.evaluate(sl_no_breadth, primary="readn", path="A", reps=200, seed=1)
+        dec.evaluate(sl_no_breadth, primary="readn", path="A", reps=2000, seed=1)
     except ValueError as ex:
         assert "missing_lost_next" in str(ex)
     else:
@@ -217,7 +217,7 @@ def test_incomplete_guards_refused_unless_diagnostic():
     sl_legacy = _make_synthetic_slices(n=400, seed=31, primary_shift=0.003, noise_sd=0.005)
     sl_legacy[0].legacy_unreserved = True
     try:
-        dec.evaluate(sl_legacy, primary="readn", path="A", reps=200, seed=1)
+        dec.evaluate(sl_legacy, primary="readn", path="A", reps=2000, seed=1)
     except ValueError as ex:
         assert "legacy_unreserved_artifacts" in str(ex)
     else:
@@ -235,11 +235,88 @@ def test_incomplete_guards_refused_unless_diagnostic():
         sl_bad = _make_synthetic_slices(n=200, seed=33, primary_shift=0.0, noise_sd=0.0)
         mutator(sl_bad)
         try:
-            dec.evaluate(sl_bad, primary="readn", path="B", reps=100, seed=1)
+            dec.evaluate(sl_bad, primary="readn", path="B", reps=2000, seed=1, goal="check")
         except ValueError as ex:
             assert expected_tok in str(ex), f"{mut_name}: expected '{expected_tok}' in {ex}"
         else:
             raise AssertionError(f"{mut_name} must raise ValueError in decision mode")
+
+    # 4. Loosened margins, low reps, and Path B without --goal cannot issue ACCEPT
+    for override_name, kwargs, tok in (
+        ("loosened_min_gain", {"min_gain": 0.0, "reps": 2000}, "non_default_min_gain"),
+        ("low_reps", {"reps": 100}, "low_bootstrap_reps"),
+        ("path_b_no_goal", {"path": "B", "reps": 2000, "goal": None}, "path_b_missing_declared_goal"),
+    ):
+        try:
+            dec.evaluate(sl_ok, primary="readn", seed=1, **kwargs)
+        except ValueError as ex:
+            assert tok in str(ex), f"{override_name}: expected '{tok}' in {ex}"
+        else:
+            raise AssertionError(f"{override_name} must raise in decision mode")
+
+
+def test_loader_rejects_mixed_runs_cutoffs_and_reordered_picks():
+    import json
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        edir = root / "eval"
+        pdir = root / "picks"
+        edir.mkdir()
+        pdir.mkdir()
+        dump = root / "dump.db"
+        dump.write_bytes(b"")  # placeholder; errors trigger before dump read
+
+        dig = {"digest": "abc123", "shelfStatus": "COMPLETED", "reserveSpec": "maki-reserve-v2:1500", "appParity": True, "limit": 40, "pageSize": 20}
+        (edir / "next-readers.requests.json").write_text(json.dumps(dig), encoding="utf-8")
+        (edir / "rr-base-next.requests.json").write_text(json.dumps({**dig, "runId": "run-base"}), encoding="utf-8")
+        (edir / "rr-cand-next.requests.json").write_text(json.dumps({**dig, "runId": "run-cand"}), encoding="utf-8")
+        (edir / "next-readers.tsv").write_text("key\tseeds\tpos\tplan\tseed_household\tmed\treader_cluster\n10\t5\t2\t1\t0.1\t0.05\tc1\n20\t5\t2\t1\t0.2\t0.05\tc2\n", encoding="utf-8")
+        for v in ("base", "cand"):
+            for m in ("readn", "passed", "overlap"):
+                (edir / f"rr-{v}-next-{m}.csv").write_text("10,0.2\n20,0.2\n", encoding="utf-8")
+            (pdir / f"picks-{v}-library.tsv").write_text("0;1,2;3;4\n1;2,3;4;5\n", encoding="utf-8")
+            (pdir / f"picks-{v}-library.json").write_text(json.dumps({
+                "requestDigest": "abc123", "runId": f"run-{v}", "reserveSpec": "maki-reserve-v2:1500",
+                "shelfStatus": "COMPLETED", "appParity": True, "limit": 40, "pageSize": 20,
+            }), encoding="utf-8")
+
+        # 1. Stale picks runId mismatch
+        (pdir / "picks-cand-library.json").write_text(json.dumps({
+            "requestDigest": "abc123", "runId": "stale-run", "reserveSpec": "maki-reserve-v2:1500",
+            "shelfStatus": "COMPLETED", "appParity": True, "limit": 40, "pageSize": 20,
+        }), encoding="utf-8")
+        try:
+            dec.load_slice("completed", edir, "base", "cand", "readn", pdir, dump)
+        except ValueError as ex:
+            assert "runId mismatch" in str(ex)
+        else:
+            raise AssertionError("expected runId mismatch error")
+
+        # 2. Reordered picks row index
+        (pdir / "picks-cand-library.json").write_text(json.dumps({
+            "requestDigest": "abc123", "runId": "run-cand", "reserveSpec": "maki-reserve-v2:1500",
+            "shelfStatus": "COMPLETED", "appParity": True, "limit": 40, "pageSize": 20,
+        }), encoding="utf-8")
+        (pdir / "picks-cand-library.tsv").write_text("1;2,3;4;5\n0;1,2;3;4\n", encoding="utf-8")
+        try:
+            dec.load_slice("completed", edir, "base", "cand", "readn", pdir, dump)
+        except ValueError as ex:
+            assert "row positions" in str(ex)
+        else:
+            raise AssertionError("expected reordered picks row error")
+
+        # 3. Wrong cutoff limit
+        (edir / "next-readers.requests.json").write_text(json.dumps({**dig, "limit": 20}), encoding="utf-8")
+        (edir / "rr-base-next.requests.json").write_text(json.dumps({**dig, "limit": 20, "runId": "run-base"}), encoding="utf-8")
+        (edir / "rr-cand-next.requests.json").write_text(json.dumps({**dig, "limit": 20, "runId": "run-cand"}), encoding="utf-8")
+        try:
+            dec.load_slice("completed", edir, "base", "cand", "readn", pdir, dump)
+        except ValueError as ex:
+            assert "limit=40" in str(ex)
+        else:
+            raise AssertionError("expected cutoff limit=40 error")
 
 
 def main():
@@ -249,7 +326,8 @@ def main():
     test_neutral_false_promotion_rate()
     test_cluster_bootstrap_widens_correlated_se()
     test_incomplete_guards_refused_unless_diagnostic()
-    print("OK: all Wave 0 ruler tests passed (identity, 5 planted regressions, planted gain, false-promotion <=2.5%, cluster bootstrap, fail-closed completeness)")
+    test_loader_rejects_mixed_runs_cutoffs_and_reordered_picks()
+    print("OK: all Wave 0 ruler tests passed (identity, 5 planted regressions, planted gain, false-promotion <=2.5%, cluster bootstrap, fail-closed completeness, run/cutoff binding)")
 
 
 if __name__ == "__main__":

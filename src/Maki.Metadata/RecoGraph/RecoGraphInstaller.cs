@@ -22,6 +22,8 @@ public record RecoGraphManifest
 
     [JsonPropertyName("bundleVersion")] public string? BundleVersion { get; init; }
 
+    [JsonPropertyName("reserveSpec")] public string? ReserveSpec { get; init; }
+
     [JsonPropertyName("pairCount")] public long PairCount { get; init; }
 
     [JsonPropertyName("seriesCount")] public long SeriesCount { get; init; }
@@ -150,6 +152,14 @@ public class RecoGraphInstaller(
             return new RecoGraphResult(false, "install.graph.schemaNewer");
         }
 
+        if (ArtifactChecks.IsManifestReserveLimited(manifest.ReserveSpec))
+        {
+            logger.LogWarning(
+                "Refusing the published co-recommendation graph: reserveSpec '{Reserve}' is an evaluation build",
+                manifest.ReserveSpec);
+            return new RecoGraphResult(false, "install.graph.evaluationBuild");
+        }
+
         if (manifest.PairCount < MinPairs)
         {
             return new RecoGraphResult(false, "install.graph.truncated");
@@ -258,6 +268,7 @@ public class RecoGraphInstaller(
 
         ArtifactChecks.RequireIntegrity(conn, "graph");
         ArtifactChecks.RequireCompatibleFormat(conn, SupportedFormatVersion, "co-recommendation graph");
+        ArtifactChecks.RefuseReservedBuild(conn, "co-recommendation graph");
 
         // The fetcher's working database has an `edge` table and no `pair` table. Loading it would
         // yield an empty graph rather than an error, so name the mistake here instead.

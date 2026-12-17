@@ -7770,6 +7770,12 @@ msgid "install.graph.schemaNewer"
 msgstr "Yayımlanan grafik, bu derlemenin okuyabildiğinden daha yeni bir şema kullanıyor."
 
 #. Identical wording in CoReadInstaller and RecoGraphInstaller, so one key covers both.
+#. English: The published graph is an evaluation build; ignoring it.
+#: src/Maki.Metadata/CoRead/CoReadInstaller.cs
+msgid "install.graph.evaluationBuild"
+msgstr ""
+
+#. Identical wording in CoReadInstaller and RecoGraphInstaller, so one key covers both.
 #. English: The published graph looks truncated; ignoring it.
 #: src/Maki.Metadata/CoRead/CoReadInstaller.cs
 #, fuzzy

@@ -304,6 +304,28 @@ def resolve_openai_compat_auth(base_url: str, api_key_env: str | None = None) ->
     return None
 
 
+def validate_judge_payload(d: dict) -> tuple[list[int], str, str] | None:
+    """Validate structured page A/B judgement JSON across Anthropic and OpenAI-compatible paths."""
+    if not isinstance(d, dict):
+        return None
+    try:
+        vals = []
+        for k in ("fit_a", "fit_b", "coverage_a", "coverage_b", "variety_a", "variety_b"):
+            raw = d[k]
+            if isinstance(raw, bool) or not isinstance(raw, int):
+                return None
+            if not (0 <= raw <= 3):
+                return None
+            vals.append(raw)
+        winner = d["winner"]
+        if not isinstance(winner, str) or winner not in ("A", "B", "tie"):
+            return None
+        reason = str(d.get("reason", ""))[:400]
+        return vals, winner, reason
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def store_message(
     conn, shelf_id: str, ha: str, hb: str, judge: str, depth: int, message, rubric: str = RUBRIC_VERSION
 ) -> str:
@@ -319,17 +341,17 @@ def store_message(
     text = next((block.text for block in message.content if block.type == "text"), None)
     try:
         d = json.loads(text or "")
-        vals = [int(d[k]) for k in ("fit_a", "fit_b", "coverage_a", "coverage_b", "variety_a", "variety_b")]
-        winner = str(d["winner"])
-        if winner not in ("A", "B", "tie") or any(not (0 <= v <= 3) for v in vals):
-            return "retry"
-    except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+    except json.JSONDecodeError:
         return "retry"
+    validated = validate_judge_payload(d)
+    if validated is None:
+        return "retry"
+    vals, winner, reason = validated
     conn.execute(
         "INSERT OR REPLACE INTO page_comparison VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             shelf_id, ha, hb, judge, rubric, depth,
-            *vals, winner, str(d.get("reason", ""))[:400], "ok", *usage, pairs.now(),
+            *vals, winner, reason, "ok", *usage, pairs.now(),
         ),
     )
     return "ok"
@@ -463,19 +485,21 @@ def cmd_run(args) -> int:
         for i, (sh, a, b, ha, hb) in enumerate(todo, 1):
             prompt = render_prompt(sh, a, b, cards, show_label=show_label)
             parsed, tin, tout = _call_openai_compat(args.openai_base_url, args.model, prompt, api_key)
+            validated = validate_judge_payload(parsed)
+            if validated is None:
+                print(f"  [{i}/{len(todo)}] {sh['id']} -> INVALID payload (not cached as ok): {parsed!r}")
+                continue
+            vals, winner, reason = validated
             conn.execute(
                 "INSERT OR REPLACE INTO page_comparison VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     sh["id"], ha, hb, judge, rubric, args.depth,
-                    int(parsed["fit_a"]), int(parsed["fit_b"]),
-                    int(parsed["coverage_a"]), int(parsed["coverage_b"]),
-                    int(parsed["variety_a"]), int(parsed["variety_b"]),
-                    str(parsed["winner"]), str(parsed["reason"]),
+                    *vals, winner, reason,
                     "ok", tin, tout, pairs.now(),
                 ),
             )
             conn.commit()
-            print(f"  [{i}/{len(todo)}] {sh['id']} -> {parsed['winner']}")
+            print(f"  [{i}/{len(todo)}] {sh['id']} -> {winner}")
         return 0
 
     import anthropic

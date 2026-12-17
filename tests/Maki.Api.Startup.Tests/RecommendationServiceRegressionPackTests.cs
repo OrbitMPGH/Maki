@@ -280,6 +280,62 @@ public sealed class RecommendationServiceRegressionPackTests
                         $"shelf '{shelf.Id}' placed lane pick {similar[idx].ProviderId} at rank {idx} above LaneFloor {similar[idx].LaneFloor}");
                 }
 
+                // Franchise spacing invariant over the first page
+                if (shelf.Invariants.MinFranchiseSpacing > 1)
+                {
+                    var lastFranchisePos = new Dictionary<int, int>();
+                    var pageSlice = similar.Take(40).ToList();
+                    for (var idx = 0; idx < pageSlice.Count; idx++)
+                    {
+                        if (pageSlice[idx].FranchiseId is { } fid)
+                        {
+                            if (lastFranchisePos.TryGetValue(fid, out var prev))
+                            {
+                                Assert.True(
+                                    idx - prev >= shelf.Invariants.MinFranchiseSpacing,
+                                    $"shelf '{shelf.Id}' repeated franchise {fid} at ranks {prev} and {idx} (< {shelf.Invariants.MinFranchiseSpacing})");
+                            }
+
+                            lastFranchisePos[fid] = idx;
+                        }
+                    }
+                }
+
+                // Seed-reason diversity invariant over every 20-card sliding window (when backup seeds exist)
+                if (shelf.Invariants.MaxSeedReasonPer20 > 0)
+                {
+                    var pageSlice = similar.Take(40).ToList();
+                    for (var start = 0; start + 20 <= pageSlice.Count; start++)
+                    {
+                        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+                        for (var idx = start; idx < start + 20; idx++)
+                        {
+                            var pick = pageSlice[idx];
+                            if (pick.RelationKind is not null && pick.RelatedToTitle is not null)
+                            {
+                                continue;
+                            }
+
+                            var hasBackup = (pick.BecauseOfTitle is not null && pick.FeelSeeds is { Count: > 1 })
+                                || (!pick.AuthorMatch && pick.CoRead && pick.CoReadWithTitle is not null && pick.CoReadSeeds is { Count: > 1 });
+                            var key = pick.BecauseOfTitle is not null
+                                ? (pick.BecauseOfId ?? $"t:{pick.BecauseOfTitle}")
+                                : (!pick.AuthorMatch && pick.CoRead && pick.CoReadWithTitle is not null
+                                    ? (pick.CoReadWithId ?? $"t:{pick.CoReadWithTitle}")
+                                    : null);
+                            if (key is null || !hasBackup)
+                            {
+                                continue;
+                            }
+
+                            counts[key] = counts.GetValueOrDefault(key) + 1;
+                            Assert.True(
+                                counts[key] <= shelf.Invariants.MaxSeedReasonPer20,
+                                $"shelf '{shelf.Id}' named seed {key} {counts[key]} times in window [{start}..{start + 19}] despite backup seeds");
+                        }
+                    }
+                }
+
                 // Side-taste invariant (type looked up from public mangabaka.db)
                 if (!string.IsNullOrEmpty(shelf.Invariants.RequireSideType))
                 {

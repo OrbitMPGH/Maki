@@ -272,13 +272,33 @@ if (!isVectors && !isCohorts && !isEase && !isPageShare && Count("SELECT COUNT(*
     problems.Add("some rows pair a series with itself; the export folded two remote ids onto one MangaBaka row");
 }
 
+bool TryReadMetaRow(string key, out string? value)
+{
+    using var cmd = conn.CreateCommand();
+    cmd.CommandText = "SELECT value FROM meta WHERE key = $k";
+    cmd.Parameters.AddWithValue("$k", key);
+    using var r = cmd.ExecuteReader();
+    if (!r.Read())
+    {
+        value = null;
+        return false;
+    }
+
+    value = r.IsDBNull(0) ? null : Convert.ToString(r.GetValue(0), CultureInfo.InvariantCulture);
+    return true;
+}
+
 // Read by the caches to decide freshness, and by the installers' compatibility gate. A file without
 // them is from before the meta table existed and predates anything worth publishing.
 var metaPresent = HasTable("meta");
 var schemaVersion = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'schemaVersion'") : "";
-var formatVersionRaw = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'formatVersion'") : "";
+string? formatVersionRaw = null;
+var hasFormatVersion = metaPresent && TryReadMetaRow("formatVersion", out formatVersionRaw);
 var bundleVersion = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'bundleVersion'") : "";
-var reserveSpec = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'reserveSpec'") : "";
+string? reserveSpecRaw = null;
+var hasReserveSpec = metaPresent && TryReadMetaRow("reserveSpec", out reserveSpecRaw);
+string? tasteReserveSpecRaw = null;
+var hasTasteReserveSpec = metaPresent && TryReadMetaRow("tasteReserveSpec", out tasteReserveSpecRaw);
 var generatedAt = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'generatedAt'") : "";
 var formatVersion = 1;
 
@@ -293,18 +313,30 @@ else
         problems.Add("meta has no schemaVersion, so no client could gate on compatibility");
     }
 
-    if (!string.IsNullOrWhiteSpace(formatVersionRaw)
-        && (!int.TryParse(formatVersionRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out formatVersion) || formatVersion < 1))
+    if (hasFormatVersion
+        && (string.IsNullOrWhiteSpace(formatVersionRaw)
+            || !int.TryParse(formatVersionRaw.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out formatVersion)
+            || formatVersion < 1))
     {
-        problems.Add($"meta.formatVersion '{formatVersionRaw}' is not a positive integer");
+        problems.Add($"meta.formatVersion '{formatVersionRaw ?? "<null>"}' is not a positive integer");
     }
 
-    if (!string.IsNullOrWhiteSpace(reserveSpec)
-        && !reserveSpec.Equals("none", StringComparison.OrdinalIgnoreCase))
+    if (hasReserveSpec
+        && (string.IsNullOrWhiteSpace(reserveSpecRaw)
+            || !reserveSpecRaw.Trim().Equals("none", StringComparison.OrdinalIgnoreCase)))
     {
         problems.Add(
-            $"meta.reserveSpec is '{reserveSpec}', so this is a reserve-excluded EVALUATION build "
+            $"meta.reserveSpec is '{reserveSpecRaw?.Trim() ?? "<null>"}', so this is a reserve-excluded or malformed EVALUATION build "
             + "and must never be published");
+    }
+
+    if (hasTasteReserveSpec
+        && (string.IsNullOrWhiteSpace(tasteReserveSpecRaw)
+            || !tasteReserveSpecRaw.Trim().Equals("none", StringComparison.OrdinalIgnoreCase)))
+    {
+        problems.Add(
+            $"meta.tasteReserveSpec is '{tasteReserveSpecRaw?.Trim() ?? "<null>"}', so this inherits a reserve-excluded or malformed "
+            + "item space and must never be published");
     }
 
     if (!DateTime.TryParse(generatedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out _))
@@ -803,14 +835,16 @@ static int PrintLineageStatus(string dir)
             using var r = cmd.ExecuteReader();
             while (r.Read())
             {
-                switch (r.GetString(0))
+                var k = r.IsDBNull(0) ? "" : Convert.ToString(r.GetValue(0), CultureInfo.InvariantCulture) ?? "";
+                var v = r.IsDBNull(1) ? "" : Convert.ToString(r.GetValue(1), CultureInfo.InvariantCulture) ?? "";
+                switch (k)
                 {
-                    case "formatVersion": fmt = r.GetString(1); break;
-                    case "trainingFold": fold = r.GetString(1); break;
-                    case "reserveSpec": reserve = r.GetString(1); break;
-                    case "tasteReserveSpec": tasteReserve = r.GetString(1); break;
-                    case "bundleVersion": bundle = r.GetString(1); break;
-                    case "generatedAt": gen = r.GetString(1); break;
+                    case "formatVersion": fmt = v; break;
+                    case "trainingFold": fold = v; break;
+                    case "reserveSpec": reserve = v; break;
+                    case "tasteReserveSpec": tasteReserve = v; break;
+                    case "bundleVersion": bundle = v; break;
+                    case "generatedAt": gen = v; break;
                 }
             }
 
@@ -873,5 +907,5 @@ static int PrintLineageStatus(string dir)
         }
     }
 
-    return 0;
+    return warnings.Count > 0 ? 1 : 0;
 }

@@ -29,7 +29,7 @@ def test_parse_and_normalize():
     assert parse_reserve_spec("default") == ("maki-reserve-v2", 1500)
     assert normalize_reserve_spec("default") == DEFAULT_RESERVE_SPEC
     assert normalize_reserve_spec("maki-reserve-v2:1500") == "maki-reserve-v2:1500"
-    for bad in ("badspec", "salt:0", "salt:10000", ":1500", "bad salt:1500", "salt:abc"):
+    for bad in ("badspec", "salt:0", "salt:10000", ":1500", "bad salt:1500", "salt:abc", "salt:1_500", "salt:+1500"):
         try:
             parse_reserve_spec(bad)
         except ValueError:

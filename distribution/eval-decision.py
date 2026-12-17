@@ -70,7 +70,10 @@ def _read_digest(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _read_picks_pages(path: Path, page_depth: int = 20) -> tuple[list[list[int]], list[tuple[list[int], list[int], list[int]]]]:
+def _read_picks_pages(
+    path: Path, page_depth: int = 20
+) -> tuple[list[int], list[list[int]], list[tuple[list[int], list[int], list[int]]]]:
+    positions: list[int] = []
     pages: list[list[int]] = []
     full_rows: list[tuple[list[int], list[int], list[int]]] = []
     with path.open(encoding="utf-8") as fh:
@@ -78,12 +81,14 @@ def _read_picks_pages(path: Path, page_depth: int = 20) -> tuple[list[list[int]]
             cells = line.rstrip("\n").split(";")
             if len(cells) < 4:
                 continue
+            pos = int(cells[0])
             picks = [int(x) for x in cells[1].split(",") if x]
             held = [int(x) for x in cells[2].split(",") if x]
             seeds = [int(x) for x in cells[3].split(",") if x]
+            positions.append(pos)
             pages.append(picks[:page_depth])
             full_rows.append((seeds, held, picks))
-    return pages, full_rows
+    return positions, pages, full_rows
 
 
 def _compute_lost_next(
@@ -162,14 +167,31 @@ def load_slice(
     if not readers_path.exists():
         raise FileNotFoundError(f"missing {readers_path}")
 
-    # Verify matching request digests
+    # Verify matching request digests and cutoffs
     ref_dig = _read_digest(eval_dir / "next-readers.requests.json")
+    variant_digests: dict[str, dict] = {}
     for v in (base, cand):
         v_dig = _read_digest(eval_dir / f"rr-{v}-next.requests.json")
         if v_dig.get("digest") != ref_dig.get("digest"):
             raise ValueError(
                 f"slice '{name}': request digest mismatch for '{v}' "
                 f"({v_dig.get('digest')} != {ref_dig.get('digest')})"
+            )
+        if v_dig.get("limit") is not None and ref_dig.get("limit") is not None and v_dig.get("limit") != ref_dig.get("limit"):
+            raise ValueError(
+                f"slice '{name}': cutoff limit mismatch for '{v}' ({v_dig.get('limit')} != {ref_dig.get('limit')})"
+            )
+        if v_dig.get("pageSize") is not None and ref_dig.get("pageSize") is not None and v_dig.get("pageSize") != ref_dig.get("pageSize"):
+            raise ValueError(
+                f"slice '{name}': pageSize mismatch for '{v}' ({v_dig.get('pageSize')} != {ref_dig.get('pageSize')})"
+            )
+        variant_digests[v] = v_dig
+
+    if not allow_incomplete:
+        if ref_dig.get("limit") != 40 or ref_dig.get("pageSize") != 20:
+            raise ValueError(
+                f"slice '{name}': decision runs require limit=40 and pageSize=20 "
+                f"(got limit={ref_dig.get('limit')}, pageSize={ref_dig.get('pageSize')})"
             )
 
     lines = readers_path.read_text(encoding="utf-8").splitlines()
@@ -269,6 +291,18 @@ def load_slice(
                         f"slice '{name}': picks sidecar digest mismatch for '{v}' "
                         f"({sc.get('requestDigest')} != {ref_dig.get('digest')})"
                     )
+                v_run = variant_digests[v].get("runId")
+                sc_run = sc.get("runId")
+                if v_run and sc_run and v_run != sc_run:
+                    raise ValueError(
+                        f"slice '{name}': picks sidecar runId mismatch for '{v}' "
+                        f"({sc_run} != {v_run}; stale picks from a different run)"
+                    )
+                if not allow_incomplete and (not v_run or not sc_run):
+                    raise ValueError(
+                        f"slice '{name}': missing runId binding between metrics and picks for '{v}' "
+                        "(re-run with current eval-reco-labels.cs, or pass --diagnostic)"
+                    )
                 sidecars[v] = sc
 
             if len(sidecars) == 2:
@@ -283,17 +317,27 @@ def load_slice(
                         f"slice '{name}': base/cand shelfStatus mismatch "
                         f"({sb.get('shelfStatus')} != {sc.get('shelfStatus')})"
                     )
+                if sb.get("limit") != sc.get("limit") or sb.get("pageSize") != sc.get("pageSize"):
+                    raise ValueError(
+                        f"slice '{name}': base/cand cutoff mismatch "
+                        f"({sb.get('limit')}/{sb.get('pageSize')} != {sc.get('limit')}/{sc.get('pageSize')})"
+                    )
                 shelf_status = sb.get("shelfStatus") or shelf_status
                 reserve_spec = sb.get("reserveSpec") or reserve_spec
                 legacy_unreserved = bool(sb.get("legacyUnreservedArtifacts") or sc.get("legacyUnreservedArtifacts"))
                 common_unchecked = bool(sb.get("commonUnchecked") or sc.get("commonUnchecked"))
                 app_parity = bool(sb.get("appParity")) and bool(sc.get("appParity"))
 
-            base_pages, base_rows = _read_picks_pages(bp_tsv, page_depth=page_depth)
-            cand_pages, cand_rows = _read_picks_pages(cp_tsv, page_depth=page_depth)
+            base_pos, base_pages, base_rows = _read_picks_pages(bp_tsv, page_depth=page_depth)
+            cand_pos, cand_pages, cand_rows = _read_picks_pages(cp_tsv, page_depth=page_depth)
+            expected_pos = list(range(len(keys)))
             if len(base_pages) != len(keys) or len(cand_pages) != len(keys):
                 raise ValueError(
                     f"slice '{name}': picks length ({len(base_pages)}, {len(cand_pages)}) != readers ({len(keys)})"
+                )
+            if base_pos != expected_pos or cand_pos != expected_pos:
+                raise ValueError(
+                    f"slice '{name}': picks row positions do not match ordered reader positions 0..{len(keys) - 1}"
                 )
             if not allow_incomplete and (any(len(p) == 0 for p in base_pages) or any(len(p) == 0 for p in cand_pages)):
                 raise ValueError(f"slice '{name}': one or more dumped pages are empty")
@@ -442,6 +486,7 @@ def evaluate(
     seed: int = 20261217,
     batch_size: int = 500,
     allow_incomplete: bool = False,
+    goal: str | None = None,
 ) -> dict:
     """Run cluster-bootstrapped two-path decision rule over both COMPLETED and CURRENT slices."""
     if not slices:
@@ -451,6 +496,25 @@ def evaluate(
         raise ValueError(f"path must be 'A' or 'B', got {path!r}")
 
     missing_guards: list[str] = []
+    if primary != "readn":
+        missing_guards.append(f"non_default_primary({primary})")
+    if not math.isclose(min_gain, 0.0015, abs_tol=1e-12):
+        missing_guards.append(f"non_default_min_gain({min_gain})")
+    if not math.isclose(ni_margin, -0.0010, abs_tol=1e-12):
+        missing_guards.append(f"non_default_ni_margin({ni_margin})")
+    if not math.isclose(passed_margin, 0.0025, abs_tol=1e-12):
+        missing_guards.append(f"non_default_passed_margin({passed_margin})")
+    if not math.isclose(overlap_margin, 0.0005, abs_tol=1e-12):
+        missing_guards.append(f"non_default_overlap_margin({overlap_margin})")
+    if not math.isclose(third_margin, -0.0020, abs_tol=1e-12):
+        missing_guards.append(f"non_default_third_margin({third_margin})")
+    if not math.isclose(breadth_margin, 0.0050, abs_tol=1e-12):
+        missing_guards.append(f"non_default_breadth_margin({breadth_margin})")
+    if reps < 2000:
+        missing_guards.append(f"low_bootstrap_reps({reps}<2000)")
+    if path == "B" and (not goal or not goal.strip()):
+        missing_guards.append("path_b_missing_declared_goal")
+
     if len(slices) < 2:
         missing_guards.append("requires_both_statuses")
     else:
@@ -617,9 +681,11 @@ def evaluate(
         boot_pooled_passed[done:done + b] = pooled_pass_acc / len(slices)
         done += b
 
-    def ci95(arr: np.ndarray) -> tuple[float, float]:
+    def ci95(arr: np.ndarray, max_nan_share: float = 0.01) -> tuple[float, float]:
+        if len(arr) == 0:
+            return (math.nan, math.nan)
         finite = arr[np.isfinite(arr)]
-        if len(finite) == 0:
+        if len(finite) == 0 or (len(arr) - len(finite)) / len(arr) > max_nan_share:
             return (math.nan, math.nan)
         lo, hi = np.percentile(finite, [2.5, 97.5])
         return (float(lo), float(hi))
@@ -781,6 +847,7 @@ def evaluate(
         "diagnostic": diagnostic_only,
         "missing_guards": missing_guards,
         "path": path,
+        "goal": goal.strip() if goal and goal.strip() else None,
         "primary": primary,
         "n_clusters": n_clusters,
         "reps": reps,
@@ -866,7 +933,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="one or more 'label=eval_dir[|picks_dir]' specs")
     p.add_argument("--primary", default="readn", help="primary metric column (default: readn)")
     p.add_argument("--path", choices=("A", "B", "a", "b"), default="A",
-                   help="A: superiority (+min-gain); B: non-inferiority (-ni-margin)")
+                   help="A: superiority (+min-gain); B: non-inferiority (-ni-margin, requires --goal)")
+    p.add_argument("--goal", default=None,
+                   help="required declared goal for Path B (e.g. 'reduce fame', 'improve breadth', 'cut latency')")
     p.add_argument("--min-gain", type=float, default=0.0015)
     p.add_argument("--ni-margin", type=float, default=-0.0010)
     p.add_argument("--passed-margin", type=float, default=0.0025)
@@ -903,6 +972,7 @@ def main(argv: list[str] | None = None) -> int:
         reps=a.reps,
         seed=a.seed,
         allow_incomplete=a.diagnostic,
+        goal=a.goal,
     )
     print(_fmt_report(report))
     if a.json:

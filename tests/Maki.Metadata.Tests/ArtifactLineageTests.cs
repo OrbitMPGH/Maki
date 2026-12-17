@@ -227,6 +227,166 @@ public sealed class ArtifactLineageTests : IDisposable
     }
 
     [Fact]
+    public void EaseCohortAndRecoGraphInstallers_RefuseFutureFormatAndReservedBuilds()
+    {
+        // 1. EASE installer
+        string CreateEaseDb(string name, string? fmt, string? res)
+        {
+            var path = Path.Combine(_dir, name);
+            using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE weight (seed_id INTEGER NOT NULL, item_id INTEGER NOT NULL, weight REAL NOT NULL, PRIMARY KEY (seed_id, item_id));
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                INSERT INTO meta VALUES ('schemaVersion', '1'), ('generatedAt', '2026-12-17T00:00:00Z'), ('trainingFold', 'all');
+                """;
+            cmd.ExecuteNonQuery();
+            if (fmt is not null)
+            {
+                using var c = conn.CreateCommand();
+                c.CommandText = "INSERT INTO meta VALUES ('formatVersion', $v)";
+                c.Parameters.AddWithValue("$v", fmt);
+                c.ExecuteNonQuery();
+            }
+
+            if (res is not null)
+            {
+                using var c = conn.CreateCommand();
+                c.CommandText = "INSERT INTO meta VALUES ('reserveSpec', $v)";
+                c.Parameters.AddWithValue("$v", res);
+                c.ExecuteNonQuery();
+            }
+
+            using var ins = conn.CreateCommand();
+            ins.CommandText = """
+                WITH RECURSIVE cnt(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM cnt WHERE x < 100000)
+                INSERT INTO weight SELECT x, x + 200000, 0.2 FROM cnt;
+                """;
+            ins.ExecuteNonQuery();
+            return path;
+        }
+
+        Assert.Equal(100_000, EaseInstaller.ValidateStaged(CreateEaseDb("ease-ok.db", "1", "none")));
+        var exEaseFmt = Assert.Throws<InvalidOperationException>(() => EaseInstaller.ValidateStaged(CreateEaseDb("ease-v2.db", "2", "none")));
+        Assert.Contains("formatVersion 2", exEaseFmt.Message);
+        var exEaseRes = Assert.Throws<InvalidOperationException>(() => EaseInstaller.ValidateStaged(CreateEaseDb("ease-res.db", "1", "maki-reserve-v2:1500")));
+        Assert.Contains("maki-reserve-v2:1500", exEaseRes.Message);
+
+        // 2. ReaderCohortInstaller (including inherited tasteReserveSpec)
+        string CreateCohortDb(string name, string? fmt, string? res, string? tasteRes = null)
+        {
+            var path = Path.Combine(_dir, name);
+            using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE cohort (cohort INTEGER PRIMARY KEY, readers INTEGER NOT NULL, centroid BLOB NOT NULL);
+                CREATE TABLE cohort_item (cohort INTEGER NOT NULL, series_id INTEGER NOT NULL, completions INTEGER NOT NULL, raters INTEGER NOT NULL, mean REAL, PRIMARY KEY (cohort, series_id));
+                CREATE TABLE item_global (series_id INTEGER PRIMARY KEY, completions INTEGER NOT NULL, raters INTEGER NOT NULL, mean REAL);
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                INSERT INTO meta VALUES ('schemaVersion', '1'), ('generatedAt', '2026-12-17T00:00:00Z'), ('trainingFold', 'all'), ('tasteTrainingFold', 'all');
+                INSERT INTO cohort VALUES (0, 5000, X'0000803F00000000');
+                """;
+            cmd.ExecuteNonQuery();
+            void PutMeta(string k, string? v)
+            {
+                if (v is null) return;
+                using var c = conn.CreateCommand();
+                c.CommandText = "INSERT INTO meta VALUES ($k, $v)";
+                c.Parameters.AddWithValue("$k", k);
+                c.Parameters.AddWithValue("$v", v);
+                c.ExecuteNonQuery();
+            }
+
+            PutMeta("formatVersion", fmt);
+            PutMeta("reserveSpec", res);
+            PutMeta("tasteReserveSpec", tasteRes);
+            using var tx = conn.BeginTransaction();
+            using var ins1 = conn.CreateCommand();
+            ins1.Transaction = tx;
+            ins1.CommandText = "INSERT INTO item_global VALUES ($id, 100, 50, 80.0)";
+            var p1 = ins1.Parameters.Add("$id", SqliteType.Integer);
+            using var ins2 = conn.CreateCommand();
+            ins2.Transaction = tx;
+            ins2.CommandText = "INSERT INTO cohort_item VALUES (0, $id, 100, 50, 80.0)";
+            var p2 = ins2.Parameters.Add("$id", SqliteType.Integer);
+            for (var i = 1; i <= 1050; i++)
+            {
+                p1.Value = i;
+                ins1.ExecuteNonQuery();
+                p2.Value = i;
+                ins2.ExecuteNonQuery();
+            }
+
+            tx.Commit();
+            return path;
+        }
+
+        var cohortManifest = new ReaderCohortManifest { SchemaVersion = 1, CohortCount = 1, CohortItemCount = 1050, ItemCount = 1050, TrainedReaders = 5000, TrainingFold = "all" };
+        Assert.Equal(1050, ReaderCohortInstaller.ValidateStaged(CreateCohortDb("coh-ok.db", "1", "none", "none"), cohortManifest));
+        Assert.Throws<InvalidOperationException>(() => ReaderCohortInstaller.ValidateStaged(CreateCohortDb("coh-v2.db", "2", "none"), cohortManifest));
+        Assert.Throws<InvalidOperationException>(() => ReaderCohortInstaller.ValidateStaged(CreateCohortDb("coh-res.db", "1", "maki-reserve-v2:1500"), cohortManifest));
+        Assert.Throws<InvalidOperationException>(() => ReaderCohortInstaller.ValidateStaged(CreateCohortDb("coh-inh.db", "1", "none", "maki-reserve-v2:1500"), cohortManifest));
+
+        // 3. RecoGraphInstaller
+        string CreateRecoDb(string name, string? fmt, string? res)
+        {
+            var path = Path.Combine(_dir, name);
+            using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE pair (a_id INTEGER NOT NULL, b_id INTEGER NOT NULL, anilist_votes INTEGER NOT NULL, mal_votes INTEGER NOT NULL, directions INTEGER NOT NULL, PRIMARY KEY (a_id, b_id));
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                INSERT INTO meta VALUES ('schemaVersion', '1'), ('generatedAt', '2026-12-17T00:00:00Z');
+                """;
+            cmd.ExecuteNonQuery();
+            if (fmt is not null)
+            {
+                using var c = conn.CreateCommand();
+                c.CommandText = "INSERT INTO meta VALUES ('formatVersion', $v)";
+                c.Parameters.AddWithValue("$v", fmt);
+                c.ExecuteNonQuery();
+            }
+
+            if (res is not null)
+            {
+                using var c = conn.CreateCommand();
+                c.CommandText = "INSERT INTO meta VALUES ('reserveSpec', $v)";
+                c.Parameters.AddWithValue("$v", res);
+                c.ExecuteNonQuery();
+            }
+
+            using var tx = conn.BeginTransaction();
+            using var ins = conn.CreateCommand();
+            ins.Transaction = tx;
+            ins.CommandText = "INSERT INTO pair VALUES ($a, $b, 5, 3, 2)";
+            var pa = ins.Parameters.Add("$a", SqliteType.Integer);
+            var pb = ins.Parameters.Add("$b", SqliteType.Integer);
+            for (var i = 1; i <= 1050; i++)
+            {
+                pa.Value = i;
+                pb.Value = i + 50000;
+                ins.ExecuteNonQuery();
+            }
+
+            tx.Commit();
+            return path;
+        }
+
+        var recoManifest = new RecoGraphManifest { SchemaVersion = 1, PairCount = 1050 };
+        Assert.Equal(1050, RecoGraphInstaller.ValidateStaged(CreateRecoDb("reco-ok.db", "1", "none"), recoManifest));
+        Assert.Throws<InvalidOperationException>(() => RecoGraphInstaller.ValidateStaged(CreateRecoDb("reco-v2.db", "2", "none"), recoManifest));
+        Assert.Throws<InvalidOperationException>(() => RecoGraphInstaller.ValidateStaged(CreateRecoDb("reco-res.db", "1", "maki-reserve-v2:1500"), recoManifest));
+        Assert.True(ArtifactChecks.IsManifestFormatNewer(0, 1));
+        Assert.True(ArtifactChecks.IsManifestFormatNewer(-1, 1));
+        Assert.True(ArtifactChecks.IsManifestFormatNewer(2, 1));
+        Assert.False(ArtifactChecks.IsManifestFormatNewer(1, 1));
+        Assert.False(ArtifactChecks.IsManifestFormatNewer(null, 1));
+    }
+
+    [Fact]
     public void ArtifactChecks_FailsClosedOnCorruptMetaMalformedValuesAndInheritedTasteReserve()
     {
         // 1. Inherited tasteReserveSpec refused even when reserveSpec='none'

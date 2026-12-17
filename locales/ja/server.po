@@ -7772,6 +7772,12 @@ msgid "install.graph.schemaNewer"
 msgstr "公開されたグラフは、このビルドが読み込めるものより新しいスキーマを使用しています。"
 
 #. Identical wording in CoReadInstaller and RecoGraphInstaller, so one key covers both.
+#. English: The published graph is an evaluation build; ignoring it.
+#: src/Maki.Metadata/CoRead/CoReadInstaller.cs
+msgid "install.graph.evaluationBuild"
+msgstr ""
+
+#. Identical wording in CoReadInstaller and RecoGraphInstaller, so one key covers both.
 #. English: The published graph looks truncated; ignoring it.
 #: src/Maki.Metadata/CoRead/CoReadInstaller.cs
 #, fuzzy
