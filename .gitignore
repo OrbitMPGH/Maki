@@ -71,3 +71,8 @@ scripts/doc-shots/backend.log
 # Machine-specific build hooks (distribution/build-local.ps1 runs local/post-push.ps1)
 /distribution/local/
 /research/
+
+# Mockup kit output (docs/mockup-kit/make-icons.mjs, make-covers.mjs)
+docs/mockup-kit/icons.js
+docs/mockup-kit/covers.js
+docs/mockup-kit/covers/
