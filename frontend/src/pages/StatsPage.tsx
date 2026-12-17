@@ -164,7 +164,8 @@ export default function StatsPage() {
   const rewindYear = preset === 'year' ? year : currentYear
   const rewindRange = useMemo(() => calendarRange(rewindYear, null), [rewindYear])
   const {
-    data: rewindStats,
+    data: rewindData,
+    isPlaceholderData: rewindPlaceholder,
     isFetching: rewindLoading,
     isError: rewindError,
     refetch: refetchRewind,
@@ -174,6 +175,8 @@ export default function StatsPage() {
     viewUserId,
     introOpen || (preset === 'year' && month === null),
   )
+  // The query keeps the previous year's or reader's numbers as placeholder: never this Rewind's.
+  const rewindStats = rewindPlaceholder ? undefined : rewindData
 
   const rewindVisible = introOpen && !rewindError && Boolean(rewindStats)
 

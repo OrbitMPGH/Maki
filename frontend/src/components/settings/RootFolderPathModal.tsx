@@ -112,7 +112,6 @@ export function RootFolderPathModal({ folder, onClose }: { folder: RootFolder | 
   }
 
   const found = result ? formatNumber(result.foldersFound) : ''
-  const total = result ? formatNumber(result.series) : ''
   const more = result ? result.foldersMissing - result.missingFolders.length : 0
 
   return (
@@ -167,16 +166,17 @@ export function RootFolderPathModal({ folder, onClose }: { folder: RootFolder | 
                 </ModalNote>
               ) : result.foldersMissing === 0 ? (
                 <ModalNote tone="ok">
-                  <Trans>All {total} series folders are there.</Trans>
+                  <Plural value={result.series} one="The series folder is there." other="All # series folders are there." />
                 </ModalNote>
               ) : (
                 <ModalNote tone="warn">
                   <Stack gap={4}>
                     <span>
-                      <Trans>
-                        {found} of {total} series folders are there. The others will show their files as
-                        missing until their folders are in place.
-                      </Trans>
+                      <Plural
+                        value={result.series}
+                        one="The series folder is missing. Its files show as missing until the folder is in place."
+                        other={`${found} of # series folders are there. The others will show their files as missing until their folders are in place.`}
+                      />
                     </span>
                     {result.missingFolders.map((folder) => (
                       <MonoValue key={folder} value={folder} fz="var(--type-meta)" />

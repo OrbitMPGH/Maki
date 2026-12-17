@@ -386,7 +386,17 @@ public class SmartDownloadJob(
                 continue;
             }
 
-            var after = (decimal)max;
+            // A mark outside decimal's range (a bad import) would fail the whole run for every series.
+            decimal after;
+            try
+            {
+                after = (decimal)max;
+            }
+            catch (OverflowException)
+            {
+                continue;
+            }
+
             if (onDisk.Count(n => n > after) <= limit)
             {
                 due.Add(new TopUp(series, after));

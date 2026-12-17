@@ -239,7 +239,7 @@ public class LibraryImportService(
             .ToHashSet(LibraryPaths.FolderComparer);
 
         var provider = metadataProviders.First();
-        var dirs = ImportFolders(rootFolder.Path, claimed, ignored);
+        var dirs = ImportFolders(rootFolder.Path, claimed, ignored, await OtherRootPathsAsync(rootFolder, ct));
         var loose = LooseFileGroups(rootFolder.Path);
         var candidates = new ImportScanCandidate?[dirs.Count + loose.Count];
 
@@ -302,8 +302,10 @@ public class LibraryImportService(
     /// Every folder the scan offers: the root's own subfolders, and the subfolders of any grouping
     /// folder (<see cref="IsGroupingFolder"/>) down to <see cref="MaxGroupingDepth"/> levels.
     /// </summary>
+    /// <param name="otherRoots">Other root folders' paths. A folder that is, holds or sits inside one belongs
+    /// to that root: offered here, importing it moved a whole nested root (or one of its series) out of it.</param>
     internal static List<ImportFolder> ImportFolders(
-        string rootPath, IReadOnlySet<string> claimed, IReadOnlySet<string> ignored)
+        string rootPath, IReadOnlySet<string> claimed, IReadOnlySet<string> ignored, IReadOnlyList<string>? otherRoots = null)
     {
         var found = new List<ImportFolder>();
         Walk(rootPath, null, 0);
@@ -316,7 +318,9 @@ public class LibraryImportService(
                 var leaf = Path.GetFileName(child);
                 var name = prefix is null ? leaf : $"{prefix}/{leaf}";
                 if (leaf.StartsWith('.') || LibraryPaths.IsLink(child) || ignored.Contains(name) ||
-                    (prefix is null && claimed.Contains(leaf)))
+                    (prefix is null && claimed.Contains(leaf)) ||
+                    otherRoots?.Any(other =>
+                        RootFolderPathService.Under(other, child) || RootFolderPathService.Under(child, other)) == true)
                 {
                     continue;
                 }
@@ -795,11 +799,30 @@ public class LibraryImportService(
     }
 
     /// <summary>
+    /// The paths of the root folders that can sit inside <paramref name="root"/>'s tree: nested below it, or
+    /// naming the same folder another way (a trailing separator, another case on Windows). A root that
+    /// holds this one is left out, since every folder here is inside it.
+    /// </summary>
+    private async Task<List<string>> OtherRootPathsAsync(RootFolder root, CancellationToken ct)
+    {
+        var self = RootFolderPathService.Normalize(root.Path);
+        return (await db.RootFolders.IgnoreQueryFilters().AsNoTracking()
+                .Where(r => r.Id != root.Id)
+                .Select(r => r.Path)
+                .ToListAsync(ct))
+            .Select(RootFolderPathService.Normalize)
+            .OfType<string>()
+            .Where(other => self is not null && RootFolderPathService.Under(other, self))
+            .ToList();
+    }
+
+    /// <summary>
     /// Whether any series, archived or out of the caller's sight included, has the folder's top
     /// segment as its own folder or holds a file under it.
     /// </summary>
-    private async Task<bool> FolderClaimedAsync(int rootFolderId, string folderName, CancellationToken ct)
+    private async Task<bool> FolderClaimedAsync(RootFolder rootFolder, string folderName, CancellationToken ct)
     {
+        var rootFolderId = rootFolder.Id;
         var top = folderName.Split('/')[0];
         var seriesFolders = await db.Series.IgnoreQueryFilters()
             .Where(s => s.RootFolderId == rootFolderId)
@@ -863,7 +886,7 @@ public class LibraryImportService(
             return new LibraryImportPlan(item.FolderName, localizer.Get("error.series.archived"));
         }
 
-        if (existingSeries is null && await FolderClaimedAsync(rootFolder.Id, item.FolderName, ct))
+        if (existingSeries is null && await FolderClaimedAsync(rootFolder, item.FolderName, ct))
         {
             return new LibraryImportPlan(item.FolderName, localizer.Get("error.libraryImport.folderOwnedByOtherSeries"));
         }
@@ -1116,7 +1139,7 @@ public class LibraryImportService(
         using var folderNameLock = await SeriesLocks.FolderNamesAsync(ct);
         // A local import has no provider id to find the series it may already be, so a resubmitted
         // one would otherwise rename the first import's folder out from under it.
-        if (await FolderClaimedAsync(rootFolder.Id, item.FolderName, ct))
+        if (await FolderClaimedAsync(rootFolder, item.FolderName, ct))
         {
             return new ImportResult(item.FolderName, false, localizer.Get("error.libraryImport.folderOwnedByOtherSeries"));
         }
@@ -1142,14 +1165,25 @@ public class LibraryImportService(
             renamedFrom = sourceDir;
         }
 
-        series.MonitorNewItems = await MonitorDefaults.ForNewSeriesAsync(appSettings, ct);
-        // Same per-rating default as the add path. An imported pornographic title would otherwise
-        // start public and be scrobbled before anyone looked at it.
-        series.Incognito = await IncognitoRatingRules.ResolveAsync(appSettings, series.ContentRating, ct);
-        series.RootFolderId = rootFolder.Id;
-        series.FolderName = seriesFolderName;
-        db.Series.Add(series);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            series.MonitorNewItems = await MonitorDefaults.ForNewSeriesAsync(appSettings, ct);
+            // Same per-rating default as the add path. An imported pornographic title would otherwise
+            // start public and be scrobbled before anyone looked at it.
+            series.Incognito = await IncognitoRatingRules.ResolveAsync(appSettings, series.ContentRating, ct);
+            series.RootFolderId = rootFolder.Id;
+            series.FolderName = seriesFolderName;
+            db.Series.Add(series);
+            await db.SaveChangesAsync(ct);
+        }
+        catch when (renamedFrom is not null)
+        {
+            // No series yet to recover through below: a folder renamed for a series that was never saved
+            // is put back, or it is left under a name nothing knows.
+            RestoreRenamedFolder(renamedFrom, targetDir);
+            throw;
+        }
+
         folderNameLock.Dispose();
         providerLock?.Dispose();
 
@@ -1408,9 +1442,18 @@ public class LibraryImportService(
 
         if (!loose)
         {
-            return Directory.Exists(sourceDir)
-                ? (rootFolder, sourceDir, null)
-                : (rootFolder, sourceDir, "error.libraryImport.folderGone");
+            if (!Directory.Exists(sourceDir))
+            {
+                return (rootFolder, sourceDir, "error.libraryImport.folderGone");
+            }
+
+            // A folder that is, holds or sits inside another root folder belongs to that root, whoever's
+            // series live there: importing it would move files out of the root that owns them.
+            return RootFolderPathService.Normalize(sourceDir) is { } full &&
+                   (await OtherRootPathsAsync(rootFolder, ct)).Any(other =>
+                       RootFolderPathService.Under(other, full) || RootFolderPathService.Under(full, other))
+                ? (rootFolder, sourceDir, "error.libraryImport.folderInOtherRoot")
+                : (rootFolder, sourceDir, null);
         }
 
         if (SameVolumeMove.Occupied(sourceDir))
@@ -1706,6 +1749,9 @@ public class LibraryImportService(
             FolderAction = decision.Action,
             PreviousSeriesFolderName = series.FolderName,
             PreviousRootFolderId = series.RootFolderId,
+            PreviousArchivedAt = restore ? series.ArchivedAt : null,
+            PreviousArchivedByUserId = restore ? series.ArchivedByUserId : null,
+            ChapterIdFloor = await db.Chapters.Where(c => c.SeriesId == series.Id).MaxAsync(c => (int?)c.Id, ct) ?? 0,
             Gathered = [.. gathered],
         };
         if (decision.Action == ImportFolderAction.Rename)
@@ -1721,15 +1767,24 @@ public class LibraryImportService(
             // was added), so fold the scanned folder's files into it.
             targetDir = TargetDirOf(rootFolder.Path, decision.TargetName);
             await events.ImportProgress(item.FolderName, ImportStage.MergingFolder, operationId: operationId);
-            var leftBehind = MergeDirectory(sourceDir, targetDir, operations.Moved);
+            var (collided, stuck) = MergeDirectory(sourceDir, targetDir, operations.Moved);
             logger.LogInformation("Merged '{Old}' into existing '{New}'", item.FolderName, decision.TargetName);
-            if (leftBehind.Count > 0)
+            if (collided.Count > 0)
             {
                 logger.LogWarning(
                     "Left {Count} files in '{Old}' whose names already exist in '{New}': {Files}",
-                    leftBehind.Count, item.FolderName, decision.TargetName, string.Join(", ", leftBehind));
+                    collided.Count, item.FolderName, decision.TargetName, string.Join(", ", collided));
                 warnings.Add(localizer.Get("error.libraryImport.mergeLeftFiles",
-                    new { count = leftBehind.Count, folder = item.FolderName }));
+                    new { count = collided.Count, folder = item.FolderName }));
+            }
+
+            if (stuck.Count > 0)
+            {
+                logger.LogWarning(
+                    "Left {Count} files in '{Old}' that could not be moved into '{New}': {Files}",
+                    stuck.Count, item.FolderName, decision.TargetName, string.Join(", ", stuck));
+                warnings.Add(localizer.Get("error.libraryImport.mergeLockedFiles",
+                    new { count = stuck.Count, folder = item.FolderName }));
             }
         }
 
@@ -1774,6 +1829,7 @@ public class LibraryImportService(
             (current, total) => events.ImportProgress(item.FolderName, linkStage, current, total, operationId: operationId),
             updateComicInfo, ct: ct);
         var skipped = await SkippedFilesAsync(series.Id, targetDir, cbzFiles, unreadable, ct);
+        operations.ChapterIdCeiling = await db.Chapters.Where(c => c.SeriesId == series.Id).MaxAsync(c => (int?)c.Id, ct) ?? 0;
         operations.Built = BuiltFiles(targetDir, built);
         operations.RegisteredPaths = await RegisteredFilesAsync(series.Id, ct);
         operations.RegisteredFileIds = operations.RegisteredPaths.Keys.ToList();
@@ -1978,23 +2034,37 @@ public class LibraryImportService(
     /// Moves every file from <paramref name="sourceDir"/> into <paramref name="targetDir"/>,
     /// preserving sub-paths, then removes whatever folders that emptied. A file whose name is
     /// already taken in the target stays where it is, and so does every folder still holding one:
-    /// nothing is deleted here, only moved. Returns the files left behind, relative to the source.
+    /// nothing is deleted here, only moved. Returns the files left behind, relative to the source: those whose
+    /// name the target already had, and those that would not move.
     /// </summary>
-    internal static List<string> MergeDirectory(string sourceDir, string targetDir, List<string>? moved = null)
+    internal static (List<string> Collided, List<string> Stuck) MergeDirectory(
+        string sourceDir, string targetDir, List<string>? moved = null)
     {
-        var leftBehind = new List<string>();
+        var collided = new List<string>();
+        var stuck = new List<string>();
         foreach (var file in LibraryPaths.EnumerateFilesNoLinks(sourceDir).ToList())
         {
             var rel = Path.GetRelativePath(sourceDir, file);
             var dest = Path.Combine(targetDir, rel);
-            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             if (File.Exists(dest))
             {
-                leftBehind.Add(rel);
+                collided.Add(rel);
                 continue;
             }
 
-            File.Move(file, dest);
+            // A file a scanner or antivirus holds is left behind too. Thrown, it ended
+            // the merge halfway with the moves made so far unrecorded, so the import could not be undone.
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                File.Move(file, dest);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                stuck.Add(rel);
+                continue;
+            }
+
             moved?.Add(rel);
         }
 
@@ -2017,6 +2087,6 @@ public class LibraryImportService(
             }
         }
 
-        return leftBehind;
+        return (collided, stuck);
     }
 }

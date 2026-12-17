@@ -59,7 +59,7 @@ public class DelugeClientTests
     private static (DelugeClient Client, DelugeHandler Handler) Create()
     {
         var handler = new DelugeHandler();
-        return (new DelugeClient(handler), handler);
+        return (new DelugeClient(handler) { LabelCheckRetryDelay = TimeSpan.Zero }, handler);
     }
 
     [Fact]
@@ -242,6 +242,29 @@ public class DelugeClientTests
 
         Assert.Equal("{}", sent!.Value[1].GetRawText());
         Assert.Single(handler.Methods, m => m == "core.enable_plugin");
+    }
+
+    // Right after enabling the plugin the web UI answered "Unknown method" for label.get_labels, and that
+    // was remembered as "no labels" until a restart: grabs went in unlabelled and listing went unfiltered.
+    [Fact]
+    public async Task A_label_check_that_fails_once_after_enabling_the_plugin_still_filters_by_label()
+    {
+        var (client, handler) = Create();
+        handler.Replies["core.get_enabled_plugins"] = _ => new Reply(Array.Empty<string>());
+        var checks = 0;
+        handler.Replies["label.get_labels"] = _ => ++checks == 1 ? new Reply(null, 2, "Unknown method") : new Reply(new[] { "maki" });
+        JsonElement? sent = null;
+        handler.Replies["web.update_ui"] = args =>
+        {
+            sent = args;
+            return new Reply(new { torrents = new { } });
+        };
+
+        await client.ListAsync(Settings);
+        await client.ListAsync(Settings);
+
+        Assert.Equal("{\"label\":\"maki\"}", sent!.Value[1].GetRawText());
+        Assert.Equal(2, checks);
     }
 
     [Fact]

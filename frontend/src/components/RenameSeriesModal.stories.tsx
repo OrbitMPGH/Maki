@@ -49,6 +49,26 @@ export const Conflicts: Story = {
   },
 }
 
+/** A refused rename says why in the dialog and holds the button until a new preview, instead of a toast. */
+export const RefusedSaysWhy: Story = {
+  parameters: {
+    msw: seriesMsw(
+      http.post(api('/series/:id/rename'), () =>
+        failWith(409, 'Series has an active download, wait for it to finish before renaming', 'error.seriesRename.activeDownload'),
+      ),
+    ),
+  },
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await dialogOf(canvasElement)
+    const rename = await within(dialog).findByRole('button', { name: 'Rename files' })
+    await waitFor(() => expect(rename).toBeEnabled())
+    await userEvent.click(rename)
+    await expect(await within(dialog).findByText('Nothing was renamed')).toBeVisible()
+    await expect(within(dialog).getByText(/active download/)).toBeVisible()
+    await waitFor(() => expect(rename).toBeDisabled())
+  },
+}
+
 export const FilesOnly: Story = {
   parameters: { msw: previewing(renamePlan(1, { folderChanged: false })) },
 }

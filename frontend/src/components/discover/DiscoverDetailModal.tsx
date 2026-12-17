@@ -251,6 +251,9 @@ export function DiscoverDetailModal({
   const rerollTimer = useRef<number | undefined>(undefined)
   const open = isOpen
   const [previewFor, setPreviewFor] = useState<string | null>(null)
+  // Leaving the series (closing by Back, a hop, a reroll) releases its preview job, so coming back to
+  // it must not open the reader again on its own. Closed, this stays mounted with no item.
+  if (previewFor !== null && previewFor !== item?.providerId) setPreviewFor(null)
   const previewing = previewFor != null && previewFor === item?.providerId
 
   // The band scrolls away with the body, and once the add card has gone under the top edge a slim

@@ -184,7 +184,18 @@ export default defineConfig(async (env) => {
         },
       },
       optimizeDeps: {
-        include: ['@tanstack/react-query', 'idb', '@microsoft/signalr', '@lingui/core', '@lingui/react'],
+        // Listed so a test file that brings them in late (useReaderProgress.test.tsx renders with JSX) cannot
+        // make Vite re-optimise mid-run, which fails that file's import on a cold cache.
+        include: [
+          'react',
+          'react/jsx-dev-runtime',
+          'react-dom/client',
+          '@tanstack/react-query',
+          'idb',
+          '@microsoft/signalr',
+          '@lingui/core',
+          '@lingui/react',
+        ],
       },
       test: {
         maxWorkers: workerCount,

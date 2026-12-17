@@ -157,6 +157,22 @@ public sealed partial class PageConversionPreviewTests : IDisposable
         Assert.NotEqual(first.Key, avif.Key);
     }
 
+    // A colour target is named after a slash, which made the cache key a path into a folder that did not
+    // exist and every such preview a server error (bug hunt L17-01).
+    [Fact]
+    public async Task A_plan_with_its_own_colour_target_previews()
+    {
+        var (fileId, _, _) = AddFile(_world.SeriesId, "Series", 1, QualityTier.Scanlator, Grey);
+        var byColour = High with { Colour = new PageTarget(PageConversionFormat.Webp, PageConversionStop.Balanced) };
+
+        var first = await Service().PreviewAsync(fileId, 1, byColour, CancellationToken.None);
+        var second = await Service().PreviewAsync(fileId, 1, byColour, CancellationToken.None);
+
+        Assert.True(File.Exists(first!.Path));
+        Assert.Equal(_world.Paths.ConversionPreviewDir, Path.GetDirectoryName(first.Path));
+        Assert.Equal(first.Path, second!.Path);
+    }
+
     [Fact]
     public async Task A_rewritten_archive_gets_a_fresh_preview()
     {

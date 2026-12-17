@@ -91,6 +91,18 @@ public class ChapterFileMeasurerTests : IDisposable
         Assert.Equal("avif", result.ImageFormat);
     }
 
+    // Pages are read cut at HeaderBytes, which the HEIF loader cannot use, so a volume of AVIF pages had
+    // no width and every unattended upgrade of one parked as unmeasurable.
+    [Fact]
+    public void An_avif_page_in_an_archive_gives_its_size_from_the_meta_box()
+    {
+        var path = WriteZip("avif.cbz", ("001.avif", Convert.FromBase64String(AvifGridTests.ProbeGrid)));
+
+        var result = ChapterFileMeasurer.MeasureArchive(path, 10, CancellationToken.None);
+
+        Assert.Equal((128, 64, "avif"), (result.MedianWidth, result.MedianHeight, result.ImageFormat));
+    }
+
     [Fact]
     public void Samples_evenly_across_a_larger_archive_but_reports_the_full_page_count()
     {

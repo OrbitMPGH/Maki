@@ -29,7 +29,7 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
   const { t } = useLingui()
   const renderLabel = useLabel()
   const sourceLabel = useSourceLabel()
-  const groups = useFailedQueueGroups().data
+  const { data: groups, refetch: refetchGroups } = useFailedQueueGroups()
   const retry = useRetryFailedQueue()
   const remove = useRemoveFailedQueue()
 
@@ -102,7 +102,16 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
     setMode('retry')
   }
 
-  const runRemove = () =>
+  // The request names a filter, not rows, and the groups poll every few seconds: failures that landed
+  // since would go too. Checked again first, and a count that moved is shown for a fresh confirm.
+  const [checking, setChecking] = useState(false)
+  const runRemove = async () => {
+    setChecking(true)
+    const fresh = (await refetchGroups()).data
+    setChecking(false)
+    if (fresh === undefined) return
+    const freshCount = fresh.filter((g) => matches(g, 'remove')).reduce((sum, g) => sum + g.count, 0)
+    if (freshCount !== matchingCount) return
     remove.mutate(
       { ...filter(), blockReleases: includesTorrents ? blockReleases : undefined },
       {
@@ -115,6 +124,7 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
         onError: () => notifications.show({ message: now`Couldn't remove the failed downloads`, color: 'var(--danger)' }),
       },
     )
+  }
 
   const showPickers = reasonOptions.length > 1 || sourceOptions.length > 1 || reason !== null || source !== null
 
@@ -178,8 +188,8 @@ export function QueueActions({ onClearQueue }: { onClearQueue?: () => void }) {
         status={showPickers ? status : undefined}
         confirmLabel={<Plural value={matchingCount} one="Remove # download" other="Remove # downloads" />}
         confirmDisabled={matchingCount === 0}
-        loading={remove.isPending}
-        onConfirm={runRemove}
+        loading={remove.isPending || checking}
+        onConfirm={() => void runRemove()}
       >
         <Stack gap="sm">
           <Text size="sm">

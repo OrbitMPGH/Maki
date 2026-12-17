@@ -204,7 +204,7 @@ public class FileRelinkPlanner(
         var supersededPaths = plan.Files
             .Where(f => f.Superseded && confirmed.Contains(LibraryPaths.ComparisonKey(f.RelativePath)))
             .Select(f => f.RelativePath).ToHashSet(StringComparer.Ordinal);
-        var toDelete = new List<(string AbsolutePath, long Size)>();
+        var toDelete = new List<(string AbsolutePath, long Size, ChapterFile? Record, string RelativePath)>();
         if (deleteSuperseded)
         {
             var superseded = built.Candidates.Where(c => supersededPaths.Contains(c.RelativePath)).ToList();
@@ -222,7 +222,7 @@ public class FileRelinkPlanner(
 
                 if (target.Deletable)
                 {
-                    toDelete.Add((target.AbsolutePath, candidate.Size));
+                    toDelete.Add((target.AbsolutePath, candidate.Size, candidate.Record, candidate.RelativePath));
                 }
                 else
                 {
@@ -238,19 +238,39 @@ public class FileRelinkPlanner(
             }
         }
 
-        await db.SaveChangesAsync(ct);
-        foreach (var (absolutePath, size) in toDelete)
+        // To the recycle bin, like every other delete a user confirms: a superseded file can be the only
+        // copy of a chapter the volume was wrongly taken to hold. Entries are saved with the rows they
+        // replace, before any file moves; a file the bin cannot take stays where it is.
+        var refusal = toDelete.Count > 0 ? deletion.Bin.Refusal(rootPath, toDelete.Select(d => d.AbsolutePath)) : null;
+        if (refusal is not null)
         {
-            if (deletion.DeleteFromDisk(absolutePath))
+            logger.LogWarning("Kept {Count} superseded file(s) of '{Title}' on disk: the recycle bin cannot take them ({Reason})",
+                toDelete.Count, series.Title, refusal);
+            failed += toDelete.Count;
+            toDelete.Clear();
+        }
+
+        var binned = toDelete
+            .Select(d => (d.Size, Entry: deletion.Bin.Record(series, rootPath, d.RelativePath, d.AbsolutePath, d.Record, [],
+                RecycleReason.DeleteFile)))
+            .ToList();
+        await db.SaveChangesAsync(ct);
+        var stuck = new List<RecycleBinEntry>();
+        foreach (var (size, entry) in binned)
+        {
+            if (await deletion.Bin.MoveInAsync(entry, CancellationToken.None))
             {
                 freed += size;
                 deleted++;
             }
             else
             {
+                stuck.Add(entry);
                 failed++;
             }
         }
+
+        await deletion.Bin.ForgetAsync(stuck);
 
         foreach (var id in touched)
         {

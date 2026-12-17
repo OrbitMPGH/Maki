@@ -107,9 +107,16 @@ public class MangaBakaTracker(
     /// public series and source endpoints need no credential, which is what makes id derivation work
     /// for a user who has never connected MangaBaka.
     /// </param>
-    private async Task<JsonElement> RequestAsync(
+    private Task<JsonElement> RequestAsync(
         int userId, HttpMethod method, string path, bool auth = false, int[]? okStatuses = null,
-        object? jsonBody = null, bool notFoundIsGone = false, CancellationToken ct = default)
+        object? jsonBody = null, bool notFoundIsGone = false, CancellationToken ct = default) =>
+        _circuit.RunAsync(() => RequestCoreAsync(userId, method, path, auth, okStatuses, jsonBody, notFoundIsGone, ct));
+
+    private readonly TrackerCircuit _circuit = new("MangaBaka");
+
+    private async Task<JsonElement> RequestCoreAsync(
+        int userId, HttpMethod method, string path, bool auth, int[]? okStatuses,
+        object? jsonBody, bool notFoundIsGone, CancellationToken ct)
     {
         var client = httpClientFactory.CreateClient(HttpClientName);
         string? apiKey = null;
@@ -148,7 +155,11 @@ public class MangaBakaTracker(
                     continue;
                 }
 
-                throw new TrackerException($"MangaBaka request failed: {e.Message}", e);
+                throw new TrackerUnreachableException($"MangaBaka request failed: {e.Message}", e);
+            }
+            catch (TaskCanceledException e) when (!ct.IsCancellationRequested)
+            {
+                throw new TrackerUnreachableException("MangaBaka request timed out", e);
             }
 
             try
@@ -168,8 +179,10 @@ public class MangaBakaTracker(
 
                 if ((int)response.StatusCode >= 400 && !(okStatuses ?? []).Contains((int)response.StatusCode))
                 {
-                    throw new TrackerException(
-                        $"MangaBaka {method} {path} failed ({(int)response.StatusCode}): {Truncate(body)}");
+                    var failed = $"MangaBaka {method} {path} failed ({(int)response.StatusCode}): {Truncate(body)}";
+                    throw (int)response.StatusCode >= 500
+                        ? new TrackerUnreachableException(failed)
+                        : new TrackerException(failed);
                 }
 
                 if (body.Length == 0)
@@ -186,7 +199,7 @@ public class MangaBakaTracker(
             }
         }
 
-        throw new TrackerException($"MangaBaka {method} {path} rate limited after retry");
+        throw new TrackerUnreachableException($"MangaBaka {method} {path} rate limited after retry");
     }
 
     // ---- library ----

@@ -2,6 +2,8 @@ import { LazyOverlay } from '../components/LazyOverlay'
 import { SearchInput } from '../components/ui/SearchInput'
 import { errorText } from '../api/errorText'
 import { Fragment, Suspense, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { pruneSelection } from '../lib/pruneSelection'
+import { queueByChapter } from '../api/queuePatch'
 import { retryableLazy } from '../lib/retryableLazy'
 import { whenIdle } from '../lib/routePreload'
 import { reduceMotion } from '../lib/a11yPrefs'
@@ -114,7 +116,7 @@ import {
   useUnlinkChapters,
   useDeleteChapterFiles,
   useDeleteChapters,
-  useSeriesQueue, useSeriesFilesSummary,
+  useSeriesQueue, useSeriesQueueChapters, useSeriesFilesSummary,
   useRecommendationDetail,
   hasReviewIds,
 } from '../api/hooks'
@@ -701,23 +703,30 @@ function SeriesDetailBody() {
   const [removeOfflineOpen, setRemoveOfflineOpen] = useState(false)
   const removeOfflineChapter = useRemoveOfflineChapter()
   const { data: queue } = useSeriesQueue(seriesId, bundleReady)
+  // The full rows stop at the series' first 200; this list has every row, with its status only.
+  const { data: queueRows } = useSeriesQueueChapters(seriesId, bundleReady)
+  const queueSeriesTitle = series?.title ?? ''
   const queueByChapterId = useMemo(
-      () => new Map((queue?.items ?? []).filter((q) => q.seriesId === seriesId).map((q) => [q.chapterId, q])),
-      [queue, seriesId],
+      () => queueByChapter(queue?.items ?? [], queueRows, { id: seriesId, title: queueSeriesTitle }),
+      [queue, queueRows, seriesId, queueSeriesTitle],
   )
   // Keyed on the states alone, so a download's page count ticking up doesn't re-render every volume
   // heading. A chapter can be in the queue twice (a failed bulk run, then a retry), and an attempt
   // still going wins over an old failure.
   const volumeQueueKey = useMemo(() => {
     const states = new Map<number, VolumeQueueState>()
-    for (const q of queue?.items ?? []) {
-      if (q.seriesId !== seriesId || q.chapterId === null) continue
+    const rows = [
+      ...(queue?.items ?? []).filter((q) => q.seriesId === seriesId),
+      ...(queueRows ?? []),
+    ]
+    for (const q of rows) {
+      if (q.chapterId === null) continue
       const state = volumeQueueState(q.status)
       const current = states.get(q.chapterId)
       if (state && current !== 'active' && !(current === 'held' && state === 'failed')) states.set(q.chapterId, state)
     }
     return [...states].map(([id, state]) => `${id}:${state}`).join(',')
-  }, [queue, seriesId])
+  }, [queue, queueRows, seriesId])
   const volumeQueueStates = useMemo(
       () => new Map(volumeQueueKey === '' ? [] : volumeQueueKey.split(',').map((entry) => {
         const [id, state] = entry.split(':')
@@ -1591,6 +1600,25 @@ function SeriesDetailBody() {
 
     return { rows: out, volumeKeys: NO_VOLUME_KEYS }
   }, [visibleChapters, animeSpans, foldedSpans, groupingActive, volumeGroups, collapsedVolumes])
+
+  // Chapters a filter, a search or a volume collapse hides drop out of the selection, so the bulk
+  // actions only act on rows the user can see. A folded season keeps its chapters, since its summary
+  // row stands in for them, and so does a shift-range drawn across a collapsed volume afterwards.
+  const pruneCollapseRef = useRef({ collapsedVolumes, groupingActive })
+  useEffect(() => {
+    const prev = pruneCollapseRef.current
+    const collapseChanged = prev.collapsedVolumes !== collapsedVolumes || prev.groupingActive !== groupingActive
+    pruneCollapseRef.current = { collapsedVolumes, groupingActive }
+    const hidden = new Set<number>()
+    if (collapseChanged) {
+      for (const group of volumeGroups) {
+        if (collapsedVolumes.has(group.key)) for (const c of group.chapters) hidden.add(c.id)
+      }
+    }
+    const shown = new Set<number>()
+    for (const c of visibleChapters) if (!hidden.has(c.id)) shown.add(c.id)
+    setSelected((s) => pruneSelection(s, shown))
+  }, [visibleChapters, volumeGroups, collapsedVolumes, groupingActive])
 
   /**
    * Highest chapter number the reader has finished, for the marker on the coverage bar. The DTO's

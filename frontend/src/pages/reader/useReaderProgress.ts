@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
+import { ApiError } from '../../api/client'
 import { flushProgress, saveProgress } from '../../api/reader'
 import type { ReadingClock } from './useReadingClock'
 
@@ -28,6 +29,14 @@ const FLUSH_CHAIN_WAIT_MS = 2000
  * strip, or a page somebody is staring at.
  */
 const HEARTBEAT_MS = 60_000
+
+/**
+ * A write the server refused (4xx) would be refused again; anything else (offline, a restart, a 5xx)
+ * is worth sending again. Positions are absolute, so a resend is safe.
+ */
+export function worthResending(error: unknown) {
+  return !(error instanceof ApiError && error.status < 500)
+}
 
 /** Offsets closer than this are the same place: a resumed strip lands within a pixel or two of the saved one. */
 const OFFSET_EPSILON = 0.005
@@ -122,10 +131,14 @@ export function useReaderProgress(
       const seconds = clock.take()
       const count = latest.current.pageCount
       if (opened.current?.chapterId === id) opened.current.written = true
-      recorded.current = { chapterId: id, page: at, complete: done }
+      const record = { chapterId: id, page: at, complete: done }
+      recorded.current = record
       inflight.current = inflight.current
         .then(() => saveProgress(id, series, at, done, seconds, count, within))
-        .catch(() => {})
+        .catch((error: unknown) => {
+          // The next write or flush sends the position again; the seconds taken stay lost.
+          if (worthResending(error) && recorded.current === record) pending.current = true
+        })
     },
     [clock],
   )
@@ -178,14 +191,17 @@ export function useReaderProgress(
       pending.current = false
       const seconds = clock.take()
       if (opened.current?.chapterId === id) opened.current.written = true
-      recorded.current = { chapterId: id, page: at, complete: done }
+      const record = { chapterId: id, page: at, complete: done }
+      recorded.current = record
       const run = () =>
         flushProgress(id, series, at, done, seconds, count, within)
           .then(() => {
             // Only now has the write committed, so a refetch started any earlier could read the old state.
             flushedHandler.current?.()
           })
-          .catch(() => {})
+          .catch((error: unknown) => {
+            if (worthResending(error) && recorded.current === record) pending.current = true
+          })
       // A hidden or closing page may be frozen before anything queued runs, so those send at once
       // (keepalive). Only the unmount flush goes after the save already in flight, so that one
       // cannot land later and put the older position back; a hung save is only waited on briefly.

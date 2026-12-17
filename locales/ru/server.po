@@ -1156,6 +1156,11 @@ msgstr "Папка больше не существует"
 msgid "error.libraryImport.folderOwnedByOtherSeries"
 msgstr "Эта папка уже принадлежит другой серии в библиотеке"
 
+#. English: This folder belongs to another library folder
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.folderInOtherRoot"
+msgstr ""
+
 #. English: This folder is a library root folder or contains one, so Maki won't import from it
 #: src/Maki.Api/Services/ManualImportService.cs
 #: src/Maki.Api/Controllers/DropFolderController.cs
@@ -1193,6 +1198,11 @@ msgstr "Недопустимое имя папки"
 #, fuzzy
 msgid "error.libraryImport.mergeLeftFiles"
 msgstr "Не перенесено файлов: {count}. Они остались в «{folder}», потому что в папке серии уже есть файлы с такими же именами"
+
+#. English: {count, plural, one {# file stayed in "{folder}" because it was in use} other {# files stayed in "{folder}" because they were in use}}
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.mergeLockedFiles"
+msgstr ""
 
 #. English: Metadata lookup failed
 #: src/Maki.Api/Services/LibraryImportService.cs
@@ -1341,6 +1351,11 @@ msgstr "Для этой серии ещё ищутся источники. По�
 #, fuzzy
 msgid "error.libraryImport.undoNeedsDeleteSeries"
 msgstr "Отмена этого импорта удаляет серию. Для этого нужно право на удаление серий, если только импорт не запускали вы сами."
+
+#. English: Undoing this import puts the series back in the archive. That needs the Archive series permission.
+#: src/Maki.Api/Services/LibraryImportUndoService.cs
+msgid "error.libraryImport.undoNeedsArchiveSeries"
+msgstr ""
 
 #. English: The series was removed from the library since the import, so there is nothing to undo
 #: src/Maki.Api/Services/LibraryImportUndoService.cs
@@ -2179,6 +2194,11 @@ msgstr "Этот запрос был одобрен ранее, а серия с
 #, fuzzy
 msgid "error.requests.chapterRangeInvalid"
 msgstr "Последняя глава не может быть меньше первой"
+
+#. English: A note can be at most {max} characters
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.noteTooLong"
+msgstr ""
 
 #. English: This series is above your content rating limit
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
@@ -3440,6 +3460,11 @@ msgstr "Модель сейчас занята страницей. Попроб�
 #, fuzzy
 msgid "error.upscaling.unknownModel"
 msgstr "Maki не знает эту модель."
+
+#. English: Tick at least one model.
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.noModel"
+msgstr ""
 
 #. English: You cannot delete your own account
 #: src/Maki.Api/Controllers/UsersController.cs
@@ -4905,6 +4930,18 @@ msgstr "Конвертация страниц оставила файл изме
 #, fuzzy
 msgid "inbox.conversion.restoreFailedGone.body"
 msgstr "{series}: {file} не удалось заменить конвертированной копией или вернуть, а оригинала больше нет в корзине"
+
+#. English: Page conversion skipped a file
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.title"
+msgstr ""
+
+#. Admins only. {file} is a path inside the root folder, shown as it is. Maki stopped twice while converting
+#. this file, most likely because a page needed more memory than the server has. The file is left as it was.
+#. English: {series}: {file} was left as it was because Maki stopped twice while converting it
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.body"
+msgstr ""
 
 #. English: Chapters upgraded
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
@@ -7352,6 +7389,11 @@ msgstr "Удаление прервано до удаления файла; сс
 #, fuzzy
 msgid "health.operation.error.applyInterrupted"
 msgstr "Операция прервана, изменения отменены. Перед повтором выполните сканирование."
+
+#. English: Interrupted operation could not be recovered because its files or records changed; check the folder before retrying
+#: src/Maki.Api/Services/HealthOperationService.cs
+msgid "health.operation.error.recoveryFailed"
+msgstr ""
 
 #. English: A replacement download failed. Request a new repair after reviewing Activity.
 #: src/Maki.Api/Services/HealthWorker.cs

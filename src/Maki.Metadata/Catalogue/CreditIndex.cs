@@ -765,6 +765,9 @@ public sealed class CreditIndex
         return nameId >= 0;
     }
 
+    /// <summary>The longest run of query words <see cref="TryMatchLongestRun"/> tries as one name.</summary>
+    public const int MaxRunTokens = 12;
+
     /// <summary>
     /// The longest run of consecutive <paramref name="tokens"/> that names a credit.
     ///
@@ -783,6 +786,11 @@ public sealed class CreditIndex
     /// and "girls camping alone in winter near mount fuji" quietly acquires a credit channel. A
     /// single-token query is still allowed to name somebody, since that is all the user gave us.
     /// </para>
+    ///
+    /// <para>
+    /// Runs are at most <see cref="MaxRunTokens"/> long: trying every run of a query is cubic in its
+    /// length, and one pasted paragraph held a CPU for minutes.
+    /// </para>
     /// </summary>
     public bool TryMatchLongestRun(
         IReadOnlyList<string> tokens, CreditRole roles, int minRunChars, int minRunTokens,
@@ -792,7 +800,7 @@ public sealed class CreditIndex
         runStart = 0;
         runLength = 0;
 
-        for (var length = tokens.Count; length >= 1; length--)
+        for (var length = Math.Min(tokens.Count, MaxRunTokens); length >= 1; length--)
         {
             if (length < minRunTokens && length != tokens.Count)
             {

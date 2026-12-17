@@ -246,10 +246,10 @@ public sealed class WebPushTests : IDisposable
     }
 
     [Fact]
-    public async Task Other_failures_count_and_the_row_goes_at_the_limit()
+    public async Task Other_refusals_count_and_the_row_goes_at_the_limit()
     {
         SeedSubscription(_alice);
-        var sender = Sender(new StubPushService(HttpStatusCode.InternalServerError));
+        var sender = Sender(new StubPushService(HttpStatusCode.BadRequest));
         var push = new WebPushNotification(_alice, "Title", "Body", "/", null);
 
         for (var i = 1; i < WebPushSender.MaxFailures; i++)
@@ -260,6 +260,24 @@ public sealed class WebPushTests : IDisposable
 
         await sender.SendAsync(push, default);
         Assert.Empty(Rows());
+    }
+
+    // One outage of the network or the push service must not delete every device's subscription (bug hunt L02-05).
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    public async Task A_push_service_in_trouble_does_not_count_against_the_device(HttpStatusCode status)
+    {
+        SeedSubscription(_alice);
+        var sender = Sender(new StubPushService(status));
+        var push = new WebPushNotification(_alice, "Title", "Body", "/", null);
+
+        for (var i = 0; i < WebPushSender.MaxFailures; i++)
+        {
+            await sender.SendAsync(push, default);
+        }
+
+        Assert.Equal(0, Assert.Single(Rows()).FailureCount);
     }
 
     [Fact]

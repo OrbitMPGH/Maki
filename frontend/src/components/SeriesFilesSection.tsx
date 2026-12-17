@@ -322,7 +322,11 @@ export function SeriesFilesSection({ seriesId }: { seriesId: number }) {
                     other="All # files listed for this series are missing from disk."
                   />
                 ) : (
-                  <Trans>{missingCount} of {fileCount} files listed for this series are missing from disk.</Trans>
+                  <Plural
+                    value={fileCount}
+                    one={`${missingCount} of # file listed for this series is missing from disk.`}
+                    other={`${missingCount} of # files listed for this series are missing from disk.`}
+                  />
                 )}{' '}
                 {canLink && (
                   <Trans>If they are in the folder under other names, Relink files finds them.</Trans>

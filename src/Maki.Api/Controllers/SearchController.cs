@@ -280,7 +280,11 @@ public class SearchController(
         {
             var encoded = await ImageWorkGate.RunAsync(() =>
             {
-                if (ImageCodec.IsAnimated(bytes))
+                // Some loaders (AVIF) decode the whole frame before shrinking, so a remote cover declaring
+                // a huge canvas is passed through as it came rather than decoded.
+                if (ImageCodec.IsAnimated(bytes) ||
+                    ImageCodec.TryShape(bytes) is not { } shape ||
+                    (long)shape.Width * shape.Height > Maki.Core.Reading.ArchiveHealthAnalyzer.MaxPixels)
                 {
                     return Task.FromResult<byte[]?>(null);
                 }

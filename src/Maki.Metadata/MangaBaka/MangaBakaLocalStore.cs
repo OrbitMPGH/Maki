@@ -1767,7 +1767,7 @@ public class MangaBakaLocalStore(
     /// and a ceiling that silently stops applying when an unrelated index is missing is the kind of
     /// hole nobody notices. Null means the caller genuinely has no ceiling.
     /// </param>
-    public async Task<IReadOnlyList<MangaBakaRecommendation>> GetByIdsAsync(
+    public virtual async Task<IReadOnlyList<MangaBakaRecommendation>> GetByIdsAsync(
         IReadOnlyList<long> ids, IReadOnlyList<string>? contentRatings = null, CancellationToken ct = default)
     {
         if (ids.Count == 0)

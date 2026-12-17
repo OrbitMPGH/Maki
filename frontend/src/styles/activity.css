@@ -61,7 +61,6 @@
   margin-top: 0.45em;
 }
 
-
 /* A replaced file under its volume row, lined up with the row's text rather than its cover. */
 .panel-table td.series-cell-indent {
   padding-inline-start: calc(var(--table-horizontal-spacing, var(--mantine-spacing-xs)) + 44px);
@@ -73,6 +72,7 @@
 .queue-upgrade-phone {
   display: none;
 }
+
 /* Activity > Upcoming. A day grid, one row per series; the bar is a likely span, never a date.
    Opacity carries the confidence so a guess never looks as solid as an announcement. */
 .upcoming-panel {

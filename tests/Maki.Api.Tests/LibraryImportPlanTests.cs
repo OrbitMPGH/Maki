@@ -369,6 +369,48 @@ public class LibraryImportPlanTests : IDisposable
         Assert.Equal("error.libraryImport.invalidFolderName", escape.Error);
     }
 
+    // Roots /manga and /manga/sub: "sub/Series1" asked of /manga is inside the nested root, and importing it
+    // moved a series out of the root that owns it. The plan skipped the check when the series already existed.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_folder_inside_a_nested_root_is_refused_by_plan_and_import(bool seriesExists)
+    {
+        var rootId = SeedRoot();
+        await using (var db = _db.NewContext())
+        {
+            db.RootFolders.Add(new RootFolder { Path = At("sub") });
+            if (seriesExists)
+            {
+                db.Series.Add(new Series
+                {
+                    Title = "Chainsaw Man", SortTitle = "Chainsaw Man", FolderName = "Chainsaw Man",
+                    RootFolderId = rootId, MangaBakaId = 42,
+                });
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        WriteZip(At("sub", "Series1", "Chainsaw Man 001.cbz"));
+        var before = Snapshot(_root);
+
+        await using (var db = _db.NewContext())
+        {
+            var plan = await ImportService(db).PlanAsync(rootId, new ImportRequestItem("sub/Series1", "42"));
+            Assert.Equal("error.libraryImport.folderInOtherRoot", plan.Error);
+        }
+
+        await using (var db = _db.NewContext())
+        {
+            var result = await ImportService(db).ImportAsync(rootId, new ImportRequestItem("sub/Series1", "42"));
+            Assert.False(result.Success);
+            Assert.Equal("error.libraryImport.folderInOtherRoot", result.Error);
+        }
+
+        Assert.Equal(before, Snapshot(_root));
+    }
+
     private sealed class FixedProvider : IMetadataProvider
     {
         public string Name => "fake";

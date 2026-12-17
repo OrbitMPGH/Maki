@@ -99,4 +99,31 @@ public class HousekeepingPageCacheTests : IDisposable
             return result;
         }
     }
+
+    // Every profile save moves its version and the scan writes a new generation of memos, so dead
+    // generations piled up and every scan read them by series.
+    [Fact]
+    public async Task Upgrade_memos_of_an_old_profile_version_go_and_reverted_ones_stay()
+    {
+        var (chapterId, _) = _world.Chapter(1);
+        using (var db = _world.Db.NewContext())
+        {
+            db.UpgradeProfiles.Single(p => p.Id == _world.ProfileId).Version = 2;
+            UpgradeAttempt Memo(string id, int version, string reason) => new()
+            {
+                ChapterId = chapterId, SeriesId = _world.SeriesId, SourceMappingId = _world.OfficialMappingId,
+                SourceChapterId = id, ProfileId = _world.ProfileId, ProfileVersion = version, Reason = reason,
+            };
+            db.UpgradeAttempts.AddRange(
+                Memo("old", 1, Maki.Core.Quality.UpgradeReasons.ScoreNotHigher),
+                Memo("current", 2, Maki.Core.Quality.UpgradeReasons.ScoreNotHigher),
+                Memo("reverted", 1, Maki.Core.Quality.UpgradeReasons.RevertedByUser));
+            db.SaveChanges();
+        }
+
+        await HousekeepAsync();
+
+        using var check = _world.Db.NewContext();
+        Assert.Equal(["current", "reverted"], check.UpgradeAttempts.IgnoreQueryFilters().Select(a => a.SourceChapterId).OrderBy(x => x).ToList());
+    }
 }

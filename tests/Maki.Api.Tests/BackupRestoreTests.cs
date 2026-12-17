@@ -189,6 +189,24 @@ public class BackupRestoreTests : IDisposable
         Assert.False(Directory.Exists(_paths.RestorePendingDir));
     }
 
+    // A desktop backup restored into Docker used to carry "localhost" into the container, which
+    // then answered nothing on its published port.
+    [Fact]
+    public void Apply_keeps_this_hosts_port_and_bind_address_and_takes_the_rest_from_the_backup()
+    {
+        ReleaseLiveDb();
+        Directory.CreateDirectory(_paths.RestorePendingDir);
+        File.WriteAllBytes(Path.Combine(_paths.RestorePendingDir, "maki.db"), ValidDatabase(_configDir, LastKnownMigration));
+        File.WriteAllText(Path.Combine(_paths.RestorePendingDir, "config.json"),
+            """{ "port": 9000, "BindAddress": "localhost", "LogLevel": "Debug" }""");
+        File.WriteAllText(_paths.ConfigFile, """{ "Port": 8990, "BindAddress": "*", "LogLevel": "Information" }""");
+
+        RestoreBootstrap.ApplyPendingRestore(_paths, NullLogger.Instance);
+
+        var config = JsonSerializer.Deserialize<ConfigFile>(File.ReadAllText(_paths.ConfigFile), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        Assert.Equal((8990, "*", "Debug"), (config.Port, config.BindAddress, config.LogLevel));
+    }
+
     [Fact]
     public void Apply_keeps_pre_restore_copies_when_live_file_is_missing_and_staged_db_fails()
     {

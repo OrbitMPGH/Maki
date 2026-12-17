@@ -47,10 +47,6 @@ msgstr "({action})"
 msgid "(blank when unset)"
 msgstr "(blank when unset)"
 
-#: src/components/RelinkFilesModal.tsx
-msgid "(cannot be undone)"
-msgstr "(cannot be undone)"
-
 #: src/pages/CreatorPage.tsx
 msgid "(works listed below)"
 msgstr "(works listed below)"
@@ -218,16 +214,6 @@ msgstr "{0, plural, one {# failed} other {# failed}}"
 msgid "{0, plural, one {# field set by hand} other {# fields set by hand}}"
 msgstr "{0, plural, one {# field set by hand} other {# fields set by hand}}"
 
-#. placeholder {0}: r.failed
-#: src/components/RelinkFilesModal.tsx
-msgid "{0, plural, one {# file could not be deleted (locked or permission denied)} other {# files could not be deleted (locked or permission denied)}}"
-msgstr "{0, plural, one {# file could not be deleted (locked or permission denied)} other {# files could not be deleted (locked or permission denied)}}"
-
-#. placeholder {0}: r.deleted
-#: src/components/RelinkFilesModal.tsx
-msgid "{0, plural, one {# file deleted} other {# files deleted}}"
-msgstr "{0, plural, one {# file deleted} other {# files deleted}}"
-
 #. placeholder {0}: history.restorableFiles
 #: src/components/series/UndoConversionModal.tsx
 msgid "{0, plural, one {# file has its original in the trash ({size}).} other {# files have their original in the trash ({size}).}}"
@@ -292,6 +278,16 @@ msgstr "{0, plural, one {# file is waiting on an import link} other {# files are
 #: src/components/RelinkFilesModal.tsx
 msgid "{0, plural, one {# file kept on disk because another series still uses it} other {# files kept on disk because another series still uses them}}"
 msgstr "{0, plural, one {# file kept on disk because another series still uses it} other {# files kept on disk because another series still uses them}}"
+
+#. placeholder {0}: r.deleted
+#: src/components/RelinkFilesModal.tsx
+msgid "{0, plural, one {# file moved to the recycle bin} other {# files moved to the recycle bin}}"
+msgstr "{0, plural, one {# file moved to the recycle bin} other {# files moved to the recycle bin}}"
+
+#. placeholder {0}: r.failed
+#: src/components/RelinkFilesModal.tsx
+msgid "{0, plural, one {# file stays on disk: the recycle bin could not take it} other {# files stay on disk: the recycle bin could not take them}}"
+msgstr "{0, plural, one {# file stays on disk: the recycle bin could not take it} other {# files stay on disk: the recycle bin could not take them}}"
 
 #. placeholder {0}: passed.alreadyChecked
 #: src/components/pageconversion/PlanEstimate.tsx
@@ -394,6 +390,11 @@ msgstr "{0, plural, one {# minute read} other {# minutes read}}"
 #: src/pages/SeriesDetailPage.tsx
 msgid "{0, plural, one {# more chapter is in the same volume file and loses it too.} other {# more chapters are in the same volume files and lose them too.}}"
 msgstr "{0, plural, one {# more chapter is in the same volume file and loses it too.} other {# more chapters are in the same volume files and lose them too.}}"
+
+#. placeholder {0}: site.pages.count
+#: src/pages/settings/CustomSourceWizard.tsx
+msgid "{0, plural, one {# page on the sample chapter.} other {# pages on the sample chapter.}}"
+msgstr "{0, plural, one {# page on the sample chapter.} other {# pages on the sample chapter.}}"
 
 #. placeholder {0}: moved.targetPages
 #. placeholder {0}: panel.pageCount
@@ -799,6 +800,16 @@ msgstr "{0, plural, one {Spoiler tag. Click to reveal it.} other {Spoiler tags. 
 msgid "{0, plural, one {subtag} other {subtags}}"
 msgstr "{0, plural, one {subtag} other {subtags}}"
 
+#. placeholder {0}: result.series
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "{0, plural, one {The series folder is missing. Its files show as missing until the folder is in place.} other {{found} of # series folders are there. The others will show their files as missing until their folders are in place.}}"
+msgstr "{0, plural, one {The series folder is missing. Its files show as missing until the folder is in place.} other {{found} of # series folders are there. The others will show their files as missing until their folders are in place.}}"
+
+#. placeholder {0}: result.series
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "{0, plural, one {The series folder is there.} other {All # series folders are there.}}"
+msgstr "{0, plural, one {The series folder is there.} other {All # series folders are there.}}"
+
 #. placeholder {0}: parsed.skippedNonLibrary
 #: src/components/import/MihonImport.tsx
 msgid "{0, plural, one {This backup has no manga in the library. # manga that is not in the library was skipped.} other {This backup has no manga in the library. # manga that are not in the library were skipped.}}"
@@ -877,11 +888,6 @@ msgstr "{0} is switched off under source languages, so auto-match won't pick thi
 #: src/pages/settings/CustomSourceWizard.tsx
 msgid "{0} links, starting with {1}"
 msgstr "{0} links, starting with {1}"
-
-#. placeholder {0}: site.pages.count
-#: src/pages/settings/CustomSourceWizard.tsx
-msgid "{0} pages on the sample chapter."
-msgstr "{0} pages on the sample chapter."
 
 #: src/components/discover/discoverBrowse.ts
 msgid "{a} and {b} readers"
@@ -1559,6 +1565,10 @@ msgstr "{cycles, plural, one {re-added #×} other {re-added #×}}"
 msgid "{damagedCount, plural, one {Get a new copy} other {Get # new copies}}"
 msgstr "{damagedCount, plural, one {Get a new copy} other {Get # new copies}}"
 
+#: src/components/series/SeriesActionsMenu.tsx
+msgid "{days, plural, one {{defaultChapters} for each reader who read it in the last day.} other {{defaultChapters} for each reader who read it in the last # days.}}"
+msgstr "{days, plural, one {{defaultChapters} for each reader who read it in the last day.} other {{defaultChapters} for each reader who read it in the last # days.}}"
+
 #: src/components/settings/RecycleBinModal.tsx
 msgid "{days, plural, one {Deleted files wait here for # day, then they're gone for good.} other {Deleted files wait here for # days, then they're gone for good.}}"
 msgstr "{days, plural, one {Deleted files wait here for # day, then they're gone for good.} other {Deleted files wait here for # days, then they're gone for good.}}"
@@ -1586,10 +1596,6 @@ msgstr "{daysSoFar, plural, one {Nothing read in the last day.} other {Nothing r
 #: src/pages/stats/sections/TasteSection.tsx
 msgid "{decade}s"
 msgstr "{decade}s"
-
-#: src/components/series/SeriesActionsMenu.tsx
-msgid "{defaultChapters} for each reader who read it in the last {days} days."
-msgstr "{defaultChapters} for each reader who read it in the last {days} days."
 
 #: src/pages/HealthPage.tsx
 msgid "{deletableCount, plural, one {Delete # spare copy} other {Delete # spare copies}}"
@@ -1685,24 +1691,24 @@ msgid "{emptied, plural, one {# single file ends up holding nothing} other {# si
 msgstr "{emptied, plural, one {# single file ends up holding nothing} other {# single files end up holding nothing}}"
 
 #: src/components/RelinkFilesModal.tsx
-msgid "{emptied, plural, one {Delete # file from disk?} other {Delete # files from disk?}}"
-msgstr "{emptied, plural, one {Delete # file from disk?} other {Delete # files from disk?}}"
-
-#: src/components/RelinkFilesModal.tsx
-msgid "{emptied, plural, one {Delete # file} other {Delete # files}}"
-msgstr "{emptied, plural, one {Delete # file} other {Delete # files}}"
-
-#: src/components/RelinkFilesModal.tsx
 msgid "{emptied, plural, one {Keep that file} other {Keep those # files}}"
 msgstr "{emptied, plural, one {Keep that file} other {Keep those # files}}"
 
 #: src/components/RelinkFilesModal.tsx
-msgid "{emptied, plural, one {No chapter will read from it, and deleting it frees {emptiedSize}. This can't be undone.} other {No chapter will read from them, and deleting them frees {emptiedSize}. This can't be undone.}}"
-msgstr "{emptied, plural, one {No chapter will read from it, and deleting it frees {emptiedSize}. This can't be undone.} other {No chapter will read from them, and deleting them frees {emptiedSize}. This can't be undone.}}"
+msgid "{emptied, plural, one {Move # file to the recycle bin?} other {Move # files to the recycle bin?}}"
+msgstr "{emptied, plural, one {Move # file to the recycle bin?} other {Move # files to the recycle bin?}}"
 
 #: src/components/RelinkFilesModal.tsx
-msgid "{emptied, plural, one {Relink and delete # file} other {Relink and delete # files}}"
-msgstr "{emptied, plural, one {Relink and delete # file} other {Relink and delete # files}}"
+msgid "{emptied, plural, one {No chapter will read from it. It goes to the recycle bin ({emptiedSize}) and can be restored from Settings until the bin empties.} other {No chapter will read from them. They go to the recycle bin ({emptiedSize}) and can be restored from Settings until the bin empties.}}"
+msgstr "{emptied, plural, one {No chapter will read from it. It goes to the recycle bin ({emptiedSize}) and can be restored from Settings until the bin empties.} other {No chapter will read from them. They go to the recycle bin ({emptiedSize}) and can be restored from Settings until the bin empties.}}"
+
+#: src/components/RelinkFilesModal.tsx
+msgid "{emptied, plural, one {Relink and remove # file} other {Relink and remove # files}}"
+msgstr "{emptied, plural, one {Relink and remove # file} other {Relink and remove # files}}"
+
+#: src/components/RelinkFilesModal.tsx
+msgid "{emptied, plural, one {Remove # file} other {Remove # files}}"
+msgstr "{emptied, plural, one {Remove # file} other {Remove # files}}"
 
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "{enabledCount, plural, one {# enabled} other {# enabled}}"
@@ -1751,6 +1757,10 @@ msgstr "{failedNames} did not answer, so they may still carry this series. Run A
 #: src/components/ui/DiscoverRail.tsx
 msgid "{feel}, {feelReasons}"
 msgstr "{feel}, {feelReasons}"
+
+#: src/components/SeriesFilesSection.tsx
+msgid "{fileCount, plural, one {{missingCount} of # file listed for this series is missing from disk.} other {{missingCount} of # files listed for this series are missing from disk.}}"
+msgstr "{fileCount, plural, one {{missingCount} of # file listed for this series is missing from disk.} other {{missingCount} of # files listed for this series are missing from disk.}}"
 
 #: src/components/RenameSeriesModal.tsx
 msgid "{fileCount, plural, one {# file will be renamed} other {# files will be renamed}}"
@@ -1836,10 +1846,6 @@ msgstr "{formatName} {stopName}"
 #: src/pages/reader/ChapterEnd.tsx
 msgid "{forwardKey} or Space opens it, Esc goes back to the series."
 msgstr "{forwardKey} or Space opens it, Esc goes back to the series."
-
-#: src/components/settings/RootFolderPathModal.tsx
-msgid "{found} of {total} series folders are there. The others will show their files as missing until their folders are in place."
-msgstr "{found} of {total} series folders are there. The others will show their files as missing until their folders are in place."
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/SetupWizard.tsx
@@ -2372,10 +2378,6 @@ msgstr "{missingCount, plural, one {Download # missing chapter in {name}} other 
 #: src/components/SeriesFilesSection.tsx
 msgid "{missingCount, plural, one {The file listed for this series is missing from disk.} other {All # files listed for this series are missing from disk.}}"
 msgstr "{missingCount, plural, one {The file listed for this series is missing from disk.} other {All # files listed for this series are missing from disk.}}"
-
-#: src/components/SeriesFilesSection.tsx
-msgid "{missingCount} of {fileCount} files listed for this series are missing from disk."
-msgstr "{missingCount} of {fileCount} files listed for this series are missing from disk."
 
 #: src/components/SourceMappingsSection.tsx
 msgid "{missingSnapshotNames} must record a chapter snapshot before Maki can safely clean the list. Later source removals use the stored snapshots and make no source requests."
@@ -3541,8 +3543,8 @@ msgid "{total, plural, one {None of the # chapter wanted} other {None of the # c
 msgstr "{total, plural, one {None of the # chapter wanted} other {None of the # chapters wanted}}"
 
 #: src/components/RelinkFilesModal.tsx
-msgid "{total, plural, one {Relink # chapter and delete} other {Relink # chapters and delete}}"
-msgstr "{total, plural, one {Relink # chapter and delete} other {Relink # chapters and delete}}"
+msgid "{total, plural, one {Relink # chapter and remove} other {Relink # chapters and remove}}"
+msgstr "{total, plural, one {Relink # chapter and remove} other {Relink # chapters and remove}}"
 
 #: src/components/RelinkFilesModal.tsx
 msgid "{total, plural, one {Relink # chapter} other {Relink # chapters}}"
@@ -5470,10 +5472,6 @@ msgstr "All ({visibleAllCount})"
 #: src/pages/stats/sections/ProgressSection.tsx
 msgid "All {total}"
 msgstr "All {total}"
-
-#: src/components/settings/RootFolderPathModal.tsx
-msgid "All {total} series folders are there."
-msgstr "All {total} series folders are there."
 
 #: src/pages/settings/SystemCards.tsx
 msgid "All backups ({backupCount})"
@@ -9797,10 +9795,6 @@ msgstr "Delete the rail {railName}?"
 #: src/components/settings/AutoTagRulesModal.tsx
 msgid "Delete the rule that adds {deletingTag}?"
 msgstr "Delete the rule that adds {deletingTag}?"
-
-#: src/components/RelinkFilesModal.tsx
-msgid "Delete them, free {emptiedSize}"
-msgstr "Delete them, free {emptiedSize}"
 
 #: src/pages/HealthPage.tsx
 msgid "Delete this copy"
@@ -15972,6 +15966,10 @@ msgstr "Move the files instead of copying them"
 msgid "Move the files on disk to the new root folder"
 msgstr "Move the files on disk to the new root folder"
 
+#: src/components/RelinkFilesModal.tsx
+msgid "Move them to the recycle bin ({emptiedSize})"
+msgstr "Move them to the recycle bin ({emptiedSize})"
+
 #: src/components/series/SeriesActionsMenu.tsx
 msgid "Move to another root folder"
 msgstr "Move to another root folder"
@@ -17975,6 +17973,10 @@ msgstr "Nothing unfinished to chart."
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 msgid "Nothing was installed from it."
 msgstr "Nothing was installed from it."
+
+#: src/components/RenameSeriesModal.tsx
+msgid "Nothing was renamed"
+msgstr "Nothing was renamed"
 
 #: src/components/series/UndoConversionModal.tsx
 msgid "Nothing was restored"
@@ -21209,6 +21211,14 @@ msgstr "Remove the files of {seriesTitle}?"
 #: src/pages/HealthPage.tsx
 msgid "Remove the record"
 msgstr "Remove the record"
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Remove the saved password"
+msgstr "Remove the saved password"
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Remove the saved token"
+msgstr "Remove the saved token"
 
 #: src/components/settings/RuleConditions.tsx
 msgid "Remove these conditions"

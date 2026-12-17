@@ -156,7 +156,7 @@ public class MalTrackerRateLimitTests
     {
         var handler = new RecordingHandler().Then(() => TooManyRequests(TimeSpan.FromSeconds(31)));
 
-        await Assert.ThrowsAsync<TrackerException>(() => Build(handler).GetEntryAsync(userId: 1, remoteId: "1"));
+        await Assert.ThrowsAsync<TrackerUnreachableException>(() => Build(handler).GetEntryAsync(userId: 1, remoteId: "1"));
 
         // No second attempt: retrying would mean sitting through the wait for nothing.
         Assert.Single(handler.Requests);

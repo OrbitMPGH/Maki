@@ -154,6 +154,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     refetch: refetchReading,
   } = useHomeReading(undefined, needsReading && !homeBundlePending)
   const readingLoading = readingQueryLoading || (needsReading && homeBundlePending)
+  // A failed background refetch keeps the list it had: only a first load that failed shows the error.
   // list-state: the section hides when empty or failed, and a first-load failure toasts
   const { data: recent, isLoading: recentQueryLoading } = useHomeRecentlyAdded(undefined, on('recent') && !homeBundlePending)
   const recentLoading = recentQueryLoading || (on('recent') && homeBundlePending)
@@ -291,7 +292,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
   const sections: Record<HomeSectionKey, React.ReactNode> = {
     continue: readingLoading ? (
       heroOn('continue') ? <ContinueHeroSkeleton queue={queueOf('continue')} /> : <RailSkeleton title titleWidth={165} />
-    ) : readingFailed ? (
+    ) : readingFailed && reading === undefined ? (
       <ReadingErrorPrompt onRetry={() => void refetchReading()} />
     ) : continueReading.length > 0 ? (
       <>
