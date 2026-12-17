@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import { chaptersFor, filesFor, seriesMsw } from '../../.storybook/mocks/series'
@@ -44,7 +44,10 @@ export const MostlyMissing: Story = {
 
 export const SelectAndDelete: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Select' }))
+    // Select takes its place from the tab's count and unlocks once the listing lands.
+    const select = await canvas.findByRole('button', { name: 'Select' })
+    await waitFor(() => expect(select).toBeEnabled())
+    await userEvent.click(select)
     await userEvent.click(await canvas.findByRole('button', { name: /select all on disk/i }))
     await userEvent.click(await canvas.findByRole('button', { name: /delete selected/i }))
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
@@ -62,7 +65,10 @@ export const BinRefusesDelete: Story = {
     ),
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Select' }))
+    // Select takes its place from the tab's count and unlocks once the listing lands.
+    const select = await canvas.findByRole('button', { name: 'Select' })
+    await waitFor(() => expect(select).toBeEnabled())
+    await userEvent.click(select)
     await userEvent.click(await canvas.findByRole('button', { name: /select all on disk/i }))
     await userEvent.click(await canvas.findByRole('button', { name: /delete selected/i }))
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
