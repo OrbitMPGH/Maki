@@ -213,9 +213,7 @@ public static class ImageCodec
 
             if (Download.ImageValidator.SniffMediaType(prefix) == "image/avif")
             {
-                using var stream = new MemoryStream(prefix.ToArray(), writable: false);
-                var info = AvifGrid.Inspect(stream);
-                return info.Width > 0 && info.Height > 0 ? (info.Width, info.Height) : null;
+                return AvifGrid.TryDisplayedSize(prefix);
             }
         }
         catch (Exception e) when (e is JpegXlException or DllNotFoundException or EndOfStreamException or InvalidDataException or ArgumentException)

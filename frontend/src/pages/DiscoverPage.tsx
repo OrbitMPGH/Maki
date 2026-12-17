@@ -1103,6 +1103,8 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
   )
 }
 
+const EMPTY_ITEMS: RecommendationItem[] = []
+
 /**
  * Fullscreen "Show more" view of one rail: the same feed, but filterable (genre / status / type /
  * year / rating / chapters, like the Recommended panel) and showing many more than the rail's 40.
@@ -1234,7 +1236,7 @@ function FeedExpandModal({
   // two have to stay distinguishable from "not loaded yet": undefined holds the skeletons, [] shows
   // the empty state. Keyed on isSuccess because `data` is undefined in both the loading and the
   // never-ran cases.
-  const cohortItems = cohortQuery.isSuccess ? (cohortQuery.data?.items ?? []) : undefined
+  const cohortItems = cohortQuery.isSuccess ? (cohortQuery.data?.items ?? EMPTY_ITEMS) : undefined
   const loaded = personalised ? recItems : cohort ? cohortItems : feedQuery.data
   const isFetching = personalised
     ? recQuery.isFetching

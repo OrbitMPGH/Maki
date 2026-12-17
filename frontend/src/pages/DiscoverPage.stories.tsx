@@ -127,6 +127,29 @@ export const ExpandedRail: Story = {
   },
 }
 
+/** A cohort filter with zero matches returns null from the API and must render the empty state without looping. */
+export const EmptyFilteredCohortModal: Story = {
+  parameters: {
+    msw: discoverPage(
+      http.post(api('/recommendations/discover/cohort'), async ({ request }) => {
+        const body = (await request.json()) as { filters?: { statuses?: string[] } }
+        if (body.filters?.statuses?.length) return HttpResponse.json(null)
+        return undefined
+      }),
+    ),
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const heading = await canvas.findByRole('heading', { name: 'Readers like you also finished' })
+    const section = heading.closest('section')!
+    await userEvent.click(await within(section).findByRole('button', { name: 'Show more' }))
+    const body = within(canvasElement.ownerDocument.body)
+    const dialog = await body.findByRole('dialog')
+    await userEvent.click(await within(dialog).findByRole('button', { name: /^Status/ }))
+    await userEvent.click(await body.findByRole('button', { name: 'Completed' }))
+    await expect(await within(dialog).findByText('No matches')).toBeVisible()
+  },
+}
+
 /**
  * A card opened from "Show more" stacks a second modal over the first. Browser Back steps the
  * card's trail, then closes the card, then the "Show more" view, each in turn.

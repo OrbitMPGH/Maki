@@ -1313,7 +1313,7 @@ export function LayoutEditSurface({
                   isNew={rail != null && created.has(rail.id)}
                   unavailable={blocked ? renderLabel(blocked) : null}
                   anchor={open && !sheet ? selected : null}
-                  settings={open && !sheet && selectedSection ? settingsFor(selectedSection, selectedIndex, false) : null}
+                  renderSettings={() => settingsFor(section, index, false)}
                   onOpen={(x, y, w, h) => {
                     if (Date.now() - dragEndedAt.current < 350) return
                     setSelected({ key: section.key, x, y, w, h })
@@ -1461,7 +1461,7 @@ function LayoutFrame({
   isNew,
   unavailable,
   anchor,
-  settings,
+  renderSettings,
   onOpen,
   onClose,
   onToggle,
@@ -1483,7 +1483,7 @@ function LayoutFrame({
   isNew: boolean
   unavailable: string | null
   anchor: Selection | null
-  settings: ReactNode
+  renderSettings: () => ReactNode
   onOpen: (x: number, y: number, w?: number, h?: number) => void
   onClose: () => void
   onToggle: () => void
@@ -1496,9 +1496,8 @@ function LayoutFrame({
   const settingsRef = useRef<HTMLButtonElement>(null)
   const titleId = useId()
   const visible = sectionVisible(section)
-  // Kept through the popover's exit transition: the parent clears both on close.
+  // Kept through the popover's exit transition: the parent clears anchor on close.
   const shownAnchor = useKeptValue(anchor)
-  const shownSettings = useKeptValue(settings ?? null)
   const covers = useCovers(section.key, rail, railLimit, visible ? undefined : preview)
 
   const openAt = (clientX: number, clientY: number) => {
@@ -1681,7 +1680,7 @@ function LayoutFrame({
                 <IconX size={16} />
               </ActionIcon>
             </div>
-            {shownSettings}
+            {renderSettings()}
           </Popover.Dropdown>
         </Popover>
       )}</LazyOverlay>

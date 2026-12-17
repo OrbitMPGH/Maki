@@ -198,6 +198,37 @@ internal static class AvifGrid
         return false;
     }
 
+    /// <summary>
+    /// Displayed width and height of an AVIF file's primary image from its <c>meta</c> box alone, applying
+    /// <c>irot</c> rotation and returning null when a <c>clap</c> crop or incomplete metadata leaves the
+    /// displayed size uncertain.
+    /// </summary>
+    internal static (int Width, int Height)? TryDisplayedSize(ReadOnlySpan<byte> data)
+    {
+        try
+        {
+            var pos = 0;
+            while (pos + 8 <= data.Length)
+            {
+                var (end, headerLen) = ReadBoxHeader(data, pos, data.Length);
+                if (data.Slice(pos + 4, 4).SequenceEqual("meta"u8))
+                {
+                    var bodyStart = pos + headerLen + 4;
+                    if (bodyStart >= end) return null;
+                    var (w, h) = PrimaryDisplayedDimensions(data, bodyStart, end);
+                    return w > 0 && h > 0 ? (w, h) : null;
+                }
+
+                pos = end;
+            }
+        }
+        catch (InvalidDataException)
+        {
+        }
+
+        return null;
+    }
+
     private const int MaxStreamMetaBoxBytes = 4 * 1024 * 1024;
 
     internal readonly record struct AvifInfo(bool IsGrid, int Width, int Height, bool Unknown = false);
@@ -281,7 +312,7 @@ internal static class AvifGrid
                         var (w, h) = (0, 0);
                         try
                         {
-                            (w, h) = MaxIspeDimensions(meta, 0, read);
+                            (w, h) = PrimaryDisplayedDimensions(meta, 0, read);
                         }
                         catch (InvalidDataException)
                         {
@@ -309,48 +340,167 @@ internal static class AvifGrid
         return default;
     }
 
-    private static (int Width, int Height) MaxIspeDimensions(ReadOnlySpan<byte> meta, int start, int end)
+    private enum PropertyKind : byte { Other, Ispe, Irot, Clap, Invalid }
+
+    private readonly record struct ItemProperty(PropertyKind Kind, int A = 0, int B = 0);
+
+    private static (int Width, int Height) PrimaryDisplayedDimensions(ReadOnlySpan<byte> meta, int start, int end)
     {
-        int bestW = 0, bestH = 0;
-        long bestArea = 0;
+        uint? primary = null;
+        var iprpStart = -1;
+        var iprpEnd = -1;
         for (var pos = start; pos + 8 <= end;)
         {
-            var (iprpEnd, iprpHeader) = ReadBoxHeader(meta, pos, end);
-            if (meta.Slice(pos + 4, 4).SequenceEqual("iprp"u8))
+            var (boxEnd, headerLen) = ReadBoxHeader(meta, pos, end);
+            var type = meta.Slice(pos + 4, 4);
+            var body = pos + headerLen;
+            if (type.SequenceEqual("pitm"u8) && body + 4 <= boxEnd)
             {
-                for (var p = pos + iprpHeader; p + 8 <= iprpEnd;)
-                {
-                    var (ipcoEnd, ipcoHeader) = ReadBoxHeader(meta, p, iprpEnd);
-                    if (meta.Slice(p + 4, 4).SequenceEqual("ipco"u8))
-                    {
-                        for (var q = p + ipcoHeader; q + 8 <= ipcoEnd;)
-                        {
-                            var (boxEnd, boxHeader) = ReadBoxHeader(meta, q, ipcoEnd);
-                            var body = q + boxHeader;
-                            if (meta.Slice(q + 4, 4).SequenceEqual("ispe"u8) && body + 12 <= boxEnd)
-                            {
-                                var w = BinaryPrimitives.ReadUInt32BigEndian(meta.Slice(body + 4, 4));
-                                var h = BinaryPrimitives.ReadUInt32BigEndian(meta.Slice(body + 8, 4));
-                                if (w is > 0 and <= int.MaxValue && h is > 0 and <= int.MaxValue && (long)w * h > bestArea)
-                                {
-                                    bestW = (int)w;
-                                    bestH = (int)h;
-                                    bestArea = (long)w * h;
-                                }
-                            }
+                primary = meta[body] == 0
+                    ? body + 6 <= boxEnd ? BinaryPrimitives.ReadUInt16BigEndian(meta.Slice(body + 4, 2)) : null
+                    : body + 8 <= boxEnd ? BinaryPrimitives.ReadUInt32BigEndian(meta.Slice(body + 4, 4)) : null;
+            }
+            else if (type.SequenceEqual("iprp"u8))
+            {
+                iprpStart = body;
+                iprpEnd = boxEnd;
+            }
 
-                            q = boxEnd;
+            pos = boxEnd;
+        }
+
+        if (primary is not { } primaryId || iprpStart < 0)
+        {
+            return (0, 0);
+        }
+
+        List<ItemProperty>? props = null;
+        for (var p = iprpStart; p + 8 <= iprpEnd;)
+        {
+            var (boxEnd, headerLen) = ReadBoxHeader(meta, p, iprpEnd);
+            if (meta.Slice(p + 4, 4).SequenceEqual("ipco"u8))
+            {
+                props = [];
+                for (var q = p + headerLen; q + 8 <= boxEnd;)
+                {
+                    var (propEnd, propHeader) = ReadBoxHeader(meta, q, boxEnd);
+                    var propType = meta.Slice(q + 4, 4);
+                    var propBody = q + propHeader;
+                    if (propType.SequenceEqual("ispe"u8))
+                    {
+                        if (propBody + 12 <= propEnd)
+                        {
+                            var w = BinaryPrimitives.ReadUInt32BigEndian(meta.Slice(propBody + 4, 4));
+                            var h = BinaryPrimitives.ReadUInt32BigEndian(meta.Slice(propBody + 8, 4));
+                            props.Add(w is > 0 and <= int.MaxValue && h is > 0 and <= int.MaxValue
+                                ? new ItemProperty(PropertyKind.Ispe, (int)w, (int)h)
+                                : new ItemProperty(PropertyKind.Invalid));
+                        }
+                        else
+                        {
+                            props.Add(new ItemProperty(PropertyKind.Invalid));
                         }
                     }
+                    else if (propType.SequenceEqual("irot"u8))
+                    {
+                        props.Add(propBody + 1 <= propEnd
+                            ? new ItemProperty(PropertyKind.Irot, meta[propBody] & 0x03)
+                            : new ItemProperty(PropertyKind.Invalid));
+                    }
+                    else if (propType.SequenceEqual("clap"u8))
+                    {
+                        props.Add(new ItemProperty(PropertyKind.Clap));
+                    }
+                    else
+                    {
+                        props.Add(new ItemProperty(PropertyKind.Other));
+                    }
 
-                    p = ipcoEnd;
+                    q = propEnd;
                 }
             }
 
-            pos = iprpEnd;
+            p = boxEnd;
         }
 
-        return (bestW, bestH);
+        if (props is null || props.Count == 0)
+        {
+            return (0, 0);
+        }
+
+        var hasIspe = false;
+        var width = 0;
+        var height = 0;
+        var quarterTurns = 0;
+
+        for (var p = iprpStart; p + 8 <= iprpEnd;)
+        {
+            var (boxEnd, headerLen) = ReadBoxHeader(meta, p, iprpEnd);
+            if (meta.Slice(p + 4, 4).SequenceEqual("ipma"u8))
+            {
+                var body = p + headerLen;
+                if (body + 8 > boxEnd) return (0, 0);
+                var version = meta[body];
+                var largeIndex = (meta[body + 3] & 1) != 0;
+                var entryCount = BinaryPrimitives.ReadUInt32BigEndian(meta.Slice(body + 4, 4));
+                var cursor = body + 8;
+                var idLen = version < 1 ? 2 : 4;
+                var assocLen = largeIndex ? 2 : 1;
+
+                for (uint e = 0; e < entryCount; e++)
+                {
+                    if (cursor + idLen + 1 > boxEnd) return (0, 0);
+                    var itemId = idLen == 4
+                        ? BinaryPrimitives.ReadUInt32BigEndian(meta.Slice(cursor, 4))
+                        : BinaryPrimitives.ReadUInt16BigEndian(meta.Slice(cursor, 2));
+                    cursor += idLen;
+                    var assocCount = meta[cursor++];
+                    var assocBytes = assocCount * assocLen;
+                    if (cursor + assocBytes > boxEnd) return (0, 0);
+
+                    if (itemId == primaryId)
+                    {
+                        for (var a = 0; a < assocCount; a++)
+                        {
+                            var propIndex = largeIndex
+                                ? BinaryPrimitives.ReadUInt16BigEndian(meta.Slice(cursor, 2)) & 0x7FFF
+                                : meta[cursor] & 0x7F;
+                            cursor += assocLen;
+                            if (propIndex == 0 || propIndex > props.Count) return (0, 0);
+                            var prop = props[propIndex - 1];
+                            switch (prop.Kind)
+                            {
+                                case PropertyKind.Ispe:
+                                    if (hasIspe && (width != prop.A || height != prop.B)) return (0, 0);
+                                    width = prop.A;
+                                    height = prop.B;
+                                    hasIspe = true;
+                                    break;
+                                case PropertyKind.Irot:
+                                    quarterTurns = (quarterTurns + prop.A) & 3;
+                                    break;
+                                case PropertyKind.Clap:
+                                case PropertyKind.Invalid:
+                                    return (0, 0);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        cursor += assocBytes;
+                    }
+                }
+            }
+
+            p = boxEnd;
+        }
+
+        if (!hasIspe)
+        {
+            return (0, 0);
+        }
+
+        return (quarterTurns & 1) != 0 ? (height, width) : (width, height);
     }
 
     private static bool PrimaryIsGrid(ReadOnlySpan<byte> data, int start, int end)

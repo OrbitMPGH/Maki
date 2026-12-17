@@ -162,15 +162,23 @@ function probeKey(urls: string[], from: number): { sample: string[]; key: string
 
 /**
  * `probeWebtoon`'s verdict from the manifest's page sizes, on the same pages, so the reader opens without
- * loading them first. Undefined when the manifest sent no size for them.
+ * loading them first. Undefined when the unknown pages in the sample could still flip the majority.
  */
 export function webtoonFromSizes(sizes: readonly (readonly [number, number] | null)[] | null | undefined, from: number): boolean | undefined {
   if (!sizes || sizes.length === 0) return undefined
   const start = Math.max(0, Math.min(from, sizes.length - PROBE_PAGES))
-  const sample = sizes.slice(start, start + PROBE_PAGES).filter((size) => size !== null && size[0] > 0) as (readonly [number, number])[]
-  if (sample.length === 0) return undefined
-  const tall = sample.filter(([width, height]) => height / width >= TALL_RATIO).length
-  return tall * 2 > sample.length
+  const window = sizes.slice(start, start + PROBE_PAGES)
+  if (window.length === 0) return undefined
+  let tall = 0
+  let normal = 0
+  for (const size of window) {
+    if (size === null || size[0] <= 0) continue
+    if (size[1] / size[0] >= TALL_RATIO) tall++
+    else normal++
+  }
+  if (tall * 2 > window.length) return true
+  if (normal * 2 >= window.length) return false
+  return undefined
 }
 
 /** Synchronous cache lookup for `probeWebtoon`, so revisits never flash a skeleton. */

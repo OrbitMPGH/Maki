@@ -171,4 +171,111 @@ public sealed class ReaderPageSizesTests : IDisposable
         Assert.Equal([[300, 1000], [400, 1000], [500, 1000]], sizes!);
         Assert.Equal(3, _sizes.Reads);
     }
+
+    [Fact]
+    public async Task Overlapping_requests_share_one_fill_even_when_the_first_caller_times_out()
+    {
+        var path = PathOf("overlap.cbz");
+        WriteZip(path,
+            ("001.png", Png(800, 1200)), ("002.png", Png(800, 1200)),
+            ("003.png", Png(800, 1200)), ("004.png", Png(800, 1200)));
+        var pages = new List<string> { "001.png", "002.png", "003.png", "004.png" };
+        var slice = new ReaderService.ChapterSlice(
+            new Chapter { Id = 9 }, new Series(), 99, path, new FileInfo(path).Length, pages, StartPage: 0, PageCount: 4,
+            ArchiveStamp: File.GetLastWriteTimeUtc(path).Ticks);
+
+        var clock = new ManualTimerProvider();
+        var service = new ReaderPageSizes(_archives, NullLogger<ReaderPageSizes>.Instance, clock)
+        {
+            Budget = TimeSpan.FromMilliseconds(500),
+        };
+
+        using var lockHeld = new ManualResetEventSlim();
+        using var releaseLock = new ManualResetEventSlim();
+        var holder = Task.Run(() => _archives.Handles.ReadArchiveAsync(path, _ =>
+        {
+            lockHeld.Set();
+            releaseLock.Wait(TimeSpan.FromSeconds(10));
+            return string.Empty;
+        }, default));
+        Assert.True(lockHeld.Wait(TimeSpan.FromSeconds(5)));
+
+        try
+        {
+            var firstTask = service.ForSliceAsync(slice, default);
+            await WaitUntilAsync(() => clock.Created >= 1);
+            clock.ExpireAll();
+
+            var first = await firstTask;
+            Assert.NotNull(first);
+            Assert.All(first!, s => Assert.Null(s));
+
+            // Two more callers arrive while the first fill is still queued behind the archive lock.
+            var secondTask = service.ForSliceAsync(slice, default);
+            var thirdTask = service.ForSliceAsync(slice, default);
+            await WaitUntilAsync(() => clock.Created >= 3);
+
+            releaseLock.Set();
+            await holder;
+
+            var second = await secondTask;
+            var third = await thirdTask;
+            var expected = new int[]?[] { [800, 1200], [800, 1200], [800, 1200], [800, 1200] };
+            Assert.Equal(expected, second!);
+            Assert.Equal(expected, third!);
+            Assert.Equal(4, service.Reads);
+        }
+        finally
+        {
+            releaseLock.Set();
+            await holder;
+        }
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> predicate)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!predicate())
+        {
+            Assert.True(DateTime.UtcNow < deadline, "Timed out waiting for condition.");
+            await Task.Delay(5);
+        }
+    }
+
+    private sealed class ManualTimerProvider : TimeProvider
+    {
+        private readonly List<ManualTimer> _timers = [];
+        private int _created;
+
+        public int Created => Volatile.Read(ref _created);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new ManualTimer(callback, state);
+            lock (_timers) _timers.Add(timer);
+            Interlocked.Increment(ref _created);
+            return timer;
+        }
+
+        public void ExpireAll()
+        {
+            List<ManualTimer> pending;
+            lock (_timers)
+            {
+                pending = [.. _timers];
+                _timers.Clear();
+            }
+
+            foreach (var timer in pending) timer.Fire();
+        }
+
+        private sealed class ManualTimer(TimerCallback callback, object? state) : ITimer
+        {
+            private int _done;
+            public void Fire() { if (Interlocked.Exchange(ref _done, 1) == 0) callback(state); }
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+            public void Dispose() => Interlocked.Exchange(ref _done, 1);
+            public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
+        }
+    }
 }

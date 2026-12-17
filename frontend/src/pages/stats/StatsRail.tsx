@@ -70,6 +70,19 @@ export function StatsRail({ end }: { end?: ReactNode }) {
     const elements = STATS_SECTIONS.map((s) => document.getElementById(sectionElementId(s.key))).filter(
       (el): el is HTMLElement => el !== null,
     )
+    const sectionForViewport = (): StatsSectionKey => {
+      const bottom = pageViewportHeight() * 0.45
+      const inBand = elements.find((el) => {
+        const rect = el.getBoundingClientRect()
+        return rect.top < bottom && rect.bottom > 120
+      })
+      if (inBand) return inBand.id.slice('stats-'.length) as StatsSectionKey
+      let nearest = elements[0]
+      for (const el of elements) {
+        if (el.getBoundingClientRect().top <= bottom) nearest = el
+      }
+      return (nearest?.id.slice('stats-'.length) as StatsSectionKey | undefined) ?? STATS_SECTIONS[0].key
+    }
     const visible = new Set<string>()
     const observer = new IntersectionObserver(
       (records) => {
@@ -78,8 +91,10 @@ export function StatsRail({ end }: { end?: ReactNode }) {
           if (r.isIntersecting) visible.add(key)
           else visible.delete(key)
         }
+        if (pendingScrollRestore() !== null) return
         const first = STATS_SECTIONS.find((s) => visible.has(s.key))
-        if (first && pendingScrollRestore() === null) setActive(first.key)
+        if (first) setActive(first.key)
+        else setActive((cur) => cur ?? sectionForViewport())
       },
       // A band across the upper part of the screen, below the app header and this rail.
       { rootMargin: '-120px 0px -55% 0px' },
@@ -89,12 +104,7 @@ export function StatsRail({ end }: { end?: ReactNode }) {
     // nothing new to report then.
     const stopRestored = onScrollRestored((top) => {
       if (Math.abs(pageScrollTop() - top) >= 2) return
-      const bottom = pageViewportHeight() * 0.45
-      const inBand = elements.find((el) => {
-        const rect = el.getBoundingClientRect()
-        return rect.top < bottom && rect.bottom > 120
-      })
-      if (inBand) setActive(inBand.id.slice('stats-'.length) as StatsSectionKey)
+      setActive(sectionForViewport())
     })
     return () => {
       observer.disconnect()

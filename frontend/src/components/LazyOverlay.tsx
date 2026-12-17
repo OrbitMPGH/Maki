@@ -1,4 +1,4 @@
-import { Component, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { Component, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { t as now } from '@lingui/core/macro'
 import { notifications } from '../lib/toast'
 
@@ -42,6 +42,7 @@ export function LazyOverlay({
   const [committed, setCommitted] = useState(false)
   const [failed, setFailed] = useState(false)
   const [exited, setExited] = useState(false)
+  const handleExited = useCallback(() => setExited(true), [])
   if (!open && failed) setFailed(false)
   if (open && exited) setExited(false)
   if (!open && exited && wanted) {
@@ -64,7 +65,7 @@ export function LazyOverlay({
       }}
     >
       <Suspense fallback={null}>
-        {children(committed, () => setExited(true))}
+        {children(committed, handleExited)}
         <Committed onCommit={setCommitted} />
       </Suspense>
     </LazyBoundary>

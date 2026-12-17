@@ -349,6 +349,7 @@ export function UsersSection() {
         {(committed, onExited) =>
           shownEditing && (
             <UserModal
+              key={shownEditing === 'new' ? 'new' : shownEditing.id}
               target={shownEditing}
               opened={committed && editing != null}
               onExited={onExited}

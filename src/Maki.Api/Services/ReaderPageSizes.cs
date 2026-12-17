@@ -28,6 +28,9 @@ public sealed class ReaderPageSizes(ReaderArchiveCache archives, ILogger<ReaderP
     /// <summary>How many files are kept. A page costs eight bytes, so a full cache of volumes is about a megabyte.</summary>
     internal const int Capacity = 256;
 
+    /// <summary>How many archives may read page headers side by side, so a burst of cold manifests cannot flood a share.</summary>
+    internal const int MaxConcurrentFills = 4;
+
     /// <summary>Pages read per hold of the archive's lock, so a page request that needs the lock waits at most this many header reads.</summary>
     private const int Batch = 16;
 
@@ -39,6 +42,7 @@ public sealed class ReaderPageSizes(ReaderArchiveCache archives, ILogger<ReaderP
 
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly ConcurrentDictionary<int, FileSizes> _files = new();
+    private readonly SemaphoreSlim _fillGate = new(MaxConcurrentFills, MaxConcurrentFills);
     private long _clock;
     private int _reads;
 
@@ -57,10 +61,12 @@ public sealed class ReaderPageSizes(ReaderArchiveCache archives, ILogger<ReaderP
         }
 
         var file = FileFor(slice);
-        var missing = Enumerable.Range(slice.StartPage, slice.PageCount).Where(i => !file.Known(i)).ToList();
-        if (missing.Count > 0)
+        var fill = file.EnsureQueued(
+            slice.StartPage,
+            slice.PageCount,
+            () => FillAsync(file, slice.ArchivePath, slice.Pages));
+        if (fill is not null)
         {
-            var fill = FillAsync(file, slice.ArchivePath, slice.Pages, missing);
             try
             {
                 await fill.WaitAsync(Budget, _time, ct);
@@ -96,46 +102,73 @@ public sealed class ReaderPageSizes(ReaderArchiveCache archives, ILogger<ReaderP
     }
 
     /// <summary>
-    /// Reads the missing pages in batches. Not tied to the request: a manifest that stops waiting leaves
-    /// the read to finish, so the next ask for the chapter has every size.
+    /// Drains the pages queued on <paramref name="file"/> in batches. One fill runs per file version at a
+    /// time, so overlapping manifest requests or retries after <see cref="Budget"/> share the work instead
+    /// of queuing duplicate reads on the archive lock. Not tied to any caller's request token.
     /// </summary>
-    private Task FillAsync(FileSizes file, string path, IReadOnlyList<string> names, List<int> missing) => Task.Run(async () =>
+    private Task FillAsync(FileSizes file, string path, IReadOnlyList<string> names) => Task.Run(async () =>
     {
         var started = Stopwatch.GetTimestamp();
-        var buffer = ArrayPool<byte>.Shared.Rent(PageSizeReader.MaxBytes);
+        var totalRead = 0;
+        var batch = new List<int>(Batch);
         try
         {
-            foreach (var batch in missing.Chunk(Batch))
+            while (file.TryTakeBatch(Batch, batch))
             {
-                var read = await archives.Handles.ReadArchiveAsync(path, archive =>
+                int? readCount;
+                await _fillGate.WaitAsync();
+                try
                 {
-                    foreach (var index in batch)
+                    var buffer = ArrayPool<byte>.Shared.Rent(PageSizeReader.MaxBytes);
+                    try
                     {
-                        file.Set(index, PageSizeReader.Read(archive, names[index], buffer));
-                    }
+                        var count = 0;
+                        var read = await archives.Handles.ReadArchiveAsync(path, archive =>
+                        {
+                            foreach (var index in batch)
+                            {
+                                if (file.Known(index)) continue;
+                                file.Set(index, PageSizeReader.Read(archive, names[index], buffer));
+                                count++;
+                            }
 
-                    return batch;
-                }, CancellationToken.None);
-                if (read is null)
+                            return batch;
+                        }, CancellationToken.None);
+                        readCount = read is null ? null : count;
+                    }
+                    finally
+                    {
+                        ArrayPool<byte>.Shared.Return(buffer);
+                    }
+                }
+                finally
                 {
-                    // Not a readable zip any more (replaced or held mid-read): the pages stay unknown.
+                    _fillGate.Release();
+                }
+
+                if (readCount is null)
+                {
+                    // Not a readable zip any more (replaced or held mid-read): the pages left stay unknown.
+                    file.AbortFill();
                     return;
                 }
 
-                Interlocked.Add(ref _reads, batch.Length);
+                file.CompleteBatch(batch);
+                totalRead += readCount.Value;
+                Interlocked.Add(ref _reads, readCount.Value);
             }
 
-            logger.LogDebug("Read {Count} page sizes of {Path} in {Elapsed} ms",
-                missing.Count, path, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            if (totalRead > 0)
+            {
+                logger.LogDebug("Read {Count} page sizes of {Path} in {Elapsed} ms",
+                    totalRead, path, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            }
         }
         catch (Exception e)
         {
             // A share dropping mid-read, or a page the header reader trips on: the pages left stay unknown.
+            file.AbortFill();
             logger.LogDebug(e, "Could not read page sizes of {Path}", path);
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
         }
     });
 
@@ -157,6 +190,10 @@ public sealed class ReaderPageSizes(ReaderArchiveCache archives, ILogger<ReaderP
     private sealed class FileSizes(string version, int count)
     {
         private readonly int[] _values = Enumerable.Repeat(-1, count * 2).ToArray();
+        private readonly object _gate = new();
+        private readonly Queue<int> _pending = new();
+        private readonly HashSet<int> _queued = [];
+        private Task? _running;
 
         public string Version { get; } = version;
         public int Count { get; } = count;
@@ -174,6 +211,61 @@ public sealed class ReaderPageSizes(ReaderArchiveCache archives, ILogger<ReaderP
         {
             Volatile.Write(ref _values[page * 2 + 1], size?.Height ?? 0);
             Volatile.Write(ref _values[page * 2], size?.Width ?? 0);
+        }
+
+        public Task? EnsureQueued(int startPage, int pageCount, Func<Task> startRunner)
+        {
+            lock (_gate)
+            {
+                var anyUnread = false;
+                var end = startPage + pageCount;
+                for (var i = startPage; i < end; i++)
+                {
+                    if (Known(i)) continue;
+                    anyUnread = true;
+                    if (_queued.Add(i)) _pending.Enqueue(i);
+                }
+
+                if (!anyUnread) return null;
+                return _running ??= startRunner();
+            }
+        }
+
+        public bool TryTakeBatch(int max, List<int> batch)
+        {
+            batch.Clear();
+            lock (_gate)
+            {
+                while (batch.Count < max && _pending.Count > 0)
+                {
+                    var page = _pending.Dequeue();
+                    if (!Known(page)) batch.Add(page);
+                    else _queued.Remove(page);
+                }
+
+                if (batch.Count > 0) return true;
+                _queued.Clear();
+                _running = null;
+                return false;
+            }
+        }
+
+        public void CompleteBatch(List<int> batch)
+        {
+            lock (_gate)
+            {
+                foreach (var page in batch) _queued.Remove(page);
+            }
+        }
+
+        public void AbortFill()
+        {
+            lock (_gate)
+            {
+                _pending.Clear();
+                _queued.Clear();
+                _running = null;
+            }
         }
     }
 }

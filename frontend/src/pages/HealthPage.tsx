@@ -375,6 +375,10 @@ export default function HealthPage() {
     scanning ? 5000 : false,
     true,
   )
+  // Keep placeholder rows on screen while a new filter loads, but block selection and bulk actions
+  // until the response for the active filter arrives.
+  const filesStale = files.isPlaceholderData || search !== debouncedSearch
+  const currentFiles = filesStale ? undefined : files.data
   const operations = useHealthData<{ items: OperationGroupData[]; total: number }>(
     `/operations?page=${repairPage}`,
     tab === 'repairs',
@@ -451,6 +455,7 @@ export default function HealthPage() {
           ],
         ]
   const toggle = (entries: [number, Picked][], on: boolean) => {
+    if (filesStale) return
     const next = new Map(selected)
     for (const [id, pick] of entries) {
       if (on) next.set(id, pick)
@@ -837,7 +842,11 @@ export default function HealthPage() {
                   color="var(--danger)"
                   variant="light"
                   leftSection={<IconTrash size={16} />}
-                  onClick={() => setDeleteTargets({ files: spares!.items, spares: true })}
+                  disabled={filesStale}
+                  onClick={() => {
+                    const current = currentFiles?.spares
+                    if (current) setDeleteTargets({ files: current.items, spares: true })
+                  }}
                 >
                   {sparesShown < sparesTotal ? (
                     <Trans>Delete the first {sparesShown}</Trans>
@@ -852,11 +861,14 @@ export default function HealthPage() {
               <MissingBar
                 moves={moves}
                 action={action}
-                onRelinkAll={() =>
+                disabled={filesStale}
+                onRelinkAll={() => {
+                  const current = currentFiles?.moves
+                  if (!current) return
                   bulkWithReport(
                     '/moves/bulk',
                     {
-                      items: moves.items.map((m) => ({
+                      items: current.items.map((m) => ({
                         fileId: m.fileId,
                         version: m.version,
                         targetId: m.targetId,
@@ -865,15 +877,19 @@ export default function HealthPage() {
                     },
                     ({ relinked = 0 }) => plural(relinked, { one: 'Relinked # file', other: 'Relinked # files' }),
                   )
-                }
-                onFetch={(items) =>
+                }}
+                onFetch={(items) => {
+                  if (filesStale) return
                   bulkWithReport(
                     '/repairs/bulk',
                     { files: items.map(({ id: fileId, version }) => ({ fileId, version })) },
                     ({ requested = 0 }) => plural(requested, { one: 'Requested # replacement', other: 'Requested # replacements' }),
                   )
-                }
-                onClear={(items) => setDeleteTargets({ files: items, spares: false })}
+                }}
+                onClear={(items) => {
+                  if (filesStale) return
+                  setDeleteTargets({ files: items, spares: false })
+                }}
               />
             )}
 
@@ -883,11 +899,14 @@ export default function HealthPage() {
                 active={fileCase}
                 select={(next) => refilter(() => setFileCase(next))}
                 pending={action.isPending && action.variables?.path === '/imports'}
-                onImportAll={() =>
-                  bulkWithReport('/imports', { fileIds: cases.importable.items.map((f) => f.id) }, ({ linked = 0 }) =>
+                disabled={filesStale}
+                onImportAll={() => {
+                  const current = currentFiles?.cases
+                  if (!current) return
+                  bulkWithReport('/imports', { fileIds: current.importable.items.map((f) => f.id) }, ({ linked = 0 }) =>
                     plural(linked, { one: 'Imported # archive', other: 'Imported # archives' }),
                   )
-                }
+                }}
               />
             )}
 
@@ -929,6 +948,7 @@ export default function HealthPage() {
                         <Table.Th w={40}>
                           <Checkbox
                             aria-label={t`Select every file on this page`}
+                            disabled={filesStale}
                             checked={pageIds.length > 0 && pageIds.every((i) => selected.has(i))}
                             indeterminate={
                               pageIds.some((i) => selected.has(i)) && !pageIds.every((i) => selected.has(i))
@@ -967,6 +987,7 @@ export default function HealthPage() {
                               aria-label={
                                 grouped ? t`Select every copy of ${relativePath}` : t`Select ${relativePath}`
                               }
+                              disabled={filesStale}
                               checked={rowSelected}
                               indeterminate={!rowSelected && entries.some(([id]) => selected.has(id))}
                               onChange={(e) => toggle(entries, e.currentTarget.checked)}
@@ -996,8 +1017,11 @@ export default function HealthPage() {
                                         size="xs"
                                         className="health-copy-link"
                                         underline="hover"
+                                        disabled={filesStale}
                                         aria-label={t`Review ${copyPath}`}
-                                        onClick={() => setFileId(copy.id)}
+                                        onClick={() => {
+                                          if (!filesStale) setFileId(copy.id)
+                                        }}
                                       >
                                         {copyPath}
                                       </Anchor>
@@ -1038,7 +1062,7 @@ export default function HealthPage() {
                             </Group>
                           </Table.Td>
                           <Table.Td>
-                            <Button size="xs" variant="default" onClick={() => setFileId(file.id)}>
+                            <Button size="xs" variant="default" disabled={filesStale} onClick={() => setFileId(file.id)}>
                               <Trans>Review</Trans>
                             </Button>
                           </Table.Td>
@@ -1161,12 +1185,14 @@ export default function HealthPage() {
 function MissingBar({
   moves,
   action,
+  disabled,
   onRelinkAll,
   onFetch,
   onClear,
 }: {
   moves: MissingSummary
   action: ReturnType<typeof useHealthAction>
+  disabled?: boolean
   onRelinkAll: () => void
   onFetch: (items: FileRef[]) => void
   onClear: (items: FileRef[]) => void
@@ -1193,7 +1219,7 @@ function MissingBar({
             size="xs"
             leftSection={<IconLink size={16} />}
             loading={action.isPending && action.variables?.path === '/moves/bulk'}
-            disabled={action.isPending && action.variables?.path !== '/moves/bulk'}
+            disabled={disabled || (action.isPending && action.variables?.path !== '/moves/bulk')}
             onClick={onRelinkAll}
           >
             {shown < total ? <Trans>Relink the first {shown}</Trans> : <Plural value={shown} one="Relink it" other="Relink all #" />}
@@ -1224,12 +1250,12 @@ function MissingBar({
                 size="xs"
                 variant="default"
                 leftSection={<IconDownload size={16} />}
-                disabled={action.isPending}
+                disabled={disabled || action.isPending}
                 onClick={() => onFetch(group.items)}
               >
                 <Trans>Download again</Trans>
               </Button>
-              <Button size="xs" color="var(--danger)" variant="light" onClick={() => onClear(group.items)}>
+              <Button size="xs" color="var(--danger)" variant="light" disabled={disabled} onClick={() => onClear(group.items)}>
                 <Trans>Clear records</Trans>
               </Button>
             </Group>
@@ -1249,12 +1275,14 @@ function CasesBar({
   active,
   select,
   pending,
+  disabled,
   onImportAll,
 }: {
   cases: UnlinkedSummary
   active: UnlinkedCase | null
   select: (next: UnlinkedCase | null) => void
   pending: boolean
+  disabled?: boolean
   onImportAll: () => void
 }) {
   const { t } = useLingui()
@@ -1297,7 +1325,7 @@ function CasesBar({
             </div>
             <Group gap="xs" wrap="nowrap">
               {c === 'import' && (
-                <Button size="xs" leftSection={<IconFileImport size={16} />} loading={pending} onClick={onImportAll}>
+                <Button size="xs" leftSection={<IconFileImport size={16} />} loading={pending} disabled={disabled} onClick={onImportAll}>
                   {importShown < importTotal ? (
                     <Trans>Import the first {importShown}</Trans>
                   ) : (

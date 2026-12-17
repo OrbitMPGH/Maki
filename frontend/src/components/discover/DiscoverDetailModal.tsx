@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { useKeptValue } from '../../lib/useKeptValue'
 import {
   ActionIcon,
   Box,
@@ -126,10 +125,15 @@ export function DiscoverDetailModal({
    */
   trailOrigin?: RecommendationItem | null
 }) {
-  // Kept through the close transition, so the card does not empty while it fades out. Each open
-  // counts as a new one, so reopening the same series starts its trail again.
-  const openedItem = useKeptValue(requestedItem)
+  // Kept through the close transition, so the card does not empty while it fades out, then cleared
+  // on exit so a closed modal does not hold onto the last series. Each open counts as a new one,
+  // so reopening the same series starts its trail again.
+  const [keptItem, setKeptItem] = useState(requestedItem)
+  if (requestedItem !== null && requestedItem !== keptItem) setKeptItem(requestedItem)
+  const openedItem = requestedItem ?? keptItem
   const isOpen = requestedItem !== null
+  const isOpenRef = useRef(isOpen)
+  isOpenRef.current = isOpen
   const [openCount, setOpenCount] = useState(0)
   const [countedOpen, setCountedOpen] = useState(isOpen)
   if (countedOpen !== isOpen) {
@@ -231,7 +235,7 @@ export function DiscoverDetailModal({
       return current.at - 1 > firstStop(current)
     },
   })
-  const rabbit = useRabbitHole(item?.providerId ?? null, trail ? visitedIds(trail) : [], whereNextWanted)
+  const rabbit = useRabbitHole(item?.providerId ?? null, trail ? visitedIds(trail) : [], whereNextWanted && isOpen)
   const whereNextRef = useRef<HTMLElement>(null)
   // Known to have nothing for this stop, so the jump to it goes.
   const whereNextEmpty = rabbit.isSuccess && !rabbit.isPlaceholderData && rabbit.data.lanes.length === 0
@@ -239,9 +243,9 @@ export function DiscoverDetailModal({
     setWhereNextWanted(true)
     whereNextRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
-  const { data: detail, isLoading, isError, refetch } = useRecommendationDetail(item?.providerId ?? null, true)
+  const { data: detail, isLoading, isError, refetch } = useRecommendationDetail(item?.providerId ?? null, true, isOpen)
   // Started here so the external review sites are asked while the detail is still loading.
-  useCatalogueReviews(item?.providerId ?? null)
+  useCatalogueReviews(item?.providerId ?? null, isOpen)
   const { scope: diceScope, tumble } = useDiceTumble()
   const rerolling = useRef(false)
   const rerollTimer = useRef<number | undefined>(undefined)
@@ -438,7 +442,7 @@ export function DiscoverDetailModal({
   const volumes = detail?.finalVolume ?? null
   // The reader's own median, so the estimate is theirs rather than a site average. Null until the
   // native reader has timed enough chapters, and then the figure stays out rather than guessing.
-  const { data: behaviour } = useReadingBehaviour(0, Boolean(openedItem))
+  const { data: behaviour } = useReadingBehaviour(0, isOpen)
   const pace = behaviour?.medianSecondsPerChapter ?? null
   const catchUpMinutes = pace != null && chapters ? Math.max(1, Math.round((pace * chapters) / 60)) : null
   const paceMinutes = pace != null ? Math.max(1, Math.round(pace / 60)) : 0
@@ -484,6 +488,9 @@ export function DiscoverDetailModal({
     <Modal
       opened={isOpen}
       onClose={onClose}
+      onExitTransitionEnd={() => {
+        if (!isOpenRef.current) setKeptItem(null)
+      }}
       // The preview reader portals out of the card, so while it is up the card must neither take
       // Escape for itself nor pull focus back from the reader's controls.
       // A deeper page of the add card takes Escape to step back a page.

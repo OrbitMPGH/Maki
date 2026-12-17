@@ -1896,11 +1896,11 @@ export const hasReviewIds = (ids: ReviewIds) => ids.malId != null || ids.aniList
 export const recommendationDetailKey = (id: string | null) => ['recommendation-detail', id]
 
 /** Rich detail for a Discover recommendation. `id` is a MangaBaka id; null disables the query. */
-export function useRecommendationDetail(id: string | null, inlineError = false) {
+export function useRecommendationDetail(id: string | null, inlineError = false, enabled = true) {
   return useQuery({
     queryKey: recommendationDetailKey(id),
     queryFn: () => api<MangaBakaDetail>(`/recommendations/detail/${id}`),
-    enabled: id != null,
+    enabled: enabled && id != null,
     staleTime: 30 * 60 * 1000,
     meta: { silent: inlineError },
   })
@@ -1928,11 +1928,11 @@ export function useSeriesReviews(ids: ReviewIds, enabled = true) {
  * Reviews for a catalogue series by its MangaBaka id. The server reads the external ids itself, so
  * the detail card can start this beside `useRecommendationDetail` instead of after it.
  */
-export function useCatalogueReviews(id: string | null) {
+export function useCatalogueReviews(id: string | null, enabled = true) {
   return useQuery({
     queryKey: ['catalogue-reviews', id],
     queryFn: () => api<SeriesReviews>(`/recommendations/reviews/${id}`),
-    enabled: id != null,
+    enabled: enabled && id != null,
     staleTime: 30 * 60 * 1000,
     retry: false,
     meta: { silent: true },
