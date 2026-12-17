@@ -839,6 +839,10 @@ msgid "error.libraryImport.mergeLeftFiles"
 msgstr "{count} files stayed in \"{folder}\" because the series folder already has files with the same names"
 
 #: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.mergeLockedFiles"
+msgstr "{count, plural, one {# file stayed in \"{folder}\" because it was in use} other {# files stayed in \"{folder}\" because they were in use}}"
+
+#: src/Maki.Api/Services/LibraryImportService.cs
 msgid "error.libraryImport.metadataLookupFailed"
 msgstr "Metadata lookup failed"
 

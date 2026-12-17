@@ -1199,6 +1199,11 @@ msgstr "文件夹名称无效"
 msgid "error.libraryImport.mergeLeftFiles"
 msgstr "有 {count} 个文件留在“{folder}”中，因为该系列文件夹里已有同名文件"
 
+#. English: {count, plural, one {# file stayed in "{folder}" because it was in use} other {# files stayed in "{folder}" because they were in use}}
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.mergeLockedFiles"
+msgstr ""
+
 #. English: Metadata lookup failed
 #: src/Maki.Api/Services/LibraryImportService.cs
 #, fuzzy

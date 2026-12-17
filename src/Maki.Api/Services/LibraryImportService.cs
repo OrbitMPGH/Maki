@@ -1767,15 +1767,24 @@ public class LibraryImportService(
             // was added), so fold the scanned folder's files into it.
             targetDir = TargetDirOf(rootFolder.Path, decision.TargetName);
             await events.ImportProgress(item.FolderName, ImportStage.MergingFolder, operationId: operationId);
-            var leftBehind = MergeDirectory(sourceDir, targetDir, operations.Moved);
+            var (collided, stuck) = MergeDirectory(sourceDir, targetDir, operations.Moved);
             logger.LogInformation("Merged '{Old}' into existing '{New}'", item.FolderName, decision.TargetName);
-            if (leftBehind.Count > 0)
+            if (collided.Count > 0)
             {
                 logger.LogWarning(
                     "Left {Count} files in '{Old}' whose names already exist in '{New}': {Files}",
-                    leftBehind.Count, item.FolderName, decision.TargetName, string.Join(", ", leftBehind));
+                    collided.Count, item.FolderName, decision.TargetName, string.Join(", ", collided));
                 warnings.Add(localizer.Get("error.libraryImport.mergeLeftFiles",
-                    new { count = leftBehind.Count, folder = item.FolderName }));
+                    new { count = collided.Count, folder = item.FolderName }));
+            }
+
+            if (stuck.Count > 0)
+            {
+                logger.LogWarning(
+                    "Left {Count} files in '{Old}' that could not be moved into '{New}': {Files}",
+                    stuck.Count, item.FolderName, decision.TargetName, string.Join(", ", stuck));
+                warnings.Add(localizer.Get("error.libraryImport.mergeLockedFiles",
+                    new { count = stuck.Count, folder = item.FolderName }));
             }
         }
 
@@ -2024,22 +2033,25 @@ public class LibraryImportService(
     /// Moves every file from <paramref name="sourceDir"/> into <paramref name="targetDir"/>,
     /// preserving sub-paths, then removes whatever folders that emptied. A file whose name is
     /// already taken in the target stays where it is, and so does every folder still holding one:
-    /// nothing is deleted here, only moved. Returns the files left behind, relative to the source.
+    /// nothing is deleted here, only moved. Returns the files left behind, relative to the source: those whose
+    /// name the target already had, and those that would not move.
     /// </summary>
-    internal static List<string> MergeDirectory(string sourceDir, string targetDir, List<string>? moved = null)
+    internal static (List<string> Collided, List<string> Stuck) MergeDirectory(
+        string sourceDir, string targetDir, List<string>? moved = null)
     {
-        var leftBehind = new List<string>();
+        var collided = new List<string>();
+        var stuck = new List<string>();
         foreach (var file in LibraryPaths.EnumerateFilesNoLinks(sourceDir).ToList())
         {
             var rel = Path.GetRelativePath(sourceDir, file);
             var dest = Path.Combine(targetDir, rel);
             if (File.Exists(dest))
             {
-                leftBehind.Add(rel);
+                collided.Add(rel);
                 continue;
             }
 
-            // A file a scanner or antivirus holds is left behind like a name collision. Thrown, it ended
+            // A file a scanner or antivirus holds is left behind too. Thrown, it ended
             // the merge halfway with the moves made so far unrecorded, so the import could not be undone.
             try
             {
@@ -2048,7 +2060,7 @@ public class LibraryImportService(
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                leftBehind.Add(rel);
+                stuck.Add(rel);
                 continue;
             }
 
@@ -2074,6 +2086,6 @@ public class LibraryImportService(
             }
         }
 
-        return leftBehind;
+        return (collided, stuck);
     }
 }

@@ -1200,6 +1200,11 @@ msgstr "Nieprawidłowa nazwa folderu"
 msgid "error.libraryImport.mergeLeftFiles"
 msgstr "W „{folder}” pozostało plików: {count}, bo folder serii ma już pliki o takich samych nazwach"
 
+#. English: {count, plural, one {# file stayed in "{folder}" because it was in use} other {# files stayed in "{folder}" because they were in use}}
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.mergeLockedFiles"
+msgstr ""
+
 #. English: Metadata lookup failed
 #: src/Maki.Api/Services/LibraryImportService.cs
 #, fuzzy

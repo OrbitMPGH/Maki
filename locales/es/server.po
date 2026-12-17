@@ -1199,6 +1199,11 @@ msgstr "El nombre de la carpeta no es válido"
 msgid "error.libraryImport.mergeLeftFiles"
 msgstr "{count} archivos se quedaron en \"{folder}\" porque la carpeta de la serie ya tiene archivos con los mismos nombres"
 
+#. English: {count, plural, one {# file stayed in "{folder}" because it was in use} other {# files stayed in "{folder}" because they were in use}}
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.mergeLockedFiles"
+msgstr ""
+
 #. English: Metadata lookup failed
 #: src/Maki.Api/Services/LibraryImportService.cs
 #, fuzzy

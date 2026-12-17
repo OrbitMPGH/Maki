@@ -1199,6 +1199,11 @@ msgstr "폴더 이름이 올바르지 않습니다."
 msgid "error.libraryImport.mergeLeftFiles"
 msgstr "시리즈 폴더에 같은 이름의 파일이 이미 있어 파일 {count}개가 \"{folder}\"에 남았습니다"
 
+#. English: {count, plural, one {# file stayed in "{folder}" because it was in use} other {# files stayed in "{folder}" because they were in use}}
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.mergeLockedFiles"
+msgstr ""
+
 #. English: Metadata lookup failed
 #: src/Maki.Api/Services/LibraryImportService.cs
 #, fuzzy

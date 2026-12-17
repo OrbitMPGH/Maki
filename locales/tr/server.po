@@ -1197,6 +1197,11 @@ msgstr "Geçersiz klasör adı"
 msgid "error.libraryImport.mergeLeftFiles"
 msgstr "Seri klasöründe aynı adlı dosyalar zaten bulunduğundan \"{folder}\" içinde {count} dosya kaldı"
 
+#. English: {count, plural, one {# file stayed in "{folder}" because it was in use} other {# files stayed in "{folder}" because they were in use}}
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.mergeLockedFiles"
+msgstr ""
+
 #. English: Metadata lookup failed
 #: src/Maki.Api/Services/LibraryImportService.cs
 #, fuzzy

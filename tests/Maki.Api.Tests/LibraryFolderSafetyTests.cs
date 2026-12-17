@@ -105,9 +105,10 @@ public class LibraryFolderSafetyTests : IDisposable
         Directory.CreateDirectory(target);
         File.WriteAllText(Path.Combine(target, "cover.jpg"), "maki cover");
 
-        var leftBehind = LibraryImportService.MergeDirectory(source, target);
+        var (collided, stuck) = LibraryImportService.MergeDirectory(source, target);
 
-        Assert.Equal(["cover.jpg"], leftBehind);
+        Assert.Equal(["cover.jpg"], collided);
+        Assert.Empty(stuck);
         Assert.Equal("user cover", File.ReadAllText(Path.Combine(source, "cover.jpg")));
         Assert.Equal("maki cover", File.ReadAllText(Path.Combine(target, "cover.jpg")));
         Assert.True(File.Exists(Path.Combine(target, "c001.cbz")));
@@ -127,9 +128,11 @@ public class LibraryFolderSafetyTests : IDisposable
         Directory.CreateDirectory(Path.Combine(target, "c002.cbz"));
         var moved = new List<string>();
 
-        var leftBehind = LibraryImportService.MergeDirectory(source, target, moved);
+        var (collided, stuck) = LibraryImportService.MergeDirectory(source, target, moved);
 
-        Assert.Equal(["c002.cbz"], leftBehind);
+        // Reported apart from a name clash: the warning for one blames a file of the same name.
+        Assert.Empty(collided);
+        Assert.Equal(["c002.cbz"], stuck);
         Assert.Equal(["c001.cbz"], moved);
         Assert.True(File.Exists(Path.Combine(source, "c002.cbz")));
     }
@@ -142,7 +145,9 @@ public class LibraryFolderSafetyTests : IDisposable
         WriteComic(Path.Combine(source, "nested", "c001.cbz"));
         Directory.CreateDirectory(target);
 
-        Assert.Empty(LibraryImportService.MergeDirectory(source, target));
+        var (collided, stuck) = LibraryImportService.MergeDirectory(source, target);
+        Assert.Empty(collided);
+        Assert.Empty(stuck);
         Assert.False(Directory.Exists(source));
         Assert.True(File.Exists(Path.Combine(target, "nested", "c001.cbz")));
     }
