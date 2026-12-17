@@ -99,7 +99,7 @@ public class DiscoverLayoutTests
     {
         var spec = new DiscoverLayoutSpec([
             new PageSection(DiscoverSections.Genres),
-            new PageSection(DiscoverSections.Hero, Enabled: false),
+            new PageSection(DiscoverSections.Weekly, Enabled: false),
             new PageSection(LayoutRails.Key(3)),
         ]);
 
@@ -107,7 +107,7 @@ public class DiscoverLayoutTests
         var parsed = DiscoverLayoutSpec.Parse(json, [3]);
 
         Assert.Equal(DiscoverSections.Genres, parsed.Sections![0].Key);
-        Assert.False(parsed.Sections!.Single(s => s.Key == DiscoverSections.Hero).Enabled);
+        Assert.False(parsed.Sections!.Single(s => s.Key == DiscoverSections.Weekly).Enabled);
         Assert.Contains(parsed.Sections!, s => s.Key == LayoutRails.Key(3));
     }
 
@@ -120,28 +120,57 @@ public class DiscoverLayoutTests
     }
 
     [Fact]
-    public void The_order_before_discover_weekly_gets_it_above_recent_activity()
+    public void Weekly_takes_start_here_slot_in_the_previous_default_keeping_switches_and_rails()
     {
-        string[] before = ["hero", "recent", "following", "sideinterests", "cohort", "trending", "catalogue", "genres"];
+        string[] before = ["hero", "weekly", "recent", "following", "sideinterests", "cohort", "trending", "catalogue", "genres"];
         var stored = before.Select(key => new PageSection(key, Enabled: key != "cohort")).ToList();
         stored.Insert(6, new PageSection(LayoutRails.Key(3)));
 
         var keys = DiscoverLayoutSpec.Parse(
             System.Text.Json.JsonSerializer.Serialize(new DiscoverLayoutSpec(stored), PageLayouts.Json), [3]).Sections!;
 
-        Assert.Equal(["hero", "weekly", "recent"], keys.Take(3).Select(s => s.Key));
+        Assert.Equal(["weekly", "recent"], keys.Take(2).Select(s => s.Key));
+        Assert.DoesNotContain(keys, s => s.Key == "hero");
         Assert.False(keys.Single(s => s.Key == "cohort").Enabled);
-        Assert.Equal(LayoutRails.Key(3), keys[7].Key);
+        Assert.Equal(LayoutRails.Key(3), keys[5].Key);
     }
 
     [Fact]
-    public void An_arranged_discover_layout_gets_weekly_at_the_end()
+    public void Weekly_moves_from_the_end_of_an_arranged_layout_into_start_here_slot()
     {
-        string[] arranged = ["recent", "hero", "following", "sideinterests", "cohort", "trending", "catalogue", "genres"];
-        var stored = arranged.Select(key => new PageSection(key)).ToList();
+        string[] arranged = ["recent", "hero", "following", "sideinterests", "cohort", "trending", "catalogue", "genres", "weekly"];
+        var stored = arranged.Select(key => new PageSection(key, Enabled: key != "weekly")).ToList();
 
-        var keys = new DiscoverLayoutSpec(stored).Merge([]).Sections!.Select(s => s.Key);
+        var merged = new DiscoverLayoutSpec(stored).Merge([]).Sections!;
 
-        Assert.Equal(arranged.Append("weekly"), keys);
+        Assert.Equal(
+            ["recent", "weekly", "following", "sideinterests", "cohort", "trending", "catalogue", "genres"],
+            merged.Select(s => s.Key));
+        // Its own switch travels with it.
+        Assert.False(merged.Single(s => s.Key == "weekly").Enabled);
+    }
+
+    [Fact]
+    public void Weekly_takes_start_here_slot_switched_on_when_the_layout_never_had_it()
+    {
+        string[] released = ["recent", "hero", "following", "sideinterests", "cohort", "trending", "catalogue", "genres"];
+        var stored = released.Select(key => new PageSection(key, Enabled: key != "hero")).ToList();
+
+        var merged = new DiscoverLayoutSpec(stored).Merge([]).Sections!;
+
+        Assert.Equal("weekly", merged[1].Key);
+        Assert.True(merged[1].Enabled);
+        Assert.Equal(DiscoverSections.All.Length, merged.Count);
+    }
+
+    [Fact]
+    public void A_layout_without_start_here_keeps_weekly_where_the_reader_put_it()
+    {
+        string[] arranged = ["recent", "following", "weekly", "sideinterests", "cohort", "trending", "catalogue", "genres"];
+
+        var keys = new DiscoverLayoutSpec(arranged.Select(key => new PageSection(key)).ToList()).Merge([]).Sections!
+            .Select(s => s.Key);
+
+        Assert.Equal(arranged, keys);
     }
 }

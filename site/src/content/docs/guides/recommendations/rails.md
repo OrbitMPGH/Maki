@@ -12,12 +12,12 @@ the full list. When every card in a rail shares one reason, the rail states it o
 Elsewhere a card names its reason, and no title is named as the reason more than twice in any run of
 20 cards.
 
-## Spotlight
+## Discover Weekly
 
-The large picks at the top, taken from the rail built from your recent reading. With fewer than three
-titles there, it fills from **Trending now**.
-
-![The Spotlight at the top of Discover with a large pick, its ratings and Add to library and More like this buttons, beside an Also for you list](../../../../assets/ui/discover/hero.webp)
+Up to five new series every Monday, chosen once for the week and kept in the same order. Each pick
+says why it was chosen. A title is never offered twice, and nothing from your library, your
+shortlist, your usual first page of recommendations or titles you hid turns up. **Previous weeks**
+lists every earlier week with its picks.
 
 ## Based on your recent activity
 

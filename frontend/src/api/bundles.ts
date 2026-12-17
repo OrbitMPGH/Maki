@@ -64,7 +64,6 @@ import { seriesOutlookKey } from './releases'
 import { seriesReadingStatsKey } from './seriesReadingStats'
 import { seriesConversionKey } from './pageConversion'
 import type { SeriesDto } from './types'
-import { heroCoverUrl } from '../lib/coverSrcSet'
 import { skipSpeculativeFetch } from '../lib/routePreload'
 import { isDiscoverAvailable, rememberStartPageTarget, resolveStartPageTarget } from '../lib/startPage'
 
@@ -145,8 +144,6 @@ interface DiscoverBrowsePayload {
   following?: FollowedCreators | null
   followingFeed?: unknown
   shortlistIds?: ShortlistIdsResponse | null
-  leadProviderId?: string | null
-  leadDetail?: MangaBakaDetail | null
 }
 
 interface SeriesPagePayload {
@@ -196,23 +193,6 @@ function preloadHeroImage(url: string | null | undefined) {
   link.addEventListener('load', cleanup, { once: true })
   link.addEventListener('error', cleanup, { once: true })
   document.head.appendChild(link)
-}
-
-function findDiscoverLeadCover(data: DiscoverBrowsePayload): string | null {
-  if (data.leadProviderId) {
-    const pools = [
-      data.recent?.items,
-      ...(data.sideInterests ?? []).map((r) => r.items),
-      data.cohort?.items,
-      ...(data.rails ?? []).map((r) => r.items),
-      ...(data.genres ?? []).map((r) => r.items),
-    ]
-    for (const items of pools) {
-      const hit = items?.find((it) => it.providerId === data.leadProviderId)
-      if (hit) return heroCoverUrl(hit)
-    }
-  }
-  return data.leadDetail ? heroCoverUrl(data.leadDetail) : null
 }
 
 async function readJsonOk<T>(res: Response | null): Promise<T | null> {
@@ -399,11 +379,7 @@ function applyDiscoverBrowse(qc: QueryClient, data: DiscoverBrowsePayload, refre
     if (req) seedDirect(qc, discoverFeedKey(req), data.followingFeed, now, startedAt)
   }
   seedIfPresent(qc, SHORTLIST_IDS_KEY, data.shortlistIds, now, startedAt)
-  if (data.leadProviderId && data.leadDetail) {
-    seedDirect(qc, recommendationDetailKey(data.leadProviderId), data.leadDetail, now, startedAt)
-  }
   qc.setQueryData(['discover-browse-bundle', refreshNonce], true, { updatedAt: now })
-  preloadHeroImage(findDiscoverLeadCover(data))
 }
 
 function applySeriesPage(qc: QueryClient, seriesId: number, data: SeriesPagePayload, startedAt: number): void {

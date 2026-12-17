@@ -37,7 +37,7 @@ import { useLabel } from '../../i18n-context'
 import { TYPE_LABELS } from '../CatalogueFilters'
 import { HeroChips } from '../series/HeroChips'
 import { TagChip } from '../ui/TagChip'
-import { RecommendationCard, type OpenItem } from '../ui/DiscoverRail'
+import type { OpenItem } from '../ui/DiscoverRail'
 import { ShortlistButton } from './ShortlistButton'
 
 // ---------------------------------------------------------------- shared week
@@ -67,8 +67,7 @@ function setSelectedWeek(week: string | null) {
 }
 
 /**
- * The week both placements show, so switching weeks on Discover shows the same week on Home.
- * Null is the current week. Kept for the browser session only.
+ * The week Discover shows. Null is the current week. Kept for the browser session only.
  */
 export function useWeeklySelection(): [string | null, (week: string | null) => void] {
   const week = useSyncExternalStore(
@@ -124,12 +123,10 @@ export function useWeeklyReasonText() {
 
 function WeeklyHeading({
   issue,
-  place,
   onWeek,
   shortlisted,
 }: {
   issue: WeeklyIssue | undefined
-  place: 'home' | 'discover'
   onWeek: (week: string | null) => void
   shortlisted: Set<number> | null | undefined
 }) {
@@ -189,7 +186,7 @@ function WeeklyHeading({
               <IconChevronRight size={16} />
             </Button>
           </span>
-          <WeekMenu issue={issue} place={place} onWeek={onWeek} shortlisted={shortlisted} />
+          <WeekMenu issue={issue} onWeek={onWeek} shortlisted={shortlisted} />
         </div>
       )}
     </div>
@@ -198,12 +195,10 @@ function WeeklyHeading({
 
 function WeekMenu({
   issue,
-  place,
   onWeek,
   shortlisted,
 }: {
   issue: WeeklyIssue
-  place: string
   onWeek: (week: string | null) => void
   shortlisted: Set<number> | null | undefined
 }) {
@@ -213,7 +208,7 @@ function WeekMenu({
   return (
     <Menu opened={opened} onChange={setOpened} position="bottom-end" width={348} withinPortal>
       <Menu.Target>
-        <Button size="xs" variant="subtle" rightSection={<IconChevronDown size={12} />} data-place={place}>
+        <Button size="xs" variant="subtle" rightSection={<IconChevronDown size={12} />}>
           <Trans>Previous weeks</Trans>
         </Button>
       </Menu.Target>
@@ -617,7 +612,7 @@ export function DiscoverWeeklySection({
   if (!issue) return null
   return (
     <section className="weekly" aria-label={issue.isCurrent ? undefined : formatWeekRange(issue.week, true)}>
-      <WeeklyHeading issue={issue} place="discover" onWeek={setWeek} shortlisted={shortlisted} />
+      <WeeklyHeading issue={issue} onWeek={setWeek} shortlisted={shortlisted} />
       {issue.picks.length > 0 ? (
         <WeeklyStage issue={issue} seriesIdFor={seriesIdFor} shortlisted={shortlisted} onOpen={onOpen} />
       ) : (
@@ -646,71 +641,7 @@ function WeeklyStageSkeleton() {
   )
 }
 
-// ---------------------------------------------------------------- Home: the row
-
-function WeeklyCard({
-  pick,
-  ownedId,
-  source,
-  onOpen,
-}: {
-  pick: WeeklyPick
-  ownedId: number | null
-  source: ShortlistSource
-  onOpen: OpenItem
-}) {
-  const reasonText = useWeeklyReasonText()
-  return (
-    <article className="weekly-card">
-      <RecommendationCard
-        item={pick.item}
-        inLibrarySeriesId={ownedId}
-        onOpen={onOpen}
-        reasonOverride={null}
-        savedFrom={source}
-        trackSeen={false}
-      />
-      <span className="weekly-card-why">
-        <IconIntersect size={13} aria-hidden />
-        <span>{reasonText(pick.reason)}</span>
-      </span>
-    </article>
-  )
-}
-
-/** Home's Discover Weekly: the same picks as equal posters, each with its reason. Hidden when empty. */
-export function HomeWeeklySection({
-  enabled,
-  seriesIdFor,
-  onOpen,
-}: {
-  enabled: boolean
-  seriesIdFor: (item: RecommendationItem) => number | null
-  onOpen: OpenItem
-}) {
-  const { data: issue, setWeek } = useSelectedIssue(enabled)
-  const { data: shortlisted } = useShortlistIds()
-  const source = useMemo(() => (issue ? weeklySource(issue.week) : undefined), [issue])
-  if (!enabled || !issue || !source || issue.picks.length === 0) return null
-  return (
-    <section className="weekly weekly-home">
-      <WeeklyHeading issue={issue} place="home" onWeek={setWeek} shortlisted={shortlisted} />
-      <div className="weekly-cards" style={{ '--n': issue.picks.length } as CSSProperties}>
-        {issue.picks.map((pick) => (
-          <WeeklyCard
-            key={pick.item.providerId}
-            pick={pick}
-            ownedId={seriesIdFor(pick.item)}
-            source={source}
-            onOpen={onOpen}
-          />
-        ))}
-      </div>
-    </section>
-  )
-}
-
-/** Cover thumbnails for the layout editor's preview of either placement. */
+/** Cover thumbnails for the layout editor's preview. */
 export function useWeeklyPreviewCovers(enabled: boolean): (string | null)[] {
   const { data } = useDiscoverWeekly(null, enabled)
   return (data?.picks ?? []).map((p) => p.item.thumbUrl ?? p.item.coverUrl ?? null)

@@ -20,7 +20,6 @@ import {
   IconAdjustmentsHorizontal,
   IconAffiliate,
   IconAlertTriangle,
-  IconArrowsShuffle,
   IconCompass,
   IconFlame,
   IconIntersect,
@@ -29,7 +28,6 @@ import {
   IconLibrary,
   IconPlant,
   IconRefresh,
-  IconStar,
   IconUsers,
 } from '../lib/icons'
 import { useIsFetching } from '@tanstack/react-query'
@@ -84,14 +82,10 @@ import {
 } from '../components/CatalogueFilterBar'
 import { DiscoverCatalogue } from '../components/discover/DiscoverCatalogue'
 import { DiscoverGenreWall, DiscoverGenreWallSkeleton } from '../components/discover/DiscoverGenreWall'
-import { DiscoverHero, type StartPick } from '../components/discover/DiscoverHero'
 import { DiscoverThemeCards } from '../components/discover/DiscoverThemeCards'
 import { DiscoverCohortColumns } from '../components/discover/DiscoverCohortColumns'
-import { themeOf } from '../components/discover/discoverBrowse'
 import { DiscoverTrendingChart } from '../components/discover/DiscoverTrendingChart'
 import { DiscoverCatalogueWays } from '../components/discover/DiscoverCatalogueWays'
-import { GENRE_LABELS } from '../components/CatalogueFilters'
-import { TagChip } from '../components/ui/TagChip'
 import { RecommenderDials } from '../components/discover/RecommenderDials'
 import { DiscoverSeedStrip } from '../components/discover/DiscoverSeedStrip'
 import { LazyDiscoverDetailModal } from '../components/discover/LazyDiscoverDetailModal'
@@ -228,65 +222,6 @@ function PosterSkeletons({
   return <SharedPosterSkeletons density={density} viewMode={viewMode} />
 }
 
-/** Start here while it loads, on the band's own classes so it has the loaded band's size at every width. */
-function DiscoverHeroSkeleton() {
-  return (
-    <div aria-hidden inert>
-      <div className="section-header">
-        <Skeleton h={18} w={130} />
-      </div>
-      <div className="series-hero discover-hero" data-compact data-side>
-        <div className="series-hero-body">
-          <div className="series-hero-content">
-            <div className="discover-hero-feature">
-              <Group align="flex-start" gap={26} wrap="nowrap" className="discover-hero-feature-row">
-                <div className="discover-hero-poster">
-                  <Skeleton className="series-hero-poster" radius="var(--radius-hero)" />
-                </div>
-                <Stack gap="sm" style={{ flex: 1, minWidth: 0 }}>
-                  <Skeleton h={12} w={220} />
-                  <Stack gap="0.3em" className="series-hero-title">
-                    <Skeleton h="0.7em" w="62%" />
-                    <Skeleton h="0.7em" w="34%" />
-                  </Stack>
-                  <Group gap="xs" mt="md">
-                    <Skeleton h={26} w={96} radius="md" />
-                    <Skeleton h={26} w={84} radius="md" />
-                    <Skeleton h={26} w={72} radius="md" />
-                  </Group>
-                  <Skeleton h={12} w="54%" mt="xs" />
-                  <Skeleton h={12} w="48%" />
-                  <Skeleton h={12} w="30%" />
-                  <Skeleton h={22} w={140} mt="xs" />
-                  <Group gap="xs" mt="xs">
-                    <Skeleton h={36} w={150} />
-                    <Skeleton h={36} w={110} />
-                  </Group>
-                </Stack>
-              </Group>
-            </div>
-            <div className="discover-hero-strip">
-              {[0, 1].map((i) => (
-                <div key={i} className="discover-start-pick">
-                  <Skeleton className="discover-start-pick-blank" radius="var(--radius-thumb)" />
-                  <Stack gap={8} className="discover-start-pick-copy">
-                    <Skeleton h={10} w="46%" />
-                    <Skeleton h={18} w={i ? '58%' : '70%'} />
-                    <Skeleton h={10} w="36%" />
-                    <Skeleton h={10} w="92%" mt={4} />
-                    <Skeleton h={10} w="86%" />
-                    <Skeleton h={10} w="60%" />
-                  </Stack>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 function DiscoverCatalogueSkeleton({ density }: { density: Density }) {
   return (
     <div aria-hidden>
@@ -385,8 +320,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
   // effect below re-runs on each one until it manages to latch.
   const carried = useMemo(() => {
     const state = location.state as RecommendationApplyState | null
-    return state?.source === 'taste-profile' || state?.source === 'discover-hero' ||
-      state?.source === 'custom-rail'
+    return state?.source === 'taste-profile' || state?.source === 'custom-rail'
       ? {
           filters: state.recommendationFilters,
           seeds: state.seeds,
@@ -1150,7 +1084,7 @@ function DiscoverBrowseTab({
   onExpand: (rail: DiscoverRail, cohort: number | null) => void
   onCloseExpanded: () => void
 }) {
-  const { t, i18n } = useLingui()
+  const { t } = useLingui()
   const { data: ui, isError: uiFailed } = useUiSettings()
   const { data: customRails, isError: railsFailed } = useCustomRails()
   const discoverRails = useMemo(
@@ -1180,41 +1114,29 @@ function DiscoverBrowseTab({
   const ready = !browseBundlePending
 
   // Every query is gated on the section that shows it, so a switched-off section costs nothing.
-  // The hero is the exception that proves it: it borrows the recent-activity picks, and Trending
-  // when those run short, so it keeps both of those alive on its own.
-  // Start here draws one pick from each personal section, so it keeps those three alive on its own;
-  // with no reading history it falls back to the genre rails, then to Trending.
-  const recent = useDiscoverRecentActivity(refreshNonce, ready && (on('recent') || on('hero')))
+  const recent = useDiscoverRecentActivity(refreshNonce, ready && on('recent'))
   const { data: recentRail, isFetching: recentQueryFetching } = recent
   const recentFetching = recentQueryFetching || browseBundlePending
   const { data: sideInterests, isFetching: sideInterestsQueryFetching } = useDiscoverSideInterests(
     refreshNonce,
-    ready && (on('sideinterests') || on('hero')),
+    ready && on('sideinterests'),
   )
   const sideInterestsFetching = sideInterestsQueryFetching || browseBundlePending
   const cohortRequest = useMemo(() => ({}), [])
   const { data: cohortRail, isFetching: cohortQueryFetching, refetch: refetchCohort } = useDiscoverCohort(
     cohortRequest,
-    ready && (on('cohort') || on('hero')),
+    ready && on('cohort'),
   )
   const cohortFetching = cohortQueryFetching || browseBundlePending
   const weeklyCovers = useWeeklyPreviewCovers(ready && on('weekly'))
-  const personalSettled =
-    !recentFetching && !sideInterestsFetching && !cohortFetching
-  const noHistory =
-    personalSettled &&
-    (recentRail?.items.length ?? 0) === 0 &&
-    (cohortRail?.items.length ?? 0) === 0 &&
-    (sideInterests ?? []).every((r) => r.items.length === 0)
   const { data: genreRails, isFetching: genresQueryFetching } = useDiscoverGenres(
     refreshNonce,
-    ready && (on('genres') || (on('hero') && noHistory)),
+    ready && on('genres'),
   )
   const genresFetching = genresQueryFetching || browseBundlePending
-  const heroNeedsTrending = on('hero') && noHistory && !genresFetching && (genreRails?.length ?? 0) === 0
   const { data: rails, isFetching: railsQueryFetching, error } = useDiscover(
     refreshNonce,
-    ready && (on('trending') || on('catalogue') || heroNeedsTrending),
+    ready && (on('trending') || on('catalogue')),
   )
   const isFetching = railsQueryFetching || browseBundlePending
   // The cohort rail has no per-user server cache to bust, and its request body never changes
@@ -1282,88 +1204,6 @@ function DiscoverBrowseTab({
     else setExpandedRail(rail)
   }
 
-  const recommendFrom = useCallback(
-    (item: RecommendationItem) =>
-      navigate('/discover/recommended', {
-        state: {
-          recommendationFilters: {},
-          seeds: [{ id: Number(item.providerId), title: item.title }],
-          source: 'discover-hero',
-        } satisfies RecommendationApplyState,
-      }),
-    [navigate],
-  )
-
-  // Start here takes one pick from each personal section, in this order, and the next set of three
-  // each time the reader asks for other picks. With no reading history it shows the popular titles
-  // of a genre the reader chooses instead.
-  const [startRound, setStartRound] = useState(0)
-  const [startGenre, setStartGenre] = useState<string | null>(null)
-  const renderLabel = useLabel()
-  const samplerRails = useMemo(
-    () => (genreRails ?? []).filter((r) => r.genre && r.items.length >= 3).slice(0, 8),
-    [genreRails],
-  )
-  const samplerRail = samplerRails.find((r) => r.genre === startGenre) ?? samplerRails[0]
-  const startPicks = useMemo((): StartPick[] => {
-    if (noHistory) {
-      if (samplerRail?.genre) {
-        const genre = renderLabel(GENRE_LABELS[samplerRail.genre] ?? samplerRail.genre)
-        const items = samplerRail.items
-        return [0, 1, 2]
-          .map((n) => items[(startRound * 3 + n) % items.length])
-          .map((item) => ({ item, reason: { Glyph: IconFlame, text: t`Popular in ${genre}` }, source: sectionSource('genres') }))
-      }
-      const trending = rails?.find((r) => r.feed === 'Trending')?.items ?? []
-      return trending
-        .slice(0, 3)
-        .map((item) => ({ item, reason: { Glyph: IconFlame, text: t`Trending now` }, source: sectionSource('trending') }))
-    }
-    const sources: StartPick[][] = [
-      (recentRail?.items ?? []).map((item) => ({
-        item,
-        reason: engineReason(item) ?? { Glyph: IconLibrary, text: t`From your recent reading` },
-        source: sectionSource('recent'),
-      })),
-      (cohortRail?.items ?? []).map((item) => ({
-        item,
-        reason: { Glyph: IconUsers, text: t`Readers like you finished this` },
-        source: sectionSource('cohort'),
-      })),
-      (sideInterests ?? []).flatMap((rail) => {
-        const theme = themeOf(rail)
-        return rail.items.map((item) => ({
-          item,
-          reason: { Glyph: IconIntersect, text: t`Another side of you: ${theme}` },
-          source: sectionSource('sideinterests'),
-        }))
-      }),
-    ].filter((list) => list.length > 0)
-    const picked: StartPick[] = []
-    const ids = new Set<string>()
-    for (let step = 0; picked.length < 3 && step < 30; step++) {
-      const list = sources[step % sources.length]
-      if (!list) break
-      const pick = list[(startRound + Math.floor(step / sources.length)) % list.length]
-      if (pick && !ids.has(pick.item.providerId)) {
-        ids.add(pick.item.providerId)
-        picked.push(pick)
-      }
-    }
-    return picked
-  }, [noHistory, samplerRail, renderLabel, startRound, rails, recentRail, cohortRail, sideInterests, t, i18n.locale])
-  const heroItems = useMemo(() => startPicks.map((p) => p.item), [startPicks])
-  // The picks Start here shows are left out of the sections below, so nothing appears twice.
-  const startIds = useMemo(
-    () => new Set(on('hero') && !noHistory ? heroItems.map((i) => i.providerId) : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [heroItems, noHistory, layout, editing],
-  )
-  const withoutStart = useCallback(
-    (items: RecommendationItem[]) => (startIds.size ? items.filter((i) => !startIds.has(i.providerId)) : items),
-    [startIds],
-  )
-
   // Pressing one of the recent seeds narrows the rail to picks from that series alone: a fresh
   // one-seed ask of the recommender, so it is what that series leads to, not a filter over the mix.
   const [recentSeed, setRecentSeed] = useState<number | null>(null)
@@ -1377,16 +1217,12 @@ function DiscoverBrowseTab({
     [seedQuery.data],
   )
   const recentItems = useMemo(
-    () => withoutStart(recentSeed != null ? (seedItems ?? []) : (recentRail?.items ?? [])),
-    [withoutStart, recentSeed, seedItems, recentRail],
+    () => (recentSeed != null ? (seedItems ?? []) : (recentRail?.items ?? [])),
+    [recentSeed, seedItems, recentRail],
   )
   const themeRails = useMemo(
-    () => (sideInterests ?? []).map((r) => ({ ...r, items: withoutStart(r.items) })).filter((r) => r.items.length > 0),
-    [sideInterests, withoutStart],
-  )
-  const cohortShown = useMemo(
-    () => (cohortRail ? { ...cohortRail, items: withoutStart(cohortRail.items) } : null),
-    [cohortRail, withoutStart],
+    () => (sideInterests ?? []).filter((r) => r.items.length > 0),
+    [sideInterests],
   )
 
   // Trending keeps a rail of its own; the rest of the catalogue feeds become one switchable grid.
@@ -1418,52 +1254,6 @@ function DiscoverBrowseTab({
   ) : null
 
   const sections: Record<DiscoverSectionKey, React.ReactNode> = {
-    hero:
-      startPicks.length > 0 ? (
-        <div>
-          <SectionHeader
-            icon={IconStar}
-            title={t`Start here`}
-            action={
-              <Button
-                variant="subtle"
-                size="xs"
-                leftSection={<IconArrowsShuffle size={16} />}
-                onClick={() => setStartRound((n) => n + 1)}
-              >
-                <Trans>Show other picks</Trans>
-              </Button>
-            }
-          />
-          {noHistory && samplerRails.length > 1 && (
-            <div className="discover-sampler" role="group" aria-label={t`Genres`}>
-              {samplerRails.map((r) => (
-                <TagChip
-                  key={r.key}
-                  active={r.key === samplerRail?.key}
-                  aria-pressed={r.key === samplerRail?.key}
-                  onClick={() => {
-                    setStartGenre(r.genre)
-                    setStartRound(0)
-                  }}
-                >
-                  {renderLabel(GENRE_LABELS[r.genre ?? ''] ?? r.genre ?? '')}
-                </TagChip>
-              ))}
-            </div>
-          )}
-          <DiscoverHero
-            lead={startPicks[0]}
-            side={startPicks.slice(1, 3)}
-            onOpen={(item, source) => openDetail(item, source)}
-            onRecommend={recommendFrom}
-            seriesIdFor={seriesIdFor}
-          />
-        </div>
-      ) : !personalSettled || (noHistory && (genresFetching || (isFetching && !rails))) ? (
-        <DiscoverHeroSkeleton />
-      ) : null,
-
     weekly: (
       <DiscoverWeeklySection enabled={on('weekly')} seriesIdFor={seriesIdFor} onOpen={openDetail} />
     ),
@@ -1533,17 +1323,17 @@ function DiscoverBrowseTab({
         <RailSkeleton engine title />
       ) : null,
 
-    cohort: cohortShown && cohortShown.items.length > 0 ? (
+    cohort: cohortRail && cohortRail.items.length > 0 ? (
       <div>
         <SectionHeader
           icon={IconUsers}
-          title={cohortShown.title}
-          count={cohortShown.items.length}
+          title={cohortRail.title}
+          count={cohortRail.items.length}
           action={
             <Button
               variant="subtle"
               size="xs"
-              onClick={() => onExpand(cohortShown, null)}
+              onClick={() => onExpand(cohortRail, null)}
             >
               <Trans>Show more</Trans>
             </Button>
@@ -1551,10 +1341,10 @@ function DiscoverBrowseTab({
           chevron
         />
         <DiscoverCohortColumns
-          rail={cohortShown}
+          rail={cohortRail}
           seriesIdFor={seriesIdFor}
           onOpen={openDetail}
-          onSeeAll={(key) => onExpand(cohortShown, key)}
+          onSeeAll={(key) => onExpand(cohortRail, key)}
         />
       </div>
     ) : cohortFetching ? (
@@ -1679,9 +1469,7 @@ function DiscoverBrowseTab({
           preview={(key) => {
             if (key === 'weekly') return weeklyCovers
             const items =
-              key === 'hero'
-                ? heroItems
-                : key === 'recent'
+              key === 'recent'
                   ? recentRail?.items
                   : key === 'cohort'
                     ? cohortRail?.items

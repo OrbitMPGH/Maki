@@ -489,8 +489,9 @@ public class HomeLayoutTests
     private static readonly string[] BeforeTheGlanceBecameASwitch =
         ["continue", "jumpback", "recent", "recommended", "fromanime", "following", "popular"];
 
-    private static readonly string[] BeforeDiscoverWeekly =
-        ["continue", "recent", "recommended", "fromanime", "following", "popular"];
+    // Only unreleased builds wrote this one: Discover Weekly sat on Home for a few days.
+    private static readonly string[] WithDiscoverWeekly =
+        ["continue", "recent", "weekly", "recommended", "fromanime", "following", "popular"];
 
     private static List<PageSection> PreviousDefault() =>
         BeforeHomeOpenedOnItsHero.Select(key => new PageSection(key)).ToList();
@@ -537,7 +538,7 @@ public class HomeLayoutTests
     public void The_shipping_order_before_the_glance_became_a_switch_is_the_current_order_without_jump_back_in()
     {
         // Continue, glance, jump back in, ...: a default an earlier build wrote. Folding the glance
-        // and Jump back in away leaves the order before Discover Weekly, which then moves.
+        // and Jump back in away leaves the current order.
         var stored = BeforeTheGlanceBecameASwitch.Select(key => new PageSection(key)).ToList();
         stored.Insert(1, new PageSection(HomeSections.Glance, Enabled: false));
 
@@ -587,26 +588,21 @@ public class HomeLayoutTests
 
         var merged = new HomeLayoutSpec(true, reordered).Merge();
 
-        // A section new since then is appended rather than placed: the owner's order wins.
         Assert.Equal(
-            reordered.Select(s => s.Key).Where(k => k is not HomeSections.Downloading and not HomeSections.JumpBackIn)
-                .Append(HomeSections.Weekly),
+            reordered.Select(s => s.Key).Where(k => k is not HomeSections.Downloading and not HomeSections.JumpBackIn),
             merged.Sections!.Select(s => s.Key));
     }
 
     [Fact]
-    public void The_default_before_discover_weekly_gets_it_in_front_of_recommended_keeping_switches()
+    public void A_layout_stored_while_home_had_discover_weekly_drops_it_keeping_switches()
     {
-        var stored = BeforeDiscoverWeekly
+        var stored = WithDiscoverWeekly
             .Select(key => new PageSection(key, Enabled: key is not HomeSections.Popular))
             .ToList();
 
         var merged = new HomeLayoutSpec(true, stored).Merge();
 
         Assert.Equal(HomeSections.All, merged.Sections!.Select(s => s.Key));
-        Assert.Equal(IndexOf(merged.Sections!.ToList(), HomeSections.Recommended) - 1,
-            IndexOf(merged.Sections!.ToList(), HomeSections.Weekly));
-        Assert.True(merged.Sections!.Single(s => s.Key == HomeSections.Weekly).Enabled);
         Assert.False(merged.Sections!.Single(s => s.Key == HomeSections.Popular).Enabled);
     }
 

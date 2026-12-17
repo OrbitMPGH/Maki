@@ -33,7 +33,7 @@ public enum WeeklyPickSource
 
 /// <summary>
 /// One reader's Discover Weekly for one local week. Written once, atomically with its picks, and
-/// never regenerated after that, so Home and Discover show the same picks in the same order all week.
+/// never regenerated after that, so Discover shows the same picks in the same order all week.
 /// </summary>
 public class WeeklyIssue : IUserOwned
 {

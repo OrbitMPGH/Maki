@@ -1021,7 +1021,6 @@ msgstr "{0}, удалено пользователем {deletedBy}"
 
 #. placeholder {0}: item.totalChapters
 #: src/components/discover/DiscoverCohortColumns.tsx
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
 #, fuzzy
 msgid "{0} ch."
@@ -1380,7 +1379,6 @@ msgid "{chapters, plural, one {# chapter in {series} series} other {# chapters i
 msgstr "{chapters, plural, one {# глава в {series} сериях} few {# главы в {series} сериях} many {# глав в {series} сериях} other {# главы в {series} сериях}}"
 
 #: src/components/discover/DiscoverDetailModal.tsx
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverWeekly.tsx
 #: src/components/discover/HeroLength.tsx
 #: src/components/ScanlationGroupsModal.tsx
@@ -1389,7 +1387,6 @@ msgstr "{chapters, plural, one {# глава в {series} сериях} few {# г
 msgid "{chapters, plural, one {# chapter} other {# chapters}}"
 msgstr "{chapters, plural, one {# глава} few {# главы} many {# глав} other {# главы}}"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/HeroLength.tsx
 #, fuzzy
 msgid "{chapters, plural, one {# chapter} other {# chapters}} in {volumes, plural, one {# volume} other {# volumes}}"
@@ -4608,7 +4605,6 @@ msgstr "{vectorCount, plural, one {встроена # серия.} few {встр
 msgid "{visibleCount} of {totalCount}"
 msgstr "{visibleCount} из {totalCount}"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/HeroLength.tsx
 #, fuzzy
 msgid "{volumes, plural, one {# volume} other {# volumes}}"
@@ -6402,7 +6398,6 @@ msgstr "Добавить источник"
 msgid "Add title"
 msgstr "Добавить название"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
 #: src/components/discover/DiscoverWeekly.tsx
@@ -6415,11 +6410,6 @@ msgstr "Добавить в библиотеку"
 #: src/components/discover/DiscoverWeekly.tsx
 msgid "Add to library: {0}"
 msgstr ""
-
-#: src/components/discover/DiscoverHero.tsx
-#, fuzzy
-msgid "Add to library: {title}"
-msgstr "Добавить в библиотеку: {title}"
 
 #: src/pages/SetupAccountPage.tsx
 #, fuzzy
@@ -7193,11 +7183,6 @@ msgstr "У главы уже есть другой файл. Откройте о
 msgid "Another reader"
 msgstr "Другой читатель"
 
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "Another side of you: {theme}"
-msgstr "Другая сторона вашего вкуса: {theme}"
-
 #: src/api/hooks.ts
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -7508,7 +7493,6 @@ msgid "Archive series"
 msgstr "Архивировать серии"
 
 #: src/components/CommandPalette.tsx
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/LibraryPage.tsx
@@ -14687,11 +14671,6 @@ msgstr "Из настроек MangaBaka. OAuth не требуется."
 msgid "From your own shelf"
 msgstr "С вашей полки"
 
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "From your recent reading"
-msgstr "Из недавнего чтения"
-
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "From your shelf"
@@ -14775,7 +14754,6 @@ msgstr "Счётчики жанров и тегов в статистике"
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/components/TagBrowserModal.tsx
-#: src/pages/DiscoverPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Genres"
@@ -19236,7 +19214,6 @@ msgstr "Ещё похожее: {origin}"
 msgid "More like it"
 msgstr "Ещё похожее"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/SimilarSeriesSection.tsx
 #: src/pages/discover/taste/TasteThemes.tsx
@@ -23774,11 +23751,6 @@ msgstr "Польский"
 msgid "Popular"
 msgstr "Популярные"
 
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "Popular in {genre}"
-msgstr "Популярное в жанре {genre}"
-
 #: src/api/hooks.ts
 #: src/components/ui/status.tsx
 #, fuzzy
@@ -24881,11 +24853,6 @@ msgstr "Читатели вроде вас тоже завершили эту с
 #, fuzzy
 msgid "Readers like you also recommended this"
 msgstr "Читатели вроде вас тоже рекомендовали эту серию"
-
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "Readers like you finished this"
-msgstr "Читатели, похожие на вас, дочитали это"
 
 #: src/components/discover/hopLens.ts
 #, fuzzy
@@ -26600,7 +26567,6 @@ msgstr "Восстановить {displayTitle}"
 msgid "Restore {fileName}"
 msgstr "Восстановить {fileName}"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -29362,11 +29328,6 @@ msgstr "Показать только: {label}"
 msgid "Show or hide keyboard shortcuts"
 msgstr "Показать или скрыть сочетания клавиш"
 
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "Show other picks"
-msgstr "Показать другие рекомендации"
-
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -30355,12 +30316,6 @@ msgstr "Начать с главы"
 #, fuzzy
 msgid "Start from a template"
 msgstr "Начать с шаблона"
-
-#: src/api/hooks.ts
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "Start here"
-msgstr "Начните здесь"
 
 #: src/components/MetadataDumpProgress.tsx
 #, fuzzy
@@ -32684,11 +32639,6 @@ msgstr "Потоков на страницу"
 msgid "Threads, the engine and the device can be changed by hand later under Advanced."
 msgstr "Потоки, движок и устройство можно будет изменить вручную позже, в разделе «Расширенные»."
 
-#: src/components/discover/discoverSectionDefs.ts
-#, fuzzy
-msgid "Three picks from different sections, each with its synopsis. Without reading history, the popular titles of a genre you pick."
-msgstr "Три рекомендации из разных разделов, каждая с описанием. Без истории чтения: популярные тайтлы выбранного жанра."
-
 #: src/components/CatalogueFilters.tsx
 #, fuzzy
 msgid "Thriller"
@@ -33227,7 +33177,6 @@ msgid "Trash: {trashSize} across {trashFilesText}"
 msgstr "Корзина: {trashSize}, {trashFilesText}"
 
 #: src/api/hooks.ts
-#: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Trending now"
 msgstr "Сейчас в тренде"
@@ -33882,12 +33831,8 @@ msgstr "До гл. {end}"
 msgid "Up to date, last checked {checkedAtLabel}"
 msgstr "Обновлено, последняя проверка {checkedAtLabel}"
 
-#: src/components/home/homeSectionDefs.ts
-msgid "Up to five new series every Monday, the same ones Discover shows."
-msgstr ""
-
 #: src/components/discover/discoverSectionDefs.ts
-msgid "Up to five new series every Monday, the same ones Home shows."
+msgid "Up to five new series every Monday."
 msgstr ""
 
 #: src/pages/ActivityPage.tsx
@@ -34538,14 +34483,11 @@ msgid "View"
 msgstr "Вид"
 
 #. placeholder {0}: first.title
-#. placeholder {0}: item.title
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
 #, fuzzy
 msgid "View {0}"
 msgstr "Открыть {0}"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/ui/DiscoverRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -34569,28 +34511,16 @@ msgstr "Просмотреть и добавить"
 msgid "View and add {title}"
 msgstr "Просмотреть и добавить {title}"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
 #, fuzzy
 msgid "View in library"
 msgstr "Посмотреть в библиотеке"
 
-#: src/components/discover/DiscoverHero.tsx
-#, fuzzy
-msgid "View in library: {title}"
-msgstr "Открыть в библиотеке: {title}"
-
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
 msgid "View series"
 msgstr "Открыть серию"
-
-#: src/components/discover/DiscoverHero.tsx
-#, fuzzy
-msgid "View series: {title}"
-msgstr "Открыть серию: {title}"
 
 #. placeholder {0}: segment.volume
 #: src/pages/ActivityPage.tsx

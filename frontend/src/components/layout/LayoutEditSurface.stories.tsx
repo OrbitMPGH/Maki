@@ -125,7 +125,7 @@ export const SettingsButton: Story = {
     const dialog = await panel(canvasElement, 'Recently added')
     await userEvent.click(within(dialog).getByRole('button', { name: /Move/ }))
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Top' }))
-    await waitFor(() => expect(canvas.getByText('Recently added moved to position 1 of 10')).toBeInTheDocument())
+    await waitFor(() => expect(canvas.getByText('Recently added moved to position 1 of 9')).toBeInTheDocument())
   },
 }
 
@@ -136,11 +136,11 @@ export const KeyboardReorder: Story = {
     })
     grip.focus()
     await userEvent.keyboard('{ArrowDown}')
-    await waitFor(() => expect(canvas.getByText('Recently added moved to position 3 of 10')).toBeInTheDocument())
+    await waitFor(() => expect(canvas.getByText('Recently added moved to position 3 of 9')).toBeInTheDocument())
     // Moving down moves the section's own node, which blurs it; the grip keeps focus for the next step.
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Move Recently added' })).toHaveFocus())
     await userEvent.keyboard('{ArrowDown}')
-    await waitFor(() => expect(canvas.getByText('Recently added moved to position 4 of 10')).toBeInTheDocument())
+    await waitFor(() => expect(canvas.getByText('Recently added moved to position 4 of 9')).toBeInTheDocument())
   },
 }
 

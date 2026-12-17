@@ -1022,7 +1022,6 @@ msgstr "{0}（削除者: {deletedBy}）"
 
 #. placeholder {0}: item.totalChapters
 #: src/components/discover/DiscoverCohortColumns.tsx
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
 #, fuzzy
 msgid "{0} ch."
@@ -1381,7 +1380,6 @@ msgid "{chapters, plural, one {# chapter in {series} series} other {# chapters i
 msgstr "{chapters, plural, other {{series}シリーズの#章}}"
 
 #: src/components/discover/DiscoverDetailModal.tsx
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverWeekly.tsx
 #: src/components/discover/HeroLength.tsx
 #: src/components/ScanlationGroupsModal.tsx
@@ -1390,7 +1388,6 @@ msgstr "{chapters, plural, other {{series}シリーズの#章}}"
 msgid "{chapters, plural, one {# chapter} other {# chapters}}"
 msgstr "{chapters, plural, other {#章}}"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/HeroLength.tsx
 #, fuzzy
 msgid "{chapters, plural, one {# chapter} other {# chapters}} in {volumes, plural, one {# volume} other {# volumes}}"
@@ -4609,7 +4606,6 @@ msgstr "{vectorCount, plural, other {#シリーズを埋め込みました。}}"
 msgid "{visibleCount} of {totalCount}"
 msgstr "{totalCount}件中{visibleCount}件"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/HeroLength.tsx
 #, fuzzy
 msgid "{volumes, plural, one {# volume} other {# volumes}}"
@@ -6293,7 +6289,6 @@ msgstr "ソースを追加"
 msgid "Add title"
 msgstr "タイトルを追加"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
 #: src/components/discover/DiscoverWeekly.tsx
@@ -6306,11 +6301,6 @@ msgstr "ライブラリに追加"
 #: src/components/discover/DiscoverWeekly.tsx
 msgid "Add to library: {0}"
 msgstr ""
-
-#: src/components/discover/DiscoverHero.tsx
-#, fuzzy
-msgid "Add to library: {title}"
-msgstr "ライブラリに追加：{title}"
 
 #: src/pages/SetupAccountPage.tsx
 #, fuzzy
@@ -7076,11 +7066,6 @@ msgstr "この章には別のファイルがすでにあります。どちらを
 msgid "Another reader"
 msgstr "別の読者"
 
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "Another side of you: {theme}"
-msgstr "あなたの別の一面: {theme}"
-
 #: src/api/hooks.ts
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -7390,7 +7375,6 @@ msgid "Archive series"
 msgstr "シリーズをアーカイブ"
 
 #: src/components/CommandPalette.tsx
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/LibraryPage.tsx
@@ -14551,11 +14535,6 @@ msgstr "MangaBakaの設定から取得します。OAuthは不要です。"
 msgid "From your own shelf"
 msgstr "自分の本棚から"
 
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "From your recent reading"
-msgstr "最近の読書から"
-
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "From your shelf"
@@ -14638,7 +14617,6 @@ msgstr "統計にあるジャンルとタグの件数"
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/components/TagBrowserModal.tsx
-#: src/pages/DiscoverPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Genres"
@@ -19079,7 +19057,6 @@ msgstr "{origin}に似た作品"
 msgid "More like it"
 msgstr "似た作品をもっと"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/SimilarSeriesSection.tsx
 #: src/pages/discover/taste/TasteThemes.tsx
@@ -23616,11 +23593,6 @@ msgstr "ポーランド語"
 msgid "Popular"
 msgstr "人気"
 
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "Popular in {genre}"
-msgstr "{genre}で人気"
-
 #: src/api/hooks.ts
 #: src/components/ui/status.tsx
 #, fuzzy
@@ -24723,11 +24695,6 @@ msgstr "あなたと同じ読者もこれを読了しています"
 #, fuzzy
 msgid "Readers like you also recommended this"
 msgstr "あなたと同じ読者もこれを推薦しています"
-
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "Readers like you finished this"
-msgstr "あなたに似た読者が読了した作品"
 
 #: src/components/discover/hopLens.ts
 #, fuzzy
@@ -26441,7 +26408,6 @@ msgstr "{displayTitle}を復元"
 msgid "Restore {fileName}"
 msgstr "{fileName}を復元"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -29187,11 +29153,6 @@ msgstr "表示するのは{label}のみ"
 msgid "Show or hide keyboard shortcuts"
 msgstr "キーボードショートカットを表示または非表示"
 
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "Show other picks"
-msgstr "ほかのおすすめを表示"
-
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -30174,12 +30135,6 @@ msgstr "読む"
 #, fuzzy
 msgid "Start from a template"
 msgstr "テンプレートから開始"
-
-#: src/api/hooks.ts
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "Start here"
-msgstr "ここから始める"
 
 #: src/components/MetadataDumpProgress.tsx
 #, fuzzy
@@ -32473,11 +32428,6 @@ msgstr ""
 msgid "Threads, the engine and the device can be changed by hand later under Advanced."
 msgstr "スレッド数、エンジン、デバイスは、後から詳細で手動変更できます。"
 
-#: src/components/discover/discoverSectionDefs.ts
-#, fuzzy
-msgid "Three picks from different sections, each with its synopsis. Without reading history, the popular titles of a genre you pick."
-msgstr "異なるセクションから3作品を、それぞれあらすじ付きで表示します。読書履歴がない場合は、選んだジャンルの人気作を表示します。"
-
 #: src/components/CatalogueFilters.tsx
 #, fuzzy
 msgid "Thriller"
@@ -33012,7 +32962,6 @@ msgid "Trash: {trashSize} across {trashFilesText}"
 msgstr "ゴミ箱：{trashFilesText}で{trashSize}"
 
 #: src/api/hooks.ts
-#: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Trending now"
 msgstr "話題の作品"
@@ -33667,12 +33616,8 @@ msgstr "第{end}章まで"
 msgid "Up to date, last checked {checkedAtLabel}"
 msgstr "最新です。最終確認：{checkedAtLabel}"
 
-#: src/components/home/homeSectionDefs.ts
-msgid "Up to five new series every Monday, the same ones Discover shows."
-msgstr ""
-
 #: src/components/discover/discoverSectionDefs.ts
-msgid "Up to five new series every Monday, the same ones Home shows."
+msgid "Up to five new series every Monday."
 msgstr ""
 
 #: src/pages/ActivityPage.tsx
@@ -34323,14 +34268,11 @@ msgid "View"
 msgstr "表示"
 
 #. placeholder {0}: first.title
-#. placeholder {0}: item.title
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
 #, fuzzy
 msgid "View {0}"
 msgstr "{0}を見る"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/ui/DiscoverRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -34354,28 +34296,16 @@ msgstr "表示して追加"
 msgid "View and add {title}"
 msgstr "{title}を表示して追加"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
 #, fuzzy
 msgid "View in library"
 msgstr "ライブラリで表示"
 
-#: src/components/discover/DiscoverHero.tsx
-#, fuzzy
-msgid "View in library: {title}"
-msgstr "ライブラリで表示：{title}"
-
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
 msgid "View series"
 msgstr "シリーズを表示"
-
-#: src/components/discover/DiscoverHero.tsx
-#, fuzzy
-msgid "View series: {title}"
-msgstr "シリーズを表示：{title}"
 
 #. placeholder {0}: segment.volume
 #: src/pages/ActivityPage.tsx
