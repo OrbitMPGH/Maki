@@ -1,5 +1,5 @@
 #:project ../src/Maki.Metadata/Maki.Metadata.csproj
-#:package Microsoft.Data.Sqlite@10.0.9
+#:package Microsoft.Data.Sqlite@10.0.16
 #:package SQLitePCLRaw.bundle_e_sqlite3@3.0.3
 
 // Groups the readers the co-read fetcher already collected into cohorts, and ships what each
@@ -222,6 +222,28 @@ var rows = new List<(int User, int Item, short Score)>(7_000_000);
 using (var conn = new SqliteConnection($"Data Source={workPath};Mode=ReadOnly;Pooling=False"))
 {
     conn.Open();
+
+    using (var metaCheck = conn.CreateCommand())
+    {
+        metaCheck.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND LOWER(name) = 'meta'";
+        if (metaCheck.ExecuteScalar() is not null)
+        {
+            using var metaCmd = conn.CreateCommand();
+            metaCmd.CommandText = "SELECT key, value FROM meta WHERE key IN ('trainingFold', 'purpose')";
+            using var metaReader = metaCmd.ExecuteReader();
+            while (metaReader.Read())
+            {
+                var k = metaReader.GetString(0);
+                var v = metaReader.GetString(1);
+                if ((k == "trainingFold" && v == "eval-only") || (k == "purpose" && v == "wave0b-temporal-eval"))
+                {
+                    Console.Error.WriteLine($"error: refusing to train reader cohorts from eval-only database {workPath}");
+                    return 2;
+                }
+            }
+        }
+    }
+
     using var cmd = conn.CreateCommand();
 
     // COMPLETED only, for the reason build-taste-vectors.cs settled on it: the question both

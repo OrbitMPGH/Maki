@@ -1,5 +1,5 @@
 #:project ../src/Maki.Metadata/Maki.Metadata.csproj
-#:package Microsoft.Data.Sqlite@10.0.9
+#:package Microsoft.Data.Sqlite@10.0.16
 #:package SQLitePCLRaw.bundle_e_sqlite3@3.0.3
 
 // Learns an item vector per series from the reading lists the co-read fetcher already collected,
@@ -195,6 +195,27 @@ var userSize = new Dictionary<int, int>();
 using (var conn = new SqliteConnection($"Data Source={workPath};Mode=ReadOnly;Pooling=False"))
 {
     conn.Open();
+
+    using (var metaCheck = conn.CreateCommand())
+    {
+        metaCheck.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND LOWER(name) = 'meta'";
+        if (metaCheck.ExecuteScalar() is not null)
+        {
+            using var metaCmd = conn.CreateCommand();
+            metaCmd.CommandText = "SELECT key, value FROM meta WHERE key IN ('trainingFold', 'purpose')";
+            using var metaReader = metaCmd.ExecuteReader();
+            while (metaReader.Read())
+            {
+                var k = metaReader.GetString(0);
+                var v = metaReader.GetString(1);
+                if ((k == "trainingFold" && v == "eval-only") || (k == "purpose" && v == "wave0b-temporal-eval"))
+                {
+                    Console.Error.WriteLine($"error: refusing to train taste vectors from eval-only database {workPath}");
+                    return 2;
+                }
+            }
+        }
+    }
 
     // Two passes rather than one: a reader's score has to be read against their OWN average, and
     // that average is not known until their whole list has been seen.

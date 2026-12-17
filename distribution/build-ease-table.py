@@ -213,6 +213,11 @@ def main():
     log(f"xref {len(xref):,} AniList ids")
 
     g = ro(a.work)
+    if g.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND LOWER(name) = 'meta'").fetchone():
+        work_meta = dict(g.execute("SELECT key, value FROM meta").fetchall())
+        if work_meta.get("trainingFold") == "eval-only" or work_meta.get("purpose") == "wave0b-temporal-eval":
+            g.close()
+            sys.exit(f"error: refusing to train EASE from eval-only database {a.work}")
     size = dict(g.execute("SELECT user_id, COUNT(*) FROM user_entry GROUP BY user_id").fetchall())
     keep_user = {u for u, n in size.items()
                  if n >= a.min_reader_entries

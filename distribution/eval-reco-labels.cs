@@ -181,6 +181,8 @@ var split = "dev";
 string? panelPath = null;
 var panelSet = "dev";
 string? syntheticPath = null;
+string? exportIndexMetaPath = null;
+string? requestsJsonlPath = null;
 var depth = 10;
 string? judge = null;
 var rubric = "v1";
@@ -382,6 +384,12 @@ for (var i = 0; i < args.Length; i++)
             break;
         case "--synthetic":
             syntheticPath = args[++i];
+            break;
+        case "--export-index-meta":
+            exportIndexMetaPath = args[++i];
+            break;
+        case "--requests-jsonl":
+            requestsJsonlPath = args[++i];
             break;
         case "--panel-set":
             panelSet = args[++i].ToLowerInvariant();
@@ -805,6 +813,30 @@ if (await cache.GetAsync() is not { } index)
 
 Console.WriteLine($"index    : {index.Count} series, built in {warm.Elapsed.TotalSeconds:F1}s");
 
+if (exportIndexMetaPath is not null)
+{
+    var dir = Path.GetDirectoryName(Path.GetFullPath(exportIndexMetaPath));
+    if (!string.IsNullOrEmpty(dir))
+    {
+        Directory.CreateDirectory(dir);
+    }
+
+    var metaSb = new StringBuilder("id\tfranchise\ttype_id\tauthors\tartists\tpopularity\n");
+    for (var row = 0; row < index.Count; row++)
+    {
+        metaSb.Append(index.IdAt(row)).Append('\t')
+            .Append(index.FranchiseAt(row)).Append('\t')
+            .Append(index.TypeAt(row)).Append('\t')
+            .AppendJoin(',', index.AuthorsAt(row).ToArray()).Append('\t')
+            .AppendJoin(',', index.ArtistsAt(row).ToArray()).Append('\t')
+            .Append(index.PopularityAt(row)).Append('\n');
+    }
+
+    File.WriteAllText(exportIndexMetaPath, metaSb.ToString());
+    Console.WriteLine($"exported : {index.Count} index metadata rows to {exportIndexMetaPath}");
+    return 0;
+}
+
 if (quantBits is > 0 and < 8)
 {
     if (EmbeddingMath.ShouldPack(index.Dimensions))
@@ -1165,9 +1197,11 @@ if (syntheticPath is not null)
 
 var requests = panelPath is not null
     ? BuildPanelRequests()
-    : mode == "library"
-        ? BuildLibraryRequests()
-        : BuildPairRequests();
+    : requestsJsonlPath is not null
+        ? BuildJsonlRequests()
+        : mode == "library"
+            ? BuildLibraryRequests()
+            : BuildPairRequests();
 
 if (requests.Count == 0)
 {
@@ -1216,16 +1250,167 @@ if (mode == "library" && panelPath is null)
     }
 }
 
+if (requestsJsonlPath is not null && variants.Any(v => v.ScoreWeights))
+{
+    Console.Error.WriteLine(
+        "error: score-weighted seeds (seedweights=score) are forbidden with --requests-jsonl because snapshot ratings can postdate the temporal cutoff.");
+    return 2;
+}
+
+string? requestsJsonlSha256 = requestsJsonlPath is not null
+    ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(requestsJsonlPath))).ToLowerInvariant()
+    : null;
+
 var requestDigest = RequestDigest.Of(
     requests, mode, labelKind, shelfStatus, split, foldCount == 0 ? "all" : $"{foldIndex}/{foldCount}",
     buildPages ? 0 : holdout, panelPath, activeReserveSpec, appParity, limit, pageSize);
-var next = nextRead || appParity ? LoadNextData() : null;
+var next = nextRead || (appParity && requestsJsonlPath is null) ? LoadNextData() : null;
 Console.WriteLine();
 
 Directory.CreateDirectory(Path.Combine(artifactsDir, "eval"));
 
 var rows = new List<ResultRow>();
 List<long>? popularOrder = null;
+List<long>? recencyOrder = null;
+Dictionary<long, DateOnly>? publishDates = null;
+Dictionary<DateOnly, HashSet<long>> futureCensorCache = [];
+string? cachedIndexIdDigest = null;
+string? cachedDumpSeriesDigest = null;
+
+static bool TryParseEffectivePublishDate(string? raw, int? year, out DateOnly parsed)
+{
+    if (!string.IsNullOrWhiteSpace(raw))
+    {
+        var s = raw.Trim();
+        if (s.Length >= 10 && s[4] == '-' && s[7] == '-'
+            && DateOnly.TryParseExact(s.AsSpan(0, 10), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d10)
+            && d10.Year is >= 1900 and <= 2100)
+        {
+            parsed = d10;
+            return true;
+        }
+
+        if (s.Length == 7 && s[4] == '-'
+            && int.TryParse(s.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var y7)
+            && int.TryParse(s.AsSpan(5, 2), NumberStyles.None, CultureInfo.InvariantCulture, out var m7)
+            && y7 is >= 1900 and <= 2100 && m7 is >= 1 and <= 12)
+        {
+            parsed = new DateOnly(y7, m7, 1);
+            return true;
+        }
+
+        if (s.Length == 4
+            && int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var y4)
+            && y4 is >= 1900 and <= 2100)
+        {
+            parsed = new DateOnly(y4, 1, 1);
+            return true;
+        }
+    }
+
+    if (year is >= 1900 and <= 2100)
+    {
+        parsed = new DateOnly(year.Value, 1, 1);
+        return true;
+    }
+
+    parsed = default;
+    return false;
+}
+
+Dictionary<long, DateOnly> LoadPublishDates()
+{
+    if (publishDates is not null)
+    {
+        return publishDates;
+    }
+
+    publishDates = new Dictionary<long, DateOnly>(index.Count);
+    using var conn = new SqliteConnection($"Data Source={dumpPath};Mode=ReadOnly;Pooling=False");
+    conn.Open();
+    using var cmd = conn.CreateCommand();
+    cmd.CommandText = "SELECT id, published_start_date, year FROM series WHERE state = 'active' AND type != 'novel'";
+    using var reader = cmd.ExecuteReader();
+    while (reader.Read())
+    {
+        var id = reader.GetInt64(0);
+        if (!index.TryGetRow(id, out _))
+        {
+            continue;
+        }
+
+        var raw = reader.IsDBNull(1) ? null : reader.GetString(1);
+        int? year = reader.IsDBNull(2) ? null : reader.GetInt32(2);
+        if (TryParseEffectivePublishDate(raw, year, out var parsed))
+        {
+            publishDates[id] = parsed;
+        }
+    }
+
+    return publishDates;
+}
+
+string IndexIdDigest()
+{
+    if (cachedIndexIdDigest is not null)
+    {
+        return cachedIndexIdDigest;
+    }
+
+    var ids = Enumerable.Range(0, index.Count).Select(index.IdAt).Order().ToArray();
+    var sb = new StringBuilder(ids.Length * 8);
+    foreach (var id in ids)
+    {
+        sb.Append(id).Append('\n');
+    }
+
+    cachedIndexIdDigest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()))).ToLowerInvariant();
+    return cachedIndexIdDigest;
+}
+
+string DumpSeriesDigest()
+{
+    if (cachedDumpSeriesDigest is not null)
+    {
+        return cachedDumpSeriesDigest;
+    }
+
+    var dates = LoadPublishDates();
+    var sb = new StringBuilder(dates.Count * 18);
+    foreach (var kv in dates.OrderBy(k => k.Key))
+    {
+        sb.Append(kv.Key).Append('\t').Append(kv.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Append('\n');
+    }
+
+    cachedDumpSeriesDigest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()))).ToLowerInvariant();
+    return cachedDumpSeriesDigest;
+}
+
+HashSet<long>? FutureCensorSet(DateOnly? maxPublishDate)
+{
+    if (maxPublishDate is not { } ceiling)
+    {
+        return null;
+    }
+
+    if (futureCensorCache.TryGetValue(ceiling, out var cached))
+    {
+        return cached;
+    }
+
+    var dates = LoadPublishDates();
+    var set = new HashSet<long>();
+    foreach (var (id, pubDate) in dates)
+    {
+        if (pubDate > ceiling)
+        {
+            set.Add(id);
+        }
+    }
+
+    futureCensorCache[ceiling] = set;
+    return set;
+}
 // Every (shelf, top pick) of a --shelf-judged --next run, with the pick's three nearest shelf
 // series, for distribution/judge-shelf.py.
 var shelfWantQueue = new SortedDictionary<(long Shelf, long Candidate), List<long>>();
@@ -1671,8 +1856,131 @@ List<Request> BuildLibraryRequests()
     return built;
 }
 
-/// <summary>
-/// What else each graded reader's list holds: titles they are reading, plan to read, paused or
+List<Request> BuildJsonlRequests()
+{
+    if (mode != "library")
+    {
+        throw new InvalidOperationException("--requests-jsonl is only supported in `library` mode.");
+    }
+
+    var built = new List<Request>();
+    var lineNo = 0;
+    foreach (var rawLine in File.ReadLines(requestsJsonlPath!))
+    {
+        lineNo++;
+        if (string.IsNullOrWhiteSpace(rawLine))
+        {
+            continue;
+        }
+
+        using var doc = JsonDocument.Parse(rawLine);
+        var root = doc.RootElement;
+        var user = root.GetProperty("user").GetInt32();
+        if (activeReserveParsed is { } res)
+        {
+            var isRes = UserReserve.IsReserved(user, res.Salt, res.Bps);
+            if (reserveMode && !isRes)
+            {
+                throw new InvalidOperationException(
+                    $"requests-jsonl line {lineNo}: user {user} is not in reserve '{activeReserveSpec}'.");
+            }
+
+            if (!reserveMode && isRes)
+            {
+                throw new InvalidOperationException(
+                    $"requests-jsonl line {lineNo}: user {user} belongs to excluded reserve '{activeReserveSpec}'.");
+            }
+        }
+
+        if (foldCount > 0 && UserFold.Of(user, foldCount) != foldIndex)
+        {
+            throw new InvalidOperationException(
+                $"requests-jsonl line {lineNo}: user {user} is not in fold {foldIndex}/{foldCount}.");
+        }
+
+        var seeds = new List<long>();
+        foreach (var el in root.GetProperty("seeds").EnumerateArray())
+        {
+            var id = el.GetInt64();
+            if (!index.TryGetRow(id, out _))
+            {
+                throw new InvalidOperationException(
+                    $"requests-jsonl line {lineNo}: seed {id} is not present in the loaded vector index.");
+            }
+
+            seeds.Add(id);
+        }
+
+        if (seeds.Count == 0)
+        {
+            throw new InvalidOperationException(
+                $"requests-jsonl line {lineNo}: user {user} has an empty seed list.");
+        }
+
+        Dictionary<long, double>? scores = null;
+        if (root.TryGetProperty("scores", out var scoresEl) && scoresEl.ValueKind == JsonValueKind.Object)
+        {
+            scores = new Dictionary<long, double>();
+            foreach (var prop in scoresEl.EnumerateObject())
+            {
+                if (long.TryParse(prop.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out var sid)
+                    && index.TryGetRow(sid, out _))
+                {
+                    scores[sid] = prop.Value.GetDouble();
+                }
+            }
+
+            if (scores.Count == 0)
+            {
+                scores = null;
+            }
+        }
+
+        var positives = new Dictionary<long, double>();
+        if (root.TryGetProperty("positives", out var posEl) && posEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var el in posEl.EnumerateArray())
+            {
+                var id = el.GetInt64();
+                if (index.TryGetRow(id, out _))
+                {
+                    positives[id] = 1.0;
+                }
+            }
+        }
+
+        var explicitExclude = new HashSet<long>(seeds);
+        if (root.TryGetProperty("exclude", out var excEl) && excEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var el in excEl.EnumerateArray())
+            {
+                var id = el.GetInt64();
+                explicitExclude.Add(id);
+            }
+        }
+
+        if (!root.TryGetProperty("max_publish_date", out var maxDateEl)
+            || maxDateEl.ValueKind != JsonValueKind.String
+            || maxDateEl.GetString() is not { } maxDateRaw
+            || !DateOnly.TryParseExact(maxDateRaw.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var maxPublishDate)
+            || maxPublishDate.Year is < 1900 or > 2100)
+        {
+            throw new InvalidOperationException(
+                $"requests-jsonl line {lineNo}: missing or invalid ISO YYYY-MM-DD max_publish_date.");
+        }
+
+        built.Add(new Request(seeds, scores, positives, null, null, user)
+        {
+            Shelf = seeds,
+            ExplicitExclude = explicitExclude,
+            MaxPublishDate = maxPublishDate,
+        });
+    }
+
+    var distinctCutoffs = built.Select(r => r.MaxPublishDate).Where(d => d is not null).Distinct().Count();
+    Console.WriteLine($"jsonl    : {built.Count} temporal requests from {requestsJsonlPath} ({distinctCutoffs} distinct publish-date cutoffs)");
+    return built;
+}
 /// dropped. None of it is a seed or a label. It goes into the pick dump so a page can be read for
 /// how much of it the reader demonstrably already knew.
 /// </summary>
@@ -1770,10 +2078,15 @@ async Task<ResultRow> Score(Variant variant)
         var request = requests[i];
         var seedWeights = variant.ScoreWeights ? request.Scores : null;
 
-        IReadOnlyCollection<long> excludeIds;
-        if (buildPages)
+        IReadOnlyCollection<long> ownedExcludeIds;
+        if (request.ExplicitExclude is not null)
         {
-            excludeIds = request.Shelf ?? request.Seeds;
+            ownedExcludeIds = request.ExplicitExclude;
+            preExcludedTotal += Math.Max(0, ownedExcludeIds.Count - request.Seeds.Count);
+        }
+        else if (buildPages)
+        {
+            ownedExcludeIds = request.Shelf ?? request.Seeds;
         }
         else if (appParity && next is not null && next.Lists.TryGetValue(request.User, out var readerLists))
         {
@@ -1794,11 +2107,19 @@ async Task<ResultRow> Score(Variant variant)
             }
 
             preExcludedTotal += Math.Max(0, exc.Count - request.Seeds.Count);
-            excludeIds = exc;
+            ownedExcludeIds = exc;
         }
         else
         {
-            excludeIds = request.Seeds;
+            ownedExcludeIds = request.Seeds;
+        }
+
+        IReadOnlyCollection<long> excludeIds = ownedExcludeIds;
+        if (FutureCensorSet(request.MaxPublishDate) is { Count: > 0 } futureIds)
+        {
+            var combined = new HashSet<long>(ownedExcludeIds);
+            combined.UnionWith(futureIds);
+            excludeIds = combined;
         }
 
         var features = dumping is null && poolDump is null ? null : new List<EmbeddingMath.CandidateFeatures>();
@@ -1812,7 +2133,7 @@ async Task<ResultRow> Score(Variant variant)
 
         if (variant.Baseline is { } baseline)
         {
-            ids = BaselinePicks(baseline, request, i, appParity ? excludeIds : null);
+            ids = BaselinePicks(baseline, request, i, (appParity || request.ExplicitExclude is not null || request.MaxPublishDate is not null) ? excludeIds : null);
         }
         else if (appParity || trace is not null)
         {
@@ -1861,7 +2182,7 @@ async Task<ResultRow> Score(Variant variant)
             if (appParity && compactPicks.Count > 0)
             {
                 var editions = await dumpStore.GetOwnedEditionIdsAsync(
-                    excludeIds, compactPicks.Select(p => p.SeriesId).ToList());
+                    ownedExcludeIds, compactPicks.Select(p => p.SeriesId).ToList());
                 if (editions.Count > 0)
                 {
                     removedEditions = new HashSet<long>(editions);
@@ -2149,6 +2470,10 @@ async Task<ResultRow> Score(Variant variant)
             ["holdout"] = buildPages ? 0 : holdout,
             ["shelfExcluded"] = buildPages,
             ["requestDigest"] = requestDigest.Digest,
+            ["requestsJsonlSha256"] = requestsJsonlSha256,
+            ["indexCount"] = index.Count,
+            ["indexIdDigest"] = IndexIdDigest(),
+            ["dumpSeriesDigest"] = DumpSeriesDigest(),
             ["readerIds"] = mode == "library" && panelPath is null
                 ? new System.Text.Json.Nodes.JsonArray(requests.Select(r => (System.Text.Json.Nodes.JsonNode?)r.User).ToArray())
                 : null,
@@ -2287,6 +2612,42 @@ List<long> BaselinePicks(string baseline, Request request, int position, IReadOn
             .Select(row => index.IdAt(row))
             .ToList();
         foreach (var id in popularOrder)
+        {
+            if (picked.Count >= limit)
+            {
+                break;
+            }
+
+            if (!seeds.Contains(id))
+            {
+                picked.Add(id);
+            }
+        }
+
+        return picked;
+    }
+
+    if (baseline == "recency")
+    {
+        if (recencyOrder is null)
+        {
+            var dates = LoadPublishDates();
+            recencyOrder = Enumerable.Range(0, index.Count)
+                .Select(row =>
+                {
+                    var id = index.IdAt(row);
+                    var year = dates.TryGetValue(id, out var d) ? d.Year : 0;
+                    var pop = index.PopularityAt(row);
+                    return (Id: id, Year: year, Pop: pop > 0 ? pop : int.MaxValue);
+                })
+                .OrderByDescending(x => x.Year)
+                .ThenBy(x => x.Pop)
+                .ThenBy(x => x.Id)
+                .Select(x => x.Id)
+                .ToList();
+        }
+
+        foreach (var id in recencyOrder)
         {
             if (picked.Count >= limit)
             {
@@ -5074,6 +5435,35 @@ file sealed record RequestDigest(
                 first = false;
             }
 
+            if (requests[i].MaxPublishDate is { } maxPub)
+            {
+                text.Append("|pub=").Append(maxPub.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            }
+
+            if (requests[i].ExplicitExclude is { } expExc)
+            {
+                text.Append("|exc=");
+                var firstExc = true;
+                foreach (var eid in expExc.Order())
+                {
+                    if (!firstExc) text.Append(',');
+                    text.Append(eid);
+                    firstExc = false;
+                }
+            }
+
+            if (requests[i].Scores is { Count: > 0 } reqScores)
+            {
+                text.Append("|sc=");
+                var firstSc = true;
+                foreach (var kv in reqScores.OrderBy(k => k.Key))
+                {
+                    if (!firstSc) text.Append(',');
+                    text.Append(kv.Key).Append(':').Append(kv.Value.ToString("R", CultureInfo.InvariantCulture));
+                    firstSc = false;
+                }
+            }
+
             text.Append('\n');
         }
 
@@ -5290,6 +5680,12 @@ file record Request(
 
     /// <summary>Every in-index title of the reader's shelf: seeds, held-out titles and any past --max-library.</summary>
     public IReadOnlyList<long>? Shelf { get; set; }
+
+    /// <summary>Explicit owned/undated exclusion set for temporal requests (never includes future catalog titles).</summary>
+    public IReadOnlyCollection<long>? ExplicitExclude { get; set; }
+
+    /// <summary>Optional inclusive publish-date ceiling for temporal candidate censoring.</summary>
+    public DateOnly? MaxPublishDate { get; set; }
 }
 
 /// <summary>
@@ -5915,7 +6311,7 @@ file static class Variants
     /// <summary>Whether a shorthand runs the EASE channel before any override.</summary>
     public static bool RunsEase(string name) =>
         name.Split(':', 2)[0].ToLowerInvariant()
-            is not ("noease" or "rail" or "railtaste" or "railcontent" or "textonly" or "popular" or "random");
+            is not ("noease" or "rail" or "railtaste" or "railcontent" or "textonly" or "popular" or "random" or "recency");
 
     public static Variant Parse(string spec)
     {
@@ -5923,11 +6319,11 @@ file static class Variants
         var lower = name.ToLowerInvariant();
 
         // `textonly` is the description embedding and nothing else: the control a grader has to
-        // score low on what readers want and high on novelty. `popular` and `random` never call
-        // the recommender at all (see Score): the most popular titles the reader has not seeded,
-        // and a uniform draw from the index.
+        // score low on what readers want and high on novelty. `popular`, `recency` and `random`
+        // never call the recommender at all (see Score): the most popular titles, the newest
+        // catalog releases, and a uniform draw from the index.
         var textOnly = lower == "textonly";
-        var baseline = lower is "popular" or "random" ? lower : null;
+        var baseline = lower is "popular" or "random" or "recency" ? lower : null;
         var obscurity = 0.0;
         var lanes = 0.0;
         var noCrowd = lower == "nocrowd" || textOnly;
