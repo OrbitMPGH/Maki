@@ -2,6 +2,7 @@ using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Recommendations;
+using Maki.Data.Identity;
 using Maki.Metadata.Embedding;
 using Maki.Metadata.MangaBaka;
 using Maki.Metadata.CoRead;
@@ -445,11 +446,18 @@ public class RecommendationServiceTasteTests : IDisposable
     [Fact]
     public async Task Two_users_with_the_same_inputs_share_one_pool()
     {
-        // The pool is keyed on the seeds, not on who asked. On a shared library that is most of the
-        // instance: naming the user in the key would give every reader a private copy of the same
-        // 200 rows and thrash CacheSlots, so this is the case that has to stay a single scan.
+        // The pool is keyed on the seeds, not on who asked. Naming the user in the key would give
+        // every reader with identical seeds a private copy of the same 200 rows and thrash
+        // CacheSlots, so this is the case that has to stay a single scan.
         var other = _db.SeedUser("other");
-        SeedSeries(101);
+        var seriesId = SeedSeries(101);
+        using (var db = _db.NewContext())
+        {
+            db.UserSeriesStates.AddRange(
+                new UserSeriesState { UserId = 1, SeriesId = seriesId, Rating = 5, UpdatedAt = Now },
+                new UserSeriesState { UserId = other, SeriesId = seriesId, Rating = 5, UpdatedAt = Now });
+            db.SaveChanges();
+        }
 
         var (service, recommender) = Service();
         await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
@@ -464,7 +472,14 @@ public class RecommendationServiceTasteTests : IDisposable
         // Behavioural weights make every user's cache key distinct, so a single cache slot would
         // recompute on every alternating request.
         var other = _db.SeedUser("other");
-        SeedFinished(SeedSeries(101));
+        var seriesId = SeedSeries(101);
+        SeedFinished(seriesId);
+        using (var db = _db.NewContext())
+        {
+            db.UserSeriesStates.Add(
+                new UserSeriesState { UserId = other, SeriesId = seriesId, Rating = 5, UpdatedAt = Now });
+            db.SaveChanges();
+        }
 
         var (service, recommender) = Service();
         await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));

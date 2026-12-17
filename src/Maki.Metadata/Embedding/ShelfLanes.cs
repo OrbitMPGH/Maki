@@ -131,7 +131,7 @@ public static class ShelfLanes
     /// </summary>
     public static (IReadOnlyList<Side> Sides, Func<int, Key?> KeyOfRow) HybridSides(
         VectorIndex index, IEnumerable<long> seeds, IReadOnlyDictionary<long, double>? weights,
-        double minShare, int maxSides, double mergeCosine)
+        double minShare, int maxSides, double mergeCosine, bool useFeel = false)
     {
         if (maxSides <= 0)
         {
@@ -239,8 +239,41 @@ public static class ShelfLanes
             })
             .ToArray();
 
-        // Fallback text centroids for candidates in domKey that lack a taste vector, so cold-start
-        // titles in a blind-spot side taste can still be classified cleanly.
+        // Fallback centroids for candidates in domKey that lack a taste vector: prefer feel vectors
+        // when the request runs in feel space AND every cluster has a feel centroid, otherwise fall
+        // back to the common text space so an uncovered cluster is never silently skipped.
+        var packedFeel = useFeel && index.Feel is not null
+            ? clusters
+                .Select(c =>
+                {
+                    var feelMembers = new List<(float[] Vec, double Weight)>(c.SeedIds.Count);
+                    foreach (var id in c.SeedIds)
+                    {
+                        if (index.TryGetRow(id, out var r) && index.FeelVectorAt(r) is { } feelVec)
+                        {
+                            var w = weights?.GetValueOrDefault(id, 1.0) ?? 1.0;
+                            if (w > 0)
+                            {
+                                feelMembers.Add((feelVec, w));
+                            }
+                        }
+                    }
+
+                    if (EmbeddingMath.WeightedMean(feelMembers) is not { } mean)
+                    {
+                        return (Packed: (sbyte[]?)null, Scale: 0f);
+                    }
+
+                    var q = EmbeddingMath.QuantizeQuery(mean, out var scale);
+                    return (Packed: (sbyte[]?)q, Scale: scale);
+                })
+                .ToArray()
+            : null;
+        if (packedFeel is not null && packedFeel.Any(c => c.Packed is null))
+        {
+            packedFeel = null;
+        }
+
         var packedText = clusters
             .Select(c =>
             {
@@ -289,7 +322,25 @@ public static class ShelfLanes
                     }
                 }
             }
-            else
+            else if (packedFeel is not null && index.HasFeelAt(row))
+            {
+                for (var k = 0; k < packedFeel.Length; k++)
+                {
+                    if (packedFeel[k].Packed is not { } p)
+                    {
+                        continue;
+                    }
+
+                    var cos = index.FeelCosineAt(row, p, packedFeel[k].Scale);
+                    if (cos > bestCos)
+                    {
+                        bestCos = cos;
+                        best = k;
+                    }
+                }
+            }
+
+            if (best < 0 && !index.HasTasteAt(row))
             {
                 for (var k = 0; k < packedText.Length; k++)
                 {

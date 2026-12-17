@@ -701,7 +701,7 @@ msgstr "{0, plural, other {已下载并嵌入 # 个系列}}"
 msgid "{0, plural, one {Fetch # chapter at {unreadLeft} unread} other {Fetch # chapters at {unreadLeft} unread}}"
 msgstr "{0, plural, other {当未读章节剩余 {unreadLeft} 章时，获取 # 章}}"
 
-#. placeholder {0}: seed.value ?? 0
+#. placeholder {0}: seed.value
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #, fuzzy
 msgid "{0, plural, one {Finished # chapter} other {Finished # chapters}}"
@@ -18345,6 +18345,10 @@ msgstr "已标记为已读或已看。你的口味档案未作更改。也已移
 #, fuzzy
 msgid "Marked ch. 1 to {to} watched"
 msgstr "已将第 1 到 {to} 章标记为已看过"
+
+#: src/pages/discover/taste/TasteSignalsTop.tsx
+msgid "Marked completed"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy

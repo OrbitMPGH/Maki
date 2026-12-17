@@ -2016,6 +2016,8 @@ public class SeriesController(
                 origin ?? (prompted ? RatingSnapshotOrigin.Checkpoint : RatingSnapshotOrigin.Manual), ct);
         }
 
+        await RecommendationFeedbackService.BumpAsync(db, currentUser.UserId, feedback: false, signal: true, ct);
+
         // Push the score (0 clears it on trackers that support that) in the background — tracker
         // auth-checks + network + pacing take several seconds, and the UI shouldn't wait on them.
         // The scrobble log records what synced.
@@ -2077,6 +2079,7 @@ public class SeriesController(
 
         if (state.Rating is null)
         {
+            await RecommendationFeedbackService.BumpAsync(db, currentUser.UserId, feedback: false, signal: true, ct);
             // Only trackers with the "so far" switch on take it; a cleared score clears it there too.
             scrobbler.QueueRatingPush(currentUser.UserId, series, request.Rating ?? 0, soFar: true);
             if (request.Rating is not null && currentUser.Has(MakiPermission.UseTrackers))

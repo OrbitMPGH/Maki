@@ -700,7 +700,7 @@ msgstr "{0, plural, one {Pobrano # serię z osadzeniem} few {Pobrano # serie z o
 msgid "{0, plural, one {Fetch # chapter at {unreadLeft} unread} other {Fetch # chapters at {unreadLeft} unread}}"
 msgstr "{0, plural, one {Pobierz # rozdział, gdy nieprzeczytanych zostanie: {unreadLeft}} few {Pobierz # rozdziały, gdy nieprzeczytanych zostanie: {unreadLeft}} many {Pobierz # rozdziałów, gdy nieprzeczytanych zostanie: {unreadLeft}} other {Pobierz # rozdziału, gdy nieprzeczytanych zostanie: {unreadLeft}}}"
 
-#. placeholder {0}: seed.value ?? 0
+#. placeholder {0}: seed.value
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #, fuzzy
 msgid "{0, plural, one {Finished # chapter} other {Finished # chapters}}"
@@ -18500,6 +18500,10 @@ msgstr "Oznaczone jako przeczytane albo obejrzane. Profil gustu bez zmian. Znikn
 #, fuzzy
 msgid "Marked ch. 1 to {to} watched"
 msgstr "Oznaczono rozdziały od 1 do {to} jako obejrzane"
+
+#: src/pages/discover/taste/TasteSignalsTop.tsx
+msgid "Marked completed"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy

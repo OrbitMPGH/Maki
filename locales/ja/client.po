@@ -701,7 +701,7 @@ msgstr "{0, plural, other {埋め込み済みシリーズを#件ダウンロー�
 msgid "{0, plural, one {Fetch # chapter at {unreadLeft} unread} other {Fetch # chapters at {unreadLeft} unread}}"
 msgstr "{0, plural, other {未読が{unreadLeft}になったら章を#件取得}}"
 
-#. placeholder {0}: seed.value ?? 0
+#. placeholder {0}: seed.value
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #, fuzzy
 msgid "{0, plural, one {Finished # chapter} other {Finished # chapters}}"
@@ -18345,6 +18345,10 @@ msgstr "既読としてマークしました。好みのプロフィールは変
 #, fuzzy
 msgid "Marked ch. 1 to {to} watched"
 msgstr "第1章から第{to}章を視聴済みにしました"
+
+#: src/pages/discover/taste/TasteSignalsTop.tsx
+msgid "Marked completed"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy

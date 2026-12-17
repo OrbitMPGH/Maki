@@ -170,6 +170,9 @@ var excludeReserveExplicit = false;
 var allowLegacyUnreservedArtifacts = false;
 var appParity = false;
 var lossReport = false;
+var normAuditEnabled = false;
+string? normAuditOut = null;
+List<string>? filterTypes = null;
 var useNextCache = true;
 var anchorMode = "consensus";
 var csvMetric = "rr";
@@ -430,6 +433,26 @@ for (var i = 0; i < args.Length; i++)
             break;
         case "--loss-report":
             lossReport = true;
+            break;
+        case "--norm-audit":
+            normAuditEnabled = true;
+            break;
+        case "--norm-audit-out":
+            normAuditOut = args[++i];
+            normAuditEnabled = true;
+            break;
+        case "--filter-type":
+            filterTypes = args[++i]
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(s => s.ToLowerInvariant())
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            if (filterTypes.Count == 0)
+            {
+                Console.WriteLine("error: --filter-type requires at least one non-empty type name.");
+                return 2;
+            }
+
             break;
         case "--no-next-cache":
             useNextCache = false;
@@ -1164,6 +1187,46 @@ if (requestsJsonlPath is not null)
     split = "all";
 }
 
+if (normAuditOut is not null && variants.Count > 1)
+{
+    Console.WriteLine("error: --norm-audit-out writes a single JSON file and requires exactly one variant (omit --norm-audit-out to write per-variant files).");
+    return 2;
+}
+
+if (normAuditEnabled && (syntheticPath is not null || labelKind == "judged" || shelfJudged))
+{
+    Console.WriteLine("error: --norm-audit is not supported in --synthetic, --labels judged, or --shelf-judged modes.");
+    return 2;
+}
+
+if (filterTypes is { Count: > 0 })
+{
+    if (syntheticPath is not null || labelKind == "judged" || shelfJudged)
+    {
+        Console.WriteLine("error: --filter-type is not supported in --synthetic, --labels judged, or --shelf-judged modes.");
+        return 2;
+    }
+
+    if (dumpPicks is not null || reserveMode)
+    {
+        Console.WriteLine("error: --filter-type is diagnostic only and cannot be combined with --dump-picks or --split reserve.");
+        return 2;
+    }
+
+    if (variants.Any(v => v.Baseline is not null))
+    {
+        Console.WriteLine("error: --filter-type cannot be combined with baseline variants.");
+        return 2;
+    }
+
+    var unknownTypes = filterTypes.Where(t => !index.TryGetTypeId(t, out _)).ToList();
+    if (unknownTypes.Count > 0)
+    {
+        Console.WriteLine($"error: unknown --filter-type value(s): {string.Join(", ", unknownTypes)}.");
+        return 2;
+    }
+}
+
 if (syntheticPath is not null)
 {
     var synDir = dumpPicks ?? Path.Combine(artifactsDir, "eval", "synthetic");
@@ -1238,9 +1301,9 @@ Console.WriteLine($"requests : {requests.Count}");
 
 // The page-share table is read off reader pages, so like the taste vectors and EASE it carries the
 // shelves it was built from. A table holding a graded reader's page is refused, not graded.
-if ((appParity || lossReport) && variants.Any(v => v.Lanes > 0))
+if ((appParity || lossReport || normAuditEnabled) && variants.Any(v => v.Lanes > 0))
 {
-    Console.WriteLine("error: --app-parity and --loss-report use the engine's compact pool and cannot be combined with legacy harness `lanes=` overrides (use `lanes2=` instead).");
+    Console.WriteLine("error: --app-parity, --loss-report and --norm-audit use the engine's compact pool and cannot be combined with legacy harness `lanes=` overrides (use `lanes2=` instead).");
     return 2;
 }
 
@@ -2145,6 +2208,10 @@ async Task<ResultRow> Score(Variant variant)
     var clock = Stopwatch.StartNew();
     var nextScorer = next is null ? null : new NextScorer(next, index, requests, limit, pageSize);
     var lossFunnel = lossReport || (appParity && nextRead) ? new LossFunnel(limit, pageSize) : null;
+    var normAudit = normAuditEnabled && variant.Baseline is null ? new ChannelNormAudit() : null;
+    var evalFilters = filterTypes is { Count: > 0 }
+        ? new RecommendationFilters(Types: filterTypes)
+        : RecommendationFilters.None;
     long preExcludedTotal = 0;
     long editionRemovedTotal = 0;
     long spreadMovedTotal = 0;
@@ -2212,18 +2279,18 @@ async Task<ResultRow> Score(Variant variant)
         {
             ids = BaselinePicks(baseline, request, i, (appParity || request.ExplicitExclude is not null || request.MaxPublishDate is not null) ? excludeIds : null);
         }
-        else if (appParity || trace is not null)
+        else if (appParity || trace is not null || normAudit is not null)
         {
             var calLimit = appParity ? 200 : limit;
             var poolDepth = appParity ? 1000 : limit;
-            var compact = trace is not null
+            var compact = (trace is not null || normAudit is not null)
                 ? await recommender.GetSimilarPoolWithTraceAsync(
                     request.Seeds,
                     excludeIds,
                     calLimit,
                     poolDepth,
                     trace,
-                    RecommendationFilters.None,
+                    evalFilters,
                     obscurity: variant.Obscurity,
                     seedWeights: seedWeights,
                     avoidWeights: request.Avoid,
@@ -2235,13 +2302,14 @@ async Task<ResultRow> Score(Variant variant)
                     demote: demote,
                     common: true,
                     lanes: variant.Lanes <= 0,
-                    stampFranchises: true)
+                    stampFranchises: true,
+                    normAudit: normAudit)
                 : await recommender.GetSimilarPoolAsync(
                     request.Seeds,
                     excludeIds,
                     calLimit,
                     poolDepth,
-                    RecommendationFilters.None,
+                    evalFilters,
                     obscurity: variant.Obscurity,
                     seedWeights: seedWeights,
                     avoidWeights: request.Avoid,
@@ -2303,7 +2371,7 @@ async Task<ResultRow> Score(Variant variant)
                 request.Seeds,
                 excludeIds,
                 limit,
-                RecommendationFilters.None,
+                evalFilters,
                 obscurity: variant.Obscurity,
                 seedWeights: seedWeights,
                 avoidWeights: request.Avoid,
@@ -2320,7 +2388,7 @@ async Task<ResultRow> Score(Variant variant)
             {
                 picks = await LanePicks(
                     picks, request.Seeds, excludeIds as IReadOnlyList<long> ?? excludeIds.ToList(), seedWeights,
-                    request.Avoid, variant, recommender, coGraph, coRead, demote);
+                    request.Avoid, variant, recommender, coGraph, coRead, demote, evalFilters);
             }
 
             poolDump?.Write(i, request, seedWeights, features!, picks, RankOf);
@@ -2514,6 +2582,61 @@ async Task<ResultRow> Score(Variant variant)
         var lossPath = Path.Combine(artifactsDir, "eval", $"loss-report-{variant.Name}.json");
         File.WriteAllText(lossPath, lossFunnel.ToJson(variant.Name));
         lossFunnel.PrintSummary(variant.Name);
+    }
+
+    if (normAudit is not null)
+    {
+        var auditPath = normAuditOut ?? Path.Combine(artifactsDir, "eval", $"norm-audit-{variant.Name}.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(auditPath))!);
+        var auditJson = new System.Text.Json.Nodes.JsonObject
+        {
+            ["variant"] = variant.Name,
+            ["mode"] = mode,
+            ["shelfStatus"] = shelfStatus,
+            ["split"] = split,
+            ["appParity"] = appParity,
+            ["requests"] = requests.Count,
+            ["filterTypes"] = filterTypes is { Count: > 0 } ? string.Join(",", filterTypes) : "none",
+        };
+        var channels = new System.Text.Json.Nodes.JsonObject();
+        Console.WriteLine($"  norm-audit ({variant.Name}, filter={(filterTypes is { Count: > 0 } ? string.Join(",", filterTypes) : "none")}):");
+        foreach (var ch in new[] { normAudit.Ease, normAudit.CoRead, normAudit.Graph })
+        {
+            var act = Math.Max(1, ch.ActiveRequests);
+            var ratios = ch.IneligibleMaxRatios.Order().ToList();
+            double Pct(double q) => ratios.Count == 0 ? 1.0 : ratios[Math.Clamp((int)((ratios.Count - 1) * q), 0, ratios.Count - 1)];
+            var meanRatio = ratios.Count == 0 ? 1.0 : ratios.Average();
+            Console.WriteLine(
+                $"    {ch.Name,-6} : active={ch.ActiveRequests,4}  maxInelig={ch.MaxIneligibleRequests,4} ({100.0 * ch.MaxIneligibleRequests / act,5:F1}%; " +
+                $"excl={ch.MaxExcludedRequests}, filt={ch.MaxFilteredRequests}, unidx={ch.MaxUnindexedRequests})  " +
+                $"ratio[p10/p50/mean]={Pct(0.10):F2}/{Pct(0.50):F2}/{meanRatio:F2}  " +
+                $"injChanged={ch.InjectedChangedRequests}/{ch.ActiveRequests} ({100.0 * ch.InjectedChangedRequests / act:F1}%)  " +
+                $"baseInj={ch.BaselineInjectedTotal / (double)act:F2}/req  eligInj={ch.EligibleNormInjectedTotal / (double)act:F2}/req  " +
+                $"+{ch.InjectedAddedTotal / (double)act:F2}/-{ch.InjectedRemovedTotal / (double)act:F2}");
+            channels[ch.Name] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["activeRequests"] = ch.ActiveRequests,
+                ["eligiblePositiveRequests"] = ch.EligiblePositiveRequests,
+                ["maxIneligibleRequests"] = ch.MaxIneligibleRequests,
+                ["maxIneligiblePct"] = Math.Round(100.0 * ch.MaxIneligibleRequests / act, 2),
+                ["maxExcludedRequests"] = ch.MaxExcludedRequests,
+                ["maxFilteredRequests"] = ch.MaxFilteredRequests,
+                ["maxUnindexedRequests"] = ch.MaxUnindexedRequests,
+                ["ineligibleRatioP10"] = Math.Round(Pct(0.10), 4),
+                ["ineligibleRatioP25"] = Math.Round(Pct(0.25), 4),
+                ["ineligibleRatioP50"] = Math.Round(Pct(0.50), 4),
+                ["ineligibleRatioMean"] = Math.Round(meanRatio, 4),
+                ["injectedChangedRequests"] = ch.InjectedChangedRequests,
+                ["injectedChangedPct"] = Math.Round(100.0 * ch.InjectedChangedRequests / act, 2),
+                ["baselineInjectedTotal"] = ch.BaselineInjectedTotal,
+                ["eligibleNormInjectedTotal"] = ch.EligibleNormInjectedTotal,
+                ["injectedAddedTotal"] = ch.InjectedAddedTotal,
+                ["injectedRemovedTotal"] = ch.InjectedRemovedTotal,
+            };
+        }
+
+        auditJson["channels"] = channels;
+        File.WriteAllText(auditPath, auditJson.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }) + "\n");
     }
 
     if (pickRows is not null)
@@ -2962,7 +3085,8 @@ async Task<JudgedRow> ScoreJudged(
 async Task<IReadOnlyList<MangaBakaRecommendation>> LanePicks(
     IReadOnlyList<MangaBakaRecommendation> whole, IReadOnlyList<long> seeds, IReadOnlyList<long> exclude,
     IReadOnlyDictionary<long, double>? seedWeights, IReadOnlyDictionary<long, double>? avoid, Variant variant,
-    SemanticRecommender recommender, bool coGraph, bool coRead, IReadOnlyDictionary<long, double>? demote)
+    SemanticRecommender recommender, bool coGraph, bool coRead, IReadOnlyDictionary<long, double>? demote,
+    RecommendationFilters filters)
 {
     var sides = ShelfLanes.Sides(index, seeds, seedWeights, variant.Lanes, 3);
     if (sides.Count == 0)
@@ -2980,7 +3104,7 @@ async Task<IReadOnlyList<MangaBakaRecommendation>> LanePicks(
             side.Ids,
             exclude.Concat(seeds).Distinct().ToList(),
             limit,
-            RecommendationFilters.None,
+            filters,
             obscurity: variant.Obscurity,
             seedWeights: seedWeights,
             avoidWeights: avoid,

@@ -1601,7 +1601,7 @@ public sealed class VectorIndexCache(
                     }
 
                     var scale = (float)raw.sqlite3_column_double(stmt, 1);
-                    if (scale == 0 || slots[row] >= 0)
+                    if (!float.IsFinite(scale) || scale <= 0 || slots[row] >= 0)
                     {
                         continue;
                     }
@@ -1762,7 +1762,7 @@ public sealed class VectorIndexCache(
                 }
 
                 var scale = (float)reader.GetDouble(1);
-                if (scale == 0 || slots[row] >= 0 || covered >= artifactRows)
+                if (!float.IsFinite(scale) || scale <= 0 || slots[row] >= 0 || covered >= artifactRows)
                 {
                     continue;
                 }

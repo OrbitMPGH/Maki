@@ -701,7 +701,7 @@ msgstr "{0, plural, other {내장 시리즈 #개 다운로드함}}"
 msgid "{0, plural, one {Fetch # chapter at {unreadLeft} unread} other {Fetch # chapters at {unreadLeft} unread}}"
 msgstr "{0, plural, other {안 읽은 챕터가 {unreadLeft}개일 때 챕터 #개 가져오기}}"
 
-#. placeholder {0}: seed.value ?? 0
+#. placeholder {0}: seed.value
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #, fuzzy
 msgid "{0, plural, one {Finished # chapter} other {Finished # chapters}}"
@@ -18345,6 +18345,10 @@ msgstr "이미 읽었거나 본 것으로 표시했습니다. 취향 프로필�
 #, fuzzy
 msgid "Marked ch. 1 to {to} watched"
 msgstr "1화부터 {to}화까지 시청 완료로 표시됨"
+
+#: src/pages/discover/taste/TasteSignalsTop.tsx
+msgid "Marked completed"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy

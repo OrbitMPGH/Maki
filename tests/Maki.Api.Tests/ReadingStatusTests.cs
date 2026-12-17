@@ -171,15 +171,24 @@ public class ReadingStatusTests : IDisposable
     }
 
     [Fact]
-    public async Task Setting_plan_to_read_on_a_series_with_no_row_writes_nothing()
+    public async Task Setting_plan_to_read_manually_records_interaction_without_reporting_a_status_change()
     {
         var a = _db.SeedSeries("A");
+        var b = _db.SeedSeries("B");
         using var db = _db.NewContext();
 
-        var changed = await new ReadingStatusService(db).SetAsync(User, [a], ReadingStatus.PlanToRead, auto: false, CancellationToken.None);
+        var manualChanged = await new ReadingStatusService(db).SetAsync(User, [a], ReadingStatus.PlanToRead, auto: false, CancellationToken.None);
+        var autoChanged = await new ReadingStatusService(db).SetAsync(User, [b], ReadingStatus.PlanToRead, auto: true, CancellationToken.None);
 
-        Assert.Empty(changed);
-        Assert.Null(State(a));
+        Assert.Empty(manualChanged);
+        var stateA = State(a);
+        Assert.NotNull(stateA);
+        Assert.Equal(ReadingStatus.PlanToRead, stateA.Status);
+        Assert.False(stateA.StatusAuto);
+        Assert.NotNull(stateA.StatusChangedAt);
+
+        Assert.Empty(autoChanged);
+        Assert.Null(State(b));
     }
 
     // ---- auto rules ----

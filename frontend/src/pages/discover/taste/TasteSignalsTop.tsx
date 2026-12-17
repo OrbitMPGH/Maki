@@ -41,7 +41,9 @@ function useSourceText() {
       case 'liked':
         return t`Liked`
       case 'finished':
-        return plural(seed.value ?? 0, { one: 'Finished # chapter', other: 'Finished # chapters' })
+        return seed.value === null
+          ? t`Marked completed`
+          : plural(seed.value, { one: 'Finished # chapter', other: 'Finished # chapters' })
       case 'read':
         return plural(seed.value ?? 0, { one: 'Read # chapter', other: 'Read # chapters' })
       default:

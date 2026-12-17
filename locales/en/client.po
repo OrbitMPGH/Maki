@@ -601,7 +601,7 @@ msgstr "{0, plural, one {Downloaded # embedded series} other {Downloaded # embed
 msgid "{0, plural, one {Fetch # chapter at {unreadLeft} unread} other {Fetch # chapters at {unreadLeft} unread}}"
 msgstr "{0, plural, one {Fetch # chapter at {unreadLeft} unread} other {Fetch # chapters at {unreadLeft} unread}}"
 
-#. placeholder {0}: seed.value ?? 0
+#. placeholder {0}: seed.value
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 msgid "{0, plural, one {Finished # chapter} other {Finished # chapters}}"
 msgstr "{0, plural, one {Finished # chapter} other {Finished # chapters}}"
@@ -15272,6 +15272,10 @@ msgstr "Marked as already read or seen. Your taste profile was not changed. It a
 #: src/pages/SeriesDetailPage.tsx
 msgid "Marked ch. 1 to {to} watched"
 msgstr "Marked ch. 1 to {to} watched"
+
+#: src/pages/discover/taste/TasteSignalsTop.tsx
+msgid "Marked completed"
+msgstr "Marked completed"
 
 #: src/components/series/ChapterTableRows.tsx
 msgid "Marked watched, not read. Doesn't count toward reading stats"
