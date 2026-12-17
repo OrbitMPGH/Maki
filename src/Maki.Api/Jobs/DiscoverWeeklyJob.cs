@@ -1,5 +1,6 @@
 using Maki.Api.Services;
 using Maki.Core.Configuration;
+using Maki.Core.Entities;
 using Maki.Core.Security;
 using Maki.Data;
 using Maki.Metadata.MangaBaka;
@@ -13,9 +14,9 @@ namespace Maki.Api.Jobs;
 /// without an issue and generates one, one reader at a time, through the same idempotent path a
 /// reader's first visit uses; only the current week is ever generated, so a server that was down
 /// for a fortnight catches up with one issue, not three. Readers who switched Discover Weekly off on
-/// both Home and Discover are skipped, and so is everyone while no catalogue is installed. A
-/// freshly published issue sends the optional inbox notification, which is off unless the reader
-/// turned it on.
+/// both Home and Discover are skipped, and so is everyone while no catalogue is installed. Every
+/// published issue sends the optional inbox notification once, whichever path published it; the
+/// notification is off unless the reader turned it on.
 /// </summary>
 [DisallowConcurrentExecution]
 public class DiscoverWeeklyJob(
@@ -48,11 +49,9 @@ public class DiscoverWeeklyJob(
                 ct.ThrowIfCancellationRequested();
                 try
                 {
-                    var (issue, published) = await weekly.EnsureCurrentAsync(reader, ct);
-                    if (published)
-                    {
-                        await weekly.NotifyAsync(issue, ct);
-                    }
+                    // Whichever path published it, the notification goes out once (NotifyAsync claims it).
+                    var (issue, _) = await weekly.EnsureCurrentAsync(reader, ct, background: true);
+                    await weekly.NotifyAsync(issue, ct);
                 }
                 catch (LocalCatalogueUnavailableException)
                 {
@@ -102,8 +101,12 @@ public class DiscoverWeeklyJob(
                 continue;
             }
 
+            // Settled once published and notified, or found empty for the week. An issue a reader's
+            // first visit published still needs its notification; one short of signals may get them.
             var week = await weekly.WeekOfAsync(user.Id, ct);
-            if (await db.WeeklyIssues.IgnoreQueryFilters().AnyAsync(i => i.UserId == user.Id && i.WeekStart == week.Monday, ct))
+            if (await db.WeeklyIssues.IgnoreQueryFilters().AnyAsync(i => i.UserId == user.Id && i.WeekStart == week.Monday
+                    && (i.Outcome == WeeklyIssueOutcome.NoMatches
+                        || (i.Outcome == WeeklyIssueOutcome.Published && i.NotifiedAtUtc != null)), ct))
             {
                 continue;
             }

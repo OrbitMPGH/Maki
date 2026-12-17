@@ -109,6 +109,19 @@ public class DiscoverWeeklyTests
     }
 
     [Fact]
+    public void Saved_seeds_the_week_may_not_use_still_rule_out_the_page_the_reader_sees()
+    {
+        // The reader's Recommended page leads with 1001 and 1002; the week ranks without that seed.
+        var visible = new[] { Pick(1001), Pick(1002) }.Concat(Enumerable.Range(3, 300).Select(i => Pick(i))).ToList();
+        var input = Input(focus: 0) with { VisibleShelf = visible };
+
+        var picks = DiscoverWeeklySelector.Select(input, NeverClose);
+
+        Assert.DoesNotContain(picks, p => p.Pick.SeriesId is 1001 or 1002);
+        Assert.Contains(picks, p => p.Pick.SeriesId == 1);
+    }
+
+    [Fact]
     public void The_wildcard_needs_a_reason_the_reader_can_check()
     {
         // No focused pick carries evidence, so the last slot is left empty rather than unexplained.
@@ -259,6 +272,24 @@ public class DiscoverWeeklyTests
         Assert.All(results, r => Assert.Equal(results.Single(x => x.Published).Issue.Picks.Count, r.Issue.Picks.Count));
         using var db = test.NewContext();
         Assert.Equal(1, await db.WeeklyIssues.IgnoreQueryFilters().CountAsync());
+    }
+
+    [Fact]
+    public async Task An_issue_short_of_signals_is_replaced_in_one_write_once_signals_arrive()
+    {
+        using var test = new TestDb();
+        var user = test.SeedUser();
+        var service = Service(test);
+        var monday = new DateOnly(2026, 12, 14);
+        var (empty, _) = await service.PublishAsync(
+            new WeeklyIssue { UserId = user, WeekStart = monday, Outcome = WeeklyIssueOutcome.InsufficientSignals }, default);
+
+        var (replacement, published) = await service.PublishAsync(Issue(user, monday, 7, 8), default, replaces: empty.Id);
+
+        Assert.True(published);
+        using var db = test.NewContext();
+        var stored = Assert.Single(await db.WeeklyIssues.IgnoreQueryFilters().Include(i => i.Picks).ToListAsync());
+        Assert.Equal((replacement.Id, WeeklyIssueOutcome.Published, 2), (stored.Id, stored.Outcome, stored.Picks.Count));
     }
 
     [Fact]

@@ -16,7 +16,7 @@ namespace Maki.Api.Services;
 /// <summary>A reader's local week: its Monday, its Sunday and when the next one starts.</summary>
 public sealed record WeeklyCalendarWeek(DateOnly Monday, DateTime NextRefreshUtc, string TimeZone);
 
-/// <summary>How the issue for a week stands. Serialized as camelCase strings.</summary>
+/// <summary>How the issue for a week stands. Serialized as the member names (<c>Ready</c>, ...).</summary>
 public enum WeeklyState
 {
     /// <summary>Picks to show (possibly fewer than five, possibly all hidden since).</summary>
@@ -99,6 +99,9 @@ public class DiscoverWeeklyService(
     /// <summary>One generation at a time across readers; a scan is the expensive part and the recommender holds one scan gate anyway.</summary>
     private readonly SemaphoreSlim _generate = new(1, 1);
 
+    /// <summary>Readers' own requests waiting for <see cref="_generate"/>; the scheduled run yields to them.</summary>
+    private int _interactiveWaiting;
+
     /// <summary>The reader's local Monday from their stored time zone, UTC without one.</summary>
     public async Task<WeeklyCalendarWeek> WeekOfAsync(int userId, CancellationToken ct = default)
     {
@@ -133,8 +136,12 @@ public class DiscoverWeeklyService(
     /// storing anything.
     /// </summary>
     /// <returns>The issue, and whether this call published it.</returns>
+    /// <param name="background">
+    /// The scheduled run. It waits while any reader's own request is waiting to generate, so a visit
+    /// on Monday morning is never stuck behind the whole instance's queue.
+    /// </param>
     public async Task<(WeeklyIssue Issue, bool Published)> EnsureCurrentAsync(
-        ICurrentUser user, CancellationToken ct = default)
+        ICurrentUser user, CancellationToken ct = default, bool background = false)
     {
         var week = await WeekOfAsync(user.UserId, ct);
         var gate = _perUser.GetOrAdd(user.UserId, _ => new SemaphoreSlim(1, 1));
@@ -142,19 +149,36 @@ public class DiscoverWeeklyService(
         try
         {
             var existing = await LoadAsync(user.UserId, week.Monday, ct);
-            if (existing is not null)
+            if (existing is not null
+                && (existing.Outcome != WeeklyIssueOutcome.InsufficientSignals
+                    || await SignalCountAsync(user, ct) <= existing.SignalCount))
             {
-                if (existing.Outcome != WeeklyIssueOutcome.InsufficientSignals
-                    || await SignalCountAsync(user, ct) <= existing.SignalCount)
-                {
-                    return (existing, false);
-                }
-
-                await DeleteAsync(existing.Id, ct);
+                return (existing, false);
             }
 
-            await _generate.WaitAsync(ct);
             WeeklyIssue built;
+            if (background)
+            {
+                while (Volatile.Read(ref _interactiveWaiting) > 0)
+                {
+                    await Task.Delay(250, ct);
+                }
+
+                await _generate.WaitAsync(ct);
+            }
+            else
+            {
+                Interlocked.Increment(ref _interactiveWaiting);
+                try
+                {
+                    await _generate.WaitAsync(ct);
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref _interactiveWaiting);
+                }
+            }
+
             try
             {
                 built = await GenerateAsync(user, week.Monday, ct);
@@ -164,7 +188,9 @@ public class DiscoverWeeklyService(
                 _generate.Release();
             }
 
-            return await PublishAsync(built, ct);
+            // An insufficient issue is replaced only now that its successor exists, so a failed
+            // generation leaves the reader with what they had.
+            return await PublishAsync(built, ct, replaces: existing?.Id);
         }
         finally
         {
@@ -181,18 +207,37 @@ public class DiscoverWeeklyService(
             .FirstOrDefaultAsync(i => i.UserId == userId && i.WeekStart == monday, ct);
     }
 
-    private async Task DeleteAsync(long issueId, CancellationToken ct)
-    {
-        using var scope = scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-        await db.WeeklyIssues.IgnoreQueryFilters().Where(i => i.Id == issueId).ExecuteDeleteAsync(ct);
-    }
-
     private async Task<int> SignalCountAsync(ICurrentUser user, CancellationToken ct)
     {
         using var scope = UserScope(user);
-        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-        return (await seedWeights.SnapshotAsync(db, user, ct)).Effective.EligibleIds.Count;
+        var sp = scope.ServiceProvider;
+        var db = sp.GetRequiredService<MakiDbContext>();
+        var eligible = (await seedWeights.SnapshotAsync(db, user, ct)).Effective.EligibleIds;
+        var defaults = RecommendationDefaultsSpec.Parse(
+            await sp.GetRequiredService<IUserSettings>().GetAsync(SettingKeys.RecommendationsDefaults, ct));
+        var saved = (defaults.Seeds ?? []).Select(s => (long)s.Id).Distinct().ToList();
+        return eligible.Count + (await CatalogueSeedsAsync(db, saved, ct)).Count;
+    }
+
+    /// <summary>
+    /// The saved seeds that are catalogue picks: on nobody's shelf. A saved seed that is a library
+    /// series only counts through the reader's eligible signals, so one they stopped using as a taste
+    /// signal, made private or lost folder access to never steers a week through the saved defaults.
+    /// </summary>
+    private static async Task<List<long>> CatalogueSeedsAsync(MakiDbContext db, IReadOnlyList<long> saved, CancellationToken ct)
+    {
+        if (saved.Count == 0)
+        {
+            return [];
+        }
+
+        var keys = saved.Where(id => id is > 0 and <= int.MaxValue).Select(id => (int)id).ToList();
+        var owned = (await db.Series.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => s.MangaBakaId != null && keys.Contains(s.MangaBakaId.Value))
+                .Select(s => (long)s.MangaBakaId!.Value)
+                .ToListAsync(ct))
+            .ToHashSet();
+        return saved.Where(id => !owned.Contains(id)).ToList();
     }
 
     /// <summary>A child scope that is this reader's, as a request would be.</summary>
@@ -211,41 +256,61 @@ public class DiscoverWeeklyService(
     /// A pick whose work turns out to be in an earlier issue (a merge that resolved two ids to one
     /// work since the exclusions were read) is dropped rather than failing the week.
     /// </summary>
-    internal async Task<(WeeklyIssue Issue, bool Published)> PublishAsync(WeeklyIssue issue, CancellationToken ct)
+    /// <param name="replaces">An issue of the same week this one supersedes, deleted in the same write.</param>
+    internal async Task<(WeeklyIssue Issue, bool Published)> PublishAsync(
+        WeeklyIssue issue, CancellationToken ct, long? replaces = null)
     {
-        using var scope = scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-        var taken = (await db.WeeklyPicks.IgnoreQueryFilters().AsNoTracking()
-                .Where(p => p.UserId == issue.UserId)
-                .Select(p => p.WorkId)
-                .ToListAsync(ct))
-            .ToHashSet();
-        issue.Picks = issue.Picks.Where(p => taken.Add(p.WorkId)).ToList();
-        for (var i = 0; i < issue.Picks.Count; i++)
+        for (var attempt = 1; ; attempt++)
         {
-            issue.Picks[i].Position = i;
-        }
-
-        if (issue.Picks.Count == 0 && issue.Outcome == WeeklyIssueOutcome.Published)
-        {
-            issue.Outcome = WeeklyIssueOutcome.NoMatches;
-        }
-
-        db.WeeklyIssues.Add(issue);
-        try
-        {
-            await db.SaveChangesAsync(ct);
-            return (issue, true);
-        }
-        catch (DbUpdateException)
-        {
-            var winner = await LoadAsync(issue.UserId, issue.WeekStart, ct);
-            if (winner is null)
+            using var scope = scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            var taken = (await db.WeeklyPicks.IgnoreQueryFilters().AsNoTracking()
+                    .Where(p => p.UserId == issue.UserId && (replaces == null || p.IssueId != replaces))
+                    .Select(p => p.WorkId)
+                    .ToListAsync(ct))
+                .ToHashSet();
+            issue.Picks = issue.Picks.Where(p => taken.Add(p.WorkId)).ToList();
+            for (var i = 0; i < issue.Picks.Count; i++)
             {
-                throw;
+                issue.Picks[i].Position = i;
             }
 
-            return (winner, false);
+            if (issue.Picks.Count == 0 && issue.Outcome == WeeklyIssueOutcome.Published)
+            {
+                issue.Outcome = WeeklyIssueOutcome.NoMatches;
+            }
+
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            try
+            {
+                if (replaces is long old)
+                {
+                    await db.WeeklyIssues.IgnoreQueryFilters().Where(i => i.Id == old).ExecuteDeleteAsync(ct);
+                }
+
+                db.WeeklyIssues.Add(issue);
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+                return (issue, true);
+            }
+            catch (DbUpdateException) when (attempt == 1)
+            {
+                await tx.RollbackAsync(ct);
+                var winner = await LoadAsync(issue.UserId, issue.WeekStart, ct);
+                if (winner is not null && winner.Id != replaces)
+                {
+                    return (winner, false);
+                }
+
+                // No other issue for the week: a work another writer took in the meantime. Read the
+                // taken works again and drop it.
+                issue.Id = 0;
+                foreach (var pick in issue.Picks)
+                {
+                    pick.Id = 0;
+                    pick.IssueId = 0;
+                }
+            }
         }
     }
 
@@ -273,13 +338,20 @@ public class DiscoverWeeklyService(
         var hidden = sp.GetRequiredService<HiddenContentService>();
 
         var snapshot = await seedWeights.SnapshotAsync(db, user, ct);
-        issue.SignalCount = snapshot.Effective.EligibleIds.Count;
         var defaults = RecommendationDefaultsSpec.Parse(await settings.GetAsync(SettingKeys.RecommendationsDefaults, ct));
         var savedSeeds = (defaults.Seeds ?? []).Select(s => (long)s.Id).Distinct().ToList();
 
         // The reader's eligible titles, private reading and ignored seeds already out.
         var library = await sideInterests.ReadSeedsAsync(user, ct);
-        if (library.Count == 0 && savedSeeds.Count == 0 || issue.SignalCount == 0 && savedSeeds.Count == 0)
+        var librarySeeds = library.Select(s => s.Id).ToHashSet();
+        var catalogueSeeds = await CatalogueSeedsAsync(db, savedSeeds, ct);
+        // Signals that are not series on any shelf (a thumbs up, a watched anime) steer a week too.
+        var otherSignals = await CatalogueSeedsAsync(
+            db, snapshot.Effective.EligibleIds.Where(id => !librarySeeds.Contains(id)).ToList(), ct);
+        // The saved seeds the week may steer by: eligible library titles and catalogue picks.
+        var usableSaved = savedSeeds.Where(id => librarySeeds.Contains(id) || catalogueSeeds.Contains(id)).ToList();
+        issue.SignalCount = snapshot.Effective.EligibleIds.Count + catalogueSeeds.Count;
+        if (library.Count == 0 && otherSignals.Count == 0 && usableSaved.Count == 0)
         {
             issue.Outcome = WeeklyIssueOutcome.InsufficientSignals;
             return issue;
@@ -288,26 +360,32 @@ public class DiscoverWeeklyService(
         var index = await vectorIndex.GetAsync(ct);
         var storyTags = index is null ? null : sideInterests.StoryTagNamesFor(index);
         var weights = snapshot.Effective.Weights;
-        var focusSeeds = library
-            .Select(s => new WeeklyFocusSeed(s.Id, weights.GetValueOrDefault(s.Id, 1.0),
-                index is not null && storyTags is not null && index.TryGetRow(s.Id, out var row)
+        var focusSeeds = library.Select(s => s.Id).Concat(otherSignals)
+            .Select(id => new WeeklyFocusSeed(id, weights.GetValueOrDefault(id, 1.0),
+                index is not null && storyTags is not null && index.TryGetRow(id, out var row)
                     ? SideInterestRailService.CoreStoryTags(index.TagsAt(row), storyTags)
                     : []))
             .ToList();
         if (savedSeeds.Count > 0)
         {
-            // Saved seeds restrict Recommended; the weekly focus stays inside them too.
-            var allowed = savedSeeds.ToHashSet();
+            // Saved seeds restrict Recommended; the weekly focus stays inside the usable ones too.
+            var allowed = usableSaved.ToHashSet();
             var within = focusSeeds.Where(s => allowed.Contains(s.Id)).ToList();
-            focusSeeds = within.Count > 0 ? within : savedSeeds.Select(id => new WeeklyFocusSeed(id, 1.0, [])).ToList();
+            focusSeeds = within.Count > 0 ? within : catalogueSeeds.Select(id => new WeeklyFocusSeed(id, 1.0, [])).ToList();
         }
 
-        var filters = await hidden.ApplyAsync(FiltersOf(defaults, user.MaxContentRating), ct);
-        var shelfRequest = new RecommendationRequest(
-            SeedIds: savedSeeds.Count > 0 ? savedSeeds : null, Filters: filters,
+        var filters = await hidden.ScopeAsync(FiltersOf(defaults, user.MaxContentRating), user.MaxContentRating, ct);
+        RecommendationRequest ShelfRequest(IReadOnlyList<long> seeds) => new(
+            SeedIds: seeds.Count > 0 ? seeds : null, Filters: filters,
             Obscurity: defaults.Obscurity, Diversity: defaults.Diversity);
-        var shelf = await recommendations.RankAsync(
-            shelfRequest, user, ct, PoolOrigin.Interactive, skipRelated: false, poolSizeOverride: null);
+        // What Recommended shows the reader, whose first page a week never repeats...
+        var visibleShelf = await recommendations.RankAsync(
+            ShelfRequest(savedSeeds), user, ct, PoolOrigin.Weekly, skipRelated: false, poolSizeOverride: null);
+        // ...and, when some saved seeds are not usable, the same ranking without them for the picks.
+        var shelf = usableSaved.Count == savedSeeds.Count
+            ? visibleShelf
+            : await recommendations.RankAsync(
+                ShelfRequest(usableSaved), user, ct, PoolOrigin.Weekly, skipRelated: false, poolSizeOverride: null);
         if (shelf is null)
         {
             issue.Outcome = WeeklyIssueOutcome.InsufficientSignals;
@@ -334,13 +412,24 @@ public class DiscoverWeeklyService(
             await recommendations.RankAsync(
                 new RecommendationRequest(SeedIds: focus.Seeds, Filters: filters,
                     Obscurity: defaults.Obscurity, Diversity: defaults.Diversity),
-                user, ct, PoolOrigin.Rail, skipRelated: true, poolSizeOverride: depth);
+                user, ct, PoolOrigin.Weekly, skipRelated: true, poolSizeOverride: depth);
 
         var first = await RankFocusAsync(plan[0], DiscoverWeeklySelector.Depth);
-        var prior = priorPicks.Select(p => (p.WorkId, p.CatalogueId)).ToList();
+        // Earlier picks as the works they are now: an id merged into another since its week
+        // resolves to the survivor, which must not come back either.
+        var priorIds = priorPicks.SelectMany(p => new[] { p.WorkId, p.CatalogueId }).Distinct().ToList();
+        var priorCanonical = priorIds.Count == 0
+            ? new Dictionary<long, long>()
+            : (await store.GetShortlistRowsAsync(priorIds, null, ct))
+                .Where(r => r.Value.CanonicalId > 0)
+                .ToDictionary(r => r.Key, r => r.Value.CanonicalId);
+        var prior = priorPicks.Select(p => (p.WorkId, p.CatalogueId))
+            .Concat(priorCanonical.Values.Select(id => (WorkId: id, CatalogueId: id)))
+            .ToList();
         var excluded = await ExclusionsAsync(db, user, shelf, first is null ? [] : [first], prior, ct);
         var restFrom = monday.AddDays(-7 * FranchiseRestWeeks);
         var recentIds = priorPicks.Where(p => p.WeekStart >= restFrom).SelectMany(p => new[] { p.WorkId, p.CatalogueId })
+            .SelectMany(id => priorCanonical.TryGetValue(id, out var now) ? new[] { id, now } : [id])
             .Distinct().ToList();
         var restingFranchises = recentIds.Count == 0
             ? new HashSet<int>()
@@ -375,7 +464,8 @@ public class DiscoverWeeklyService(
         }
 
         WeeklySelectorInput InputFor(WeeklyFocus focus, RankedCandidates? ranked) => new(
-            shelf.Picks, relatedFranchises, ranked?.Picks ?? [], focus.Seeds, focus.Term, excluded, restingFranchises);
+            shelf.Picks, relatedFranchises, ranked?.Picks ?? [], focus.Seeds, focus.Term, excluded, restingFranchises,
+            ReferenceEquals(shelf, visibleShelf) ? null : visibleShelf?.Picks);
 
         var chosen = DiscoverWeeklySelector.Select(InputFor(plan[0], first), TooClose);
         var usedFocus = plan[0];
@@ -401,7 +491,7 @@ public class DiscoverWeeklyService(
 
         // The canonical work behind each id, so a later merge cannot bring the same work back.
         var canonical = await store.GetShortlistRowsAsync(chosen.Select(c => c.Pick.SeriesId).ToList(), null, ct);
-        var priorWorks = priorPicks.Select(p => p.WorkId).ToHashSet();
+        var priorWorks = prior.Select(p => p.WorkId).ToHashSet();
         foreach (var pick in chosen)
         {
             var work = canonical.TryGetValue(pick.Pick.SeriesId, out var row) && row.CanonicalId > 0
@@ -476,7 +566,7 @@ public class DiscoverWeeklyService(
                 prior.SelectMany(p => new[] { p.WorkId, p.CatalogueId }).Distinct().ToList(), candidates, ct));
         }
 
-        var now = DateTime.UtcNow;
+        var now = time.GetUtcNow().UtcDateTime;
         excluded.UnionWith(await db.RecommendationFeedback.AsNoTracking()
             .Where(x => x.UserId == user.UserId &&
                 (x.Sentiment != RecommendationSentiment.None ||
@@ -739,17 +829,26 @@ public class DiscoverWeeklyService(
 
         var db = sp.GetRequiredService<MakiDbContext>();
         var keys = ids.Where(id => id is > 0 and <= int.MaxValue).Select(id => (int)id).ToList();
+        var allowed = ContentRating.Allowed(user.MaxContentRating);
         var library = await db.Series.AsNoTracking()
             .Active()
-            .Where(s => s.MangaBakaId != null && keys.Contains(s.MangaBakaId.Value) && s.Incognito != IncognitoMode.Full)
+            .Where(s => s.MangaBakaId != null && keys.Contains(s.MangaBakaId.Value) && s.Incognito != IncognitoMode.Full
+                && allowed.Contains(s.ContentRating ?? ContentRating.Safe))
             .Select(s => new { Id = s.MangaBakaId!.Value, s.Title })
             .ToListAsync(ct);
+        // The same never-show list and hides apply to the reader's own titles as to catalogue ones.
+        var suppressed = await RecommendationFeedbackService.SuppressedAsync(db, user.UserId, ct);
+        var libraryHidden = await sp.GetRequiredService<HiddenContentService>()
+            .PredicateAsync(library.Select(r => (long)r.Id), ct);
         foreach (var row in library)
         {
-            titles.TryAdd(row.Id, row.Title);
+            if (!suppressed.Contains(row.Id) && libraryHidden?.Invoke(row.Id) != true)
+            {
+                titles.TryAdd(row.Id, row.Title);
+            }
         }
 
-        var rest = ids.Where(id => !titles.ContainsKey(id)).ToList();
+        var rest = ids.Where(id => !titles.ContainsKey(id) && !suppressed.Contains(id)).ToList();
         // A seed the reader owns but cannot see right now (folder access, privacy) must not be named
         // through the catalogue either.
         var ownedElsewhere = (await db.Series.IgnoreQueryFilters().AsNoTracking()
@@ -837,10 +936,22 @@ public class DiscoverWeeklyService(
         }
 
         var week = Format(issue.WeekStart);
-        await inbox.RaiseOrThrowAsync(InboxEventType.DiscoverWeekly, new InboxMessage(
-            "inbox.discoverWeekly",
-            new Dictionary<string, object?> { ["count"] = issue.Picks.Count },
-            Url: $"/discover?week={week}"), InboxAudience.User(issue.UserId), ct);
+        try
+        {
+            await inbox.RaiseOrThrowAsync(InboxEventType.DiscoverWeekly, new InboxMessage(
+                "inbox.discoverWeekly",
+                new Dictionary<string, object?> { ["count"] = issue.Picks.Count },
+                Url: $"/discover?week={week}"), InboxAudience.User(issue.UserId), ct);
+        }
+        catch
+        {
+            // Released, so the next due check tries again rather than the week going unannounced.
+            using var scope = scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            await db.WeeklyIssues.IgnoreQueryFilters().Where(i => i.Id == issue.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(i => i.NotifiedAtUtc, (DateTime?)null), CancellationToken.None);
+            throw;
+        }
     }
 
     /// <summary>Deletes sightings past <see cref="DiscoverySighting.RetentionDays"/>.</summary>

@@ -87,10 +87,11 @@ function useSelectedIssue(enabled: boolean) {
   const [week, setWeek] = useWeeklySelection()
   const query = useDiscoverWeekly(week, enabled)
   const data = query.data
+  const failed = query.isError
   useEffect(() => {
-    // A remembered week that is now the current one, in the future, or missing reads as this week.
-    if (week && data && (data.isCurrent || data.state === 'Missing')) setWeek(null)
-  }, [week, data, setWeek])
+    // A remembered week that is now the current one, in the future, missing or unreadable reads as this week.
+    if (week && (failed || (data && (data.isCurrent || data.state === 'Missing')))) setWeek(null)
+  }, [week, data, failed, setWeek])
   return { ...query, week, setWeek }
 }
 
@@ -589,8 +590,9 @@ function useWeekFromUrl(setWeek: (week: string | null) => void) {
   const [params, setParams] = useSearchParams()
   const linked = params.get('week')
   useEffect(() => {
-    if (!linked || !/^\d{4}-\d{2}-\d{2}$/.test(linked)) return
-    setWeek(linked)
+    if (!linked) return
+    // Only a Monday names a week; anything else is dropped from the address and ignored.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(linked) && parseDay(linked).getDay() === 1) setWeek(linked)
     const next = new URLSearchParams(params)
     next.delete('week')
     setParams(next, { replace: true })

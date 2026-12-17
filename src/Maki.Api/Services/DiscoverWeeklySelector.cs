@@ -38,6 +38,10 @@ public sealed record WeeklySelection(
 /// <param name="FocusTerm">The interest the group came from, or null for the reader's favourites.</param>
 /// <param name="Excluded">Works never to offer: earlier weekly picks and their editions, owned, shortlisted, known, recently seen.</param>
 /// <param name="ExcludedFranchises">Franchises picked in the last 52 weeks.</param>
+/// <param name="VisibleShelf">
+/// The ranking the reader's Recommended tab actually shows, when <paramref name="Shelf"/> differs from
+/// it (saved seeds the weekly selection may not use). Its first page and top 200 are what is avoided.
+/// </param>
 public sealed record WeeklySelectorInput(
     IReadOnlyList<RankedRecommendationPick> Shelf,
     IReadOnlyList<(long Id, int? Franchise)> ShelfRelated,
@@ -45,7 +49,8 @@ public sealed record WeeklySelectorInput(
     IReadOnlyList<long> FocusSeeds,
     string? FocusTerm,
     IReadOnlySet<long> Excluded,
-    IReadOnlySet<int> ExcludedFranchises);
+    IReadOnlySet<int> ExcludedFranchises,
+    IReadOnlyList<RankedRecommendationPick>? VisibleShelf = null);
 
 /// <summary>
 /// Chooses a week's picks from two rankings of the same engine: the whole shelf and a focused group
@@ -91,8 +96,9 @@ public static class DiscoverWeeklySelector
         IReadOnlyList<WeeklySelection>? chosen = null)
     {
         var picks = new List<WeeklySelection>(chosen ?? []);
-        var firstPage = input.Shelf.Take(FirstPage).ToList();
-        var reference = input.Shelf.Take(ReferenceSize).Select(p => p.SeriesId).ToHashSet();
+        var visible = input.VisibleShelf ?? input.Shelf;
+        var firstPage = visible.Take(FirstPage).ToList();
+        var reference = visible.Take(ReferenceSize).Select(p => p.SeriesId).ToHashSet();
         var blocked = new HashSet<long>(input.Excluded);
         blocked.UnionWith(firstPage.Select(p => p.SeriesId));
         blocked.UnionWith(input.ShelfRelated.Select(r => r.Id));
@@ -108,7 +114,10 @@ public static class DiscoverWeeklySelector
                 && !tooClose(p.Pick.SeriesId, c.SeriesId));
 
         var focus = input.Focus.Take(depth).ToList();
-        var below = input.Shelf.Skip(FirstPage).Take(Math.Max(depth, ReferenceSize) - FirstPage).ToList();
+        // Below the first page the reader sees: the shelf ranking with that page taken out.
+        var below = input.Shelf.Take(Math.Max(depth, ReferenceSize))
+            .Where(p => !blocked.Contains(p.SeriesId))
+            .ToList();
 
         WeeklySelection? FromFocus(bool outsideOnly, bool needEvidence)
         {

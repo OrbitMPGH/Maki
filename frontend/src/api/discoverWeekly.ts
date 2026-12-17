@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from './client'
+import { api, currentSession } from './client'
 import type { RecommendationItem } from './hooks'
 
 /** Why a pick was chosen. The client words it; the server only says which kind and what it can name. */
@@ -54,8 +54,8 @@ interface WeeklyHistoryPage {
 /** One key for both placements, so Home and Discover always show the same week the same way. */
 export const discoverWeeklyKey = (week: string | null) => ['discover-weekly', week ?? 'current'] as const
 
-/** The longest a timer is trusted for; past it the query refetches on its own focus and reconnect anyway. */
-const MAX_TIMER_MS = 24 * 60 * 60 * 1000
+/** How often an open page checks whether the next week has started. */
+const CHECK_MS = 60 * 1000
 
 /**
  * A week of Discover Weekly. `week` null is the current one. Refetches when the window regains
@@ -74,13 +74,19 @@ export function useDiscoverWeekly(week: string | null, enabled = true) {
   const next = query.data?.isCurrent ? query.data.nextRefreshUtc : null
   useEffect(() => {
     if (!next) return
-    const wait = Date.parse(next) - Date.now()
-    if (!Number.isFinite(wait) || wait > MAX_TIMER_MS) return
-    const timer = window.setTimeout(
-      () => void client.invalidateQueries({ queryKey: ['discover-weekly'] }),
-      Math.max(1000, wait + 1000),
-    )
-    return () => window.clearTimeout(timer)
+    const due = Date.parse(next)
+    if (!Number.isFinite(due)) return
+    // A long timeout drifts or never fires across sleep, so the deadline is checked every minute
+    // and whenever the tab comes back, and the week is fetched again once it has passed.
+    const check = () => {
+      if (Date.now() >= due) void client.invalidateQueries({ queryKey: ['discover-weekly'] })
+    }
+    const timer = window.setInterval(check, CHECK_MS)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', check)
+    }
   }, [client, next])
   return query
 }
@@ -111,10 +117,22 @@ const FLUSH_MS = 5000
 const pending = new Set<number>()
 const sent = new Set<number>()
 let flushTimer: number | undefined
+/** The sign-in the queued ids were seen under. Another account on this tab starts from nothing. */
+let queuedSession = currentSession()
+
+/** Forgets everything seen under an earlier sign-in, so it is never sent as somebody else's. */
+function sameSession(): boolean {
+  const session = currentSession()
+  if (session === queuedSession) return true
+  queuedSession = session
+  pending.clear()
+  sent.clear()
+  return false
+}
 
 function flush() {
   flushTimer = undefined
-  if (pending.size === 0) return
+  if (!sameSession() || pending.size === 0) return
   const ids = [...pending].slice(0, BATCH_MAX)
   for (const id of ids) {
     pending.delete(id)
@@ -127,6 +145,7 @@ function flush() {
 }
 
 function queue(id: number) {
+  sameSession()
   if (!Number.isSafeInteger(id) || id <= 0 || sent.has(id)) return
   pending.add(id)
   flushTimer ??= window.setTimeout(flush, FLUSH_MS)
@@ -134,7 +153,13 @@ function queue(id: number) {
 
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') flush()
+    if (document.visibilityState !== 'hidden') return
+    // A card on screen when the tab went away was not seen for its second.
+    for (const w of watched.values()) {
+      if (w.timer !== undefined) window.clearTimeout(w.timer)
+      w.timer = undefined
+    }
+    flush()
   })
 }
 
@@ -155,6 +180,8 @@ function sharedObserver(): IntersectionObserver {
         if (!w) continue
         if (entry.intersectionRatio >= SEEN_RATIO && document.visibilityState === 'visible') {
           w.timer ??= window.setTimeout(() => {
+            w.timer = undefined
+            if (document.visibilityState !== 'visible') return
             queue(w.id)
             unwatch(entry.target)
           }, SEEN_MS)

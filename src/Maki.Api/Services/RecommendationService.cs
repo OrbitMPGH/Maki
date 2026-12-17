@@ -333,7 +333,8 @@ public class RecommendationService(
         var knownKey = knownExcluded.Count == 0
             ? string.Empty
             : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join(",", knownExcluded.Order()))))[..16];
-        var lanes = request.SeedIds is not { Count: > 0 } && origin == PoolOrigin.Interactive;
+        // Weekly's whole-shelf ranking must be the very pool Recommended shows, so it takes the lanes too.
+        var lanes = request.SeedIds is not { Count: > 0 } && origin is PoolOrigin.Interactive or PoolOrigin.Weekly;
         var effectivePoolSize = poolSizeOverride is int overrideSize
             ? Math.Clamp(overrideSize, PageSize, PoolSize)
             : PoolSize;
