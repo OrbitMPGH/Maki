@@ -1,3 +1,4 @@
+import { pruneSelection } from '../lib/pruneSelection'
 import { SearchInput } from '../components/ui/SearchInput'
 import { errorText } from '../api/errorText'
 import { type FormEvent, Fragment, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -2056,27 +2057,19 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const moreActions = bulkActions.slice(4)
   const bulkDisabled = (key: string) => selected.size === 0 || (busy !== null && busy !== key)
 
-  // A series that drops out of `visible` (filter change, bulk tag removal, ...) must drop out of
-  // `selected` too, or a later bulk action (Delete, optionally with files) still hits it even
-  // though it's no longer shown as selected.
-  useEffect(() => {
-    const visibleIds = new Set(visible.map((s) => s.id))
-    setSelected((prev) => {
-      if (prev.size === 0) return prev
-      let changed = false
-      const next = new Set<number>()
-      for (const id of prev) {
-        if (visibleIds.has(id)) next.add(id)
-        else changed = true
-      }
-      return changed ? next : prev
-    })
-  }, [visible])
-
   // Against the *filtered* set, not the whole library: "select all" under an active filter that
   // silently grabbed hidden series would make every bulk action a foot-gun. Series in a collapsed
   // group are hidden too.
   const selectable = groups == null ? visible : displayOrder
+
+  // A series that drops out of view (filter change, bulk tag removal, a collapsed group, ...) must
+  // drop out of `selected` too, or a later bulk action (Delete, optionally with files) still hits it
+  // even though it's no longer shown as selected.
+  useEffect(() => {
+    const shownIds = new Set(selectable.map((s) => s.id))
+    setSelected((prev) => pruneSelection(prev, shownIds))
+  }, [selectable])
+
   const allSelected = selectable.length > 0 && selectable.every((s) => selected.has(s.id))
   const selectedCount = selected.size
 

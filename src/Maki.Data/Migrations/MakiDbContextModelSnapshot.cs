@@ -15,7 +15,7 @@ namespace Maki.Data.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.9");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("Maki.Core.Entities.AnimeResumeRailDismissal", b =>
                 {
@@ -2826,6 +2826,9 @@ namespace Maki.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Error")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RemoteId")
                         .HasColumnType("TEXT");
 
                     b.Property<int>("SeriesId")

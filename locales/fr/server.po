@@ -1156,6 +1156,11 @@ msgstr "Le dossier n'existe plus"
 msgid "error.libraryImport.folderOwnedByOtherSeries"
 msgstr "Ce dossier appartient déjà à une autre série de la bibliothèque"
 
+#. English: This folder belongs to another library folder
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.folderInOtherRoot"
+msgstr ""
+
 #. English: This folder is a library root folder or contains one, so Maki won't import from it
 #: src/Maki.Api/Services/ManualImportService.cs
 #: src/Maki.Api/Controllers/DropFolderController.cs
@@ -1193,6 +1198,11 @@ msgstr "Nom de dossier non valide"
 #, fuzzy
 msgid "error.libraryImport.mergeLeftFiles"
 msgstr "{count} fichiers sont restés dans « {folder} » parce que le dossier de la série contient déjà des fichiers portant les mêmes noms"
+
+#. English: {count, plural, one {# file stayed in "{folder}" because it was in use} other {# files stayed in "{folder}" because they were in use}}
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.mergeLockedFiles"
+msgstr ""
 
 #. English: Metadata lookup failed
 #: src/Maki.Api/Services/LibraryImportService.cs
@@ -1341,6 +1351,11 @@ msgstr "Des sources sont encore recherchées pour cette série. Réessayez dans 
 #, fuzzy
 msgid "error.libraryImport.undoNeedsDeleteSeries"
 msgstr "Annuler cet import supprime une série. Cela nécessite l'autorisation Supprimer des séries, sauf si vous avez lancé l'import vous-même."
+
+#. English: Undoing this import puts the series back in the archive. That needs the Archive series permission.
+#: src/Maki.Api/Services/LibraryImportUndoService.cs
+msgid "error.libraryImport.undoNeedsArchiveSeries"
+msgstr ""
 
 #. English: The series was removed from the library since the import, so there is nothing to undo
 #: src/Maki.Api/Services/LibraryImportUndoService.cs
@@ -2179,6 +2194,11 @@ msgstr "Cette demande a été approuvée plus tôt et cette série a depuis ét�
 #, fuzzy
 msgid "error.requests.chapterRangeInvalid"
 msgstr "Le dernier chapitre ne peut pas être inférieur au premier"
+
+#. English: A note can be at most {max} characters
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.noteTooLong"
+msgstr ""
 
 #. English: This series is above your content rating limit
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
@@ -3440,6 +3460,11 @@ msgstr "Le modèle est occupé par une page en ce moment. Réessayez dans un ins
 #, fuzzy
 msgid "error.upscaling.unknownModel"
 msgstr "Maki ne connaît pas ce modèle."
+
+#. English: Tick at least one model.
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.noModel"
+msgstr ""
 
 #. English: You cannot delete your own account
 #: src/Maki.Api/Controllers/UsersController.cs
@@ -4905,6 +4930,18 @@ msgstr "La conversion des pages a laissé un fichier modifié"
 #, fuzzy
 msgid "inbox.conversion.restoreFailedGone.body"
 msgstr "{series} : {file} n'a pas pu être remplacé par sa copie convertie ni remis en place, et l'original n'est plus dans la corbeille"
+
+#. English: Page conversion skipped a file
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.title"
+msgstr ""
+
+#. Admins only. {file} is a path inside the root folder, shown as it is. Maki stopped twice while converting
+#. this file, most likely because a page needed more memory than the server has. The file is left as it was.
+#. English: {series}: {file} was left as it was because Maki stopped twice while converting it
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.body"
+msgstr ""
 
 #. English: Chapters upgraded
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
@@ -7352,6 +7389,11 @@ msgstr "La suppression a été interrompue avant le retrait du fichier ; les lie
 #, fuzzy
 msgid "health.operation.error.applyInterrupted"
 msgstr "L'opération interrompue a été annulée ; relancez l'analyse avant de réessayer"
+
+#. English: Interrupted operation could not be recovered because its files or records changed; check the folder before retrying
+#: src/Maki.Api/Services/HealthOperationService.cs
+msgid "health.operation.error.recoveryFailed"
+msgstr ""
 
 #. English: A replacement download failed. Request a new repair after reviewing Activity.
 #: src/Maki.Api/Services/HealthWorker.cs

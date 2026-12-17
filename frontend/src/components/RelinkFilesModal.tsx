@@ -245,7 +245,7 @@ export function RelinkFilesModal({
         onSuccess: (r) => {
           const moved = plural(r.moved, { one: '# chapter relinked', other: '# chapters relinked' })
           const freed = formatBytes(r.freedBytes)
-          const deleted = plural(r.deleted, { one: '# file deleted', other: '# files deleted' })
+          const deleted = plural(r.deleted, { one: '# file moved to the recycle bin', other: '# files moved to the recycle bin' })
           notifications.show({
             message: r.deleted > 0 ? `${moved}, ${deleted} (${freed})` : moved,
             color: r.failed > 0 ? 'var(--warn)' : 'var(--ok)',
@@ -261,8 +261,8 @@ export function RelinkFilesModal({
           if (r.failed > 0) {
             notifications.show({
               message: plural(r.failed, {
-                one: '# file could not be deleted (locked or permission denied)',
-                other: '# files could not be deleted (locked or permission denied)',
+                one: '# file stays on disk: the recycle bin could not take it',
+                other: '# files stay on disk: the recycle bin could not take them',
               }),
               color: 'var(--warn)',
             })
@@ -486,10 +486,7 @@ export function RelinkFilesModal({
                       aria-describedby={canDelete ? undefined : deleteHintId}
                       label={
                         <>
-                          <Trans>Delete them, free {emptiedSize}</Trans>{' '}
-                          <Text span size="xs" c="var(--ink-3)">
-                            <Trans>(cannot be undone)</Trans>
-                          </Text>
+                          <Trans>Move them to the recycle bin ({emptiedSize})</Trans>
                         </>
                       }
                     />
@@ -519,11 +516,11 @@ export function RelinkFilesModal({
             {!plan ? (
               <Trans>Relink</Trans>
             ) : total === 0 && deleting ? (
-              <Plural value={emptied} one="Delete # file" other="Delete # files" />
+              <Plural value={emptied} one="Remove # file" other="Remove # files" />
             ) : total === 0 ? (
               <Trans>Nothing to relink</Trans>
             ) : deleting ? (
-              <Plural value={total} one="Relink # chapter and delete" other="Relink # chapters and delete" />
+              <Plural value={total} one="Relink # chapter and remove" other="Relink # chapters and remove" />
             ) : (
               <Plural value={total} one="Relink # chapter" other="Relink # chapters" />
             )}
@@ -534,12 +531,12 @@ export function RelinkFilesModal({
       <ConfirmDialog
         opened={confirming}
         onClose={() => setAskDelete(false)}
-        title={<Plural value={emptied} one="Delete # file from disk?" other="Delete # files from disk?" />}
+        title={<Plural value={emptied} one="Move # file to the recycle bin?" other="Move # files to the recycle bin?" />}
         confirmLabel={
           total > 0 ? (
-            <Plural value={emptied} one="Relink and delete # file" other="Relink and delete # files" />
+            <Plural value={emptied} one="Relink and remove # file" other="Relink and remove # files" />
           ) : (
-            <Plural value={emptied} one="Delete # file" other="Delete # files" />
+            <Plural value={emptied} one="Remove # file" other="Remove # files" />
           )
         }
         loading={apply.isPending}
@@ -556,8 +553,8 @@ export function RelinkFilesModal({
           <Text size="sm">
             <Plural
               value={emptied}
-              one={`No chapter will read from it, and deleting it frees ${emptiedSize}. This can't be undone.`}
-              other={`No chapter will read from them, and deleting them frees ${emptiedSize}. This can't be undone.`}
+              one={`No chapter will read from it. It goes to the recycle bin (${emptiedSize}) and can be restored from Settings until the bin empties.`}
+              other={`No chapter will read from them. They go to the recycle bin (${emptiedSize}) and can be restored from Settings until the bin empties.`}
             />
           </Text>
         </Stack>

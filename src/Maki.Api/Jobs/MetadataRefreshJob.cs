@@ -144,7 +144,9 @@ public class MetadataRefreshJob(
             series = await db.Series.Where(s => ids.Contains(s.Id)).ToListAsync(ct);
             foreach (var row in series)
             {
+                var (mangaBakaId, key) = (row.MangaBakaId, SeriesIdentity.For(row));
                 await metadataRefresh.ApplyAsync(row, found[row.Id], includeCover: false, SeriesMetadataField.None, ct);
+                await SeriesIdentityService.SettleRefreshAsync(db, row, mangaBakaId, key, ct);
             }
 
             await db.SaveChangesAsync(ct);
@@ -184,9 +186,16 @@ public class MetadataRefreshJob(
             return false;
         }
 
+        var (mangaBakaId, key) = (series.MangaBakaId, SeriesIdentity.For(series));
         await metadataRefresh.ApplyAsync(series, metadata, includeCover: false, SeriesMetadataField.None, ct);
 
-        await db.SaveChangesAsync(ct);
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            await SeriesIdentityService.SettleRefreshAsync(db, series, mangaBakaId, key, ct);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+
         await metadataRefresh.PublishChangesAsync(ct);
         return true;
     }

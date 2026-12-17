@@ -1599,6 +1599,47 @@ public sealed class OnnxPageUpscalerJxlStreamTests : OnnxPageUpscalerTestBase
     }
 
     [Fact]
+    public async Task An_unloading_model_does_not_hold_the_upscaler_while_it_disposes()
+    {
+        // A GPU model's dispose stops its worker child, which can take seconds. The lock every acquire
+        // and diagnostics read takes must not be held through it.
+        using var upscaler = NewUpscaler();
+        using var disposing = new ManualResetEventSlim(false);
+        using var finishDispose = new ManualResetEventSlim(false);
+        upscaler.LoadEngine = (info, c, path) =>
+            new SlowDisposeTileModel(OnnxTileModel.Load(path, info.InputName, c.IntraOpThreads), disposing, finishDispose);
+        await upscaler.UpscaleAsync(Pattern(20, 20).EncodePng(compression: 1), "span-s", CancellationToken.None);
+
+        var unload = Task.Run(() => upscaler.ReleaseIfIdle(TimeSpan.Zero));
+        Assert.True(await Task.Run(() => disposing.Wait(TimeSpan.FromSeconds(10))));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var read = Task.Run(() => (upscaler.IsLoaded(UpscaleModelId.SpanS), upscaler.Diagnostics()));
+        var first = await Task.WhenAny(read, Task.Delay(TimeSpan.FromSeconds(2)));
+        var waited = watch.ElapsedMilliseconds;
+        finishDispose.Set();
+
+        Assert.True(first == read, $"waited {waited} ms behind the dispose");
+        Assert.False((await read).Item1);
+        Assert.Equal(1, await unload);
+    }
+
+    private sealed class SlowDisposeTileModel(TileModel inner, ManualResetEventSlim disposing, ManualResetEventSlim finish) : TileModel
+    {
+        public override UpscaleEngineKind Kind => inner.Kind;
+        public override int ContextCrop => inner.ContextCrop;
+        public override bool HalfInput => inner.HalfInput;
+        public override bool HalfOutput => inner.HalfOutput;
+        public override TilePage Prepare(int contextWidth, int contextHeight, int modelScale, int workers) =>
+            inner.Prepare(contextWidth, contextHeight, modelScale, workers);
+        public override void Dispose()
+        {
+            disposing.Set();
+            finish.Wait(TimeSpan.FromSeconds(10));
+            inner.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task Narrow_background_upscale_acquires_and_disposes_background_memory_lease()
     {
         using var upscaler = NewUpscaler();

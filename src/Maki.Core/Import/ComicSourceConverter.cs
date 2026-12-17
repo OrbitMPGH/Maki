@@ -266,6 +266,9 @@ public static class ComicSourceConverter
     private static void CopyImages(string archivePath, ZipArchive target, string? slice = null, CancellationToken ct = default)
     {
         using var source = ArchiveFactory.OpenArchive(archivePath);
+        // Bounded as page conversion bounds the same untrusted input: a few MB of crafted archive
+        // otherwise expanded into the series folder until the library volume was full.
+        long expanded = 0;
 
         // A solid archive shares one compression window across its entries, so reaching the tenth
         // means decompressing the nine before it. Picking entries out of one by hand is quadratic
@@ -285,7 +288,7 @@ public static class ComicSourceConverter
 
                 using var writingSolid = Entry(target, WithoutSlice(solidKey, slice));
                 using var readingSolid = reader.OpenEntryStream();
-                readingSolid.CopyTo(writingSolid);
+                CopyCapped(readingSolid, writingSolid, ArchiveHealthAnalyzer.MaxEntryBytes, ref expanded);
             }
 
             return;
@@ -299,7 +302,37 @@ public static class ComicSourceConverter
             ct.ThrowIfCancellationRequested();
             using var writing = Entry(target, WithoutSlice(entry.Key!, slice));
             using var reading = entry.OpenEntryStream();
-            reading.CopyTo(writing);
+            CopyCapped(reading, writing, ArchiveHealthAnalyzer.MaxEntryBytes, ref expanded);
+        }
+    }
+
+    /// <summary>
+    /// Copies one entry, throwing <see cref="InvalidDataException"/> (the comic then reads as unreadable)
+    /// once it passes <paramref name="entryCap"/> or the archive's running total passes
+    /// <see cref="ArchiveHealthAnalyzer.MaxExpandedBytes"/>.
+    /// </summary>
+    internal static void CopyCapped(Stream from, Stream to, long entryCap, ref long expanded)
+    {
+        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(81920);
+        try
+        {
+            long copied = 0;
+            int read;
+            while ((read = from.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                copied += read;
+                expanded += read;
+                if (copied > entryCap || expanded > ArchiveHealthAnalyzer.MaxExpandedBytes)
+                {
+                    throw new InvalidDataException("The archive expands past the import's size limit.");
+                }
+
+                to.Write(buffer, 0, read);
+            }
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
         }
     }
 
@@ -324,10 +357,17 @@ public static class ComicSourceConverter
             e => string.Equals(e.Key, entryName, StringComparison.Ordinal))
             ?? throw new FileNotFoundException($"'{entryName}' is no longer in {Path.GetFileName(archivePath)}");
 
-        using (var writing = File.Create(scratch))
-        using (var reading = entry.OpenEntryStream())
+        try
         {
-            reading.CopyTo(writing);
+            long expanded = 0;
+            using var writing = File.Create(scratch);
+            using var reading = entry.OpenEntryStream();
+            CopyCapped(reading, writing, ArchiveHealthAnalyzer.MaxExpandedBytes, ref expanded);
+        }
+        catch
+        {
+            File.Delete(scratch);
+            throw;
         }
 
         return scratch;

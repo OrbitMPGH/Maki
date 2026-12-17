@@ -227,6 +227,10 @@ public class KitsuTracker(
         {
             throw new TrackerException($"Kitsu {what} request failed: {e.Message}", e);
         }
+        catch (TaskCanceledException e) when (!ct.IsCancellationRequested)
+        {
+            throw new TrackerException($"Kitsu {what} timed out", e);
+        }
 
         using var _ = response;
         var responseBody = await response.Content.ReadAsStringAsync(ct);
@@ -331,6 +335,10 @@ public class KitsuTracker(
                 }
 
                 throw new TrackerException($"Kitsu request failed: {e.Message}", e);
+            }
+            catch (TaskCanceledException e) when (!ct.IsCancellationRequested)
+            {
+                throw new TrackerException("Kitsu request timed out", e);
             }
 
             try

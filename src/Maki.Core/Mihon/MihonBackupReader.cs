@@ -11,6 +11,14 @@ public static class MihonBackupReader
 
     public const int MaxMangaRecords = 100_000;
 
+    /// <summary>
+    /// Chapter caps, per manga and over the whole backup. Real backups stay far below them; without them
+    /// one crafted manga of tiny read chapters grew to gigabytes of read numbers within the byte cap.
+    /// </summary>
+    public const int MaxChaptersPerManga = 20_000;
+
+    public const int MaxChapterRecords = 2_000_000;
+
     private const int SyncMyAnimeList = 1;
     private const int SyncAniList = 2;
     private const int SyncKitsu = 3;
@@ -92,6 +100,7 @@ public static class MihonBackupReader
         var categoryNames = new Dictionary<long, string>();
         var mangaCount = 0;
         var categoryCount = 0;
+        var chaptersLeft = MaxChapterRecords;
 
         while (reader.Next(out var field, out var wire))
         {
@@ -108,7 +117,7 @@ public static class MihonBackupReader
                         throw new MihonBackupException(MihonBackupFailure.TooLarge, "The backup has too many manga.");
                     }
 
-                    if (ParseManga(reader.ReadMessage(), mangaCount) is { } manga)
+                    if (ParseManga(reader.ReadMessage(), mangaCount, ref chaptersLeft) is { } manga)
                     {
                         parsed.Add(manga);
                     }
@@ -171,7 +180,7 @@ public static class MihonBackupReader
         return (name, order);
     }
 
-    private static (MihonManga Manga, List<long> CategoryOrders)? ParseManga(ReadOnlySpan<byte> message, int index)
+    private static (MihonManga Manga, List<long> CategoryOrders)? ParseManga(ReadOnlySpan<byte> message, int index, ref int chaptersLeft)
     {
         var title = "";
         string? author = null;
@@ -194,7 +203,11 @@ public static class MihonBackupReader
                     author = Utf8(reader.ReadBytes());
                     break;
                 case 16 when wire == ProtoReader.LengthDelimited:
-                    chapterCount++;
+                    if (++chapterCount > MaxChaptersPerManga || --chaptersLeft < 0)
+                    {
+                        throw new MihonBackupException(MihonBackupFailure.TooLarge, "The backup has too many chapters.");
+                    }
+
                     ParseChapter(reader.ReadBytes(), ref readCount, readNumbers);
                     break;
                 case 17 when wire == ProtoReader.Varint:

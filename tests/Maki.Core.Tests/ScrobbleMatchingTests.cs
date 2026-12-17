@@ -133,6 +133,20 @@ public class ScrobbleMatchingTests
         Assert.Equal("2", best?.Id);
     }
 
+    // AniList and MAL list a light novel under the same title as the manga adapting it, often first
+    // (bug hunt L02-08).
+    [Fact]
+    public void BestCandidatePrefersTheMangaOverANovelOfTheSameTitle()
+    {
+        var candidates = new List<ScrobbleCandidate>
+        {
+            new("1", "Overlord", [], "u1", Novel: true),
+            new("2", "Overlord", [], "u2"),
+        };
+
+        Assert.Equal("2", ScrobbleMatching.BestCandidate("Overlord", null, candidates)?.Id);
+    }
+
     [Fact]
     public void BestCandidateMatchesOnAltTitles()
     {

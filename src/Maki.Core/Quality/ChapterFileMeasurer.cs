@@ -82,7 +82,20 @@ public static class ChapterFileMeasurer
             var bytes = buffer.AsSpan(0, length);
             if (IsAvif(bytes))
             {
-                if (fullPath is not null)
+                if (fullPath is null)
+                {
+                    // A page from an archive is cut at HeaderBytes, which the HEIF loader cannot read, but
+                    // the meta box (ftyp, meta, then mdat as libavif writes them) is near the start and
+                    // carries the image's extent. Without it a volume of AVIF pages measured no width,
+                    // and every unattended upgrade of one parked as unmeasurable.
+                    using var header = new MemoryStream(buffer, 0, length, writable: false);
+                    if (AvifGrid.Inspect(header) is { Width: > 0, Height: > 0 } extent)
+                    {
+                        _widths.Add(extent.Width);
+                        _heights.Add(extent.Height);
+                    }
+                }
+                else
                 {
                     try
                     {
@@ -98,8 +111,7 @@ public static class ChapterFileMeasurer
                     }
                 }
 
-                // The signature alone says what format the page is in, and a header cut short at
-                // HeaderBytes would not get through the HEIF loader anyway.
+                // The signature alone says what format the page is in.
                 _formats.Add("avif");
                 return;
             }

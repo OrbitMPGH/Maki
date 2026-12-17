@@ -199,6 +199,88 @@ public class DownloadQueuePriorityTests : IDisposable
         Assert.Equal(second, await _queue.ClaimNextAsync());
     }
 
+    /// <summary>Finishes one queue row just before the second queue read, as a download completing mid-request would.</summary>
+    private sealed class CompleteBeforeSecondRead(int itemId) : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        private int _reads;
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(
+            System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result,
+            CancellationToken ct = default)
+        {
+            if (command.CommandText.Contains("\"DownloadQueue\"", StringComparison.Ordinal) && ++_reads == 2)
+            {
+                using var finish = command.Connection!.CreateCommand();
+                finish.Transaction = command.Transaction;
+                finish.CommandText = "UPDATE \"DownloadQueue\" SET \"Status\" = $status WHERE \"Id\" = $id";
+                var status = finish.CreateParameter();
+                status.ParameterName = "$status";
+                status.Value = (int)QueueStatus.Completed;
+                finish.Parameters.Add(status);
+                var id = finish.CreateParameter();
+                id.ParameterName = "$id";
+                id.Value = itemId;
+                finish.Parameters.Add(id);
+                finish.ExecuteNonQuery();
+            }
+
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    private sealed class InterceptedScopes(TestDb db, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor interceptor)
+        : Microsoft.Extensions.DependencyInjection.IServiceScopeFactory
+    {
+        public Microsoft.Extensions.DependencyInjection.IServiceScope CreateScope() => new Scope(
+            new Maki.Data.MakiDbContext(new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<Maki.Data.MakiDbContext>(db.Options)
+                .AddInterceptors(interceptor).Options));
+
+        private sealed class Scope(Maki.Data.MakiDbContext context) : Microsoft.Extensions.DependencyInjection.IServiceScope, IServiceProvider
+        {
+            public IServiceProvider ServiceProvider => this;
+
+            public object? GetService(Type serviceType) => serviceType == typeof(Maki.Data.MakiDbContext) ? context : null;
+
+            public void Dispose() => context.Dispose();
+        }
+    }
+
+    // The reorder read the rows it was sent, then the whole active queue. A sent row that finished between the
+    // two was handed a place in the order, and looking up its old number threw.
+    [Fact]
+    public async Task A_shown_row_that_finishes_mid_reorder_is_left_out()
+    {
+        var first = SeedItem(QueuePriority.Normal, sortOrder: 0);
+        var finishing = SeedItem(QueuePriority.Normal, sortOrder: 1);
+        var last = SeedItem(QueuePriority.Normal, sortOrder: 2);
+        var queue = new DownloadQueueService(
+            new InterceptedScopes(_db, new CompleteBeforeSecondRead(finishing)), TimeProvider.System,
+            Sources.SingleChapterResolver(null, "a"), NullLogger<DownloadQueueService>.Instance);
+
+        await queue.ReorderAsync([last, finishing, first]);
+
+        Assert.Equal(QueueStatus.Completed, Row(finishing).Status);
+        Assert.True(Row(last).SortOrder < Row(first).SortOrder);
+    }
+
+    // Activity sends only the rows it shows (200). They were numbered from 0, so rows past the first page
+    // kept values that now overlapped them and the queue downloaded interleaved.
+    [Fact]
+    public async Task A_reorder_of_the_first_page_keeps_every_row_past_it_behind()
+    {
+        var high1 = SeedItem(QueuePriority.High, sortOrder: 50);
+        var high2 = SeedItem(QueuePriority.High, sortOrder: 51);
+        var normal1 = SeedItem(QueuePriority.Normal, sortOrder: 1);
+        var pastThePage = SeedItem(QueuePriority.Normal, sortOrder: 2);
+
+        await _queue.ReorderAsync([high2, high1, normal1], movedId: high2);
+
+        Assert.Equal([high2, high1, normal1, pastThePage],
+            new[] { high1, high2, normal1, pastThePage }.OrderBy(id => Row(id).SortOrder).ToArray());
+        Assert.Equal(4, new[] { high1, high2, normal1, pastThePage }.Select(id => Row(id).SortOrder).Distinct().Count());
+    }
+
     [Fact]
     public async Task A_reorder_without_a_moved_row_keeps_every_class()
     {

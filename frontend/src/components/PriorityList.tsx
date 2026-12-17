@@ -55,13 +55,19 @@ export function PriorityList({
     setHoverIndex(clamped)
   }
 
-  function commitDrag() {
+  // Only a drop on the list reorders it: dragend also fires for Escape and for a release outside.
+  function commitDrag(e: DragEvent) {
+    e.preventDefault()
     if (dragFromIndex !== null && hoverIndex !== null && dragFromIndex !== hoverIndex) {
       const next = [...items]
       const [moved] = next.splice(dragFromIndex, 1)
       next.splice(hoverIndex, 0, moved)
       onChange(next, disabled)
     }
+    endDrag()
+  }
+
+  function endDrag() {
     setDragFromIndex(null)
     setHoverIndex(null)
   }
@@ -82,7 +88,7 @@ export function PriorityList({
   }
 
   return (
-    <Stack gap={0} mb={dense ? 0 : 'md'} ref={containerRef} onDragOver={handleContainerDragOver}>
+    <Stack gap={0} mb={dense ? 0 : 'md'} ref={containerRef} onDragOver={handleContainerDragOver} onDrop={commitDrag}>
       {items.map((id, i) => {
         let shift = 0
         if (dragFromIndex !== null && hoverIndex !== null && i !== dragFromIndex) {
@@ -126,7 +132,7 @@ export function PriorityList({
                 setHoverIndex(i)
                 setRowHeight(original.getBoundingClientRect().height)
               }}
-              onDragEnd={commitDrag}
+              onDragEnd={endDrag}
               style={{
                 cursor: 'grab',
                 borderRadius: 'var(--mantine-radius-xs)',

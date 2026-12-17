@@ -29,6 +29,11 @@ public partial class DelugeClient : ITorrentClient
     private readonly SemaphoreSlim _loginLock = new(1, 1);
     private readonly SemaphoreSlim _labelLock = new(1, 1);
     private readonly ConcurrentDictionary<string, bool> _labelsAvailable = new();
+
+    private const int LabelCheckAttempts = 3;
+
+    /// <summary>The wait between label checks; zero in tests.</summary>
+    internal TimeSpan LabelCheckRetryDelay { get; init; } = TimeSpan.FromSeconds(1);
     private (string BaseUrl, string Password)? _session;
     private int _nextId;
 
@@ -336,23 +341,43 @@ public partial class DelugeClient : ITorrentClient
             return known ? label : null;
         }
 
-        try
+        // Only a plugin Deluge refuses to enable is remembered as missing. A daemon the web UI lost answers
+        // "not connected", and the web UI learns a plugin's methods a moment after enabling it; remembering
+        // either as "no labels" sent grabs in unlabelled until a restart, after which they vanished behind
+        // the filter.
+        for (var attempt = 1; ; attempt++)
         {
-            var plugins = await CallAsync(settings, "core.get_enabled_plugins", ct);
-            var enabled = plugins.ValueKind == JsonValueKind.Array
-                && plugins.EnumerateArray().Any(p =>
-                    p.ValueKind == JsonValueKind.String && p.GetString()!.Equals(LabelPlugin, StringComparison.OrdinalIgnoreCase));
-            if (!enabled)
+            try
             {
-                await CallAsync(settings, "core.enable_plugin", ct, LabelPlugin);
-            }
+                var plugins = await CallAsync(settings, "core.get_enabled_plugins", ct);
+                var enabled = plugins.ValueKind == JsonValueKind.Array
+                    && plugins.EnumerateArray().Any(p =>
+                        p.ValueKind == JsonValueKind.String && p.GetString()!.Equals(LabelPlugin, StringComparison.OrdinalIgnoreCase));
+                if (!enabled)
+                {
+                    try
+                    {
+                        await CallAsync(settings, "core.enable_plugin", ct, LabelPlugin);
+                    }
+                    catch (DelugeRpcException)
+                    {
+                        _labelsAvailable[key] = false;
+                        return null;
+                    }
+                }
 
-            await CallAsync(settings, "label.get_labels", ct);
-        }
-        catch (DelugeRpcException)
-        {
-            _labelsAvailable[key] = false;
-            return null;
+                await CallAsync(settings, "label.get_labels", ct);
+                break;
+            }
+            catch (DelugeRpcException) when (attempt < LabelCheckAttempts)
+            {
+                await EnsureConnectedAsync(settings, ct);
+                await Task.Delay(LabelCheckRetryDelay, ct);
+            }
+            catch (DelugeRpcException)
+            {
+                return null;
+            }
         }
 
         _labelsAvailable[key] = true;

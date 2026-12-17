@@ -95,24 +95,62 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
             languages.Select(l => $"&translatedLanguage[]={Uri.EscapeDataString(l)}"));
         var chapters = new List<SourceChapter>();
         var published = new SortedSet<decimal>();
-        var offset = 0;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
 
-        while (true)
+        // MangaDex refuses any list request whose offset + limit passes 10000. A longer feed is read from both
+        // ends: the first 10000 in chapter order, then the newest from the other end, so new chapters keep
+        // arriving; only the middle of a feed over 20000 uploads is left out.
+        var total = await ReadFeedAsync("asc");
+        var newest = new List<SourceChapter>();
+        if (total > FeedOffsetCap)
         {
-            var response = await Client.GetFromJsonAsync<MdCollectionResponse<MdChapter>>(
-                $"manga/{sourceSeriesId}/feed?limit=500&offset={offset}" +
-                languageQuery +
-                "&order[chapter]=asc&contentRating[]=safe&contentRating[]=suggestive&contentRating[]=erotica&contentRating[]=pornographic" +
-                "&includes[]=scanlation_group",
-                ct);
+            await ReadFeedAsync("desc", newest, total - FeedOffsetCap);
+            newest.Reverse();
+            chapters.AddRange(newest);
+        }
 
-            if (response is null)
+        SetPublished(sourceSeriesId, published.Count > 0 ? [.. published] : null);
+        return chapters;
+
+        async Task<int> ReadFeedAsync(string order, List<SourceChapter>? into = null, int upTo = int.MaxValue)
+        {
+            var offset = 0;
+            var feedTotal = 0;
+            while (offset + FeedPageSize <= FeedOffsetCap)
             {
-                break;
+                var response = await Client.GetFromJsonAsync<MdCollectionResponse<MdChapter>>(
+                    $"manga/{sourceSeriesId}/feed?limit={FeedPageSize}&offset={offset}" +
+                    languageQuery +
+                    $"&order[chapter]={order}&contentRating[]=safe&contentRating[]=suggestive&contentRating[]=erotica&contentRating[]=pornographic" +
+                    "&includes[]=scanlation_group",
+                    ct);
+
+                if (response is null)
+                {
+                    break;
+                }
+
+                feedTotal = response.Total;
+                Add(response, into ?? chapters);
+                offset += response.Limit > 0 ? response.Limit : FeedPageSize;
+                if (offset >= Math.Min(response.Total, upTo) || response.Data.Count == 0)
+                {
+                    break;
+                }
             }
 
+            return feedTotal;
+        }
+
+        void Add(MdCollectionResponse<MdChapter> response, List<SourceChapter> into)
+        {
             foreach (var c in response.Data)
             {
+                if (!seen.Add(c.Id))
+                {
+                    continue;
+                }
+
                 // Skip chapters with no pages on MangaDex: hosted off-site (externalUrl)
                 // or delisted (isUnavailable, common for licensed titles).
                 if (!string.IsNullOrEmpty(c.Attributes.ExternalUrl) || c.Attributes.IsUnavailable)
@@ -128,7 +166,7 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
                 }
 
                 var parsed = ChapterNumberParser.Parse(c.Attributes.Chapter, c.Attributes.Volume);
-                chapters.Add(new SourceChapter(
+                into.Add(new SourceChapter(
                     Name,
                     sourceSeriesId,
                     c.Id,
@@ -142,16 +180,7 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
                     GroupFor(c),
                     PageCount: c.Attributes.Pages > 0 ? c.Attributes.Pages : null));
             }
-
-            offset += response.Limit;
-            if (offset >= response.Total || response.Data.Count == 0)
-            {
-                break;
-            }
         }
-
-        SetPublished(sourceSeriesId, published.Count > 0 ? [.. published] : null);
-        return chapters;
     }
 
     internal const int MaxPublishedEntries = 512;

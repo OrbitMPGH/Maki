@@ -122,6 +122,9 @@ export function SeriesHero({
     // The band's own tint, on every ground: the Cover tint ground's --ground-tint is only set when
     // that ground is chosen.
     const heroTint = useCoverColour(series.coverUrl)
+    // The strip's pages load only once it is first opened, then stay so closing it can animate.
+    const [stripOpened, setStripOpened] = useState<string | null>(null)
+    if (strip?.open && stripOpened !== strip.id) setStripOpened(strip.id)
 
     /**
      * How far the linked sources fall short of the chapter count MangaBaka reports.
@@ -410,7 +413,7 @@ export function SeriesHero({
                                 strip.onClose()
                             }}
                         >
-                            <div className="dstrip-clip">{strip.content}</div>
+                            <div className="dstrip-clip">{(strip.open || stripOpened === strip.id) && strip.content}</div>
                         </div>
                     )}
                     {/* Your state on the series, beside its identity the way the Discover modal puts the

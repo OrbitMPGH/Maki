@@ -681,7 +681,7 @@ public sealed class ArchiveGuardTests : IDisposable
     {
         var (_, archived) = Pair();
         var controller = new ScanlationGroupsController(_db.NewContext(), new FakeAppSettings(), null!, null!,
-            new TestLocalizer(), NullLogger<ScanlationGroupsController>.Instance);
+            new TestLocalizer(), NullLogger<ScanlationGroupsController>.Instance, null!, null!);
 
         AssertArchived(await controller.GetSeries(archived, default));
     }

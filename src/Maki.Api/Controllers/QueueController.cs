@@ -208,7 +208,25 @@ public class QueueController(
             Active: counts.Where(kv => kv.Key is not (QueueStatus.Failed or QueueStatus.AwaitingImport or QueueStatus.Waiting)).Sum(kv => kv.Value),
             AwaitingImport: counts.GetValueOrDefault(QueueStatus.AwaitingImport),
             Failed: counts.GetValueOrDefault(QueueStatus.Failed),
-            Waiting: counts.GetValueOrDefault(QueueStatus.Waiting)));
+            Waiting: counts.GetValueOrDefault(QueueStatus.Waiting),
+            Queued: counts.GetValueOrDefault(QueueStatus.Queued)));
+    }
+
+    /// <summary>
+    /// Every active row of one series that names a chapter, slim and unpaged, so the series page can mark
+    /// each queued chapter however many there are. The paged list stops at 200 rows, and a long series
+    /// queues far more.
+    /// </summary>
+    [HttpGet("series/{seriesId:int}/chapters")]
+    public async Task<IActionResult> SeriesChapters(int seriesId, CancellationToken ct)
+    {
+        var rows = await db.DownloadQueue.AsNoTracking()
+            .Where(q => q.SeriesId == seriesId && q.ChapterId != null &&
+                        q.Status != QueueStatus.Completed && q.Status != QueueStatus.Cancelled)
+            .OrderBy(q => q.Id)
+            .Select(q => new { q.Id, ChapterId = q.ChapterId!.Value, q.Status })
+            .ToListAsync(ct);
+        return Ok(rows.Select(r => new QueueChapterStateDto(r.Id, r.ChapterId, r.Status.ToString())).ToList());
     }
 
     /// <summary>What is paused right now. Torrents already handed to the download client are not part of it.</summary>

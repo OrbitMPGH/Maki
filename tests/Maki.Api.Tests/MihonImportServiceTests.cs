@@ -536,6 +536,22 @@ public sealed class MihonImportServiceTests : IDisposable
         Assert.Empty(db.PendingReadImports);
     }
 
+    // The numbers come back from the client: a stray "9999" read in Mihon raised the shared mark past every
+    // chapter for good, and one near decimal's limit failed every Smart Download run.
+    [Fact]
+    public async Task The_mark_stops_at_the_series_last_chapter_and_ignores_numbers_past_the_bound()
+    {
+        var existing = SeedSeries(101, _rootId);
+        AddChapters(existing, 1m, 2m, 3m);
+        var (service, _) = Build(SeedUser());
+
+        await service.ImportAsync(Request(Item("101", read: [2m, 9999m, decimal.MaxValue])), default);
+
+        using var db = _db.NewContext();
+        Assert.Equal(3, db.ReadingStates.IgnoreQueryFilters().Single().MaxChapter);
+        Assert.DoesNotContain(decimal.MaxValue, PendingReadImportService.Parse(db.PendingReadImports.IgnoreQueryFilters().Single().NumbersJson));
+    }
+
     [Fact]
     public async Task Unnumbered_reads_alone_raise_nothing()
     {

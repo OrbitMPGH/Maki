@@ -61,71 +61,6 @@
   margin-top: 0.45em;
 }
 
-/* A table row's series (Activity, Scrobble): the cover beside the title, the chapter, release or
-   file under it. */
-.series-cell {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 220px;
-}
-.series-cell-link {
-  display: flex;
-  flex-shrink: 0;
-}
-/* The small cover for rows, lists and tables (components/ui/Thumb.tsx). Without a cover it is the
-   brand tile, the same one lib/coverFallback.ts swaps in for a broken URL. */
-.thumb {
-  --thumb-w: 36px;
-  --thumb-r: var(--radius-control);
-  display: inline-block;
-  position: relative;
-  flex-shrink: 0;
-  width: var(--thumb-w);
-  aspect-ratio: 2 / 3;
-  overflow: hidden;
-  vertical-align: middle;
-  border-radius: var(--thumb-r);
-  background: linear-gradient(
-    163deg,
-    color-mix(in srgb, var(--brand) 30%, var(--app-bg)),
-    color-mix(in srgb, var(--brand) 10%, var(--app-bg))
-  );
-}
-.thumb[data-size='sm'] {
-  --thumb-w: 28px;
-  --thumb-r: var(--mantine-radius-xs);
-}
-.thumb[data-size='lg'] {
-  --thumb-w: 56px;
-  --thumb-r: var(--radius-thumb);
-}
-.thumb img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: opacity var(--dur-base) var(--ease);
-}
-.thumb::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px var(--cover-rim);
-  pointer-events: none;
-}
-/* A panel led by its series' cover: a volume release on Activity > Upgrades, a Scrobble review. */
-.cover-panel {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--mantine-spacing-md);
-}
-.cover-panel-body {
-  flex: 1;
-  min-width: 0;
-}
-
 /* A replaced file under its volume row, lined up with the row's text rather than its cover. */
 .panel-table td.series-cell-indent {
   padding-inline-start: calc(var(--table-horizontal-spacing, var(--mantine-spacing-xs)) + 44px);
@@ -136,37 +71,6 @@
 }
 .queue-upgrade-phone {
   display: none;
-}
-.series-cell-text {
-  min-width: 0;
-}
-/* Titles that lead a card, next to the large thumbnail, sit one step up from a table row. */
-.cover-panel {
-  --series-title-size: var(--type-body);
-}
-.series-title {
-  min-width: 0;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  color: var(--ink-hi);
-  font-size: var(--series-title-size, var(--type-meta));
-  font-weight: var(--fw-semibold);
-  line-height: 1.3;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-.series-title[data-lines='1'] {
-  display: block;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow-wrap: normal;
-}
-a.series-title:hover,
-button.series-title:hover {
-  color: var(--brand-fg);
 }
 
 /* Activity > Upcoming. A day grid, one row per series; the bar is a likely span, never a date.
@@ -362,9 +266,6 @@ button.series-title:hover {
 }
 
 /* Series page: the confidence badge under "Next chapter" follows the timeline's two levels. */
-.release-announced {
-  color: var(--info);
-}
 
 @media (max-width: 47.9375em) {
   .activity-queue-table thead th:nth-child(n),

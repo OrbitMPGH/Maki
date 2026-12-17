@@ -24,6 +24,15 @@ public class TagsController(ILocalizer localizer, MakiDbContext db, TagService t
             .ToDictionaryAsync(x => x.TagId, x => x.Count, ct);
 
         var tags = await db.Tags.OrderBy(t => t.Label).ToListAsync(ct);
+        if (!db.Scope.AllRootFolders)
+        {
+            // Tags are one namespace, but a label used only on series in folders the caller cannot open can
+            // name one of them. Such a caller gets the tags in use on series they see, and unused ones.
+            var used = (await db.SeriesTags.IgnoreQueryFilters().Select(x => x.TagId).Distinct().ToListAsync(ct))
+                .ToHashSet();
+            tags = tags.Where(t => counts.ContainsKey(t.Id) || !used.Contains(t.Id)).ToList();
+        }
+
         return Ok(tags.Select(t => new TagDto(t.Id, t.Label, t.Color, counts.GetValueOrDefault(t.Id))));
     }
 

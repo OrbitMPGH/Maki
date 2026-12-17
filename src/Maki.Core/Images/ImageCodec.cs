@@ -1019,6 +1019,25 @@ public static class ImageCodec
         }
     }
 
+    /// <summary>Whether a PNG has a tRNS chunk ahead of its first IDAT; null when the bytes end before either.</summary>
+    private static bool? PngTransparency(ReadOnlySpan<byte> bytes)
+    {
+        var offset = 8;
+        while (offset + 8 <= bytes.Length)
+        {
+            var length = BinaryPrimitives.ReadUInt32BigEndian(bytes[offset..]);
+            var type = bytes.Slice(offset + 4, 4);
+            if (type.SequenceEqual("tRNS"u8)) return true;
+            if (type.SequenceEqual("IDAT"u8)) return false;
+            // Checked before the subtraction below, which would wrap with fewer than 12 bytes left and let a
+            // crafted length move the offset back.
+            if (offset + 12 > bytes.Length || length > (uint)(bytes.Length - offset - 12)) return null;
+            offset += 12 + (int)length;
+        }
+
+        return null;
+    }
+
     /// <summary>Parses PNG, JPEG (SOF + EXIF orientation), WebP, and GIF dimensions and bands without invoking libvips.</summary>
     private static bool TryFastHeaderShape(ReadOnlySpan<byte> bytes, out int width, out int height, out int bands, out bool rotated90)
     {
@@ -1043,6 +1062,21 @@ public static class ImageCodec
                     6 => 4,
                     _ => 3
                 };
+
+                // A tRNS chunk gives grey, RGB and palette pages an alpha band once loaded, which decides how
+                // their AVIF encode is weighed. Past the bytes given, libvips reads the header instead.
+                if (bytes[25] is 0 or 2 or 3)
+                {
+                    switch (PngTransparency(bytes))
+                    {
+                        case true:
+                            bands += 1;
+                            break;
+                        case null:
+                            return false;
+                    }
+                }
+
                 return true;
             }
         }

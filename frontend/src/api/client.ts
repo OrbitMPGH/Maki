@@ -303,6 +303,16 @@ export function isOfflineUnavailable(error: unknown): boolean {
 }
 
 /**
+ * The server did not answer at all: a failed fetch, a bootstrap that failed, or a proxy's gateway
+ * error while Maki restarts. Without a service worker nothing turns these into the offline code.
+ */
+export function isServerUnreachable(error: unknown): boolean {
+  if (error == null || error instanceof UnauthorizedError) return false
+  if (error instanceof ApiError) return error.status === 502 || error.status === 503 || error.status === 504
+  return true
+}
+
+/**
  * `api` for a multipart POST. The browser writes the Content-Type with its boundary, so only the
  * language and antiforgery headers are sent; errors come back the same way as from `api`.
  */

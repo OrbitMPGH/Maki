@@ -68,11 +68,13 @@ function budgetFor(word: string): number {
  */
 function closestDistance(needle: string, hay: string, budget: number, anchored: boolean): number {
   const m = needle.length
-  let prev2: number[] = []
-  let prev = Array.from({ length: m + 1 }, (_, i) => i)
+  // Three rows reused in turn rather than one allocated per column: this runs per title per keystroke.
+  let prev2 = new Int32Array(m + 1)
+  let prev = new Int32Array(m + 1)
+  let cur = new Int32Array(m + 1)
+  for (let i = 0; i <= m; i++) prev[i] = i
   let best = prev[m]
   for (let j = 1; j <= hay.length; j++) {
-    const cur = new Array<number>(m + 1)
     cur[0] = anchored ? j : 0
     let columnMin = cur[0]
     for (let i = 1; i <= m; i++) {
@@ -86,8 +88,10 @@ function closestDistance(needle: string, hay: string, budget: number, anchored: 
     }
     if (cur[m] < best) best = cur[m]
     if (best === 0 || columnMin > budget) break
+    const spare = prev2
     prev2 = prev
     prev = cur
+    cur = spare
   }
   return best
 }
@@ -102,6 +106,17 @@ function wordScore(word: string, title: PreparedTitle): number | null {
     if (distance <= budget && (best === null || distance < best)) best = distance
   }
   return best
+}
+
+/** Whether `scoreTitle` would give 0, without any edit distance. */
+function plainMatch(query: PreparedQuery, title: PreparedTitle): boolean {
+  if (title.raw.includes(query.raw)) return true
+  if (query.spaced && title.spaced.includes(query.spaced)) return true
+  if (query.compact && title.compact.includes(query.compact)) return true
+  if (query.words.length === 0) return false
+  return query.words.every((word) =>
+    title.words.some((candidate) => candidate.startsWith(word) || (word.length >= 3 && candidate.includes(word))),
+  )
 }
 
 /** 0 for a plain match, a small positive number for a typo-tolerant one, null for no match. */
@@ -157,14 +172,15 @@ export function fuzzyFilter<T>(
 ): T[] {
   const prepared = prepareQuery(query)
   if (!prepared.raw) return [...items]
-  const exact: T[] = []
+  // Plain matches first, without any edit distance: most keystrokes have some, and then typo matches
+  // are not shown anyway.
+  const exact = items.filter((item) => titlesOf(item).some((title) => plainMatch(prepared, title)))
+  if (exact.length > 0) return exact
   const close: { item: T; score: number }[] = []
   for (const item of items) {
     const score = scoreTitles(prepared, titlesOf(item))
-    if (score === 0) exact.push(item)
-    else if (score !== null) close.push({ item, score })
+    if (score !== null) close.push({ item, score })
   }
-  if (exact.length > 0) return exact
   const best = Math.min(...close.map((c) => c.score))
   return close.filter((c) => c.score === best).map((c) => c.item)
 }

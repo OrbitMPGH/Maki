@@ -51,7 +51,7 @@ public class OpdsKeyRotationTests : IDisposable
         _clonedCheckpoint = true;
     }
 
-    /// <summary>Migrates, then marks the placeholder account as just signed in, which a passwordless account needs to mint.</summary>
+    /// <summary>Migrates to the current schema. The controller's request comes from a session that just signed in.</summary>
     private void MigrateToHead()
     {
         if (!_clonedCheckpoint)
@@ -62,9 +62,6 @@ public class OpdsKeyRotationTests : IDisposable
         {
             TestMigrations.Migrate(_connection);
         }
-
-        using var update = NewContext();
-        update.Users.ExecuteUpdate(s => s.SetProperty(u => u.LastLoginAt, DateTime.UtcNow));
     }
 
     /// <summary>
@@ -208,7 +205,11 @@ public class OpdsKeyRotationTests : IDisposable
             modelSwitcher: null!, db: db, updateCheck: null!, currentUser: new TestCurrentUser(userId),
             userSettings: new UserSettingsService(db, new TestCurrentUser(userId)),
             kavitaUser: null!, kavitaLive: null!, schedulerFactory: null!, scopeFactory: null!,
-            logger: NullLogger<SettingsController>.Instance);
+            logger: NullLogger<SettingsController>.Instance)
+        {
+            // A passwordless account mints only from a session that signed in recently.
+            ControllerContext = new ControllerContext { HttpContext = TestSessions.SignedInAt(DateTimeOffset.UtcNow) },
+        };
 
     private MakiDbContext ScopedContext(int userId, DbContextOptions<MakiDbContext>? options = null)
     {

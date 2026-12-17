@@ -11,6 +11,12 @@ internal static class OnnxModelMetadata
 {
     private const int MetadataPropsField = 14;
 
+    /// <summary>
+    /// The largest metadata entry read. Ours are a few bytes; a bigger one is skipped rather than allocated whole,
+    /// since its declared length is bounded only by the file's size.
+    /// </summary>
+    internal const int MaxEntryBytes = 64 * 1024;
+
     public static IReadOnlyDictionary<string, string> Read(string path)
     {
         using var stream = File.OpenRead(path);
@@ -32,7 +38,7 @@ internal static class OnnxModelMetadata
                     break;
                 case 2:
                     var length = Length(stream, ReadVarint(stream));
-                    if (field == MetadataPropsField)
+                    if (field == MetadataPropsField && length <= MaxEntryBytes)
                     {
                         var entry = new byte[length];
                         stream.ReadExactly(entry);
@@ -81,9 +87,9 @@ internal static class OnnxModelMetadata
         return (key, value);
     }
 
-    private static int Length(Stream stream, ulong length) =>
+    private static long Length(Stream stream, ulong length) =>
         length <= (ulong)(stream.Length - stream.Position)
-            ? (int)length
+            ? (long)length
             : throw new InvalidDataException("A protobuf field runs past the end of the file.");
 
     private static void Skip(Stream stream, long count)

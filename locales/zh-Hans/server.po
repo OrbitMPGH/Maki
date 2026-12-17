@@ -1156,6 +1156,11 @@ msgstr "文件夹已不存在"
 msgid "error.libraryImport.folderOwnedByOtherSeries"
 msgstr "此文件夹已属于资料库中的另一个系列"
 
+#. English: This folder belongs to another library folder
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.folderInOtherRoot"
+msgstr ""
+
 #. English: This folder is a library root folder or contains one, so Maki won't import from it
 #: src/Maki.Api/Services/ManualImportService.cs
 #: src/Maki.Api/Controllers/DropFolderController.cs
@@ -1193,6 +1198,11 @@ msgstr "文件夹名称无效"
 #, fuzzy
 msgid "error.libraryImport.mergeLeftFiles"
 msgstr "有 {count} 个文件留在“{folder}”中，因为该系列文件夹里已有同名文件"
+
+#. English: {count, plural, one {# file stayed in "{folder}" because it was in use} other {# files stayed in "{folder}" because they were in use}}
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.mergeLockedFiles"
+msgstr ""
 
 #. English: Metadata lookup failed
 #: src/Maki.Api/Services/LibraryImportService.cs
@@ -1341,6 +1351,11 @@ msgstr "此系列的来源仍在搜索中。请稍后一分钟再试。"
 #, fuzzy
 msgid "error.libraryImport.undoNeedsDeleteSeries"
 msgstr "撤销此导入会移除一个系列。这需要「删除系列」权限，除非导入是你自己执行的。"
+
+#. English: Undoing this import puts the series back in the archive. That needs the Archive series permission.
+#: src/Maki.Api/Services/LibraryImportUndoService.cs
+msgid "error.libraryImport.undoNeedsArchiveSeries"
+msgstr ""
 
 #. English: The series was removed from the library since the import, so there is nothing to undo
 #: src/Maki.Api/Services/LibraryImportUndoService.cs
@@ -2179,6 +2194,11 @@ msgstr "该请求此前已获批准，但该系列之后已被删除。请拒绝
 #, fuzzy
 msgid "error.requests.chapterRangeInvalid"
 msgstr "最后章节不能小于第一章节"
+
+#. English: A note can be at most {max} characters
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.noteTooLong"
+msgstr ""
 
 #. English: This series is above your content rating limit
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
@@ -3440,6 +3460,11 @@ msgstr "该模型目前正在处理一个页面。请稍后再试。"
 #, fuzzy
 msgid "error.upscaling.unknownModel"
 msgstr "Maki 不认识该模型。"
+
+#. English: Tick at least one model.
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.noModel"
+msgstr ""
 
 #. English: You cannot delete your own account
 #: src/Maki.Api/Controllers/UsersController.cs
@@ -4905,6 +4930,18 @@ msgstr "页面转换导致一个文件被改动"
 #, fuzzy
 msgid "inbox.conversion.restoreFailedGone.body"
 msgstr "{series}：{file} 无法替换为转换后的副本或放回，原文件也已不在回收站中。"
+
+#. English: Page conversion skipped a file
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.title"
+msgstr ""
+
+#. Admins only. {file} is a path inside the root folder, shown as it is. Maki stopped twice while converting
+#. this file, most likely because a page needed more memory than the server has. The file is left as it was.
+#. English: {series}: {file} was left as it was because Maki stopped twice while converting it
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.body"
+msgstr ""
 
 #. English: Chapters upgraded
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
@@ -7352,6 +7389,11 @@ msgstr "删除在移除文件前中断；文件关联已保留"
 #, fuzzy
 msgid "health.operation.error.applyInterrupted"
 msgstr "操作中断，已回滚；重试前请重新扫描"
+
+#. English: Interrupted operation could not be recovered because its files or records changed; check the folder before retrying
+#: src/Maki.Api/Services/HealthOperationService.cs
+msgid "health.operation.error.recoveryFailed"
+msgstr ""
 
 #. English: A replacement download failed. Request a new repair after reviewing Activity.
 #: src/Maki.Api/Services/HealthWorker.cs

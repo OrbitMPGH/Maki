@@ -161,6 +161,8 @@ export function UpscalingSection() {
       description={<Trans>Sharpens soft pages in the reader with models that run on this server.</Trans>}
       dirty={dirty}
       saving={save.isPending}
+      // The server refuses an empty model list (error.upscaling.noModel).
+      saveDisabled={draft !== null && draft.models.length === 0}
       onSave={() => {
         if (!draft) return
         save.mutate(draft, {

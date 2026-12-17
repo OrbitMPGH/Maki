@@ -99,7 +99,7 @@ public sealed class Raster
     public static Raster Decode(byte[] bytes, int bands = 4)
     {
         if (bands is not (3 or 4)) throw new ArgumentOutOfRangeException(nameof(bands), bands, "3 or 4 bands");
-        using var loaded = ImageCodec.Open(bytes);
+        using var loaded = OpenWhole(bytes);
         using var srgb = ToSrgb(loaded);
         using var shaped = bands == 3
             ? (srgb.HasAlpha() ? srgb.ExtractBand(0, n: 3) : srgb.Copy())
@@ -151,7 +151,7 @@ public sealed class Raster
             return DecodeNative(bytes);
         }
 
-        using var loaded = ImageCodec.Open(bytes);
+        using var loaded = OpenWhole(bytes);
         using var srgb = ToSrgb(loaded);
         var bands = srgb.HasAlpha() ? 4 : 3;
         if (srgb.Bands != bands)
@@ -171,7 +171,7 @@ public sealed class Raster
     /// </summary>
     public static NativeRaster DecodeNative(byte[] bytes, out int orientation)
     {
-        using var loaded = ImageCodec.Open(bytes);
+        using var loaded = OpenWhole(bytes);
         orientation = loaded.Contains("orientation") && loaded.Get("orientation") is int o and >= 2 and <= 8 ? o : 1;
         using var srgb = ToSrgb(loaded);
         if (srgb.HasAlpha())
@@ -183,6 +183,24 @@ public sealed class Raster
 
         var srgbPtr = srgb.WriteToMemory(out var srgbSize);
         return NativeRaster.FromVipsMemory(srgbPtr, srgbSize, srgb.Width, srgb.Height, 3);
+    }
+
+    /// <summary>
+    /// Opens an image that will be decoded whole, refusing one whose header claims more than
+    /// <see cref="Reading.ArchiveHealthAnalyzer.MaxPixels"/>: a small file off the network can declare a canvas
+    /// that would need gigabytes once decoded.
+    /// </summary>
+    private static VipsImage OpenWhole(byte[] bytes)
+    {
+        var loaded = ImageCodec.Open(bytes);
+        if ((long)loaded.Width * loaded.Height > Reading.ArchiveHealthAnalyzer.MaxPixels)
+        {
+            var (width, height) = (loaded.Width, loaded.Height);
+            loaded.Dispose();
+            throw new VipsException($"image is {width}x{height}, over the decode pixel limit");
+        }
+
+        return loaded;
     }
 
     /// <summary>

@@ -91,6 +91,25 @@ public sealed class ChapterPageCountServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Floors_decided_before_a_count_no_longer_hold_once_it_is_written()
+    {
+        // Why ChapterPageCountJob decides again after a run that counted: the hash step waits on what
+        // the count nominated, which the earlier decisions do not have yet.
+        SeedSplitFloor();
+        using var db = _db.NewContext();
+        var previews = new ChapterFoldPreviewService(db, Sources.AllEnabled);
+        var (before, _) = await previews.DecideAsync(null, CancellationToken.None);
+        var whole = new FakeSource { Name = "whole", OnGetPages = _ => Pages(36) };
+
+        var run = await Counter(new FakeSource { Name = "parts" }, whole).RunAsync(10, CancellationToken.None, decided: before);
+        var (after, _) = await previews.DecideAsync(null, CancellationToken.None);
+
+        Assert.Equal(1, run.Counted);
+        Assert.Empty(before.SelectMany(f => f.MissingPages));
+        Assert.NotEmpty(after.SelectMany(f => f.MissingPages));
+    }
+
+    [Fact]
     public async Task A_source_that_needs_a_browser_is_counted_a_few_chapters_per_run()
     {
         var seriesId = _db.SeedSeries(mappings: [Mapping("parts"), Mapping("whole")]);

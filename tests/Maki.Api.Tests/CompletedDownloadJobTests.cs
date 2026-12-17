@@ -337,6 +337,21 @@ public class CompletedDownloadJobTests : IDisposable
         Assert.Equal(QueueStatus.Downloading, Reload(id).Status);
     }
 
+    // The older row's window claim took the newer row's torrent and imported its release into the wrong series.
+    [Fact]
+    public async Task A_window_claim_leaves_a_torrent_named_like_another_waiting_rows_release()
+    {
+        var queuedAt = DateTime.UtcNow.AddMinutes(-10);
+        var older = SeedItem(QueueStatus.Downloading, hash: null, queuedAt, "Vagabond v01");
+        var newer = SeedItem(QueueStatus.Downloading, hash: null, queuedAt.AddMinutes(1), PackName);
+        _client.Torrents.Add(Torrent("abc123", 0.5, queuedAt.AddMinutes(2), PackName));
+
+        await RunAsync();
+
+        Assert.Null(HashOf(older));
+        Assert.Equal("abc123", HashOf(newer));
+    }
+
     [Fact]
     public async Task A_torrent_left_behind_by_a_failed_row_of_the_same_series_is_claimed_by_name()
     {

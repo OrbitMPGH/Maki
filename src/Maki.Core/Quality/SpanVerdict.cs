@@ -116,7 +116,8 @@ public static class SpanVerdicts
         if (chapters.Any(c => c.State == ChapterSpanState.Unknown)) reasons.Add(SpanVerdictReasons.UnknownChapters);
         if (input.Span.Volumes is not null && !input.VolumeMappingKnown) reasons.Add(SpanVerdictReasons.VolumeSpanUnknown);
         if (AddsMissingChapters(input)) reasons.Add(SpanVerdictReasons.AddsMissingChapters);
-        if (input.SizeBytes > input.AutoGrabMaxBytes) reasons.Add(SpanVerdictReasons.OverBudget);
+        // An indexer that gives no size reports 0, and an unknown size cannot be shown to fit the ceiling.
+        if (input.SizeBytes <= 0 || input.SizeBytes > input.AutoGrabMaxBytes) reasons.Add(SpanVerdictReasons.OverBudget);
 
         return reasons.Count > 0 ? Verdict(SpanOutcome.Proposal, reasons) : Verdict(SpanOutcome.AutoGrab, []);
     }
