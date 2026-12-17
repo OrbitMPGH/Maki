@@ -10,6 +10,13 @@ public enum PoolOrigin
 
     /// <summary>A custom rail. Each one is its own filter set, so a reader with several can fill a cache.</summary>
     Rail,
+
+    /// <summary>
+    /// Discover Weekly's generation, which runs for every reader on a Monday. Its own small budget, so
+    /// that run never evicts the pools readers are paging through; a pool it finds already cached by
+    /// Recommended is shared as usual.
+    /// </summary>
+    Weekly,
 }
 
 internal sealed record CachedHydratedPage0(
@@ -38,7 +45,8 @@ internal sealed record CachedRecommendationPool(
 /// on the pool the rail already built.
 /// <para>Not thread-safe: the service calls it under its own lock.</para>
 /// </summary>
-internal sealed class RecommendationPoolCache(int interactiveSlots, int railSlots, TimeSpan ttl, TimeProvider? clock = null)
+internal sealed class RecommendationPoolCache(
+    int interactiveSlots, int railSlots, TimeSpan ttl, TimeProvider? clock = null, int weeklySlots = 4)
 {
     private sealed class Entry(CachedRecommendationPool pool, PoolOrigin origin, DateTime lastUsed)
     {
@@ -101,6 +109,7 @@ internal sealed class RecommendationPoolCache(int interactiveSlots, int railSlot
 
         Trim(PoolOrigin.Interactive, interactiveSlots);
         Trim(PoolOrigin.Rail, railSlots);
+        Trim(PoolOrigin.Weekly, weeklySlots);
     }
 
     /// <summary>
@@ -112,7 +121,7 @@ internal sealed class RecommendationPoolCache(int interactiveSlots, int railSlot
         var now = Now;
         var stale = _entries
             .Where(kv => now - kv.Value.Pool.GeneratedAt >= ttl
-                || now - kv.Value.LastUsed >= (kv.Value.Origin == PoolOrigin.Rail ? railIdleFor : interactiveIdleFor))
+                || now - kv.Value.LastUsed >= (kv.Value.Origin == PoolOrigin.Interactive ? interactiveIdleFor : railIdleFor))
             .Select(kv => kv.Key)
             .ToList();
         foreach (var key in stale)

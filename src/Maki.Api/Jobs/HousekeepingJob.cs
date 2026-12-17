@@ -419,6 +419,9 @@ public class HousekeepingJob(
 
         await PruneInboxAsync(ct);
 
+        // Discovery sightings only rule a card out of Discover Weekly for their retention window.
+        await Maki.Api.Services.DiscoverWeeklyService.PruneSightingsAsync(db, now, ct);
+
         // Library import records past the window they can be undone in.
         var importCutoff = now.AddDays(-LibraryImportUndoService.RetentionDays);
         await db.ImportBatchFolders.Where(r => r.CreatedAt < importCutoff).ExecuteDeleteAsync(ct);

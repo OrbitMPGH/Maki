@@ -77,11 +77,25 @@ public class RecommendationFeedbackController(RecommendationFeedbackService feed
             (await animeSources.ConnectedAsync(user.UserId, ct)).Count > 0;
         var likedIds = feedbackCounts.Where(x => x.Sentiment == RecommendationSentiment.Liked)
             .Select(x => x.ProviderId).ToHashSet();
-        var steering = Steering(snapshot,
-            sources
-                .Where(x => snapshot.EffectiveSeriesIds is null || snapshot.EffectiveSeriesIds.Contains(x.SeriesId))
-                .Select(x => (Id: (long)x.MangaBakaId!.Value, x.Title, x.Rating, x.SoFar, x.AddedAtUtc)),
-            likedIds, entries, now);
+        var eligibleShelf = sources
+            .Where(x => snapshot.EffectiveSeriesIds is null || snapshot.EffectiveSeriesIds.Contains(x.SeriesId))
+            .Select(x => (Id: (long)x.MangaBakaId!.Value, x.Title, x.Rating, x.SoFar, x.AddedAtUtc))
+            .ToList();
+        var coveredIds = eligibleShelf.Select(x => x.Id).ToHashSet();
+        // On multi-user instances, an untouched shelf copy liked by the caller steers via Liked
+        // even though no local copy entered EffectiveSeriesIds; include a bare entry so Feedback Lab
+        // still explains it as "liked" without leaking another copy's rating or add timestamp.
+        foreach (var g in sources.GroupBy(x => (long)x.MangaBakaId!.Value))
+        {
+            if (!coveredIds.Contains(g.Key)
+                && likedIds.Contains(g.Key)
+                && snapshot.Effective.Weights.ContainsKey(g.Key))
+            {
+                eligibleShelf.Add((g.Key, g.First().Title, null, null, null));
+            }
+        }
+
+        var steering = Steering(snapshot, eligibleShelf, likedIds, entries, now);
         var recommendationAdds = await RecommendationAddsAsync(allowed, ct);
         return Ok(new
         {

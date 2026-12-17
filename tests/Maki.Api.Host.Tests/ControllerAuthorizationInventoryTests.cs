@@ -152,6 +152,7 @@ public sealed class ControllerAuthorizationInventoryTests(ConfigDirCollection.Sh
         "DiscoverFiltersController.Create",
         "DiscoverFiltersController.Delete",
         "DiscoverFiltersController.Update",
+        "DiscoverWeeklyController.Impressions",
         "HomeController.DismissFromAnime",
         "HomeController.HideFromReading",
         "HomeController.RestoreFromAnime",

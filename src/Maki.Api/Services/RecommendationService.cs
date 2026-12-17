@@ -24,6 +24,17 @@ public record RecommendationsResult(
     int? NextCursor = null);
 
 /// <summary>
+/// A pool as compact ranks after the reader's suppressions, in display order, with the first-page
+/// relations and the seed lookup hydration needs. <see cref="Hydrated"/> is set only on the
+/// fallback path, where the pool was built as cards rather than ranks.
+/// </summary>
+internal sealed record RankedCandidates(
+    IReadOnlyList<RankedRecommendationPick> Picks,
+    IReadOnlyList<MangaBakaRecommendation> Related,
+    IReadOnlyDictionary<long, ReasonSeed> Seeds,
+    IReadOnlyList<MangaBakaRecommendation>? Hydrated);
+
+/// <summary>
 /// Recommendation request. <see cref="SeedIds"/> are MangaBaka ids to base the picks on
 /// (empty = the whole library); the rest constrain candidates. Any owned series is always
 /// excluded from results, whether or not it's a seed. <see cref="Page"/> and <see cref="Cursor"/>
@@ -201,7 +212,15 @@ public class RecommendationService(
         return chosen.Where(id => shelf.Contains(id) || visible.Contains(id)).ToList();
     }
 
-    internal async Task<RecommendationsResult> GetAsync(
+    /// <summary>Everything a pool lookup needs, resolved once per request.</summary>
+    private sealed record PoolInputs(
+        RecommendationRequest Request, string BaseKey, IReadOnlyList<long> Seeds, IReadOnlyList<long> LibraryIds,
+        RecommendationFilters Filters, IReadOnlyDictionary<long, double> SeedWeight,
+        IReadOnlyDictionary<long, double> Avoided, bool CoGraph, bool CoRead, bool TasteVectors, bool Ease,
+        bool PageShare, bool Lanes, bool FeelVectors, IReadOnlyDictionary<long, double> Demote,
+        IReadOnlySet<long> KnownExcluded, int PoolSize, HashSet<long> Suppressed);
+
+    private async Task<PoolInputs?> PrepareAsync(
         RecommendationRequest request, ICurrentUser scope, CancellationToken ct,
         PoolOrigin origin, bool skipRelated, int? poolSizeOverride)
     {
@@ -259,7 +278,7 @@ public class RecommendationService(
             : seeded.EligibleIds;
         if (seeds.Count == 0)
         {
-            return new RecommendationsResult([], [], DateTime.UtcNow);
+            return null;
         }
 
         // Only the weights of seeds actually in play affect this request; fold them into the key so
@@ -314,7 +333,8 @@ public class RecommendationService(
         var knownKey = knownExcluded.Count == 0
             ? string.Empty
             : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join(",", knownExcluded.Order()))))[..16];
-        var lanes = request.SeedIds is not { Count: > 0 } && origin == PoolOrigin.Interactive;
+        // Weekly's whole-shelf ranking must be the very pool Recommended shows, so it takes the lanes too.
+        var lanes = request.SeedIds is not { Count: > 0 } && origin is PoolOrigin.Interactive or PoolOrigin.Weekly;
         var effectivePoolSize = poolSizeOverride is int overrideSize
             ? Math.Clamp(overrideSize, PageSize, PoolSize)
             : PoolSize;
@@ -325,15 +345,107 @@ public class RecommendationService(
                       $"|l:{(lanes ? 1 : 0)}|f:{feelKey}|ix:{indexGeneration}" +
                       (skipRelated || effectivePoolSize != PoolSize ? $"|sr:{(skipRelated ? 1 : 0)}|sz:{effectivePoolSize}" : string.Empty);
 
+        return new PoolInputs(
+            request, baseKey, seeds, libraryIds, filters, seedWeight, snapshot.Avoided, coGraph, coRead,
+            tasteVectors, ease, pageShare, lanes, feelVectors, demote, knownExcluded, effectivePoolSize, suppressed);
+    }
+
+    private Task<CachedRecommendationPool> PoolAsync(
+        PoolInputs inputs, PoolOrigin origin, bool refresh, bool skipRelated, CancellationToken ct)
+    {
+        var dumpStamp = store.DumpStamp();
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{inputs.BaseKey}|dump:{dumpStamp}")));
+        return GetOrBuildPoolAsync(
+            key, origin, refresh, inputs.Seeds, inputs.LibraryIds, inputs.Filters, inputs.Request,
+            inputs.SeedWeight, inputs.Avoided, inputs.CoGraph, inputs.CoRead, inputs.TasteVectors, inputs.Ease,
+            inputs.PageShare, inputs.Lanes, inputs.FeelVectors, inputs.Demote, inputs.KnownExcluded, dumpStamp,
+            skipRelated, inputs.PoolSize, ct);
+    }
+
+    /// <summary>
+    /// The same pool <see cref="GetAsync(RecommendationRequest, ICurrentUser, CancellationToken, PoolOrigin)"/>
+    /// pages through, as compact ranks with the reader's suppressions already applied, so a caller that
+    /// chooses a handful of cards (Discover Weekly) reads the ranking without hydrating it. Shares the
+    /// pool cache, exclusions and scan gate with the ordinary path and changes nothing about its order.
+    /// Null when the request has no usable seeds.
+    /// </summary>
+    internal async Task<RankedCandidates?> RankAsync(
+        RecommendationRequest request, ICurrentUser scope, CancellationToken ct,
+        PoolOrigin origin, bool skipRelated, int? poolSizeOverride)
+    {
+        var inputs = await PrepareAsync(request, scope, ct, origin, skipRelated, poolSizeOverride);
+        if (inputs is null)
+        {
+            return null;
+        }
+
+        var pool = await PoolAsync(inputs, origin, refresh: false, skipRelated, ct);
+        if (!string.Equals(store.DumpStamp(), pool.DumpStamp, StringComparison.Ordinal))
+        {
+            pool = await PoolAsync(inputs, origin, refresh: false, skipRelated, ct);
+        }
+
+        var suppressed = inputs.Suppressed;
+        var related = pool.Related.Where(p => !suppressed.Contains(CatalogueId(p))).ToList();
+        if (pool.CompactSimilar is { } compact)
+        {
+            return new RankedCandidates(
+                compact.Where(p => !suppressed.Contains(p.SeriesId)).ToList(), related,
+                pool.Seeds ?? new Dictionary<long, ReasonSeed>(), Hydrated: null);
+        }
+
+        var hydrated = pool.HydratedSimilar!.Where(p => !suppressed.Contains(CatalogueId(p))).ToList();
+        var asRanks = hydrated.Select(p => new RankedRecommendationPick(
+            CatalogueId(p), p.Rating ?? 0, p.MatchedGenres, p.MatchedTags, p.AuthorMatch, p.CoRecommended,
+            p.CoRead, p.TasteMatch, p.FranchiseId,
+            FeelSeedIds: ParseId(p.BecauseOfId) is long feel ? [feel] : null,
+            CoReadSeedIds: ParseId(p.CoReadWithId) is long co ? [co] : null)).ToList();
+        return new RankedCandidates(asRanks, related, new Dictionary<long, ReasonSeed>(), hydrated);
+    }
+
+    /// <summary>Hydrates chosen ranks from <see cref="RankAsync"/> into cards, in the order given.</summary>
+    internal async Task<IReadOnlyList<MangaBakaRecommendation>> HydrateAsync(
+        RankedCandidates ranked, IReadOnlyList<RankedRecommendationPick> chosen, CancellationToken ct)
+    {
+        if (chosen.Count == 0)
+        {
+            return [];
+        }
+
+        if (ranked.Hydrated is { } hydrated)
+        {
+            var byId = hydrated.GroupBy(CatalogueId).ToDictionary(g => g.Key, g => g.First());
+            return chosen.Select(c => byId.GetValueOrDefault(c.SeriesId)).OfType<MangaBakaRecommendation>().ToList();
+        }
+
+        return await store.HydratePicksAsync(chosen, ranked.Seeds, ct);
+    }
+
+    private static long? ParseId(string? id) => long.TryParse(id, out var parsed) && parsed > 0 ? parsed : null;
+
+    internal async Task<RecommendationsResult> GetAsync(
+        RecommendationRequest request, ICurrentUser scope, CancellationToken ct,
+        PoolOrigin origin, bool skipRelated, int? poolSizeOverride)
+    {
+        var inputs = await PrepareAsync(request, scope, ct, origin, skipRelated, poolSizeOverride);
+        if (inputs is null)
+        {
+            return new RecommendationsResult([], [], DateTime.UtcNow);
+        }
+
+        request = inputs.Request;
+        var baseKey = inputs.BaseKey;
+        var suppressed = inputs.Suppressed;
         var forceRestart = false;
         for (var attempt = 0; attempt < 2; attempt++)
         {
             var dumpStamp = store.DumpStamp();
             var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{baseKey}|dump:{dumpStamp}")));
             var pool = await GetOrBuildPoolAsync(
-                key, origin, request.Refresh && attempt == 0, seeds, libraryIds, filters, request,
-                seedWeight, snapshot.Avoided, coGraph, coRead, tasteVectors, ease, pageShare, lanes, feelVectors,
-                demote, knownExcluded, dumpStamp, skipRelated, effectivePoolSize, ct);
+                key, origin, request.Refresh && attempt == 0, inputs.Seeds, inputs.LibraryIds, inputs.Filters, request,
+                inputs.SeedWeight, inputs.Avoided, inputs.CoGraph, inputs.CoRead, inputs.TasteVectors, inputs.Ease,
+                inputs.PageShare, inputs.Lanes, inputs.FeelVectors, inputs.Demote, inputs.KnownExcluded, dumpStamp,
+                skipRelated, inputs.PoolSize, ct);
 
             // Keyed on inputs (including dump stamp), process instance, and this build's monotonic id,
             // never on feedbackRevision. Process restarts, refresh, cache eviction, TTL expiry or a

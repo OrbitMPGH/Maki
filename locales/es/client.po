@@ -473,6 +473,12 @@ msgstr ""
 msgid "{0, plural, one {# page} other {# pages}}"
 msgstr "{0, plural, one {# página} many {# páginas} other {# páginas}}"
 
+#. placeholder {0}: picks.length
+#. placeholder {0}: w.count
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "{0, plural, one {# pick} other {# picks}}"
+msgstr ""
+
 #. placeholder {0}: status.recoveryCodesLeft
 #: src/components/settings/AccountSection.tsx
 #, fuzzy
@@ -1376,6 +1382,7 @@ msgstr "{chapters, plural, one {# capítulo en {series} serie} many {# capítulo
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/DiscoverHero.tsx
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/components/discover/HeroLength.tsx
 #: src/components/ScanlationGroupsModal.tsx
 #: src/components/settings/CreditGroupsModal.tsx
@@ -1865,6 +1872,10 @@ msgstr "{cycles, plural, one {se volvió a añadir #×} many {se volvieron a añ
 #, fuzzy
 msgid "{damagedCount, plural, one {Get a new copy} other {Get # new copies}}"
 msgstr "{damagedCount, plural, one {Obtener una copia nueva} many {Obtener # copias nuevas} other {Obtener # copias nuevas}}"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "{day}, day {n} of 7"
+msgstr ""
 
 #: src/components/series/SeriesActionsMenu.tsx
 msgid "{days, plural, one {{defaultChapters} for each reader who read it in the last day.} other {{defaultChapters} for each reader who read it in the last # days.}}"
@@ -3264,6 +3275,10 @@ msgstr ""
 msgid "{perSitting} ch. per sitting"
 msgstr "{perSitting} cap. por sesión"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "{picksText}, {savedCount} shortlisted"
+msgstr ""
+
 #: src/components/pageconversion/SplitPreview.tsx
 #, fuzzy
 msgid "{pieces, plural, one {Becomes # page.} other {Becomes # pages. Each dashed line is a cut.}}"
@@ -3624,6 +3639,10 @@ msgstr "{sampleChapters, plural, one {basado en # lectura parecida} many {basado
 #, fuzzy
 msgid "{samples, plural, one {Measured from # chapter across {series} series in your library: {bpp} bits per pixel, JPG equivalent.} other {Measured from # chapters across {series} series in your library: {bpp} bits per pixel, JPG equivalent.}}"
 msgstr "{samples, plural, one {Medido a partir de # capítulo en {series} series de tu biblioteca: {bpp} bits por píxel, equivalente en JPG.} many {Medido a partir de # capítulos en {series} series de tu biblioteca: {bpp} bits por píxel, equivalente en JPG.} other {Medido a partir de # capítulos en {series} series de tu biblioteca: {bpp} bits por píxel, equivalente en JPG.}}"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "{saved} shortlisted"
+msgstr ""
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -4090,6 +4109,10 @@ msgstr "{target, plural, one {# serie finalizada} many {# series finalizadas} ot
 #, fuzzy
 msgid "{target} is back to its default keys"
 msgstr "{target} vuelve a sus teclas predeterminadas"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "{term}, like {title}"
+msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -5908,6 +5931,10 @@ msgstr "Un anime visto cuenta tanto como un manga que valoraste tú mismo."
 msgid "A water creature with a shell and a water-filled dish on its head."
 msgstr "Criatura acuática con caparazón y un plato con agua en la cabeza."
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "A week keeps its picks and their order."
+msgstr ""
+
 #. Glossary: what the manga term "Fujoshi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 #, fuzzy
@@ -6379,10 +6406,16 @@ msgstr "Añadir título"
 #: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Add to library"
 msgstr "Añadir a la biblioteca"
+
+#. placeholder {0}: item.title
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Add to library: {0}"
+msgstr ""
 
 #: src/components/discover/DiscoverHero.tsx
 #, fuzzy
@@ -7896,6 +7929,10 @@ msgstr "Volver a la biblioteca"
 msgid "Back to the series"
 msgstr "Volver a la serie"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Back to this week"
+msgstr ""
+
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
 msgid "Back up now"
@@ -8384,6 +8421,7 @@ msgid "Browse tags to include"
 msgstr "Explorar etiquetas para incluir"
 
 #: src/api/hooks.ts
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -8889,6 +8927,10 @@ msgstr "¿Cambiar la URL del emisor?"
 #, fuzzy
 msgid "Change this title only"
 msgstr "Cambiar solo este título"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Change week"
+msgstr ""
 
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
@@ -9838,6 +9880,10 @@ msgstr "Cerrar Rewind"
 #, fuzzy
 msgid "Close rule {number}"
 msgstr "Cerrar la regla {number}"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Close to what you read"
+msgstr ""
 
 #: src/pages/discover/taste/TasteShelf.tsx
 #, fuzzy
@@ -11984,6 +12030,7 @@ msgstr "Los CBZ desvinculados permanecen en la sección Archivos a menos que eli
 msgid "Detailed"
 msgstr "Detallado"
 
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/components/ErrorMessage.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/HealthPage.tsx
@@ -12104,6 +12151,29 @@ msgstr "discord, webhook, telegram, notifiarr, ntfy, gotify, pushover, apprise, 
 #, fuzzy
 msgid "Discover"
 msgstr "Descubrir"
+
+#: src/api/hooks.ts
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Discover Weekly"
+msgstr ""
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Discover Weekly chooses from series you read or rate. Read or rate a few and picks arrive with the next week."
+msgstr ""
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Discover Weekly chooses from the local MangaBaka database (Settings, then Metadata). Picks arrive once it is installed."
+msgstr ""
+
+#: src/api/inbox.ts
+#: src/pages/settings/registry.ts
+msgid "Discover Weekly is ready"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "discover weekly, weekly picks, new series, recommendations, monday, notification"
+msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -12752,6 +12822,10 @@ msgstr "Cada persona tiene su propia cuenta e historial de lectura."
 msgid "Each series is searched at most once a week, even with the daily scan off."
 msgstr "Cada serie se busca como mucho una vez a la semana, incluso con la búsqueda diaria desactivada."
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Earlier week"
+msgstr ""
+
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
@@ -13399,6 +13473,10 @@ msgstr "Todos los capítulos solicitados ya están en disco"
 msgid "Every week"
 msgstr "Cada semana"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Every week you have had"
+msgstr ""
+
 #: src/components/settings/ProgressSection.tsx
 #, fuzzy
 msgid "Every year"
@@ -13451,6 +13529,10 @@ msgstr "Todo este recorrido ya está en tu lista corta."
 #, fuzzy
 msgid "Everything saves as you go."
 msgstr "Todo se guarda a medida que avanzas."
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Everything that fit was already in your library, on your shortlist or picked before. Exploring more titles gives next week more to choose from."
+msgstr ""
 
 #: src/pages/discover/taste/TastePortrait.tsx
 #, fuzzy
@@ -13789,6 +13871,10 @@ msgstr "Se parece a"
 #, fuzzy
 msgid "Feels like {becauseOfTitle}"
 msgstr "Se parece a {becauseOfTitle}"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Feels like {title}"
+msgstr ""
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -16030,6 +16116,7 @@ msgstr "En Continuo, la parte superior e inferior mueven una pantalla."
 msgid "In Continuous. Drag the bar on the right edge."
 msgstr "En Continuo. Arrastra la barra del borde derecho."
 
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/components/import/MihonReview.tsx
 #: src/components/ui/DiscoverRail.tsx
@@ -17143,6 +17230,10 @@ msgstr "Última búsqueda de volúmenes: {lastVolumeSearchText}"
 msgid "Later than expected. Maki guessed {range}."
 msgstr "Más tarde de lo previsto. Maki estimó {range}."
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Later week"
+msgstr ""
+
 #: src/components/RequestForm.tsx
 #: src/pages/RequestsPage.tsx
 #, fuzzy
@@ -17707,6 +17798,10 @@ msgstr "Cargando la página"
 #, fuzzy
 msgid "Loading the upscaled page"
 msgstr "Cargando la página escalada"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Loading weeks"
+msgstr ""
 
 #: src/components/ActivityButton.tsx
 #: src/components/DiscoverPresets.tsx
@@ -19083,6 +19178,10 @@ msgstr "Mes"
 msgid "More"
 msgstr "Más"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "More {term}"
+msgstr ""
+
 #: src/components/ui/OverflowButton.tsx
 #, fuzzy
 msgid "More actions"
@@ -19865,6 +19964,10 @@ msgstr "Nueva ruta"
 msgid "New path of a missing file"
 msgstr "Nueva ruta de un archivo que falta"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "New picks every Monday"
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -20557,6 +20660,10 @@ msgstr "Sin páginas"
 #, fuzzy
 msgid "No pending requests"
 msgstr "No hay solicitudes pendientes"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "No picks this week"
+msgstr ""
 
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
@@ -21639,6 +21746,10 @@ msgstr "No hay nada solicitado, así que Descargas cuenta sobre todos los capít
 msgid "Nothing left to queue. Every wanted chapter is on disk or already queued."
 msgstr "No queda nada que poner en cola. Todos los capítulos solicitados están en el disco o ya están en cola."
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Nothing left to show this week"
+msgstr ""
+
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/NotificationsPage.tsx
 #, fuzzy
@@ -21672,6 +21783,10 @@ msgstr "nada nuevo"
 #, fuzzy
 msgid "Nothing new from them in the last {FOLLOWING_RAIL_MONTHS} months that you have not seen already."
 msgstr "Nada nuevo de ellos en los últimos {FOLLOWING_RAIL_MONTHS} meses que no hayas visto ya."
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Nothing new matched this week"
+msgstr ""
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -22247,6 +22362,10 @@ msgid "On your shortlist"
 msgstr "En tu lista corta"
 
 #: src/api/inbox.ts
+msgid "Once a week, when new picks arrive. Never names the titles."
+msgstr ""
+
+#: src/api/inbox.ts
 #, fuzzy
 msgid "Once for each Intel GPU that server upscaling's setup did not use."
 msgstr "Una vez por cada GPU de Intel que la configuración del escalado en el servidor no usó."
@@ -22611,6 +22730,7 @@ msgstr ""
 msgid "Open search"
 msgstr "Abrir búsqueda"
 
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/components/home/ContinueHero.tsx
 #: src/components/home/ReadingCardMenu.tsx
 #: src/components/series/AnimeResumeCallout.tsx
@@ -22622,6 +22742,11 @@ msgstr "Abrir búsqueda"
 #, fuzzy
 msgid "Open series"
 msgstr "Abrir serie"
+
+#. placeholder {0}: item.title
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Open series: {0}"
+msgstr ""
 
 #: src/components/CatalogueBrowser.tsx
 #: src/pages/ImportPage.tsx
@@ -23541,10 +23666,20 @@ msgstr "Elegido por las reglas de carpetas raíz"
 msgid "Picked by your content rating rule in Settings."
 msgstr "Elegido por tu regla de clasificación de contenido en Ajustes."
 
+#. placeholder {0}: formatDay(issue.week)
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Picked for you on {0}"
+msgstr ""
+
 #: src/components/discover/discoverSectionDefs.ts
 #, fuzzy
 msgid "Picks based on the series you read most recently."
 msgstr "Selecciones basadas en las series que leíste más recientemente."
+
+#. placeholder {0}: formatWeekRange(issue.week, true)
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Picks for {0}"
+msgstr ""
 
 #: src/components/rails/CustomRailEditor.tsx
 #, fuzzy
@@ -23555,6 +23690,10 @@ msgstr "Selecciones para ti, ordenadas igual que la pestaña Recomendado según 
 #, fuzzy
 msgid "Picks from the recommender, based on your whole library."
 msgstr "Selecciones del sistema de recomendaciones, basadas en toda tu biblioteca."
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Picks need the local catalogue"
+msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -23838,6 +23977,10 @@ msgstr ""
 #, fuzzy
 msgid "Previous source"
 msgstr "Fuente anterior"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Previous weeks"
+msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
@@ -24275,6 +24418,10 @@ msgstr "Límite de peticiones alcanzado. Reintentando {time}."
 msgid "Rate limited. Retrying soon."
 msgstr "Límite de peticiones alcanzado. Reintentando pronto."
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Rate series"
+msgstr ""
+
 #: src/components/series/RateHint.tsx
 #: src/components/series/RatingPill.tsx
 #, fuzzy
@@ -24498,6 +24645,10 @@ msgstr "Lee algunos capítulos para completar esto."
 #, fuzzy
 msgid "Read backup"
 msgstr "Leer copia de seguridad"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Read by people with a shelf like yours"
+msgstr ""
 
 #: src/components/series/AnimeResumeCallout.tsx
 #, fuzzy
@@ -24747,6 +24898,10 @@ msgstr "Los lectores de {from} también terminaron este"
 msgid "Readers of {from} recommend this"
 msgstr "Los lectores de {from} recomiendan este"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Readers of {title} also read this"
+msgstr ""
+
 #: src/components/discover/hopLens.ts
 #, fuzzy
 msgid "Readers recommend"
@@ -24761,6 +24916,10 @@ msgstr "Los lectores que terminaron {finished} también terminaron estos"
 #, fuzzy
 msgid "Readers who finished {finished} also finished this"
 msgstr "Quienes terminaron {finished} también terminaron esta"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Readers who finished {title} finished this too"
+msgstr ""
 
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
@@ -26118,6 +26277,7 @@ msgstr "Repositorios"
 msgid "Repository address"
 msgstr "Dirección del repositorio"
 
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Request"
@@ -26167,6 +26327,11 @@ msgstr "Solicitar serie"
 #, fuzzy
 msgid "Request submitted"
 msgstr "Solicitud enviada"
+
+#. placeholder {0}: item.title
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Request: {0}"
+msgstr ""
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
@@ -29047,6 +29212,7 @@ msgstr "Añadir {title} a la lista corta"
 msgid "Shortlist trail ({count})"
 msgstr "Recorrido de la lista corta ({count})"
 
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/components/discover/ShortlistButton.tsx
 #, fuzzy
 msgid "Shortlisted"
@@ -29177,6 +29343,10 @@ msgstr "Mostrar las {max} más recientes de {count}"
 #, fuzzy
 msgid "Show notes beside the page when there is room"
 msgstr "Mostrar las notas junto a la página cuando haya espacio"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Show older weeks"
+msgstr ""
 
 #: src/components/rails/CustomRailEditor.tsx
 #, fuzzy
@@ -32478,6 +32648,7 @@ msgstr "Este recorrido"
 msgid "This upgrade was already reverted"
 msgstr "Esta mejora ya se revirtió"
 
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/components/home/ReadingWeeks.tsx
 #: src/components/releases/UpcomingView.tsx
 #: src/lib/readingMetrics.ts
@@ -32489,6 +32660,10 @@ msgstr "Esta semana"
 #, fuzzy
 msgid "This week: {currentTime}"
 msgstr "Esta semana: {currentTime}"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "This week's picks are hidden or no longer available to you."
+msgstr ""
 
 #: src/lib/readingMetrics.ts
 #, fuzzy
@@ -33707,6 +33882,14 @@ msgstr "Hasta cap. {end}"
 #, fuzzy
 msgid "Up to date, last checked {checkedAtLabel}"
 msgstr "Actualizado, última comprobación {checkedAtLabel}"
+
+#: src/components/home/homeSectionDefs.ts
+msgid "Up to five new series every Monday, the same ones Discover shows."
+msgstr ""
+
+#: src/components/discover/discoverSectionDefs.ts
+msgid "Up to five new series every Monday, the same ones Home shows."
+msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy

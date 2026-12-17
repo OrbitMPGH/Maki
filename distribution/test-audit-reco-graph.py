@@ -253,6 +253,43 @@ def test_p90_matches_recograph_cache_and_status_breakdown_and_missing_embeddings
         except FileNotFoundError:
             pass
 
+        # CLI guards: missing required input exits 2 cleanly (no traceback), and --json-out
+        # colliding with any input DB is refused without modifying the DB.
+        import subprocess
+        import sys
+
+        script = Path(__file__).with_name("audit-reco-graph.py")
+        missing_graph = root / "missing-graph.db"
+        proc_missing = subprocess.run(
+            [sys.executable, str(script), "--graph", str(missing_graph), "--edges", str(edges), "--dump", str(dump)],
+            capture_output=True,
+            text=True,
+        )
+        assert proc_missing.returncode == 2
+        assert "Traceback" not in proc_missing.stderr
+        assert "Graph database not found" in proc_missing.stderr
+
+        before_bytes = graph.read_bytes()
+        proc_overwrite = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "--graph",
+                str(graph),
+                "--edges",
+                str(edges),
+                "--dump",
+                str(dump),
+                "--json-out",
+                str(graph),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        assert proc_overwrite.returncode == 2
+        assert "must not overwrite input database" in proc_overwrite.stderr
+        assert graph.read_bytes() == before_bytes
+
 
 if __name__ == "__main__":
     test_audit_counts_unfetched_live_and_reconciliation()

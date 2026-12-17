@@ -387,6 +387,7 @@ try
     builder.Services.AddSingleton<RecommendationService>();
     builder.Services.AddSingleton<RecentActivityRailService>();
     builder.Services.AddSingleton<SideInterestRailService>();
+    builder.Services.AddSingleton<DiscoverWeeklyService>();
     builder.Services.AddSingleton<ReaderCohortService>();
     builder.Services.AddSingleton<ReaderCohortRailService>();
     builder.Services.AddSingleton<TasteProfileService>();
@@ -1655,6 +1656,16 @@ try
             .WithIdentity("followed-creator-releases-trigger")
             .StartAt(DateTimeOffset.UtcNow.AddMinutes(20))
             .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever().WithMisfireHandlingInstructionFireNow()));
+
+        // Discover Weekly. A due check every half hour reaches each reader soon after their local
+        // Monday midnight; the first run after startup recovers a week missed while the server was down.
+        q.AddJob<Maki.Api.Jobs.DiscoverWeeklyJob>(j => j
+            .WithIdentity(Maki.Api.Jobs.DiscoverWeeklyJob.Key));
+        q.AddTrigger(t => t
+            .ForJob(Maki.Api.Jobs.DiscoverWeeklyJob.Key)
+            .WithIdentity("discover-weekly-trigger")
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(12))
+            .WithSimpleSchedule(s => s.WithIntervalInMinutes(30).RepeatForever().WithMisfireHandlingInstructionNextWithRemainingCount()));
 
         // New sequels and spin-offs of library series, same schedule as the follow check.
         q.AddJob<Maki.Api.Jobs.RelatedWorkWatchJob>(j => j

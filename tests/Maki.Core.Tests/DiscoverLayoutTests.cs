@@ -118,4 +118,30 @@ public class DiscoverLayoutTests
         Assert.Equal(DiscoverSections.All.Length, DiscoverLayoutSpec.Parse("  ", []).Sections!.Count);
         Assert.Equal(DiscoverSections.All.Length, DiscoverLayoutSpec.Parse("{ not json", []).Sections!.Count);
     }
+
+    [Fact]
+    public void The_order_before_discover_weekly_gets_it_above_recent_activity()
+    {
+        string[] before = ["hero", "recent", "following", "sideinterests", "cohort", "trending", "catalogue", "genres"];
+        var stored = before.Select(key => new PageSection(key, Enabled: key != "cohort")).ToList();
+        stored.Insert(6, new PageSection(LayoutRails.Key(3)));
+
+        var keys = DiscoverLayoutSpec.Parse(
+            System.Text.Json.JsonSerializer.Serialize(new DiscoverLayoutSpec(stored), PageLayouts.Json), [3]).Sections!;
+
+        Assert.Equal(["hero", "weekly", "recent"], keys.Take(3).Select(s => s.Key));
+        Assert.False(keys.Single(s => s.Key == "cohort").Enabled);
+        Assert.Equal(LayoutRails.Key(3), keys[7].Key);
+    }
+
+    [Fact]
+    public void An_arranged_discover_layout_gets_weekly_at_the_end()
+    {
+        string[] arranged = ["recent", "hero", "following", "sideinterests", "cohort", "trending", "catalogue", "genres"];
+        var stored = arranged.Select(key => new PageSection(key)).ToList();
+
+        var keys = new DiscoverLayoutSpec(stored).Merge([]).Sections!.Select(s => s.Key);
+
+        Assert.Equal(arranged.Append("weekly"), keys);
+    }
 }

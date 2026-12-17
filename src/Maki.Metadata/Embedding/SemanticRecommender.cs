@@ -4252,7 +4252,7 @@ public class SemanticRecommender(
         var candidates = new List<(int Row, double Score)>();
         foreach (var (row, score) in easeByRow)
         {
-            if (score >= tuning.MinInjectedScore && !already.Contains(row) && !float.IsNegativeInfinity(cosines[0][row]))
+            if (score >= tuning.MinInjectedScore && !already.Contains(row) && float.IsFinite(cosines[0][row]))
             {
                 candidates.Add((row, score));
             }
@@ -4344,7 +4344,7 @@ public class SemanticRecommender(
         {
             if (score >= tuning.MinInjectedScore
                 && !already.Contains(row)
-                && !float.IsNegativeInfinity(cosines[0][row]))
+                && float.IsFinite(cosines[0][row]))
             {
                 candidates.Add((row, score));
             }

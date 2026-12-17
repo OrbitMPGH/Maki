@@ -69,8 +69,14 @@ def run_audit(
     dump_path: Path,
     embeddings_path: Path | None,
 ) -> dict[str, Any]:
-    if embeddings_path is not None and not embeddings_path.exists():
-        raise FileNotFoundError(f"Embeddings database not found: {embeddings_path}")
+    for label, path in (
+        ("Graph", graph_path),
+        ("Edges", edges_path),
+        ("Dump", dump_path),
+        ("Embeddings", embeddings_path),
+    ):
+        if path is not None and not path.exists():
+            raise FileNotFoundError(f"{label} database not found: {path}")
 
     gconn = open_ro(graph_path)
     econn = open_ro(edges_path)
@@ -493,6 +499,14 @@ def main() -> int:
     ap.add_argument("--embeddings", type=Path, default=None, help="Optional path to embeddings.db")
     ap.add_argument("--json-out", type=Path, default=None, help="Optional JSON output path")
     args = ap.parse_args()
+
+    if args.json_out is not None:
+        out_resolved = args.json_out.resolve()
+        input_paths = [args.graph, args.edges, args.dump] + ([args.embeddings] if args.embeddings is not None else [])
+        for inp in input_paths:
+            if out_resolved == inp.resolve():
+                print(f"error: --json-out ({args.json_out}) must not overwrite input database {inp}", file=sys.stderr)
+                return 2
 
     try:
         result = run_audit(args.graph, args.edges, args.dump, args.embeddings)

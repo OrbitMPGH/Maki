@@ -58,6 +58,33 @@ public class SeedWeightServiceSignalSemanticsTests : IDisposable
     }
 
     [Fact]
+    public async Task Auto_dropped_series_leaves_positive_seeds_without_entering_avoided()
+    {
+        var active = SeedSeries(101);
+        var autoDropped = SeedSeries(202);
+        using (var db = _db.NewContext())
+        {
+            db.UserSeriesStates.Add(new UserSeriesState
+            {
+                UserId = 1,
+                SeriesId = autoDropped,
+                Status = ReadingStatus.Dropped,
+                StatusAuto = true,
+                StatusChangedAt = Now,
+                UpdatedAt = Now,
+            });
+            db.SaveChanges();
+        }
+
+        using var readDb = _db.NewContext(userId: 1);
+        var snap = await Service().SnapshotAsync(readDb, new TestCurrentUser(1));
+
+        Assert.Equal([101L], snap.Effective.EligibleIds);
+        Assert.Empty(snap.Avoided);
+        Assert.True(active > 0);
+    }
+
+    [Fact]
     public async Task Dropped_series_with_low_rating_or_dislike_enters_avoided()
     {
         var lowRatedDrop = SeedSeries(101);

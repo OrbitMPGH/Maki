@@ -1201,6 +1201,12 @@ if (normAuditEnabled && (syntheticPath is not null || labelKind == "judged" || s
 
 if (filterTypes is { Count: > 0 })
 {
+    if (!normAuditEnabled)
+    {
+        Console.WriteLine("error: --filter-type filters pages without filtering held-out labels and requires --norm-audit.");
+        return 2;
+    }
+
     if (syntheticPath is not null || labelKind == "judged" || shelfJudged)
     {
         Console.WriteLine("error: --filter-type is not supported in --synthetic, --labels judged, or --shelf-judged modes.");

@@ -389,10 +389,13 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
         var effectiveWeights = Weigh(positiveRows, signalsBySeries, effectiveSignals, behavioural, addWeighting, now);
         if (tuning.UnreadSeedScale != 1.0)
         {
-            foreach (var r in positiveRows.Where(r => r.Rating is null && r.Provisional is null &&
-                (!effectiveSignals.TryGetValue(r.Id, out var signal) || !signal.HasReading)))
+            foreach (var group in positiveRows.GroupBy(r => r.Id))
             {
-                effectiveWeights[r.Id] = effectiveWeights.GetValueOrDefault(r.Id, 1) * tuning.UnreadSeedScale;
+                if (group.All(r => r.Rating is null && r.Provisional is null)
+                    && (!effectiveSignals.TryGetValue(group.Key, out var signal) || !signal.HasReading))
+                {
+                    effectiveWeights[group.Key] = effectiveWeights.GetValueOrDefault(group.Key, 1) * tuning.UnreadSeedScale;
+                }
             }
         }
 

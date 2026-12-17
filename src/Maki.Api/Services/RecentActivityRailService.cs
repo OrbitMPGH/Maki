@@ -221,11 +221,12 @@ public class RecentActivityRailService(
         var versionDb = versionScope.ServiceProvider.GetRequiredService<MakiDbContext>();
         versionDb.Scope.SetUser(scope.UserId, scope.AllRootFolders);
         var versions = await RecommendationFeedbackService.VersionsAsync(versionDb, scope.UserId, ct);
+        var multiUser = await Maki.Api.Auth.SingleUserMode.EnabledAccountsAsync(versionDb, ct) > 1;
 
         var folders = scope.AllRootFolders
             ? "all"
             : string.Join(',', scope.RootFolderIds.Order());
-        var key = $"{scope.MaxContentRating}|{folders}|{versions.FeedbackRevision}|{versions.SignalRevision}";
+        var key = $"{scope.MaxContentRating}|{folders}|{versions.FeedbackRevision}|{versions.SignalRevision}|{StatsEventService.VisibilityVersion}|{multiUser}";
         if (!refresh
             && _seedsCache.TryGetValue(scope.UserId, out var cached)
             && string.Equals(cached.Key, key, StringComparison.Ordinal)
@@ -278,9 +279,12 @@ public class RecentActivityRailService(
             return [];
         }
 
-        // Ignored, thumbed-down and low-rated titles are out of the effective population, and this
-        // rail seeds automatically, so it must not steer by them or name them in its subtitle.
-        var eligible = (await seedWeights.SnapshotAsync(db, scope, ct)).Effective.EligibleIds.ToHashSet();
+        // Ignored, thumbed-down, low-rated, over-ceiling and dropped copies are out of the
+        // effective population, and this rail seeds automatically, so it must not steer by them or
+        // name them in its subtitle (even when a duplicate copy shares the MangaBaka id).
+        var snapshot = await seedWeights.SnapshotAsync(db, scope, ct);
+        var eligible = snapshot.Effective.EligibleIds.ToHashSet();
+        var effectiveSeriesIds = snapshot.EffectiveSeriesIds;
         if (eligible.Count == 0)
         {
             return [];
@@ -317,7 +321,9 @@ public class RecentActivityRailService(
 
             foreach (var row in batch)
             {
-                if (!byId.TryGetValue(row.SeriesId, out var series) || !eligible.Contains(series.MangaBakaId))
+                if (!byId.TryGetValue(row.SeriesId, out var series)
+                    || !eligible.Contains(series.MangaBakaId)
+                    || (effectiveSeriesIds is not null && !effectiveSeriesIds.Contains(series.Id)))
                 {
                     continue;
                 }

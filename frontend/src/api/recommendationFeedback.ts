@@ -130,12 +130,14 @@ const affectedKeys = [
   'recommendations', 'discover-recent-activity', 'discover-side-interests',
   'discover-cohort', 'discover-rails', 'discover-feed', 'discover-genres',
   'taste-insights', 'taste-profile', 'series-related', 'series-similar', 'home',
-  'anime-signals', 'custom-rail-items', 'shortlist-ids', 'shortlist', 'rabbit-hole',
+  'anime-signals', 'custom-rail-items', 'shortlist-ids', 'shortlist', 'rabbit-hole', 'discover-weekly',
 ]
 // The shortlist is here because a hide or thumbs down, and an add, delete the entry on the server.
+// Discover Weekly refetches rather than dropping the title optimistically: only a hide or dismiss
+// takes a pick out of a week, and the read is a stored list, not a scan.
 const stateKeys = [
   'feedback-lab', 'feedback-states', 'feedback-state', 'feedback-activity', 'signal-overrides',
-  'shortlist-ids', 'shortlist',
+  'shortlist-ids', 'shortlist', 'discover-weekly',
 ]
 const outputKeys = [
   'recommendations', 'discover-recent-activity', 'discover-side-interests',
