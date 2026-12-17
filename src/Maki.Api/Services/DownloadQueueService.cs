@@ -1316,7 +1316,10 @@ public class DownloadQueueService(
             .ThenBy(q => q.QueuedAt)
             .Select(q => new { q.Id, q.SortOrder })
             .ToListAsync(ct);
-        var sent = new Queue<int>(orderedIds.Where(items.ContainsKey).Distinct());
+        // A row that finished between the two reads is in items but not in the queue; sending it would give it
+        // a place nothing numbers.
+        var active = queue.Select(q => q.Id).ToHashSet();
+        var sent = new Queue<int>(orderedIds.Where(id => items.ContainsKey(id) && active.Contains(id)).Distinct());
         var order = queue.Select(q => items.ContainsKey(q.Id) ? sent.Dequeue() : q.Id).ToList();
         var current = queue.ToDictionary(q => q.Id, q => q.SortOrder);
         var renumbered = order.Select((id, index) => (Id: id, SortOrder: index))
