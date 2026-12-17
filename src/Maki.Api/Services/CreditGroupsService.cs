@@ -537,8 +537,17 @@ public sealed class CreditGroupsService(
         var warnings = new List<string>();
         foreach (var series in chapters.GroupBy(c => c.SeriesId))
         {
-            var fileIds = series.Select(c => c.FileId).Distinct().ToList();
+            var candidates = series.Select(c => c.FileId).Distinct().ToList();
             using var seriesLock = await SeriesLocks.SeriesAsync(series.Key, ct);
+            // Read again under the lock: a download or upgrade may have replaced a chapter's file since the read
+            // above, and an old release's notice must not name the file that replaced it.
+            var fileIds = await db.ChapterCreditNotices.AsNoTracking()
+                .Where(l => noticeList.Contains(l.NoticeId) && current.Contains(l.ChapterId))
+                .Join(db.Chapters, l => l.ChapterId, c => c.Id, (l, c) => c.ChapterFileId)
+                .Where(fileId => fileId != null && candidates.Contains(fileId.Value))
+                .Select(fileId => fileId!.Value)
+                .Distinct()
+                .ToListAsync(ct);
             var files = await db.ChapterFiles.Where(f => fileIds.Contains(f.Id) && f.SeriesId == series.Key).ToListAsync(ct);
             var changed = new List<ChapterFile>();
             foreach (var file in files.Where(f => string.IsNullOrWhiteSpace(f.Group)))

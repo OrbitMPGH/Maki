@@ -328,6 +328,48 @@ public sealed class CreditGroupsServiceTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_root, path)));
     }
 
+    // The chapter-to-file read ran before the series lock, so a file a download put on the chapter meanwhile
+    // took the group of a notice found on the release it replaced.
+    [Fact]
+    public async Task Apply_leaves_a_file_that_replaced_the_scanned_one_while_it_waited_for_the_lock()
+    {
+        var chapter = AddChapter(1);
+        var notice = AddNotice(kind: CreditNoticeKind.Group, groupName: "Asura Scans", source: CreditGroupSource.Confirmed);
+        Link(notice, chapter);
+        int oldFileId;
+        int newFileId;
+        await using var db = _db.NewContext();
+        Task<ApplyCreditGroupsResult> run;
+        using (await SeriesLocks.SeriesAsync(_seriesId, default))
+        {
+            run = Service(db).ApplyAsync([notice], default);
+            await Wait.UntilAsync(() => run.IsCompleted || SeriesLocks.SeriesUsers(_seriesId) >= 2,
+                "the apply to wait for the series lock");
+
+            File.WriteAllBytes(Path.Combine(_root, "Solo", "Solo Ch.1 v2.cbz"), [4, 5, 6, 7]);
+            using var swap = _db.NewContext();
+            var replacement = new ChapterFile
+            {
+                SeriesId = _seriesId, RelativePath = "Solo/Solo Ch.1 v2.cbz", Size = 4, SourceName = "test",
+                DateAdded = DateTime.UtcNow, NamedByMaki = true,
+            };
+            swap.ChapterFiles.Add(replacement);
+            swap.SaveChanges();
+            var row = swap.Chapters.Single(c => c.Id == chapter);
+            oldFileId = row.ChapterFileId!.Value;
+            row.ChapterFileId = replacement.Id;
+            swap.SaveChanges();
+            newFileId = replacement.Id;
+        }
+
+        var result = await run;
+
+        Assert.Equal(0, result.ChaptersUpdated);
+        using var check = _db.NewContext();
+        Assert.Null(check.ChapterFiles.Single(f => f.Id == newFileId).Group);
+        Assert.Null(check.ChapterFiles.Single(f => f.Id == oldFileId).Group);
+    }
+
     [Fact]
     public async Task A_file_the_rename_skips_keeps_no_group()
     {
