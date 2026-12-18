@@ -351,7 +351,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'discover-weekly-notifications',
     tab: 'preferences',
-    since: 'next',
+    since: '0.41.0',
     title: msg`Discover Weekly is ready`,
     within: 'notification-prefs',
     nested: true,
