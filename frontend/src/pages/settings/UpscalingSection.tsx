@@ -48,7 +48,6 @@ import {
   type UpscaleEngineState,
   type UpscaleGpu,
   type UpscaleGpuKind,
-  type UpscaleModelEngine,
   type UpscalingSettings,
 } from '../../api/upscaling'
 import { MetaList } from '../../components/ui/MetaList'
@@ -64,7 +63,7 @@ const MB = 1024 ** 2
 const sameModels = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id))
 
 /** Models added since the last release, by the id of their Settings registry entry. */
-const NEW_MODELS: Record<string, string> = { 'waifu2x-artscan-n2': 'upscaling-artscan-n2' }
+const NEW_MODELS: Record<string, string> = {}
 
 const PREPARE_DEFAULTS: PrepareAheadSettings = { enabled: false, days: 14, series: 8, chapters: 1, mb: 4096 }
 
@@ -461,7 +460,6 @@ export function UpscalingSection() {
                 <ModelRow
                   key={model.id}
                   model={model}
-                  gpu={model.gpuOnly ? gpuFor(model.id, current.device ?? 'auto', engine) : null}
                   checked={current.models.includes(model.id)}
                   onToggle={(on) =>
                     update({
@@ -490,22 +488,6 @@ export function UpscalingSection() {
       )}
     </SettingsSection>
   )
-}
-
-/**
- * Where a GPU-only model stands: whether an Intel GPU the device setting would use is there (so it can be ticked), and
- * once it is enabled, what its GPU checks wait on.
- */
-interface ModelGpu {
-  usable: boolean
-  cpuChosen: boolean
-  waiting: UpscaleModelEngine['waiting']
-}
-
-function gpuFor(id: string, device: UpscaleDevice, engine: UpscaleEngineState | undefined): ModelGpu {
-  const usable = !!engine?.openVino && gpusFor(device, engine.gpus).some((g) => g.problem === null)
-  const running = engine?.models.find((m) => m.model === id)
-  return { usable, cpuChosen: device === 'cpu', waiting: running?.engine === 'none' ? (running.waiting ?? 'checking') : null }
 }
 
 /** The GPUs a device value would use: Automatic only takes a discrete card. */
@@ -733,13 +715,10 @@ function StatusBadge({ status, bundled }: { status: UpscaleCatalogEntry['status'
 /** One model as a two-line table row: name, ratings, speed test, status and its file action, then its details. */
 function ModelRow({
   model,
-  gpu,
   checked,
   onToggle,
 }: {
   model: UpscaleCatalogEntry
-  /** Null unless the model runs only on a GPU. */
-  gpu: ModelGpu | null
   checked: boolean
   onToggle: (on: boolean) => void
 }) {
@@ -763,42 +742,20 @@ function ModelRow({
         : t`the CPU`
   const testedLabel = ran?.engine ? t`${seconds} s per sample page on ${device}. Test ${name} again` : t`${seconds} s per sample page. Test ${name} again`
   const newId = NEW_MODELS[model.id]
-  // The settings registry check reads these marks spelled out, so a new model's row names its entry literally.
-  const artScanMark = useNewControlMark('upscaling-artscan-n2')
-  const artScan = model.id === 'waifu2x-artscan-n2'
   const deleteLabel = t`Delete ${name}`
   const downloadLabel = model.status === 'failed' ? t`Try downloading ${name} again` : t`Download ${name}`
-  // A GPU-only model that can't be ticked yet says why; a ticked one says why readers still get the fallback.
-  const blocked = gpu !== null && !gpu.usable && !checked
-  let gpuNote: { text: string; tone: 'quiet' | 'danger' } | null = null
-  if (gpu && (blocked || gpu.waiting === 'noGpu')) {
-    gpuNote = {
-      text: gpu.cpuChosen
-        ? t`Runs only on an Intel GPU, and Runs on is set to CPU.`
-        : t`Runs only on an Intel GPU, and this server has none Maki can use.`,
-      tone: 'quiet',
-    }
-  } else if (gpu?.waiting === 'checking') {
-    gpuNote = {
-      text: t`The GPU checks for this model have not passed yet. They start with the first page or a speed test, and readers get the browser fallback until then.`,
-      tone: 'quiet',
-    }
-  } else if (gpu?.waiting === 'failed') {
-    gpuNote = { text: t`The GPU failed a check for this model, so readers get the browser fallback.`, tone: 'danger' }
-  }
 
   return (
-    <div className="upscale-model" id={artScan ? 'setting-upscaling-artscan-n2' : undefined} {...(artScan ? artScanMark : {})}>
+    <div className="upscale-model">
       <Group gap="xs" wrap="nowrap" className="upscale-model-name">
         <Checkbox
           label={
             <>
               {name}
-              {artScan ? <NewSettingPill id="upscaling-artscan-n2" /> : newId && <NewSettingPill id={newId} />}
+              {newId && <NewSettingPill id={newId} />}
             </>
           }
           checked={checked}
-          disabled={blocked}
           onChange={(e) => onToggle(e.currentTarget.checked)}
         />
         {info?.recommended && (
@@ -821,7 +778,7 @@ function ModelRow({
             variant={seconds ? 'subtle' : 'default'}
             size="xs"
             leftSection={<IconGauge size={16} />}
-            disabled={!ready || (gpu !== null && (!gpu.usable || (gpu.waiting !== null && gpu.waiting !== 'checking')))}
+            disabled={!ready}
             loading={benchmark.isPending}
             onClick={() => benchmark.mutate(model.id)}
             aria-label={seconds ? testedLabel : t`Test speed of ${name}`}
@@ -851,7 +808,7 @@ function ModelRow({
             <ActionIcon
               variant="subtle"
               aria-label={downloadLabel}
-              disabled={model.status === 'downloading' || blocked}
+              disabled={model.status === 'downloading'}
               loading={download.isPending}
               onClick={() => download.mutate(model.id)}
             >
@@ -876,11 +833,6 @@ function ModelRow({
         {model.status === 'failed' && model.error && (
           <Text size="xs" c="var(--danger-fg)">
             {model.error}
-          </Text>
-        )}
-        {gpuNote && (
-          <Text size="xs" c={gpuNote.tone === 'danger' ? 'var(--danger-fg)' : 'var(--ink-3)'}>
-            {gpuNote.text}
           </Text>
         )}
       </div>

@@ -20,7 +20,6 @@ export type EnhanceMethod =
   | 'server:span-s'
   | 'server:realesrgan-av3'
   | 'server:maki-2x'
-  | 'server:waifu2x-artscan-n2'
 export type EnhanceFallback = 'a4k-s' | 'a4k-m' | 'a4k-a' | 'off'
 export type EnhanceProgress = 'line' | 'detailed' | 'off'
 

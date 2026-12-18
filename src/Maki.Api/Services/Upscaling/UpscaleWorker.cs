@@ -419,8 +419,6 @@ public sealed class UpscaleWorker(
         var state = outcome switch
         {
             UpscaleOutcome.Ready => "ready",
-            // Not for good: the reader shows its fallback and asks for the page again on its next request.
-            UpscaleOutcome.Skipped when reason == UpscaleReasons.GpuUnavailable => "unavailable",
             UpscaleOutcome.Skipped => "skipped",
             _ => "failed"
         };
@@ -451,13 +449,6 @@ public sealed class UpscaleWorker(
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, job.Abandoned);
         try
         {
-            // A page that would be skipped whatever it holds is not read; a prefetch made for it is dropped unused.
-            if (await upscaler.PrecheckAsync(job.Key.Model, run, linked.Token) is { } skipped)
-            {
-                Drop(prefetched);
-                return (PendingUpscale.Done(skipped), job.Key.Marks);
-            }
-
             if (prefetched is not null && await UsePrefetchAsync(prefetched, linked.Token) is var (bytes, decoded, marks))
             {
                 if (decoded is not null)
@@ -533,12 +524,6 @@ public sealed class UpscaleWorker(
                 var token = stop.Token;
                 _prefetch = new Prefetch(next.Key, decode, Task.Run(async () =>
                 {
-                    // A page the upscaler would skip unread is not read ahead either.
-                    if (await upscaler.PrecheckAsync(next.Key.Model, UpscaleRun.Default, token) is not null)
-                    {
-                        return ((byte[] Page, DecodedPage? Decoded, string Marks)?)null;
-                    }
-
                     if (!decode)
                     {
                         var raw = await TryReadBoundedRawPageAsync(next.Slice, next.Key.AbsIndex, PrefetchMaxRawBytes, token);

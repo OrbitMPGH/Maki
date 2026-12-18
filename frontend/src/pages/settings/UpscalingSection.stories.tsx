@@ -16,10 +16,6 @@ import {
   setupGpuNoAccess,
   setupIntegratedOnly,
   setupNoGpu,
-  upscalingArtScanChecking,
-  upscalingArtScanFailed,
-  upscalingArtScanNoGpu,
-  upscalingArtScanOnGpu,
   upscalingCalibrating,
   upscalingFailed,
   upscalingForced,
@@ -760,42 +756,5 @@ export const SetupDeviceCardsAreARadioGroup: Story = {
     const check = wizard.getByRole('button', { name: 'Check again' })
     await expect(check.closest('[role="radio"], [aria-disabled="true"]')).toBeNull()
     await expect(check).toBeEnabled()
-  },
-}
-
-export const ArtScanWithoutGpu: Story = {
-  parameters: withStatus(upscalingArtScanNoGpu),
-  play: async ({ canvas, userEvent }) => {
-    const models = await openModels(canvas, userEvent)
-    await expect(await models.findByRole('checkbox', { name: /waifu2x ArtScan N2/ })).toBeDisabled()
-    await expect(models.getByText('Runs only on an Intel GPU, and Runs on is set to CPU.')).toBeVisible()
-    await expect(models.getByRole('button', { name: 'Download waifu2x ArtScan N2' })).toBeDisabled()
-  },
-}
-
-export const ArtScanCheckingTheGpu: Story = {
-  parameters: withStatus(upscalingArtScanChecking),
-  play: async ({ canvas, userEvent }) => {
-    const models = await openModels(canvas, userEvent)
-    await expect(await models.findByRole('checkbox', { name: /waifu2x ArtScan N2/ })).toBeChecked()
-    await expect(models.getByText(/^The GPU checks for this model have not passed yet/)).toBeVisible()
-    await expect(models.getByRole('button', { name: 'Test speed of waifu2x ArtScan N2' })).toBeEnabled()
-  },
-}
-
-export const ArtScanFailedACheck: Story = {
-  parameters: withStatus(upscalingArtScanFailed),
-  play: async ({ canvas, userEvent }) => {
-    const models = await openModels(canvas, userEvent)
-    await expect(await models.findByText(/^The GPU failed a check for this model/)).toBeVisible()
-  },
-}
-
-export const ArtScanOnGpu: Story = {
-  parameters: withStatus(upscalingArtScanOnGpu),
-  play: async ({ canvas, userEvent }) => {
-    const models = await openModels(canvas, userEvent)
-    await expect(await models.findByRole('button', { name: 'Test speed of waifu2x ArtScan N2' })).toBeEnabled()
-    await expect(models.queryByText(/^The GPU checks for this model/)).toBeNull()
   },
 }

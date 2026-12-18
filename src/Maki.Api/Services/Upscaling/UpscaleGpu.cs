@@ -223,7 +223,8 @@ public sealed partial class UpscaleGpu : IDisposable
     /// <summary>The context shape every tile of a <paramref name="width"/> x <paramref name="height"/> page has on the GPU plan.</summary>
     internal static (int Width, int Height) Shape(UpscaleModelInfo info, int width, int height)
     {
-        var tile = info.Plan(Math.Max(1, width), Math.Max(1, height), tile: UpscaleTiling.GpuTileSize)[0];
+        var tile = UpscaleTiling.Plan(Math.Max(1, width), Math.Max(1, height),
+            multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4, tile: UpscaleTiling.GpuTileSize)[0];
         return (tile.ContextWidth, tile.ContextHeight);
     }
 
@@ -1005,23 +1006,15 @@ public sealed partial class UpscaleGpu : IDisposable
         new(UpscaleOptions.OpenVinoEngine, "", "", 1, Kind: UpscaleProbeRequest.DevicesKind, OpenVinoFolder: folder,
             ExpectedGpus: expected);
 
-    /// <remarks>
-    /// A GPU-only model's reference pass runs on ONNX Runtime on the CPU, about 2.3 s a tile on one thread of a 9950X3D,
-    /// so it takes only the top half of the sample page.
-    /// </remarks>
     private UpscaleProbeRequest RunRequest(UpscaleGpuDevice device, UpscaleModelInfo info, string path, int threads) =>
         new(UpscaleOptions.OpenVinoEngine, info.Id.Value, path, threads, UpscaleTiling.GpuTileSize, Square: false,
-            InFlight: EngineChoice.GpuInFlight, Device: device.Id, OpenVinoFolder: _openVino.Folder, Half: info.GpuOnly);
+            InFlight: EngineChoice.GpuInFlight, Device: device.Id, OpenVinoFolder: _openVino.Folder);
 
-    /// <param name="threads">
-    /// Workers for the ONNX Runtime reference tiles, at most four (one a tile); one for a GPU-only model, whose worker takes
-    /// about 380 MB.
-    /// </param>
+    /// <param name="threads">Workers for the ONNX Runtime reference tiles, at most four (one a tile).</param>
     /// <param name="shapes">One shape, or several for one child to check in turn (about 2 s each counted for its timeout).</param>
     private UpscaleProbeRequest VerifyRequest(
         UpscaleGpuDevice device, UpscaleModelInfo info, string path, int threads, IReadOnlyList<(int Width, int Height)> shapes) =>
-        new(UpscaleOptions.OpenVinoEngine, info.Id.Value, path, Math.Clamp(threads, 1, info.GpuOnly ? 1 : 4), Device: device.Id,
-            Kind: UpscaleProbeRequest.VerifyKind,
+        new(UpscaleOptions.OpenVinoEngine, info.Id.Value, path, Math.Clamp(threads, 1, 4), Device: device.Id, Kind: UpscaleProbeRequest.VerifyKind,
             OpenVinoFolder: _openVino.Folder, ContextWidth: shapes[0].Width, ContextHeight: shapes[0].Height,
             ExpectedSeconds: shapes.Count > 1 ? 2.0 * shapes.Count : 0,
             Shapes: shapes.Count > 1 ? [.. shapes.Select(shape => new[] { shape.Width, shape.Height })] : null);
@@ -1114,7 +1107,7 @@ public sealed partial class UpscaleGpu : IDisposable
     {
         var view = _state.GpuIfCurrent(identity);
         var now = Now();
-        return [.. PrewarmShapes(info).Where(shape =>
+        return [.. PrewarmShapes().Where(shape =>
             UpscaleEngines.Applies(view.Shapes.GetValueOrDefault(ShapeKey(deviceKey, info.Id, shape.Width, shape.Height)), model, now) is null)];
     }
 
@@ -1238,12 +1231,7 @@ public sealed partial class UpscaleGpu : IDisposable
     /// <summary>
     /// The shapes checked ahead, widest and tallest first: every height for the widths a page of more than
     /// <see cref="UpscaleTiling.GpuTileSize"/> px across can take, since short webtoon slivers take the low heights.
-    /// A lattice model has one shape whatever the page.
     /// </summary>
-    internal static IEnumerable<(int Width, int Height)> PrewarmShapes(UpscaleModelInfo info) =>
-        info.Lattice > 0 ? [(UpscaleModelPlans.LatticeContext, UpscaleModelPlans.LatticeContext)] : PrewarmShapes();
-
-    /// <inheritdoc cref="PrewarmShapes(UpscaleModelInfo)"/>
     internal static IEnumerable<(int Width, int Height)> PrewarmShapes()
     {
         var sides = UpscaleTiling.GpuContextSides.Reverse().ToList();
@@ -1301,7 +1289,7 @@ public sealed partial class UpscaleGpu : IDisposable
                 if (missing.Count == 0)
                 {
                     // A timed-out shape is not done: it is tried again after its back-off, by the loop the next page starts.
-                    finished = !PrewarmShapes(info).Any(shape =>
+                    finished = !PrewarmShapes().Any(shape =>
                         view.Shapes.GetValueOrDefault(ShapeKey(deviceKey, info.Id, shape.Width, shape.Height)) is { Ok: false, RetryAfter: not null });
                     if (checkedAhead > 0)
                     {

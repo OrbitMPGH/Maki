@@ -43,7 +43,7 @@ public class TileConformanceTests(TileConformanceTests.SharedFixture shared)
             Directory.CreateDirectory(models);
             Directory.CreateDirectory(_bundledConfigDir);
             var fixtureDir = Path.GetDirectoryName(UpscaleFixture.IdentityModelPath)!;
-            foreach (var fixture in Fixtures)
+            foreach (var fixture in new[] { "identity-2x-crop12.onnx", "identity-2x-fp16.onnx", "identity-4x.onnx" })
             {
                 var info = _catalog.Get(FixtureModel(fixture));
                 File.Copy(Path.Combine(fixtureDir, fixture), Path.Combine(models, info.FileName), overwrite: true);
@@ -65,10 +65,6 @@ public class TileConformanceTests(TileConformanceTests.SharedFixture shared)
             var upscaler = new OnnxPageUpscaler(_catalog, store, _settings, NullLogger<OnnxPageUpscaler>.Instance);
             switch (plan)
             {
-                // A GPU-only model refuses the CPU unless the engine is forced, as the probes force it.
-                case Plan.Cpu when _catalog.Get(id).GpuOnly:
-                    upscaler.ChooseEngine = _ => EngineChoice.OnnxRuntime;
-                    break;
                 case Plan.Square:
                     upscaler.ChooseEngine = _ => EngineChoice.OnnxRuntime with { SquareContext = true };
                     break;
@@ -106,10 +102,6 @@ public class TileConformanceTests(TileConformanceTests.SharedFixture shared)
         Gpu,
     }
 
-    /// <summary>Stand-ins for Maki 2x (cropped), SPAN-S (float16), Real-ESRGAN (4x) and waifu2x ArtScan N2 (lattice, input x).</summary>
-    private static readonly string[] Fixtures =
-        ["identity-2x-crop12.onnx", "identity-2x-fp16.onnx", "identity-4x.onnx", "identity-2x-crop8-x.onnx"];
-
     private static readonly EngineChoice GpuChoice = new(UpscaleEngineKind.OpenVinoGpu, "Test GPU", UpscaleTiling.GpuTileSize, false, 2);
 
     private readonly string _configDir = Path.Combine(Path.GetTempPath(), "maki-conformance-" + Guid.NewGuid().ToString("N"));
@@ -129,7 +121,7 @@ public class TileConformanceTests(TileConformanceTests.SharedFixture shared)
     {
         var data = new TheoryData<string, Plan, int, int, int>();
         (int, int)[] sizes = [(1, 1), (3, 300), (255, 257), (256, 256), (257, 255), (300, 513), (784, 1145)];
-        foreach (var fixture in Fixtures)
+        foreach (var fixture in new[] { "identity-2x-crop12.onnx", "identity-2x-fp16.onnx", "identity-4x.onnx" })
         foreach (var (width, height) in sizes)
         foreach (var bands in new[] { 3, 1 })
         {
@@ -437,7 +429,6 @@ public class TileConformanceTests(TileConformanceTests.SharedFixture shared)
 
     private static UpscaleModelId FixtureModel(string fixture) =>
         fixture.Contains("crop12", StringComparison.Ordinal) ? UpscaleModelId.Maki2x
-        : fixture.Contains("crop8-x", StringComparison.Ordinal) ? UpscaleModelId.ArtScanN2
         : fixture.Contains("4x", StringComparison.Ordinal) ? UpscaleModelId.RealEsrganAv3
         : UpscaleModelId.SpanS;
 
@@ -494,11 +485,8 @@ public class TileConformanceTests(TileConformanceTests.SharedFixture shared)
             var bands = source.Bands == 1 ? 1 : 3;
             var width = source.Width * scale;
             var page = new OnnxPageUpscaler.StitchedPage(new byte[width * source.Height * scale * bands], width, source.Height * scale, bands);
-            // A lattice model has one plan on every engine: 216 px interiors on the 24 px lattice, a 32 px pad, 280 px contexts.
-            var tiles = info.Lattice > 0
-                ? UpscaleTiling.PlanLattice(source.Width, source.Height, 24, 216, 32, 280)
-                : UpscaleTiling.Plan(source.Width, source.Height, multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4,
-                    tile: plan == Plan.Gpu ? UpscaleTiling.GpuTileSize : UpscaleTiling.TileSize, square: plan == Plan.Square);
+            var tiles = UpscaleTiling.Plan(source.Width, source.Height, multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4,
+                tile: plan == Plan.Gpu ? UpscaleTiling.GpuTileSize : UpscaleTiling.TileSize, square: plan == Plan.Square);
             using var runOptions = new RunOptions();
             foreach (var tile in tiles)
             {

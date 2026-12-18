@@ -167,29 +167,6 @@ public class OnnxPageUpscalerTests : OnnxPageUpscalerTestBase
     }
 
     [Fact]
-    public async Task A_gpu_only_model_skips_a_page_without_a_gpu_and_loads_nothing()
-    {
-        using var upscaler = NewUpscaler("identity-2x-crop8-x.onnx", UpscaleModelId.ArtScanN2);
-
-        var result = await upscaler.UpscaleAsync(Pattern(200, 200).EncodePng(compression: 1), "waifu2x-artscan-n2", CancellationToken.None);
-
-        Assert.Equal((UpscaleOutcome.Skipped, UpscaleReasons.GpuUnavailable), (result.Outcome, result.Reason));
-        Assert.False(upscaler.IsLoaded(UpscaleModelId.ArtScanN2));
-    }
-
-    [Fact]
-    public async Task A_gpu_only_model_runs_on_a_forced_engine()
-    {
-        using var upscaler = NewUpscaler("identity-2x-crop8-x.onnx", UpscaleModelId.ArtScanN2);
-        upscaler.ChooseEngine = _ => EngineChoice.OnnxRuntime;
-
-        var result = await upscaler.UpscaleAsync(Pattern(300, 200).EncodePng(compression: 1), "waifu2x-artscan-n2", CancellationToken.None);
-
-        Assert.Equal(UpscaleOutcome.Ready, result.Outcome);
-        Assert.Equal((600, 400), (result.Width, result.Height));
-    }
-
-    [Fact]
     public async Task A_model_cropped_past_the_tile_pad_fails_to_load()
     {
         using var upscaler = NewUpscaler("identity-2x-crop16.onnx", UpscaleModelId.Maki2x);

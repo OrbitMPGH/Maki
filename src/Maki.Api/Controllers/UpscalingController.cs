@@ -47,10 +47,9 @@ public class UpscalingController(
     /// <param name="Status">"missing", "downloading", "ready" or "failed".</param>
     /// <param name="Error">Why the download failed, in the caller's language. Null unless failed.</param>
     /// <param name="Bundled">Ships with Maki: never downloaded, cannot be deleted.</param>
-    /// <param name="GpuOnly">The model runs only on an Intel GPU; its pages are skipped while the GPU cannot take them.</param>
     public record CatalogEntryDto(
         string Id, string Name, long? Bytes, string License, string Author, string Source, string Status, string? Error,
-        bool Bundled, bool GpuOnly);
+        bool Bundled);
 
     public record CacheDto(long Bytes, int Files);
 
@@ -111,15 +110,13 @@ public class UpscalingController(
     /// <param name="Problem">A reason code when failed, such as "noSpace" or "downloadFailed".</param>
     public record GpuRuntimeDto(string State, int? Percent, string? Version, string? Source, long? Bytes, string? Problem);
 
-    /// <param name="Engine">"onnxruntime", "openvino-cpu", "openvino-gpu", or "none" for a GPU-only model the GPU does not take now.</param>
-    /// <param name="Device">"CPU", the GPU's name, or empty with "none".</param>
+    /// <param name="Engine">"onnxruntime", "openvino-cpu" or "openvino-gpu".</param>
+    /// <param name="Device">"CPU", or the GPU's name.</param>
     /// <param name="Streams">OpenVINO CPU streams, else null.</param>
     /// <param name="Pinned">OpenVINO CPU pinning, else null.</param>
     /// <param name="Measured">Calibration scores in tiles per second by candidate, when there are any.</param>
-    /// <param name="Waiting">With "none": "checking", "failed" or "noGpu"; else null.</param>
     public record ModelEngineDto(
-        string Model, string Engine, string Device, int? Streams, bool? Pinned, IReadOnlyDictionary<string, double>? Measured,
-        string? Waiting = null);
+        string Model, string Engine, string Device, int? Streams, bool? Pinned, IReadOnlyDictionary<string, double>? Measured);
 
     /// <param name="JpegXl">Null leaves the stored value alone, for a client that predates the setting.</param>
     /// <param name="Prepare">Null leaves the stored values alone, for a client that predates them.</param>
@@ -433,11 +430,6 @@ public class UpscalingController(
         }
 
         var prepared = await upscaler.PrepareAsync(model, UpscaleSamplePage.Width, UpscaleSamplePage.Height, ct);
-        if (catalog.Get(model).GpuOnly && prepared.Kind != UpscaleEngineKind.OpenVinoGpu)
-        {
-            return this.Conflict(localizer, "error.upscaling.gpuRequired");
-        }
-
         var page = UpscaleSamplePage.Create();
         UpscaleStarted? started = null;
         var run = new UpscaleRun { Started = s => started = s };
@@ -506,15 +498,13 @@ public class UpscalingController(
             status.Forced,
             status.Gpus.Select(g => new GpuDto(g.Kind, g.Name, g.Problem, g.Pci)).ToList(),
             status.GpuRuntime is { } r ? new GpuRuntimeDto(r.State, r.Percent, r.Version, r.Source, r.Bytes, r.Problem) : null,
-            status.Models.Select(m => m.Waiting is { } waiting
-                ? new ModelEngineDto(m.Model.Value, "none", "", null, null, null, waiting)
-                : new ModelEngineDto(
-                    m.Model.Value,
-                    EngineName(m.Choice.Kind),
-                    m.Choice.Kind == UpscaleEngineKind.OpenVinoGpu ? m.Choice.DeviceName : "CPU",
-                    m.Choice.Kind == UpscaleEngineKind.OpenVinoCpu ? m.Choice.Streams : null,
-                    m.Choice.Kind == UpscaleEngineKind.OpenVinoCpu ? m.Choice.Pinned : null,
-                    m.Measured)).ToList(),
+            status.Models.Select(m => new ModelEngineDto(
+                m.Model.Value,
+                EngineName(m.Choice.Kind),
+                m.Choice.Kind == UpscaleEngineKind.OpenVinoGpu ? m.Choice.DeviceName : "CPU",
+                m.Choice.Kind == UpscaleEngineKind.OpenVinoCpu ? m.Choice.Streams : null,
+                m.Choice.Kind == UpscaleEngineKind.OpenVinoCpu ? m.Choice.Pinned : null,
+                m.Measured)).ToList(),
             status.Calibration,
             UpscaleEngines.Platform);
     }
@@ -546,8 +536,7 @@ public class UpscalingController(
                     _ => "missing"
                 },
                 status is { State: UpscaleModelState.Failed, ErrorKey: { } key } ? localizer.Get(key) : null,
-                store.IsBundled(info.Id),
-                info.GpuOnly);
+                store.IsBundled(info.Id));
         }).ToList();
 
         var (bytes, files) = cache.Stats();

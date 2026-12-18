@@ -89,11 +89,6 @@ screen. It is off until a reader turns it on. Library files are never modified.
   upscaling on, and a reader who never picked a method gets it whenever the server offers it
   (Balanced otherwise). The settings page marks each server model's speed and quality. A greyscale
   page stays greyscale whichever method draws it.
-- **waifu2x ArtScan N2.** A fourth server model, for Intel GPUs only: the most faithful to the
-  original page in Maki's blind tests, mostly on colour, and about fifteen times Maki 2x's cost on
-  a CPU, so it never runs there. It can be ticked only when an Intel GPU is usable. Until its GPU checks
-  pass, and on any page the GPU can't take (a check running, a GPU crash), readers get the browser
-  fallback for that page; the next request asks again.
 - **Turning it on.** In the reader toolbar's settings popover, set **Enhance** to Off, Auto or
   Always and pick a **Method**. The same two fields are in reading profiles and in per-series
   overrides, so they follow the usual order: series override, pinned profile, type profile, your

@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using Maki.Core.Images.Upscaling;
 
 namespace Maki.Api.Services.Upscaling;
 
@@ -21,7 +20,6 @@ public readonly record struct UpscaleModelId
     public static readonly UpscaleModelId SpanS = new("span-s");
     public static readonly UpscaleModelId RealEsrganAv3 = new("realesrgan-av3");
     public static readonly UpscaleModelId Maki2x = new("maki-2x");
-    public static readonly UpscaleModelId ArtScanN2 = new("waifu2x-artscan-n2");
 
     // Maki 2x HQ was folded into Maki 2x: a saved model list, an older client or a stored preference
     // naming it gets Maki 2x.
@@ -60,14 +58,6 @@ public readonly record struct UpscaleModelId
 
 /// <param name="ModelScale">What the network itself produces (4 for Real-ESRGAN).</param>
 /// <param name="OutputScale">What the reader gets after any resize (2 for both).</param>
-/// <param name="GpuOnly">
-/// Runs only on the GPU engine. A page the GPU step declines, or one the GPU failed, is skipped and the reader keeps its
-/// browser fallback: on a CPU such a model takes 25 s a page on a 9950X3D and minutes on a NAS.
-/// </param>
-/// <param name="Lattice">
-/// The model's window lattice in source px, 0 for none. Its pages are planned with <see cref="UpscaleTiling.PlanLattice"/>
-/// whatever the engine (see <see cref="UpscaleModelPlans.Plan"/>).
-/// </param>
 public sealed record UpscaleModelInfo(
     UpscaleModelId Id,
     UpscaleAdapter Adapter,
@@ -79,9 +69,7 @@ public sealed record UpscaleModelInfo(
     string DisplayName,
     string License,
     string Author,
-    string SourceUrl,
-    bool GpuOnly = false,
-    int Lattice = 0);
+    string SourceUrl);
 
 /// <summary>What Maki can run. The downloaded manifest only supplies checksums and where the files are.</summary>
 public sealed class UpscaleModelCatalog
@@ -96,11 +84,7 @@ public sealed class UpscaleModelCatalog
             "the-database (IllustrationJaNai V3)", "https://github.com/the-database/MangaJaNai/releases/tag/3.0.0"),
         new(UpscaleModelId.RealEsrganAv3, UpscaleAdapter.Plain4xThenHalve, 4, 2, "input", UpscaleTensorType.Float32,
             "realesrgan-av3-4x.onnx", "Real-ESRGAN animevideov3", "BSD-3-Clause",
-            "Xintao Wang et al.", "https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0"),
-        new(UpscaleModelId.ArtScanN2, UpscaleAdapter.Plain2x, 2, 2, "x", UpscaleTensorType.Float32,
-            "waifu2x-artscan-n2-2x.onnx", "waifu2x ArtScan N2", "MIT",
-            "nagadomi (waifu2x, nunif)", "https://github.com/nagadomi/nunif", GpuOnly: true,
-            Lattice: UpscaleModelPlans.SwinLattice)
+            "Xintao Wang et al.", "https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0")
     ];
 
     internal static IEnumerable<UpscaleModelId> Ids => Entries.Select(e => e.Id);
@@ -126,34 +110,4 @@ public sealed class UpscaleModelCatalog
         info = null;
         return false;
     }
-}
-
-/// <summary>How a model's pages are cut into tiles.</summary>
-public static class UpscaleModelPlans
-{
-    /// <summary>waifu2x's Swin-UNet: 6 px windows at a quarter of the input, so 24 source px.</summary>
-    public const int SwinLattice = 24;
-
-    /// <summary>
-    /// The one context side of a lattice model: 16 + 24 x 11, the largest that fits <see cref="GpuTileMap.MaxContext"/>.
-    /// The Swin-UNet pads any other size inside the graph, which put up to 59 levels on a black tile's last rows.
-    /// </summary>
-    public const int LatticeContext = 280;
-
-    /// <summary>The model's own crop (8 px a side for the Swin-UNet) plus one lattice step of context.</summary>
-    public const int LatticePad = 32;
-
-    /// <summary>The interior a <see cref="LatticeContext"/> tile holds at <see cref="LatticePad"/>.</summary>
-    public const int LatticeInterior = LatticeContext - 2 * LatticePad;
-
-    /// <summary>
-    /// The tiles of a <paramref name="width"/> x <paramref name="height"/> page: a lattice model's own plan, else
-    /// <see cref="UpscaleTiling.Plan"/> at <paramref name="tile"/> with the model's multiple (1 for a 4x model, else 4).
-    /// </summary>
-    public static IReadOnlyList<UpscaleTile> Plan(
-        this UpscaleModelInfo info, int width, int height, int tile = UpscaleTiling.TileSize, bool square = false) =>
-        info.Lattice > 0
-            ? UpscaleTiling.PlanLattice(width, height, info.Lattice, LatticeInterior, LatticePad, LatticeContext)
-            : UpscaleTiling.Plan(width, height, multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4, tile: tile,
-                square: square);
 }

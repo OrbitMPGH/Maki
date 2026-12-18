@@ -34,7 +34,7 @@ export type UpscaleGpuProblem =
   | 'wrongOutput'
   | 'failed'
   | 'disabled'
-export type UpscaleEngineName = 'onnxruntime' | 'openvino-cpu' | 'openvino-gpu' | 'none'
+export type UpscaleEngineName = 'onnxruntime' | 'openvino-cpu' | 'openvino-gpu'
 
 export interface UpscaleGpu {
   kind: UpscaleGpuKind
@@ -61,14 +61,12 @@ export interface UpscaleGpuRuntime {
 export interface UpscaleModelEngine {
   model: string
   engine: UpscaleEngineName
-  /** "CPU", the GPU's name, or empty with `none`. */
+  /** "CPU", or the GPU's name. */
   device: string
   streams: number | null
   pinned: boolean | null
   /** Calibration scores in tiles a second by candidate. */
   measured: Record<string, number> | null
-  /** With `none`, why a GPU-only model is not running: its GPU checks are still running, one failed, or no GPU. */
-  waiting?: 'checking' | 'failed' | 'noGpu' | null
 }
 
 export interface UpscaleEngineState {
@@ -168,8 +166,6 @@ export interface UpscaleCatalogEntry {
   error?: string | null
   /** Ships with Maki: never downloaded, cannot be deleted. */
   bundled?: boolean
-  /** Runs only on an Intel GPU: its pages are skipped while the GPU can't take them. Unset on an older server. */
-  gpuOnly?: boolean
 }
 
 export interface UpscalingState {
@@ -212,8 +208,7 @@ export function useUpscaling(wizardOpen = false) {
         data?.catalog.some((m) => m.status === 'downloading') ||
         data?.engine?.calibration === 'running' ||
         data?.engine?.calibration === 'due' ||
-        data?.engine?.gpuRuntime?.state === 'installing' ||
-        data?.engine?.models.some((m) => m.waiting === 'checking')
+        data?.engine?.gpuRuntime?.state === 'installing'
       const measuring = data?.setup?.measure?.state === 'running' || data?.setup?.measure?.state === 'paused'
       return wizardOpen && measuring ? 1000 : busy ? 3000 : false
     },

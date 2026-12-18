@@ -483,15 +483,13 @@ public sealed class UpscaleEngines
         var fallback = false;
         foreach (var info in models)
         {
-            var asked = info.GpuOnly ? new GpuPage(options, UpscaleSamplePage.Width, UpscaleSamplePage.Height) : page;
-            var choice = Choose(info, options.Threads, options.CpuEngine, asked, schedule: false);
+            var choice = Choose(info, options.Threads, options.CpuEngine, page, schedule: false);
             var file = SuitsOpenVino(info.Id) && _state is not null ? Fingerprint(info) : null;
             var measured = file is not null && view?.Calibration.GetValueOrDefault(info.Id.Value) is { } entry
                 && IsValid(entry, options.Threads, file, now) && entry.RetryAfter is null
                 ? entry.TilesPerSecond
                 : null;
-            engines.Add(new ModelEngineStatus(info.Id, choice, measured,
-                info.GpuOnly && choice.Kind != UpscaleEngineKind.OpenVinoGpu ? GpuWaiting(asked.Declined) : null));
+            engines.Add(new ModelEngineStatus(info.Id, choice, measured));
 
             // A test run of OpenVINO took its child down, or the server died on it, and the model runs on ONNX Runtime.
             fallback |= choice.Kind == UpscaleEngineKind.OnnxCpu && file is not null && mode != UpscaleOptions.OnnxRuntimeEngine
@@ -507,23 +505,6 @@ public sealed class UpscaleEngines
         var gpu = _gpu?.Status(options, models) ?? GpuStatus.None;
         return new UpscaleEngineStatus(_runtime.Available, _variable, gpu.Gpus, gpu.Runtime, engines, calibration, fallback);
     }
-
-    /// <summary>The GPU's checks for the model have not all run yet.</summary>
-    internal const string WaitingChecks = "checking";
-
-    /// <summary>A check failed on the device or for the model, so it stays off the GPU until something changes.</summary>
-    internal const string WaitingFailed = "failed";
-
-    /// <summary>No Intel GPU the device setting would use.</summary>
-    internal const string WaitingNoGpu = "noGpu";
-
-    /// <summary>What a GPU-only model waits on, from why the GPU step declined it (<see cref="GpuPage.Declined"/>).</summary>
-    internal static string GpuWaiting(string? declined) => declined?.Split(' ')[0] switch
-    {
-        null or "off" or "noGpu" or "noDevice" => WaitingNoGpu,
-        "devicesFailed" or "unusable" or "noModel" or "engineFailed" or "shapeFailed" => WaitingFailed,
-        _ => WaitingChecks,
-    };
 
     /// <summary>
     /// Measure again: stops a running calibration, forgets the stored CPU failures and calibrations, and marks every enabled
@@ -596,9 +577,4 @@ internal sealed record UpscaleEngineStatus(
     IReadOnlyList<ModelEngineStatus> Models, string Calibration, bool Fallback);
 
 /// <param name="Measured">Calibration scores in tiles a second by candidate, while the calibration holds.</param>
-/// <param name="Waiting">
-/// For a GPU-only model the GPU does not take now: <see cref="UpscaleEngines.WaitingChecks"/>,
-/// <see cref="UpscaleEngines.WaitingFailed"/> or <see cref="UpscaleEngines.WaitingNoGpu"/>; else null.
-/// </param>
-internal sealed record ModelEngineStatus(
-    UpscaleModelId Model, EngineChoice Choice, IReadOnlyDictionary<string, double>? Measured, string? Waiting = null);
+internal sealed record ModelEngineStatus(UpscaleModelId Model, EngineChoice Choice, IReadOnlyDictionary<string, double>? Measured);

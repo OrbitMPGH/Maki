@@ -324,16 +324,6 @@ public class UpscaleQueueTests
     }
 
     [Fact]
-    public void A_page_the_gpu_could_not_take_is_not_remembered()
-    {
-        _queue.Replace(1, 1, "waifu2x-artscan-n2", [Item(3)]);
-        var job = _queue.TryDequeue()!;
-        _queue.Complete(job, UpscaleOutcome.Skipped, UpscaleReasons.GpuUnavailable);
-
-        Assert.Null(_queue.RecentOutcome(job.Key));
-    }
-
-    [Fact]
     public void A_failed_page_is_remembered_and_a_model_reset_forgets_it()
     {
         _queue.Replace(1, 1, "span-s", [Item(3)]);
