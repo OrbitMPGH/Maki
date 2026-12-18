@@ -1,13 +1,4 @@
-import {
-  ActionIcon,
-  AppShell,
-  Box,
-  Burger,
-  Group,
-  Stack,
-  Text,
-  Tooltip,
-} from '@mantine/core'
+import { ActionIcon, AppShell, Box, Burger, Group, Stack, Text } from '@mantine/core'
 import { useDisclosure, useMediaQuery } from '@mantine/hooks'
 import {
   IconArrowLeft,
@@ -60,6 +51,7 @@ import { pageScroller } from './lib/pageScroll'
 import { reduceMotion } from './lib/a11yPrefs'
 import { DUR, EASE_CSS, pacedMs } from './lib/motion'
 import { useShortcut } from './lib/shortcuts'
+import { Tooltip } from './components/ui/Tooltip'
 
 // Everything else is reached by a navigation, so it can arrive as its own chunk instead of riding
 // in the initial bundle. Stats in particular pulls @mantine/charts and recharts, and Settings and
@@ -305,6 +297,8 @@ function App() {
       <NavHistoryProvider>
         <ScrollMemory />
         <AuthGate />
+        {/* Above the reader/shell split, so the sign-in page and the reader get the same tips. */}
+        <TipLayer />
       </NavHistoryProvider>
     </AuthProvider>
   )
@@ -774,7 +768,7 @@ function AppShellRoutes() {
           <Text fz="var(--type-section)" lh={1} c="var(--ink-hi)" className="brand-wordmark">
             Maki
           </Text>
-          <Tooltip label={navCollapsed ? t`Keep sidebar open` : t`Collapse sidebar`} withArrow>
+          <Tooltip label={navCollapsed ? t`Keep sidebar open` : t`Collapse sidebar`}>
             <ActionIcon
               visibleFrom="sm"
               variant="subtle"
@@ -923,7 +917,6 @@ function AppShellRoutes() {
       )}
       {/* Owns a toast, not a piece of the page, so it sits outside Main and renders nothing. */}
       {isAdmin && <MetadataDumpProgress quiet={!setup?.completed} />}
-      <TipLayer />
       <CardProgressSync />
     </AppShell>
   )

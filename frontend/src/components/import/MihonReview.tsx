@@ -1,16 +1,5 @@
 import { useMemo, useState } from 'react'
-import {
-  Button,
-  Checkbox,
-  Group,
-  Pagination,
-  Select,
-  Stack,
-  Switch,
-  Table,
-  Text,
-  Tooltip,
-} from '@mantine/core'
+import { Button, Checkbox, Group, Pagination, Select, Stack, Switch, Table, Text } from '@mantine/core'
 import { IconPackageImport, IconSearch } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { useLibrarySettings, useRootFolders } from '../../api/hooks'
@@ -38,6 +27,7 @@ import {
   type MihonRow,
   type MihonRowChoice,
 } from './mihonRows'
+import { Tooltip } from '../ui/Tooltip'
 
 // list-state-file: the rows come from props, and the empty state is a filter that matches none of them.
 const PAGE_SIZE = 100
@@ -283,9 +273,7 @@ export function MihonReview({
                         <Tooltip
                           label={t`This series is already in the library, but you can't see it, so it can't be changed here.`}
                           disabled={library !== 'elsewhere'}
-                          withArrow
-                          multiline
-                          w={240}
+                          maw={240}
                         >
                           <span>
                             <Checkbox

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, Text, Tooltip, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { Button, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useElementSize } from '@mantine/hooks'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -17,6 +17,7 @@ import { Panel } from '../../../components/ui/Panel'
 import { formatDecimal, formatNumber, formatPercent, formatReadingTime } from '../../../format'
 import { smallCoverUrl } from '../../../lib/coverSrcSet'
 import { fadeInImage } from '../../../lib/useImageReveal'
+import { Tooltip } from '../../../components/ui/Tooltip'
 
 /** Closest two pinned covers may sit, in px, before the later one moves over. */
 const PIN_GAP = 36
@@ -145,7 +146,7 @@ function StopCurve({
                 other: `# series stopped between ${from} and ${to}`,
               })
               return (
-                <Tooltip key={i} label={label} withArrow>
+                <Tooltip key={i} label={label}>
                   <span
                     className="taste-stops-bar"
                     role="listitem"

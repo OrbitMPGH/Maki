@@ -1,15 +1,5 @@
 import {type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, useEffect, useMemo, useRef, useState} from 'react'
-import {
-    ActionIcon,
-    Box,
-    Group,
-    Skeleton,
-    Stack,
-    Text,
-    Title,
-    Tooltip,
-    VisuallyHidden,
-} from '@mantine/core'
+import { ActionIcon, Box, Group, Skeleton, Stack, Text, Title, VisuallyHidden } from '@mantine/core'
 import { IconAlertTriangle, IconArrowLeft, IconBook, IconChartHistogram, IconCheck, IconChevronDown, IconCircleCheck, IconDownload, IconLayoutGrid } from '../../lib/icons'
 import { Link } from 'react-router-dom'
 import type { SeriesDto } from '../../api/types'
@@ -40,6 +30,7 @@ import { SeriesChapterMap } from './SeriesChapterMap'
 import { useChapterMapOpen } from './heroViews'
 import { reduceMotion } from '../../lib/a11yPrefs'
 import { fadeInImage } from '../../lib/useImageReveal'
+import { Tooltip } from '../ui/Tooltip'
 
 /** Where the back link points for a series nobody navigated to: a bookmark, or a pasted link. */
 const LIBRARY_FALLBACK = { to: '/library', label: msg`Library` }
@@ -378,7 +369,7 @@ export function SeriesHero({
                                         <>
                                             {soFar && (
                                                 <>
-                                                    <Tooltip label={t`Make this my rating`} withArrow>
+                                                    <Tooltip label={t`Make this my rating`}>
                                                         <ActionIcon
                                                             size="sm"
                                                             variant="subtle"
@@ -516,7 +507,7 @@ export function SeriesHero({
                                 </span>
                                 <span className="hero-bar-figures">
                                     {downloads.complete && series.knownChapterCount > 0 && (
-                                        <Tooltip label={t`Every wanted chapter is already on disk`} withArrow>
+                                        <Tooltip label={t`Every wanted chapter is already on disk`}>
                                             <span className="hero-bar-done" role="img" aria-label={t`Every wanted chapter is already on disk`} tabIndex={0}>
                                                 <IconCircleCheck size={16} />
                                             </span>
@@ -617,9 +608,7 @@ export function SeriesHero({
                                     {sourceGap && (
                                         <Tooltip
                                             label={gapExplanation}
-                                            withArrow
-                                            multiline
-                                            w={280}
+                                            maw={280}
                                             events={{ hover: true, focus: true, touch: true }}
                                         >
                                             <span className="series-source-gap-why" tabIndex={0}>

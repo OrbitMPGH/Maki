@@ -1,21 +1,5 @@
 import { useRef, useState } from 'react'
-import {
-  ActionIcon,
-  Button,
-  Checkbox,
-  Group,
-  Modal,
-  Progress,
-  Select,
-  Stack,
-  Switch,
-  Table,
-  Tabs,
-  Text,
-  TextInput,
-  Tooltip,
-  VisuallyHidden,
-} from '@mantine/core'
+import { ActionIcon, Button, Checkbox, Group, Modal, Progress, Select, Stack, Switch, Table, Tabs, Text, TextInput, VisuallyHidden } from '@mantine/core'
 import {
   IconBan,
   IconEye,
@@ -67,6 +51,7 @@ import { LightBadge } from '../components/series/lightMantine'
 import { okButtonVars } from '../components/ui/status'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { MODAL_SIZE } from '../components/ui/modalSizes'
+import { Tooltip } from '../components/ui/Tooltip'
 
 /**
  * Words the import stage keys the server sends (`Maki.Api.Services.ImportStage`). The broadcast
@@ -117,7 +102,7 @@ function MatchSourceNote({ candidate }: { candidate: ScanCandidate }) {
   switch (candidate.matchSource) {
     case 'link':
       return (
-        <Tooltip label={hint} disabled={!hint} withArrow>
+        <Tooltip label={hint} disabled={!hint}>
           <Text size="xs" c="var(--ok)">
             <Trans>matched by a link in ComicInfo.xml</Trans>
           </Text>
@@ -757,9 +742,7 @@ function FolderImport() {
                 {inLibraryCount > 0 && (
                   <Tooltip
                     label={t`Their folders have comics that are not linked yet. Importing links them into the existing series.`}
-                    multiline
-                    w={280}
-                    withArrow
+                    maw={280}
                   >
                     <Switch
                       size="xs"
@@ -833,9 +816,7 @@ function FolderImport() {
                             context: 'series',
                           })}
                           disabled={!restoreLocked}
-                          multiline
-                          w={240}
-                          withArrow
+                          maw={240}
                         >
                           <span style={{ display: 'inline-flex' }}>
                             <Checkbox
@@ -891,7 +872,7 @@ function FolderImport() {
                           </Group>
                         </Group>
                         {c.looseFiles && (
-                          <Tooltip label={c.looseFiles.join(', ')} multiline w={320} withArrow>
+                          <Tooltip label={c.looseFiles.join(', ')} maw={320}>
                             <Text size="xs" c="var(--ink-2)">
                               <Plural
                                 value={c.looseFiles.length}

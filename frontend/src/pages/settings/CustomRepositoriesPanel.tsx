@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Group, List, Modal, Stack, Switch, Text, TextInput, Tooltip } from '@mantine/core'
+import { Button, Group, List, Modal, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { IconRefresh, IconTrash } from '../../lib/icons'
 import { ModalFooter, ModalHeading, ModalNote } from '../../components/ui/ModalShell'
 import { Panel } from '../../components/ui/Panel'
@@ -18,6 +18,7 @@ import {
 import { MetaList } from '../../components/ui/MetaList'
 import { MonoValue } from '../../components/ui/MonoValue'
 import { MODAL_SIZE } from '../../components/ui/modalSizes'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 function useReasonLabels(): Record<IdentityReason, string> {
   const { t } = useLingui()
@@ -235,9 +236,7 @@ function RepositoryCard({ repository, onUpdate }: { repository: CustomRepository
         <Tooltip
           label={t`Only a repository served over https can keep its sources up to date on its own.`}
           disabled={repository.secure}
-          withArrow
-          multiline
-          w={260}
+          maw={260}
         >
           <div style={{ width: 'fit-content' }}>
             <Switch

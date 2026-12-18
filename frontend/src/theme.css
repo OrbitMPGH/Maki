@@ -2970,18 +2970,22 @@ img[data-fade] {
   color: var(--on-art-ink-3);
 }
 
-/* Shared delegated tooltip (TipLayer): one node for every `data-tip` in the app.
-   Deliberately built from the same tokens Mantine's own Tooltip uses, down to the padding and
-   radius, because Mantine Tooltips are still used elsewhere and the two must be indistinguishable.
-   That includes Mantine's inversion: the bubble is the opposite of the surrounding scheme (dark
-   bubble in light mode, light bubble in dark mode), so it reads as an overlay rather than a panel.
-   Keyed off `data-mantine-color-scheme` (the same attribute Mantine keys off) rather than the
-   app's own `data-theme`, so the two can never drift apart. */
+/* The app's one tooltip (TipLayer): a single bubble every tip in the app goes through.
+   Mantine's inversion is kept: the bubble is the opposite of the surrounding scheme (dark bubble in
+   light mode, light bubble in dark mode), so it reads as an overlay rather than a panel. Keyed off
+   `data-mantine-color-scheme` rather than the app's own `data-theme`, so the two never drift apart.
+
+   TipLayer sets its size and place from the content's natural size. Moving to another target, the
+   bubble travels and resizes there (transform, width, height) while the old text fades under the
+   new; only the first tip fades in and only the last fades out. The global reduced-motion rule
+   cuts the travel and keeps the fades. Above every overlay: it never takes the pointer, and a tip
+   under the modal or menu its target sits in is no tip at all. */
 .tip {
+  --tip-move: var(--dur-medium) var(--ease);
   position: fixed;
-  z-index: var(--z-tip, 300);
-  max-width: 260px;
-  padding: 5px 10px;
+  top: 0;
+  left: 0;
+  z-index: 10000;
   border-radius: var(--mantine-radius-default);
   background: var(--mantine-color-gray-9);
   color: var(--mantine-color-white);
@@ -2989,35 +2993,89 @@ img[data-fade] {
   line-height: 1.55;
   white-space: normal;
   pointer-events: none;
-  /* Mantine's own fade, to the millisecond. Opacity is compositor-only (no layout, no repaint),
-     and there is exactly one of these nodes in the app, so the cost doesn't grow with the grid.
-     The global reduced-motion rule keeps it: a fade is not movement. */
   opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease);
+  transform: translate3d(-9999px, 0, 0);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--tip-move),
+    width var(--tip-move),
+    height var(--tip-move);
   backface-visibility: hidden;
 }
 .tip[data-open] {
   opacity: 1;
 }
+.tip[data-snap] {
+  transition: opacity var(--dur-fast) var(--ease);
+}
 [data-mantine-color-scheme='dark'] .tip {
   background: var(--mantine-color-gray-2);
   color: var(--mantine-color-black);
 }
-.tip::after {
-  content: '';
+.tip-clip {
   position: absolute;
-  left: var(--tip-arrow, 50%);
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+/* Laid out at its natural size whatever the bubble's current size, so it can be measured mid-move. */
+.tip-body {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: min(260px, calc(100vw - 16px));
+  padding: 5px 10px;
+  overflow-wrap: break-word;
+}
+/* `data-tip-mono` (MonoValue): a path or hash, in the monospace face, allowed a wider bubble. */
+.tip[data-mono] .tip-body {
+  max-width: min(520px, calc(100vw - 16px));
+  font-family: var(--mantine-font-family-monospace);
+  overflow-wrap: anywhere;
+}
+.tip-body[data-entering] {
+  animation: tip-content-in var(--dur-medium) var(--ease) both;
+}
+.tip-body[data-leaving] {
+  animation: tip-content-out var(--dur-fast) var(--ease) both;
+}
+@keyframes tip-content-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes tip-content-out {
+  to {
+    opacity: 0;
+  }
+}
+.tip-arrow {
+  position: absolute;
   width: 8px;
   height: 8px;
-  margin-left: -4px;
   background: inherit;
-  transform: rotate(45deg);
+  transition: transform var(--tip-move);
 }
-.tip:not([data-below])::after {
-  bottom: -3px;
+.tip[data-side='top'] .tip-arrow {
+  bottom: -4px;
+  left: -4px;
+  transform: translateX(var(--tip-arrow, 50%)) rotate(45deg);
 }
-.tip[data-below]::after {
-  top: -3px;
+.tip[data-side='bottom'] .tip-arrow {
+  top: -4px;
+  left: -4px;
+  transform: translateX(var(--tip-arrow, 50%)) rotate(45deg);
+}
+.tip[data-side='left'] .tip-arrow {
+  right: -4px;
+  top: -4px;
+  transform: translateY(var(--tip-arrow, 50%)) rotate(45deg);
+}
+.tip[data-side='right'] .tip-arrow {
+  left: -4px;
+  top: -4px;
+  transform: translateY(var(--tip-arrow, 50%)) rotate(45deg);
 }
 
 /* --- Discover poster cards ---------------------------------------------- */
@@ -11213,11 +11271,6 @@ span.mono-value-text:focus-visible,
   display: inline-block;
   max-width: 100%;
 }
-.tip[data-mono] {
-  max-width: min(520px, calc(100vw - 16px));
-  font-family: var(--mantine-font-family-monospace);
-  overflow-wrap: anywhere;
-}
 /* The copy button shows on the row or value it belongs to, so a table of paths is not a column of
    identical icons. Touch screens have no hover, so it stays. */
 .mono-value-copy {
@@ -15568,10 +15621,12 @@ button.import-plan-folder-head:hover {
   .mantine-Drawer-content,
   .mantine-Popover-dropdown,
   .mantine-Menu-dropdown,
-  .mantine-Tooltip-tooltip,
-  .tip,
   .maki-toast {
     border: 1px solid CanvasText;
+  }
+  /* An outline, not a border: the bubble is sized to its content exactly, and a border would crop it. */
+  .tip {
+    outline: 1px solid CanvasText;
   }
   .pc-compare-divider:focus-visible .pc-compare-handle {
     outline: 2px solid Highlight;

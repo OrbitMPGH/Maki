@@ -1,25 +1,7 @@
 import { SearchInput } from '../components/ui/SearchInput'
 import { Fragment, Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { retryableLazy } from '../lib/retryableLazy'
-import {
-  ActionIcon,
-  Anchor,
-  Badge,
-  Button,
-  Checkbox,
-  Group,
-  Loader,
-  Pagination,
-  Progress,
-  Stack,
-  Switch,
-  Table,
-  Tabs,
-  Text,
-  
-  Tooltip,
-  VisuallyHidden,
-} from '@mantine/core'
+import { ActionIcon, Anchor, Badge, Button, Checkbox, Group, Loader, Pagination, Progress, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconArrowBackUp,
   IconArrowBarToUp,
@@ -128,6 +110,7 @@ import {
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { UpcomingView } from '../components/releases/UpcomingView'
 import { MetaList } from '../components/ui/MetaList'
+import { Tooltip } from '../components/ui/Tooltip'
 
 const HISTORY_PAGE_SIZE = 25
 const UPGRADES_PAGE_SIZE = 25
@@ -834,7 +817,7 @@ export default function ActivityPage() {
                 <Trans>Old copy gone</Trans>
               </Text>
             ) : (
-              <Tooltip label={t`Revert this upgrade`} withArrow>
+              <Tooltip label={t`Revert this upgrade`}>
                 <ActionIcon
                   variant="subtle"
                   color="var(--neutral)"
@@ -1728,7 +1711,7 @@ export default function ActivityPage() {
                                           <Trans>Old copy gone</Trans>
                                         </Text>
                                       ) : (
-                                        <Tooltip label={t`Revert this upgrade`} withArrow>
+                                        <Tooltip label={t`Revert this upgrade`}>
                                           <ActionIcon
                                             variant="subtle"
                                             color="var(--neutral)"
@@ -1798,7 +1781,7 @@ export default function ActivityPage() {
                                           <Trans>Old copy gone</Trans>
                                         </Text>
                                       ) : (
-                                        <Tooltip label={t`Revert this upgrade`} withArrow>
+                                        <Tooltip label={t`Revert this upgrade`}>
                                           <ActionIcon
                                             variant="subtle"
                                             color="var(--neutral)"
@@ -1923,7 +1906,7 @@ export default function ActivityPage() {
                                   </Text>
                                 </Table.Td>
                                 <Table.Td data-priority="low">
-                                  <Tooltip label={t`Cutoff: ${cutoffLabel}`} withArrow>
+                                  <Tooltip label={t`Cutoff: ${cutoffLabel}`}>
                                     <Text size="sm" c="var(--ink-3)" lineClamp={1}>
                                       {row.profileName}
                                     </Text>

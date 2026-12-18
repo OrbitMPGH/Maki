@@ -14,26 +14,7 @@ import { onRovingKeyDown } from '../lib/rovingFocus'
 import { shownRating } from '../lib/rating'
 import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
 import { useStableActions } from '../lib/useStableActions'
-import {
-  ActionIcon,
-  Box,
-  Button,
-  UnstyledButton,
-  Checkbox,
-  Divider,
-  Group,
-  Menu,
-  Modal,
-  MultiSelect,
-  Radio,
-  SegmentedControl,
-  Select,
-  SimpleGrid,
-  Stack,
-  Text,
-  TextInput,
-  Tooltip,
-} from '@mantine/core'
+import { ActionIcon, Box, Button, UnstyledButton, Checkbox, Divider, Group, Menu, Modal, MultiSelect, Radio, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
 import {
   IconArchive,
   IconArchiveOff,
@@ -228,6 +209,7 @@ import {
 import { formatNumber } from '../format'
 import { useOfflineAvailableSeriesIds, useOfflineSeriesIds } from '../pwa/offlineChapters'
 import { useConnectivity } from '../lib/connectivity'
+import { Tooltip } from '../components/ui/Tooltip'
 
 const SORT_VALUES = [
   'added',
@@ -2710,7 +2692,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                     <ViewModeToggle value={shownView} withTable={!archivedScope} onChange={chooseView} />
                   </Box>
                   {shownView === 'table' && (
-                    <Tooltip label={t`Columns`} withArrow>
+                    <Tooltip label={t`Columns`}>
                       <ActionIcon
                         visibleFrom="sm"
                         variant="default"

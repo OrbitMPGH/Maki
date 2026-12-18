@@ -5,22 +5,7 @@ import { useLabel } from '../../i18n-context'
 import { useDebouncedValue } from '@mantine/hooks'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
-import {
-  ActionIcon,
-  Box,
-  Button,
-  Checkbox,
-  Group,
-  Input,
-  Modal,
-  Progress,
-  SegmentedControl,
-  Stack,
-  Switch,
-  Text,
-  TextInput,
-  Tooltip,
-} from '@mantine/core'
+import { ActionIcon, Box, Button, Checkbox, Group, Input, Modal, Progress, SegmentedControl, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { IconFolder, IconLanguage, IconPencil, IconRoute, IconTrash, IconUsers, IconWand } from '../../lib/icons'
 import { SettingsDrill, SettingsDrillPage } from '../../components/settings/SettingsDrill'
 import { DrillBack, DrillChoices, DrillRow, useDrillPages } from '../../components/ui/DrillPanel'
@@ -85,6 +70,7 @@ import { useAutoTagRules } from '../../api/autoTagRules'
 import { RootFolderRulesModal } from '../../components/settings/RootFolderRulesModal'
 import { CreditGroupsModal } from '../../components/settings/CreditGroupsModal'
 import { useRootFolderRules } from '../../api/rootFolderRules'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 export function RootFoldersSection() {
   const { t } = useLingui()
@@ -124,9 +110,7 @@ export function RootFoldersSection() {
                     <NewSettingPill id="low-disk-hold" />
                     <Tooltip
                       label={t`Downloads into the folder wait while its drive has less free space than this, and carry on by themselves once there is room. 0 never waits.`}
-                      withArrow
-                      multiline
-                      w={280}
+                      maw={280}
                     >
                       <span>
                         <RootFolderMinFreeInput folder={f} />

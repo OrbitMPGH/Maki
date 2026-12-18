@@ -1,5 +1,5 @@
 import { errorText } from '../api/errorText'
-import { Badge, Button, Group, Modal, Stack, Table, Text, Tooltip, VisuallyHidden } from '@mantine/core'
+import { Badge, Button, Group, Modal, Stack, Table, Text, VisuallyHidden } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { notifications } from '../lib/toast'
 import { useEffect, useRef, useState } from 'react'
@@ -27,6 +27,7 @@ import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { Panel } from './ui/Panel'
 import { TableSkeleton } from './ui/TableSkeleton'
+import { Tooltip } from './ui/Tooltip'
 
 const INDEXER_SETTINGS = '/settings?tab=downloads&s=indexer'
 
@@ -235,8 +236,6 @@ export function ReleaseSearchModal({
                               </Text>
                               {belowMinimum && (
                                 <Tooltip
-                                  withArrow
-                                  multiline
                                   maw={260}
                                   label={
                                     <Trans>
@@ -255,8 +254,6 @@ export function ReleaseSearchModal({
                           <Table.Td>
                             {parsed && verdictKey && (
                               <Tooltip
-                                withArrow
-                                multiline
                                 maw={320}
                                 label={
                                   <Stack gap={2}>

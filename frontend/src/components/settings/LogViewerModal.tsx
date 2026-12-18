@@ -1,18 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import {
-  ActionIcon,
-  Button,
-  Group,
-  Menu,
-  Modal,
-  SegmentedControl,
-  Select,
-  Text,
-  Tooltip,
-  UnstyledButton,
-} from '@mantine/core'
+import { ActionIcon, Button, Group, Menu, Modal, SegmentedControl, Select, Text, UnstyledButton } from '@mantine/core'
 import { useDebouncedValue, useMediaQuery } from '@mantine/hooks'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -40,6 +29,7 @@ import { errorText } from '../../api/errorText'
 import { copyText } from '../../lib/clipboard'
 import { notifications } from '../../lib/toast'
 import { formatBytes, formatDateTime, formatNumber, formatTimeWithSeconds } from '../../format'
+import { Tooltip } from '../ui/Tooltip'
 
 const LIVE = 'live'
 const POLL_MS = 2000

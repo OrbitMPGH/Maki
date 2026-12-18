@@ -5,7 +5,7 @@ import { useEffect, useReducer, useRef, useState } from 'react'
 import { ApiError } from '../../api/client'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
-import { ActionIcon, Button, Checkbox, Group, Input, MultiSelect, SegmentedControl, Stack, Switch, Text, TextInput, Tooltip } from '@mantine/core'
+import { ActionIcon, Button, Checkbox, Group, Input, MultiSelect, SegmentedControl, Stack, Switch, Text, TextInput } from '@mantine/core'
 import {
   IconAdjustments,
   IconBook,
@@ -73,6 +73,7 @@ import { useTorrentLifecycleForm } from '../../components/settings/useTorrentLif
 import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
 import { SettingsHelp } from '../../components/settings/SettingsHelp'
 import { languageName } from '../../api/titles'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 const LazyManageSourcesModal = retryableLazy(() =>
   import('./ManageSourcesModal').then((m) => ({ default: m.ManageSourcesModal })),
@@ -812,7 +813,7 @@ export function SourceProxyCard() {
             style={{ flex: 1, minWidth: 180 }}
           />
           <FieldAction>
-            <Tooltip label={t`Pick a source to test against`} disabled={Boolean(testSource)} withArrow>
+            <Tooltip label={t`Pick a source to test against`} disabled={Boolean(testSource)}>
               <span>
                 <Button variant="default" loading={test.isPending} disabled={!testSource || !url.trim()} onClick={runTest}>
                   <Trans>Test</Trans>

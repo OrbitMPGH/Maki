@@ -1,5 +1,5 @@
 import { useMemo, type CSSProperties, type ReactNode } from 'react'
-import { Box, Group, Skeleton, Stack, Text, Tooltip } from '@mantine/core'
+import { Box, Group, Skeleton, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
 import { confidenceLevel, useUpcoming, type UpcomingSeriesDto } from '../../api/releases'
@@ -12,6 +12,7 @@ import { Panel } from '../ui/Panel'
 import { SectionHeader } from '../ui/SectionHeader'
 import { ListError } from '../ui/ListState'
 import { CONFIDENCE_LABEL } from './outlookText'
+import { Tooltip } from '../ui/Tooltip'
 
 /** Five weeks: long enough to hold a monthly series' window, short enough to read a day. */
 export const UPCOMING_DAYS = 35
@@ -200,9 +201,7 @@ function TimelineRow({ placed }: { placed: Placed }) {
       <div className="upcoming-track">
         {span && to >= from && (
           <Tooltip
-            withArrow
-            multiline
-            w={260}
+            maw={260}
             label={t`Likely ${range}. ${confidence}: ${hits} of the last ${checked} came out inside their window.`}
           >
             <div
@@ -218,7 +217,7 @@ function TimelineRow({ placed }: { placed: Placed }) {
           </Tooltip>
         )}
         {announcedDay != null && announcedDay < UPCOMING_DAYS && (
-          <Tooltip withArrow label={t`${announcedBy} has it scheduled for ${when}`}>
+          <Tooltip label={t`${announcedBy} has it scheduled for ${when}`}>
             <div
               className="upcoming-announced"
               style={{ gridColumn: `${announcedDay + 1} / ${announcedDay + 2}` }}
