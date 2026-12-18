@@ -14,7 +14,7 @@ export type Block =
 /**
  * GitHub release bodies are markdown and the project ships no renderer, so this reads the shapes
  * Maki's release notes use (headings, nested bullets, a video line, images, bold, code, links) and
- * shows anything else as written. Always React nodes, never HTML; only https URLs become links or media.
+ * shows anything else as written, except HTML comments. Always React nodes, never HTML; only https URLs become links or media.
  */
 export function parseReleaseNotes(notes: string): Block[] {
   const blocks: Block[] = []
@@ -26,7 +26,9 @@ export function parseReleaseNotes(notes: string): Block[] {
     list = null
   }
 
-  for (const raw of notes.replace(/\r\n?/g, '\n').split('\n')) {
+  // HTML comments are hidden on GitHub, so they are dropped here rather than shown as text.
+  const text = notes.replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->/g, '')
+  for (const raw of text.split('\n')) {
     const line = raw.trimEnd()
     const trimmed = line.trim()
     if (!trimmed) {

@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { nestListItems, parseReleaseNotes } from '../lib/releaseNotes'
 
 describe('parseReleaseNotes', () => {
+  it('drops HTML comments, single and multi-line', () => {
+    expect(parseReleaseNotes('## Discover\n\n<!-- screenshot -->\n\nText <!-- note --> here.\n<!--\nhidden\n-->')).toEqual([
+      { kind: 'heading', level: 2, text: 'Discover' },
+      { kind: 'paragraph', text: 'Text  here.' },
+    ])
+  })
+
   it('reads the shapes a Maki release body uses', () => {
     const body = [
       '# Release v0.40.0',
