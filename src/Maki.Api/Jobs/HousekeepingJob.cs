@@ -228,16 +228,23 @@ public class HousekeepingJob(
         SweepLeftovers(paths.BackupDir, BackupService.BackupLeftovers, dayAgo, logger);
         SweepLeftovers(Path.GetDirectoryName(paths.RestorePendingDir)!, BackupService.RestoreLeftovers, dayAgo, logger);
 
-        // Health staging of finished operations, which otherwise only startup clears.
+        // Health operations an interruption left half done (startup skips one whose root was offline then),
+        // and the staging of finished ones. Under the gate every apply and delete holds, so an operation
+        // still in "applying" or "deleting" here is one that stopped, not one running.
         if (healthOperations is not null)
         {
+            await HealthOperationService.MutationGate.WaitAsync(ct);
             try
             {
-                await healthOperations.SweepFinishedStagingAsync(ct);
+                await healthOperations.RecoverAsync(ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogDebug(ex, "Could not clean health staging");
+                logger.LogDebug(ex, "Could not recover or clean health operations");
+            }
+            finally
+            {
+                HealthOperationService.MutationGate.Release();
             }
         }
 
