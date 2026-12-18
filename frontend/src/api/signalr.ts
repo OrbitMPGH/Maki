@@ -37,7 +37,7 @@ export interface PageEnhancedEvent {
   chapterId: number
   page: number
   model: string
-  state: 'ready' | 'failed' | 'skipped' | 'unavailable'
+  state: 'ready' | 'failed' | 'skipped'
 }
 
 export const PAGE_ENHANCED = 'pageEnhanced'

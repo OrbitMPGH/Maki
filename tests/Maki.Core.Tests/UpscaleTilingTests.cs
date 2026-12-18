@@ -56,43 +56,6 @@ public class UpscaleTilingTests
     }
 
     [Theory]
-    [InlineData(1, 1)]
-    [InlineData(216, 217)]
-    [InlineData(720, 1000)]
-    [InlineData(1672, 2400)]
-    [InlineData(720, 16000)]
-    [InlineData(433, 5161)]
-    public void A_lattice_plan_starts_every_interior_on_the_lattice_with_one_context(int width, int height)
-    {
-        var tiles = UpscaleTiling.PlanLattice(width, height, lattice: 24, maxInterior: 216, pad: 32, context: 280);
-
-        var covered = new int[width * height];
-        foreach (var tile in tiles)
-        for (var y = tile.Y; y < tile.Y + tile.Height; y++)
-        for (var x = tile.X; x < tile.X + tile.Width; x++)
-            covered[y * width + x]++;
-
-        Assert.All(covered, c => Assert.Equal(1, c));
-        Assert.All(tiles, t =>
-        {
-            Assert.Equal((0, 0), (t.X % 24, t.Y % 24));
-            Assert.InRange(t.Width, 1, 216);
-            Assert.InRange(t.Height, 1, 216);
-            Assert.Equal((32, 280, 280), (t.Pad, t.ContextWidth, t.ContextHeight));
-        });
-        Assert.Equal((width + 215) / 216, tiles.Select(t => t.X).Distinct().Count());
-    }
-
-    [Fact]
-    public void A_lattice_plan_splits_an_axis_into_lattice_spans_with_the_last_shorter()
-    {
-        var tiles = UpscaleTiling.PlanLattice(720, 100, lattice: 24, maxInterior: 216, pad: 32, context: 280);
-
-        Assert.Equal([(0, 192), (192, 192), (384, 192), (576, 144)], tiles.Select(t => (t.X, t.Width)).ToList());
-        Assert.All(tiles, t => Assert.Equal((0, 100), (t.Y, t.Height)));
-    }
-
-    [Theory]
     [InlineData(96, 120)]
     [InlineData(85, 112)]
     [InlineData(1, 28)]

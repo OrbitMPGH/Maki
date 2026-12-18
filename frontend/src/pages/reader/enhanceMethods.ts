@@ -12,14 +12,11 @@ export interface EnhanceMethodInfo {
   hint: MessageDescriptor
   /**
    * Server models only. Speed follows the time per page on the server's CPU (Maki 2x 1x, SPAN-S 2x, Real-ESRGAN
-   * 3x, waifu2x ArtScan N2 about 15x, which is why it runs only on a GPU); quality is the owner's ranking by eye,
-   * Real-ESRGAN a step above Maki 2x, ArtScan N2 first in the 2026-12-11 blind test.
+   * 3x); quality is the owner's ranking by eye, Real-ESRGAN a step above Maki 2x.
    */
   speed?: ModelRating
   quality?: ModelRating
   recommended?: boolean
-  /** Runs only on an Intel GPU (the server's `GpuOnly`). */
-  gpuOnly?: boolean
 }
 
 export const ENHANCE_LEVELS: { value: ReaderEnhance; label: MessageDescriptor }[] = [
@@ -54,14 +51,6 @@ export const SERVER_ENHANCE_METHODS: EnhanceMethodInfo[] = [
     hint: msg`The crispest line art; flattens screentone`,
     speed: 2,
     quality: 5,
-  },
-  {
-    id: 'server:waifu2x-artscan-n2',
-    label: msg`waifu2x ArtScan N2`,
-    hint: msg`Closest to the original page; Intel GPU only`,
-    speed: 1,
-    quality: 5,
-    gpuOnly: true,
   },
 ]
 

@@ -88,20 +88,6 @@ public sealed class UpscaleWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task A_page_the_upscaler_declines_ahead_is_skipped_unread_and_not_remembered()
-    {
-        var upscaler = new DecliningUpscaler();
-        _queue.Replace(1, 7, "span-s", [Item(1)]);
-
-        Assert.True(await RunJobAsync(NewWorker(upscaler)));
-
-        Assert.Equal(0, upscaler.Starts);
-        Assert.Equal([(1, 7, 1, "span-s", "working"), (1, 7, 1, "span-s", "unavailable")], _broadcaster.Sent);
-        Assert.Null(_queue.RecentOutcome(Item(1).Key));
-        Assert.Null(_cache.TryGet(Item(1).Key));
-    }
-
-    [Fact]
     public async Task Working_memory_is_released_once_the_queue_stays_empty_and_not_while_work_keeps_coming()
     {
         var upscaler = new ReleasingUpscaler();
@@ -1007,21 +993,6 @@ public sealed class UpscaleWorkerTests : IDisposable
             }
 
             return PendingUpscale.Done(UpscaleResult.Ready(new UpscaledImage([1, 2, 3, (byte)call], "webp", 2, 2, 1)));
-        }
-    }
-
-    /// <summary>A GPU-only model the GPU can't take: every page is declined before it is read.</summary>
-    private sealed class DecliningUpscaler : IPageUpscaler
-    {
-        public int Starts;
-
-        public Task<UpscaleResult?> PrecheckAsync(string modelId, UpscaleRun run, CancellationToken ct) =>
-            Task.FromResult<UpscaleResult?>(UpscaleResult.Skipped(UpscaleReasons.GpuUnavailable));
-
-        public Task<UpscaleResult> UpscaleAsync(byte[] page, string modelId, CancellationToken ct)
-        {
-            Interlocked.Increment(ref Starts);
-            return Task.FromResult(UpscaleResult.Failed(UpscaleReasons.InferenceFailed));
         }
     }
 

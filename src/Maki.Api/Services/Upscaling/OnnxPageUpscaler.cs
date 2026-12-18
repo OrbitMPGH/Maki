@@ -58,12 +58,10 @@ public sealed class OnnxPageUpscaler(
     /// A worker's peak per context pixel: SPAN-S measured 22 MB on 120 px contexts (fp32 activations
     /// of 48 channels in ORT's blocked layout), Real-ESRGAN 18 MB. A Maki 2x worker measured 1.08 to 1.10
     /// of the 800 bytes a pixel the retired Maki 2x HQ took (raw sessions in WSL, 7 to 21 workers); its
-    /// OpenVINO stream is the ONNX Runtime figure plus 10%, an estimate. waifu2x ArtScan N2 peaked 376 MB over its session
-    /// on one 280 px tile (Windows, one thread, no arena); it runs on ONNX Runtime only for the GPU checks' reference tiles.
+    /// OpenVINO stream is the ONNX Runtime figure plus 10%, an estimate.
     /// </summary>
     private static int WorkerBytesPerPixel(UpscaleModelInfo info, bool openVino) =>
         info.Id == UpscaleModelId.Maki2x ? openVino ? 960 : 870
-        : info.Id == UpscaleModelId.ArtScanN2 ? 4800
         : 1600;
 
     /// <summary>
@@ -205,11 +203,6 @@ public sealed class OnnxPageUpscaler(
             choice = Pick();
         }
 
-        if (info.GpuOnly && choice.Kind != UpscaleEngineKind.OpenVinoGpu)
-        {
-            return choice;
-        }
-
         await Task.Run(() => Warm(info, choice, width, height, options.Threads, ct), ct);
         return choice;
     }
@@ -236,7 +229,8 @@ public sealed class OnnxPageUpscaler(
 
             try
             {
-                var tile = info.Plan(width, height, tile: choice.TileSize, square: choice.SquareContext)[0];
+                var tile = UpscaleTiling.Plan(width, height, multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4,
+                    tile: choice.TileSize, square: choice.SquareContext)[0];
                 using var prepared = loaded.Model.Prepare(tile.ContextWidth, tile.ContextHeight, info.ModelScale,
                     Math.Max(1, Math.Min(threads, 2)), ct);
             }
@@ -281,11 +275,6 @@ public sealed class OnnxPageUpscaler(
             if (!store.IsReady(model))
             {
                 return PendingUpscale.Done(UpscaleResult.Failed(UpscaleReasons.ModelUnavailable));
-            }
-
-            if (await GpuSkipAsync(info, run, ct) is { } skip)
-            {
-                return PendingUpscale.Done(skip);
             }
 
             // A page someone waits for: a calibration running now stops, and none starts while this one runs.
@@ -416,12 +405,6 @@ public sealed class OnnxPageUpscaler(
             logger.LogInformation(ex.InnerException, "Upscale model {Model} could not be loaded", model);
             return PendingUpscale.Done(UpscaleResult.Failed(UpscaleReasons.ModelUnavailable));
         }
-        catch (GpuRequiredException ex)
-        {
-            owned?.Dispose();
-            logger.LogDebug("Skipped upscaling a page with {Model}: the GPU did not take it ({Why})", model, ex.Message);
-            return PendingUpscale.Done(UpscaleResult.Skipped(UpscaleReasons.GpuUnavailable));
-        }
         catch (Exception ex)
         {
             owned?.Dispose();
@@ -513,12 +496,6 @@ public sealed class OnnxPageUpscaler(
                 return PendingUpscale.Done(UpscaleResult.Failed(UpscaleReasons.ModelUnavailable));
             }
 
-            if (ex is GpuRequiredException)
-            {
-                logger.LogDebug("Skipped upscaling a page with {Model}: the GPU did not take it ({Why})", model, ex.Message);
-                return PendingUpscale.Done(UpscaleResult.Skipped(UpscaleReasons.GpuUnavailable));
-            }
-
             logger.LogInformation(ex, "Upscaling a {Width}x{Height} page with {Model} failed", source.Width, source.Height, model);
             return PendingUpscale.Done(UpscaleResult.Failed(UpscaleReasons.InferenceFailed));
         }
@@ -591,12 +568,6 @@ public sealed class OnnxPageUpscaler(
             {
                 logger.LogInformation(ex.InnerException, "Upscale model {Model} could not be loaded", model);
                 return PendingUpscale.Done(UpscaleResult.Failed(UpscaleReasons.ModelUnavailable));
-            }
-
-            if (ex is GpuRequiredException)
-            {
-                logger.LogDebug("Skipped upscaling a page with {Model}: the GPU did not take it ({Why})", model, ex.Message);
-                return PendingUpscale.Done(UpscaleResult.Skipped(UpscaleReasons.GpuUnavailable));
             }
 
             logger.LogInformation(ex, "Upscaling a {Width}x{Height} page with {Model} failed", source.Width, source.Height, model);
@@ -1028,52 +999,6 @@ public sealed class OnnxPageUpscaler(
 
     private static GpuPage Gpu(UpscaleOptions options, UpscaleSource source) => new(options, source.Width, source.Height);
 
-    public async Task<UpscaleResult?> PrecheckAsync(string modelId, UpscaleRun run, CancellationToken ct) =>
-        catalog.TryGet(modelId, out var info) && store.IsReady(info.Id) ? await GpuSkipAsync(info, run, ct) : null;
-
-    /// <summary>
-    /// The skip for a page of GPU-only <paramref name="info"/> the GPU would not take now; null for any other model. Its pages
-    /// all take one shape, so the answer is known before the page is read or decoded.
-    /// </summary>
-    private async Task<UpscaleResult?> GpuSkipAsync(UpscaleModelInfo info, UpscaleRun run, CancellationToken ct)
-    {
-        if (!info.GpuOnly)
-        {
-            return null;
-        }
-
-        var current = await UpscaleOptions.LoadAsync(settings, ct);
-        if (GpuDeclines(info, run.Device is { } asked ? current with { Device = asked } : current) is not { } why)
-        {
-            return null;
-        }
-
-        logger.LogDebug("Skipped upscaling a page with {Model}: the GPU did not take it ({Why})", info.Id, why);
-        return UpscaleResult.Skipped(UpscaleReasons.GpuUnavailable);
-    }
-
-    /// <summary>
-    /// Why the GPU step would not take a page of GPU-only <paramref name="info"/> now, or null when it would. Asks as a page
-    /// does, so whatever check is missing is scheduled. Always null with a forced engine (tests and probes).
-    /// </summary>
-    private string? GpuDeclines(UpscaleModelInfo info, UpscaleOptions options)
-    {
-        if (ChooseEngine is not null)
-        {
-            return null;
-        }
-
-        if (engines is null)
-        {
-            return "noEngines";
-        }
-
-        var page = new GpuPage(options, UpscaleModelPlans.LatticeInterior, UpscaleModelPlans.LatticeInterior);
-        return engines.Choose(info, options.Threads, options.CpuEngine, page).Kind == UpscaleEngineKind.OpenVinoGpu
-            ? null
-            : page.Declined ?? "cpu";
-    }
-
     private NativeStitchedPage RunNative(UpscaleSource source, UpscaleModelInfo info, int threads, UpscaleOptions options, bool gpu, bool luma,
         CancellationToken ct, UpscaleRun run, Action<EngineChoice> chosen)
     {
@@ -1124,11 +1049,6 @@ public sealed class OnnxPageUpscaler(
             }
 
             var declined = choice.Kind == UpscaleEngineKind.OpenVinoGpu ? null : gpu?.Declined ?? gpuFailed;
-            if (info.GpuOnly && choice.Kind != UpscaleEngineKind.OpenVinoGpu && ChooseEngine is null)
-            {
-                throw new GpuRequiredException(declined ?? "cpu");
-            }
-
             if (choice.Kind == UpscaleEngineKind.OpenVinoGpu)
             {
                 // A GPU failure reruns the page on the next engine, never on the GPU again.
@@ -1251,7 +1171,8 @@ public sealed class OnnxPageUpscaler(
         var clock = Stopwatch.StartNew();
         var choice = loaded.Choice;
         var model = loaded.Model;
-        var tiles = info.Plan(source.Width, source.Height, tile: choice.TileSize, square: choice.SquareContext);
+        var tiles = UpscaleTiling.Plan(source.Width, source.Height,
+            multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4, tile: choice.TileSize, square: choice.SquareContext);
         var scale = info.OutputScale;
         output.Planned(tiles);
         var flats = Flats(source, info, tiles, ct);
@@ -1493,7 +1414,8 @@ public sealed class OnnxPageUpscaler(
     /// <summary>How many tiles of <paramref name="source"/> a run on <paramref name="plan"/> infers.</summary>
     internal int InferredTiles(Raster source, UpscaleModelInfo info, EngineChoice plan)
     {
-        var tiles = info.Plan(source.Width, source.Height, tile: plan.TileSize, square: plan.SquareContext);
+        var tiles = UpscaleTiling.Plan(source.Width, source.Height,
+            multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4, tile: plan.TileSize, square: plan.SquareContext);
         return Flats(source, info, tiles, CancellationToken.None).Count(flat => flat is null);
     }
 
@@ -1666,11 +1588,7 @@ public sealed class OnnxPageUpscaler(
     // Maki 2x drifts like Real-ESRGAN, up to 6 levels across the whole tile on light greys, so only 0 and 255
     // stay exact. Filling other greys would leave its offset only next to edges, a halo around every line.
     private static bool KeepsFlat(UpscaleModelInfo info, byte value) =>
-        KeepsEveryFlat(info) || value is 0 or 255;
-
-    // waifu2x ArtScan N2 at its one 280 px shape answered black, 16, 64, 128 and 255 tiles exactly.
-    private static bool KeepsEveryFlat(UpscaleModelInfo info) =>
-        info.Id == UpscaleModelId.SpanS || info.Id == UpscaleModelId.ArtScanN2;
+        info.Id == UpscaleModelId.SpanS || value is 0 or 255;
 
     /// <summary>
     /// Sets each output pixel whose source pixel and its eight neighbours are one grey value the model
@@ -1694,7 +1612,7 @@ public sealed class OnnxPageUpscaler(
             throw new ArgumentOutOfRangeException(nameof(tile));
         }
 
-        var keepAll = KeepsEveryFlat(info);
+        var keepAll = info.Id == UpscaleModelId.SpanS;
         var fillLen = scale * bands;
         fixed (byte* pBase = pixels)
         {
@@ -2109,9 +2027,6 @@ public sealed class OnnxPageUpscaler(
     }
 
     private sealed class ModelLoadException(Exception inner) : Exception(inner.Message, inner);
-
-    /// <summary>A GPU-only model's page the GPU did not take or failed: it is skipped, never run on the CPU.</summary>
-    private sealed class GpuRequiredException(string why) : Exception(why);
 
     /// <summary><see cref="UpscaleEngines.MayLoad"/> said no: the page runs on ONNX Runtime, and nothing failed.</summary>
     private sealed class EngineDeclinedException() : Exception("The engine may not be loaded now.");

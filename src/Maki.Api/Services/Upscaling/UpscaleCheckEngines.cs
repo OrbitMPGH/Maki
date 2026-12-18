@@ -789,7 +789,8 @@ internal sealed class UpscaleCheckEngines : IDisposable
 
                 var gpuPage = onGpu.Run(source, info, Threads, luma: false, CancellationToken.None);
                 var cpuPage = onCpu.Run(source, info, Threads, luma: false, CancellationToken.None);
-                var tiles = info.Plan(source.Width, source.Height, tile: UpscaleTiling.GpuTileSize);
+                var tiles = UpscaleTiling.Plan(source.Width, source.Height, multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4,
+                    tile: UpscaleTiling.GpuTileSize);
                 var diffs = tiles.Select(tile => TileDifference(gpuPage, cpuPage, tile, info.OutputScale)).ToArray();
                 var max = diffs.Max();
                 var at = Array.IndexOf(diffs, max);

@@ -197,8 +197,7 @@ export function serverEnhancedUrlNow(chapterId: number, page: number, model: str
   return apiRoot === null || jpegXl === null ? null : enhancedUrl(apiRoot, chapterId, page, model, pageVersion, jpegXl)
 }
 
-/** `unavailable`: the model needs a GPU that can't take the page now; shown like `skipped`, asked for again later. */
-export type ServerPageState = 'ready' | 'queued' | 'working' | 'failed' | 'skipped' | 'unavailable'
+export type ServerPageState = 'ready' | 'queued' | 'working' | 'failed' | 'skipped'
 
 // One per tab: the server keeps a queue per session, so two tabs on one account never cancel each other's pages.
 const ENHANCE_SESSION = randomUUID()

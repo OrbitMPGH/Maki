@@ -426,8 +426,7 @@ public sealed class EnhanceEndpointTests : IDisposable
             settings.GetProperty("prepare").GetRawText());
 
         var catalog = status.GetProperty("catalog").EnumerateArray().ToList();
-        Assert.Equal(["maki-2x", "span-s", "realesrgan-av3", "waifu2x-artscan-n2"], catalog.Select(c => c.GetProperty("id").GetString()));
-        Assert.Equal([false, false, false, true], catalog.Select(c => c.GetProperty("gpuOnly").GetBoolean()));
+        Assert.Equal(["maki-2x", "span-s", "realesrgan-av3"], catalog.Select(c => c.GetProperty("id").GetString()));
         var span = catalog.Single(c => c.GetProperty("id").GetString() == "span-s");
         foreach (var name in (string[])["id", "bytes", "license", "author", "source", "status", "error"])
         {

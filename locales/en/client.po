@@ -8187,10 +8187,6 @@ msgstr "Closest badge: <0>{badge}</0>, {remaining, plural, one {# to go} other {
 msgid "Closest badge: <0>{badge}</0>, {remainingDuration} to go."
 msgstr "Closest badge: <0>{badge}</0>, {remainingDuration} to go."
 
-#: src/pages/reader/enhanceMethods.ts
-msgid "Closest to the original page; Intel GPU only"
-msgstr "Closest to the original page; Intel GPU only"
-
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 msgid "cloudflare, challenge, proxy, 8191"
@@ -22511,14 +22507,6 @@ msgstr "Runs on the CPU with ONNX Runtime"
 msgid "Runs on the CPU with OpenVINO"
 msgstr "Runs on the CPU with OpenVINO"
 
-#: src/pages/settings/UpscalingSection.tsx
-msgid "Runs only on an Intel GPU, and Runs on is set to CPU."
-msgstr "Runs only on an Intel GPU, and Runs on is set to CPU."
-
-#: src/pages/settings/UpscalingSection.tsx
-msgid "Runs only on an Intel GPU, and this server has none Maki can use."
-msgstr "Runs only on an Intel GPU, and this server has none Maki can use."
-
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/PreferenceCards.tsx
 msgid "Russian"
@@ -25964,14 +25952,6 @@ msgstr "The folder and every file already match the current naming formats."
 msgid "The folder will be renamed"
 msgstr "The folder will be renamed"
 
-#: src/pages/settings/UpscalingSection.tsx
-msgid "The GPU checks for this model have not passed yet. They start with the first page or a speed test, and readers get the browser fallback until then."
-msgstr "The GPU checks for this model have not passed yet. They start with the first page or a speed test, and readers get the browser fallback until then."
-
-#: src/pages/settings/UpscalingSection.tsx
-msgid "The GPU failed a check for this model, so readers get the browser fallback."
-msgstr "The GPU failed a check for this model, so readers get the browser fallback."
-
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "The GPU test failed"
 msgstr "The GPU test failed"
@@ -28589,16 +28569,6 @@ msgstr "Volumes that hold chapters still read from single files"
 #: src/pages/stats/sections/ReadingSection.tsx
 msgid "vs {fromLabel} to {toLabel}"
 msgstr "vs {fromLabel} to {toLabel}"
-
-#: src/pages/reader/enhanceMethods.ts
-#: src/pages/settings/registry.ts
-msgid "waifu2x ArtScan N2"
-msgstr "waifu2x ArtScan N2"
-
-#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
-#: src/pages/settings/registry.ts
-msgid "waifu2x, artscan, swin, upscaling model, gpu model, faithful, closest to the original"
-msgstr "waifu2x, artscan, swin, upscaling model, gpu model, faithful, closest to the original"
 
 #: src/components/settings/OfflineReadingSection.tsx
 #: src/components/SourceMeasurePanel.tsx
