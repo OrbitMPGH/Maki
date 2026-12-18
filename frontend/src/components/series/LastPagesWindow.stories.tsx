@@ -79,9 +79,11 @@ export const AcrossChapterBreak: Story = {
   args: { data: acrossBreak, seriesId: 2 },
   play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(await canvas.findByText('Ch. 11')).toBeInTheDocument()
+    const win = await canvas.findByRole('link', { name: 'Open Ch. 11 where you stopped' })
+    await waitFor(() => expect(win.scrollTop).toBeGreaterThan(0))
     const older = canvasElement.querySelector<HTMLElement>('[data-chapter="7701"][data-page="39"] img')
     await userEvent.click(older!)
-    await expect(canvas.getByTestId('location')).toHaveTextContent('/read/7701?page=40')
+    await waitFor(() => expect(canvas.getByTestId('location')).toHaveTextContent('/read/7701?page=40'))
   },
 }
 
