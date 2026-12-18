@@ -2993,6 +2993,9 @@ img[data-fade] {
   line-height: 1.55;
   white-space: normal;
   pointer-events: none;
+  /* Keeps the edge where the bubble meets a dark cover scrim or a matching surface. box-shadow, not
+     a drop-shadow filter: the bubble animates its width and height. */
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.28);
   opacity: 0;
   transform: translate3d(-9999px, 0, 0);
   transition:
@@ -3011,9 +3014,16 @@ img[data-fade] {
 .tip[data-snap] .tip-arrow {
   transition: none;
 }
+/* Inverted in dark too, but pulled toward the ground so it is not the brightest thing on screen,
+   and warm on the warm grounds. */
 [data-mantine-color-scheme='dark'] .tip {
-  background: var(--mantine-color-gray-2);
+  background: color-mix(in srgb, var(--ink) 88%, var(--surface));
   color: var(--mantine-color-black);
+}
+[data-mantine-color-scheme='light'] .tip {
+  box-shadow:
+    0 2px 8px rgb(0 0 0 / 0.28),
+    0 0 0 1px rgb(255 255 255 / 0.1);
 }
 .tip-clip {
   position: absolute;
@@ -3040,8 +3050,10 @@ img[data-fade] {
 .tip-body[data-entering] {
   animation: tip-content-in var(--dur-medium) var(--ease) both;
 }
+/* Quicker than the travel, so the old text is gone while the bubble is still moving and the two
+   never read at once. */
 .tip-body[data-leaving] {
-  animation: tip-content-out var(--dur-fast) var(--ease) both;
+  animation: tip-content-out calc(var(--dur-fast) * 0.67) var(--ease) both;
 }
 @keyframes tip-content-in {
   from {
