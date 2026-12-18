@@ -27,7 +27,7 @@ for (const file of files) {
   if (tokens.length) problems.push(`redefines kit tokens (${tokens.slice(0, 6).join(' ')}): read them through var() instead`)
   if (/fonts\.googleapis|fonts\.gstatic/.test(html)) problems.push('links Google Fonts: the kit loads the real fonts')
   if (!bundled && !/maki-mockup\.css"[^>]*data-kit/.test(html)) problems.push('no kit stylesheet link (start from new-mockup.mjs)')
-  if (/theme\.css/.test(html.replace(/<style\b[\s\S]*?<\/style>/g, ''))) problems.push('links theme.css directly: link the kit instead')
+  if (/\b(?:href|src)\s*=\s*["'][^"']*theme\.css/i.test(html)) problems.push('links theme.css directly: link the kit instead')
   const dir = path.dirname(file)
   const pngs = fs.readdirSync(dir).filter((f) => f.endsWith('.png'))
   const stem = path.basename(file, '.html')
