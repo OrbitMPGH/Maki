@@ -7,6 +7,7 @@ describe('parseReleaseNotes', () => {
       { kind: 'heading', level: 2, text: 'Discover' },
       { kind: 'paragraph', text: 'Text  here.' },
     ])
+    expect(parseReleaseNotes('Kept.\n<!-- unclosed\nGone.')).toEqual([{ kind: 'paragraph', text: 'Kept.' }])
   })
 
   it('reads the shapes a Maki release body uses', () => {

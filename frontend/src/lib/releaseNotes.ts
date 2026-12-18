@@ -26,8 +26,7 @@ export function parseReleaseNotes(notes: string): Block[] {
     list = null
   }
 
-  // HTML comments are hidden on GitHub, so they are dropped here rather than shown as text.
-  const text = notes.replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->/g, '')
+  const text = withoutComments(notes.replace(/\r\n?/g, '\n'))
   for (const raw of text.split('\n')) {
     const line = raw.trimEnd()
     const trimmed = line.trim()
@@ -73,6 +72,20 @@ export function parseReleaseNotes(notes: string): Block[] {
   }
   flush()
   return blocks
+}
+
+/** HTML comments are hidden on GitHub, so they are dropped rather than shown as text; an unclosed one runs to the end. */
+function withoutComments(notes: string): string {
+  let out = ''
+  let from = 0
+  for (;;) {
+    const open = notes.indexOf('<!--', from)
+    if (open < 0) return out + notes.slice(from)
+    out += notes.slice(from, open)
+    const close = notes.indexOf('-->', open + 4)
+    if (close < 0) return out
+    from = close + 3
+  }
 }
 
 /** Turns a list's flat items into a tree: each run of deeper items nests under the item before it. */
