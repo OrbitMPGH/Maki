@@ -1,4 +1,4 @@
-using Maki.Core.Security;
+﻿using Maki.Core.Security;
 
 namespace Maki.Core.Entities;
 
@@ -73,7 +73,8 @@ public class SeriesScrobbleState : IUserOwned
 
     /// <summary>
     /// The tracker entry the progress above was pushed to. A series matched to another entry since then reads
-    /// as never synced, so the new entry gets its progress. Null on rows from before it was recorded.
+    /// as never synced, so the new entry gets its progress. The upgrade that added it filled older rows from
+    /// the series' match at the time; null only where the series had no id for that tracker.
     /// </summary>
     public string? RemoteId { get; set; }
 }
