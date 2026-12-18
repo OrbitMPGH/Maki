@@ -70,7 +70,12 @@ export function RailExpandView({
   const { t } = useLingui()
   const catalogue = useCatalogueFilters()
   const filterSlots = useCatalogueFilterSlots(catalogue.controls, { creators: true })
-  const [applied, setApplied] = useState<RecommendationFilters>({})
+  // Starts on a custom or follow rail's filter, so the first request is already the filtered one.
+  const [applied, setApplied] = useState<RecommendationFilters>(() =>
+    (rail.key.startsWith(CUSTOM_RAIL_PREFIX) || rail.key === FOLLOWING_RAIL_KEY) && rail.filters
+      ? normalizeFilters(rail.filters)
+      : {},
+  )
   useLiveApply(catalogue.build, setApplied)
   useModalHistory(true, onClose)
   // Its own scope: the rails behind it are fixed-size rows, so this density is nobody else's.
@@ -189,9 +194,18 @@ export function RailExpandView({
   // the empty state. Keyed on isSuccess because `data` is undefined in both the loading and the
   // never-ran cases.
   const cohortItems = cohortQuery.isSuccess ? (cohortQuery.data?.items ?? []) : undefined
-  const items = personalised ? recItems : cohort ? cohortItems : feedQuery.data
+  const answered = personalised ? recItems : cohort ? cohortItems : feedQuery.data
   const isFetching = personalised ? recQuery.isFetching : cohort ? cohortQuery.isFetching : feedQuery.isFetching
   const error = personalised ? recQuery.error : cohort ? cohortQuery.error : feedQuery.error
+  // A wider request that fails has no placeholder, so the list it was extending stays up under the error.
+  const settled = !personalised && answered != null && !error &&
+    !(cohort ? cohortQuery.isPlaceholderData : feedQuery.isPlaceholderData)
+  const [lastShown, setLastShown] = useState<{ pages: number; items: RecommendationItem[] } | null>(null)
+  useEffect(() => {
+    if (settled && answered) setLastShown({ pages, items: answered })
+  }, [settled, pages, answered])
+  const items = answered ?? (error && lastShown && lastShown.pages < pages ? lastShown.items : undefined)
+  const moreFailed = answered == null && items != null
   const retry = personalised ? recQuery.refetch : cohort ? cohortQuery.refetch : feedQuery.refetch
   useShownInline(error, true)
 
@@ -286,7 +300,7 @@ export function RailExpandView({
       </div>
 
       {error && !items && <ListError title={t`Couldn't load these picks`} error={error} onRetry={retry} retrying={isFetching} />}
-      {error && items && (
+      {error && items && !moreFailed && (
         <Callout tone="warn" role="alert" mb="md">
           {errorText(error)}
         </Callout>
@@ -343,6 +357,16 @@ export function RailExpandView({
             <Trans>Could not load more recommendations.</Trans>
           </span>
           <Button variant="default" size="xs" onClick={() => void recQuery.fetchNextPage()}>
+            <Trans>Try again</Trans>
+          </Button>
+        </div>
+      )}
+      {moreFailed && (
+        <div className="recommended-stream-end" role="alert">
+          <span>
+            <Trans>Could not load more titles.</Trans>
+          </span>
+          <Button variant="default" size="xs" loading={isFetching} onClick={() => void retry()}>
             <Trans>Try again</Trans>
           </Button>
         </div>
