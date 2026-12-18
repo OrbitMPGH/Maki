@@ -98,8 +98,10 @@ public sealed class ChapterFoldChecks(IServiceScopeFactory scopes, ILogger<Chapt
         }
         finally
         {
-            _running.TryRemove(seriesId, out _);
+            // Marked done while this run still holds the series, so a check started right after cannot
+            // have its fresh snapshot overwritten.
             UpdateSnapshot(seriesId, s => s with { Running = false, Phase = "done", FinishedAtUtc = DateTime.UtcNow });
+            _running.TryRemove(seriesId, out _);
             await TriggerSmartAsync(seriesId);
         }
     }
