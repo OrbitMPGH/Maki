@@ -1,3 +1,5 @@
+// First, so its Escape listener runs ahead of every modal's (see the module).
+import './components/ui/confirmEscape'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AppToaster, notifications } from './lib/toast'
@@ -28,6 +30,7 @@ import type { MetadataSettings, UiSettings } from './api/hooks'
 import { isDiscoverAvailable, rememberStartPageTarget, resolveStartPageTarget } from './lib/startPage'
 import { ME_QUERY_KEY, type Me } from './api/auth'
 import { syncSkeletonPulses } from './lib/skeletonSync'
+import { reportUnlessShownInline } from './lib/inlineErrors'
 import { pwaSupported, registerServiceWorker } from './lib/pwa/serviceWorker'
 
 syncSkeletonPulses()
@@ -51,7 +54,8 @@ window.addEventListener('vite:preloadError', (event) => {
  * A call site never toasts the server's own message, that is this handler's job. `meta.errorMessage`
  * overrides the text; `meta.silent` opts out entirely for flows that show failure inline (bulk
  * actions with per-row results) or word it themselves in an `onError`. `meta.inlineNotFound` drops
- * only a 404, for pages that render their own not-found state.
+ * only a 404, for pages that render their own not-found state. `meta.silentCodes` drops the listed
+ * error codes, for a form that shows them under their field.
  */
 const recentErrorToasts = new Map<string, number>()
 const ERROR_TOAST_DEDUPE_MS = 3000
@@ -59,6 +63,8 @@ const ERROR_TOAST_DEDUPE_MS = 3000
 function reportError(error: unknown, meta?: Record<string, unknown>) {
   if (meta?.silent) return
   if (meta?.inlineNotFound && error instanceof ApiError && error.status === 404) return
+  // Codes the form shows on the field they belong to.
+  if (Array.isArray(meta?.silentCodes) && error instanceof ApiError && meta.silentCodes.includes(error.code)) return
   // A call site's own wording describes a server failure; "not available offline" is the truer one.
   const message =
     typeof meta?.errorMessage === 'string' && !isOfflineUnavailable(error)
@@ -99,17 +105,23 @@ const queryClient = new QueryClient({
       // refetch everything on the page. Mutations and live events invalidate what they change, and
       // invalidation ignores staleTime; a query that must refetch on every mount says so itself.
       staleTime: 60_000,
+      // Release inactive route caches sooner than TanStack Query's 5-minute default to cap heap
+      // growth across multi-page sessions.
+      gcTime: 90_000,
       ...(withWorker && { networkMode: 'offlineFirst' as const }),
     },
     mutations: withWorker ? { networkMode: 'always' } : {},
   },
   // Background refetches fail silently by design: a toast on every poll while the API is down
-  // would bury the app. Only surface a query error when there's no data to fall back on.
+  // would bury the app. Only surface a query error when there's no data to fall back on, and not
+  // when a list already shows it in place with Retry (ListError).
   // Offline, every read the device holds no copy of fails the same way, and polls repeat it; the
   // offline banner already says so, and the page shows its own empty state. Actions still toast.
   queryCache: new QueryCache({
     onError: (error, query) => {
-      if (query.state.data === undefined && !isOfflineUnavailable(error)) reportError(error, query.meta)
+      if (query.state.data === undefined && !isOfflineUnavailable(error)) {
+        reportUnlessShownInline(error, () => reportError(error, query.meta))
+      }
     },
   }),
   mutationCache: new MutationCache({
@@ -198,3 +210,24 @@ createRoot(document.getElementById('root')!).render(
     </AppI18nProvider>
   </StrictMode>,
 )
+
+// The static mark in index.html. If it never became visible (a fast load) it just goes; otherwise it
+// fades out while the app fades in. The opacity is read before the first commit paints.
+const bootShell = document.getElementById('boot-shell')
+if (bootShell) {
+  const wasVisible = Number(getComputedStyle(bootShell).opacity) > 0
+  if (!wasVisible) bootShell.remove()
+  else {
+    const root = document.documentElement
+    bootShell.style.opacity = getComputedStyle(bootShell).opacity
+    root.classList.add('boot-reveal')
+    requestAnimationFrame(() => {
+      bootShell.style.opacity = ''
+      bootShell.dataset.done = ''
+    })
+    setTimeout(() => {
+      bootShell.remove()
+      root.classList.remove('boot-reveal')
+    }, 260)
+  }
+}

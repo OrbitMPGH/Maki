@@ -183,17 +183,30 @@ export function SeriesScrobbleSection({ seriesId }: { seriesId: number }) {
                     <Table.Tr key={s.service}>
                       <Table.Td>
                         <Group gap={6} wrap="nowrap">
-                          <Tooltip label={s.connected ? t`Connected` : t`Not connected`} withArrow>
+                          {s.connected ? (
+                            <Tooltip label={t`Connected`} withArrow>
+                              <StatusDot
+                                tone={statusToken(trackerConnectionVisual(true, true).color)}
+                                role="img"
+                                aria-label={t`Connected`}
+                                style={{ flexShrink: 0 }}
+                              />
+                            </Tooltip>
+                          ) : (
                             <StatusDot
-                              tone={statusToken(trackerConnectionVisual(s.connected, true).color)}
-                              role="img"
-                              aria-label={s.connected ? t`Connected` : t`Not connected`}
+                              tone={statusToken(trackerConnectionVisual(false, true).color)}
+                              aria-hidden
                               style={{ flexShrink: 0 }}
                             />
-                          </Tooltip>
+                          )}
                           <Text size="sm" fw={600}>
                             {s.label}
                           </Text>
+                          {!s.connected && (
+                            <Text size="xs" c="var(--ink-3)" style={{ whiteSpace: 'nowrap' }}>
+                              <Trans>Not connected</Trans>
+                            </Text>
+                          )}
                           {s.url && (
                             <Anchor href={s.url} target="_blank" rel="noopener noreferrer" title={t`Open entry`} underline="hover">
                               <IconExternalLink size={13} />
@@ -202,8 +215,16 @@ export function SeriesScrobbleSection({ seriesId }: { seriesId: number }) {
                         </Group>
                       </Table.Td>
 
+                      {/* Progress keeps its column on every row, so each state starts under State. */}
+                      {(s.reviewReason || s.method === 'ignored') && (
+                        <Table.Td>
+                          <Text size="sm" className="tnum">
+                            {progressLabel(s)}
+                          </Text>
+                        </Table.Td>
+                      )}
                       {s.reviewReason ? (
-                        <Table.Td colSpan={3}>
+                        <Table.Td colSpan={2}>
                           <Group gap={8} align="flex-start" wrap="wrap">
                             <StatusDot tone="warn">
                               <Trans>Needs review</Trans>
@@ -214,7 +235,7 @@ export function SeriesScrobbleSection({ seriesId }: { seriesId: number }) {
                           </Group>
                         </Table.Td>
                       ) : s.method === 'ignored' ? (
-                        <Table.Td colSpan={3}>
+                        <Table.Td colSpan={2}>
                           <StatusDot tone="neutral">
                             <Trans>Ignored</Trans>
                           </StatusDot>
@@ -228,11 +249,15 @@ export function SeriesScrobbleSection({ seriesId }: { seriesId: number }) {
                           </Table.Td>
                           <Table.Td>
                             {s.error ? (
-                              <Tooltip label={s.error} withArrow multiline w={280}>
+                              // The reason sits under the word, so touch and keyboard users read it too.
+                              <Stack gap={2} maw={320}>
                                 <StatusDot tone="danger">
                                   <Trans>Error</Trans>
                                 </StatusDot>
-                              </Tooltip>
+                                <Text size="xs" c="var(--ink-3)" lineClamp={2} data-tip={s.error} style={{ overflowWrap: 'anywhere' }}>
+                                  {s.error}
+                                </Text>
+                              </Stack>
                             ) : s.syncedAt ? (
                               (() => {
                                 const visual = trackerStatusVisual(s.status ?? '')

@@ -71,10 +71,15 @@ export function useManualImport() {
       move: boolean
       parsingFingerprint?: string
     }) => api<ImportDecisionResultDto>('/manualimport/import', { method: 'POST', body: JSON.stringify(body) }),
-    onSuccess: () => {
+    onSuccess: (_data, { seriesId }) => {
       void queryClient.invalidateQueries({ queryKey: ['manualimport'] })
       void queryClient.invalidateQueries({ queryKey: ['queue-history'] })
       void queryClient.invalidateQueries({ queryKey: ['series'] })
+      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
+      void queryClient.invalidateQueries({ queryKey: ['series-files', seriesId] })
+      void queryClient.invalidateQueries({ queryKey: ['reader-continue', seriesId] })
+      void queryClient.invalidateQueries({ queryKey: ['reader-ending', seriesId] })
+      void queryClient.invalidateQueries({ queryKey: ['home', 'recently-added'] })
     },
   })
 }

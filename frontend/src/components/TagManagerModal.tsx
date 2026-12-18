@@ -8,7 +8,6 @@ import {
   Modal,
   Popover,
   Stack,
-  Text,
   TextInput,
 } from '@mantine/core'
 import { IconCheck, IconPencil, IconPlus, IconTrash, IconX } from '../lib/icons'
@@ -16,6 +15,7 @@ import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { useCreateTag, useDeleteTag, useTags, useUpdateTag } from '../api/hooks'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import { EmptyState } from './ui/EmptyState'
+import { ListState, SkeletonRows } from './ui/ListState'
 import { ModalHeading } from './ui/ModalShell'
 import { MODAL_SIZE } from './ui/modalSizes'
 
@@ -24,7 +24,8 @@ const COLORS = ['blue', 'grape', 'teal', 'orange', 'violet', 'cyan', 'pink', 'li
 /** Library-wide tag admin: create, rename, recolour, delete. Deleting unlinks it everywhere. */
 export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const { t } = useLingui()
-  const { data: tags } = useTags(opened)
+  const tagsQuery = useTags(opened)
+  const tags = tagsQuery.data
   const createTag = useCreateTag()
   const updateTag = useUpdateTag()
   const deleteTag = useDeleteTag()
@@ -34,6 +35,7 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
   const [editLabel, setEditLabel] = useState('')
   const [deleting, setDeleting] = useState<{ id: number; label: string; seriesCount: number } | null>(null)
   const deletingSeriesCount = deleting?.seriesCount ?? 0
+  const deletingLabel = deleting?.label
 
   const create = () => {
     const label = newLabel.trim()
@@ -76,17 +78,14 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
           </Button>
         </Group>
 
-        {tags && tags.length === 0 && (
-          <EmptyState
-            compact
-            mood="asleep"
-            title={t`No tags yet`}
-          />
-        )}
-
-        {tags && tags.length > 0 && (
+        <ListState
+          query={tagsQuery}
+          skeleton={<SkeletonRows rows={4} height={28} gap={12} />}
+          errorTitle={t`Couldn't load your tags`}
+          empty={<EmptyState compact mood="asleep" title={t`No tags yet`} />}
+        >
           <div>
-            {tags.map((tag) => {
+            {(tags ?? []).map((tag) => {
               const { id, label, color, seriesCount } = tag
               return (
                 <div key={id} className="tag-manager-row">
@@ -94,9 +93,18 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
                     <>
                       <TextInput
                         aria-label={t`Rename ${label}`}
+                        // Mantine closes the dialog on a window capture listener; this attribute makes it skip the field.
+                        data-mantine-stop-propagation="true"
                         value={editLabel}
                         onChange={(e) => setEditLabel(e.currentTarget.value)}
-                        onKeyDown={(e) => e.key === 'Enter' && saveLabel(id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') saveLabel(id)
+                          else if (e.key === 'Escape') {
+                            // Cancels the rename, not the whole dialog.
+                            e.stopPropagation()
+                            setEditingId(null)
+                          }
+                        }}
                         size="xs"
                         style={{ flex: 1 }}
                         autoFocus
@@ -119,6 +127,8 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
                             style={{ cursor: 'pointer' }}
                             role="button"
                             tabIndex={0}
+                            aria-label={t`Change the colour of ${label}`}
+                            data-tip={t`Change colour`}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault()
@@ -137,7 +147,12 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
                                 component="button"
                                 color={`var(--mantine-color-${c}-6)`}
                                 size={20}
-                                style={{ cursor: 'pointer' }}
+                                style={{
+                                  cursor: 'pointer',
+                                  // A ring, not an outline, so the focus outline still shows on the chosen colour.
+                                  boxShadow: c === color ? '0 0 0 2px var(--ink-hi)' : undefined,
+                                }}
+                                aria-pressed={c === color}
                                 aria-label={t`Colour ${c}`}
                                 onClick={() => updateTag.mutate({ id, color: c })}
                               />
@@ -176,27 +191,22 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
               )
             })}
           </div>
-        )}
+        </ListState>
       </Stack>
 
       <ConfirmDialog
         opened={deleting !== null}
         onClose={() => setDeleting(null)}
-        title={<Trans>Delete this tag?</Trans>}
+        title={deletingLabel ? t`Delete ${deletingLabel}?` : <Trans>Delete this tag?</Trans>}
         confirmLabel={<Trans>Delete tag</Trans>}
         loading={deleteTag.isPending}
         onConfirm={() => deleting && deleteTag.mutate(deleting.id, { onSuccess: () => setDeleting(null) })}
       >
-        <Stack gap="xs">
-          <Text size="sm" fw={600}>{deleting?.label}</Text>
-          <Text size="sm">
-            <Plural
-              value={deletingSeriesCount}
-              one="It is removed from # series. This cannot be undone."
-              other="It is removed from # series. This cannot be undone."
-            />
-          </Text>
-        </Stack>
+        <Plural
+          value={deletingSeriesCount}
+          one="It comes off # series. This can't be undone."
+          other="It comes off # series. This can't be undone."
+        />
       </ConfirmDialog>
     </Modal>
   )

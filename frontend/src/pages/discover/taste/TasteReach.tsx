@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { EmptyState } from '../../../components/ui/EmptyState'
 import { Link } from 'react-router-dom'
 import { Button, Text, Tooltip } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -17,6 +18,7 @@ import { GENRE_LABELS } from '../../../components/CatalogueFilters'
 import { useLabel } from '../../../i18n-context'
 import { formatFixedDecimal, formatNumber, formatPercent } from '../../../format'
 import { smallCoverUrl } from '../../../lib/coverSrcSet'
+import { fadeInImage } from '../../../lib/useImageReveal'
 
 /**
  * A facet only counts as reached for from here. Between roughly 1 and this a facet is proportional,
@@ -132,9 +134,7 @@ function ReachList({
         </span>
       </div>
       {rows.length === 0 ? (
-        <Text size="sm" c="var(--ink-3)" mt="sm">
-          <Trans>Nothing stands out against your shelf or the catalogue yet.</Trans>
-        </Text>
+        <EmptyState compact mood="asleep" title={t`Nothing stands out against your shelf or the catalogue yet`} />
       ) : (
         <div className="taste-reach-rows" style={{ '--reach-one': 1 / scale } as CSSProperties}>
           {rows.map((row, i) => {
@@ -271,7 +271,7 @@ function HowDeep({ popularity }: { popularity: TastePopularity }) {
               return (
                 <Link key={cut.seriesId} to={`/series/${cut.seriesId}`} className="taste-deep-cut">
                   <span className="taste-cover" aria-hidden>
-                    {cut.coverUrl && <img src={smallCoverUrl(cut.coverUrl)} alt="" loading="lazy" decoding="async" />}
+                    {cut.coverUrl && <img {...fadeInImage} src={smallCoverUrl(cut.coverUrl)} alt="" loading="lazy" decoding="async" />}
                   </span>
                   <span className="taste-deep-cut-text">
                     <span className="taste-deep-cut-title">{cut.title}</span>
@@ -330,7 +330,7 @@ function RarelyOpened({ facets }: { facets: TasteUnderFacet[] }) {
               <div className="taste-under-covers">
                 {facet.examples.map((ex) => (
                   <Link key={ex.seriesId} to={`/series/${ex.seriesId}`} className="taste-cover" title={ex.title} aria-label={ex.title}>
-                    {ex.coverUrl && <img src={smallCoverUrl(ex.coverUrl)} alt="" loading="lazy" decoding="async" />}
+                    {ex.coverUrl && <img {...fadeInImage} src={smallCoverUrl(ex.coverUrl)} alt="" loading="lazy" decoding="async" />}
                   </Link>
                 ))}
                 {more > 0 && <span className="taste-under-more tnum">+{formatNumber(more)}</span>}

@@ -1,8 +1,7 @@
 import '../../styles/taste.css'
-import { errorText } from '../../api/errorText'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Group, Skeleton, Stack, Text } from '@mantine/core'
+import { Group, Skeleton, Stack, Text } from '@mantine/core'
 import { IconAlertCircle, IconBooks, IconClock, IconCompass, IconRoute, IconTarget } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { RecommendationFilters, RecommendationItem, TasteGroup, TasteView } from '../../api/hooks'
@@ -20,6 +19,9 @@ import { Panel } from '../../components/ui/Panel'
 import { buildFiltersFromProfile, hasAnyFilter } from './tasteFilters'
 import { SignalsCard } from './FeedbackLab'
 import { Callout } from '../../components/ui/Callout'
+import { EmptyState } from '../../components/ui/EmptyState'
+import { ListError, listState } from '../../components/ui/ListState'
+import { isOfflineUnavailable } from '../../api/client'
 import { TastePortrait } from './taste/TastePortrait'
 import { SideLanes, TasteThemes } from './taste/TasteThemes'
 import { StatsLink, TasteHabits } from './taste/TasteHabits'
@@ -119,9 +121,16 @@ export function TasteTab() {
   const { data: rootFolders } = useRootFolders()
   const seriesIdFor = useSeriesIdLookup()
   const [detailItem, setDetailItem] = useState<RecommendationItem | null>(null)
-  const { data: insights, isLoading: insightsLoading } = useTasteInsights(view)
-  const { data: behaviour, isLoading: behaviourLoading } = useReadingBehaviour()
-  const { data: profile, isLoading: profileLoading, error } = useTasteProfile(view)
+  const insightsQuery = useTasteInsights(view)
+  const behaviourQuery = useReadingBehaviour()
+  const profileQuery = useTasteProfile(view)
+  // Pending, not isLoading: a query paused offline has no data and is not fetching either.
+  const { data: insights } = insightsQuery
+  const { data: behaviour } = behaviourQuery
+  const { data: profile } = profileQuery
+  const insightsLoading = listState(insightsQuery) === 'pending'
+  const behaviourLoading = listState(behaviourQuery) === 'pending'
+  const profileLoading = listState(profileQuery) === 'pending'
 
   const filters = useMemo(() => (profile ? buildFiltersFromProfile(profile) : {}), [profile])
 
@@ -139,16 +148,16 @@ export function TasteTab() {
       })),
     )
 
-  if (insightsLoading && behaviourLoading && profileLoading) {
+  // The headline takes its themes from insights and falls back to the profile's tags, so painting
+  // before both have answered shows one set of tags and then another.
+  if (insightsLoading || profileLoading) {
     return <TasteSkeleton />
   }
+  const switching = insightsQuery.isPlaceholderData || profileQuery.isPlaceholderData
 
-  if (error) {
-    return (
-      <Callout tone="danger" role="alert" icon={IconAlertCircle} title={t`Could not read your profile`}>
-        {errorText(error)}
-      </Callout>
-    )
+  if (profileQuery.isError && !profile) {
+    if (isOfflineUnavailable(profileQuery.error)) return <EmptyState compact framed title={t`Not available offline`} />
+    return <ListError title={t`Couldn't read your profile`} error={profileQuery.error} onRetry={profileQuery.refetch} />
   }
 
   const nothingAtAll =
@@ -163,20 +172,34 @@ export function TasteTab() {
     return <TasteSkeleton />
   }
 
+  // A failed insights or reading query is not "nothing read yet": say what failed instead.
+  const failed = [insightsQuery, behaviourQuery].find((q) => q.isError && !q.data)
+  if (nothingAtAll && failed) {
+    if (isOfflineUnavailable(failed.error)) return <EmptyState compact framed title={t`Not available offline`} />
+    return (
+      <ListError
+        title={t`Couldn't read your profile`}
+        error={failed.error}
+        onRetry={() => Promise.all([insightsQuery.refetch(), behaviourQuery.refetch()])}
+      />
+    )
+  }
+
   if (nothingAtAll) {
     // Nothing read yet, but a shelf to describe: the portrait holding the view switch is hidden
     // here, so the way to the shelf view is offered with the message.
     const shelfToShow = view === 'read' && (profile?.libraryCount ?? 0) > 0
     return (
       <Stack gap="md" className="discover-tab-body">
-        <Callout tone="neutral" role="alert" icon={IconAlertCircle} title={t`Nothing to profile yet`}>
-          <Trans>Read a few chapters and this fills in.</Trans>
-          {shelfToShow && (
-            <Button variant="default" size="compact-sm" mt="sm" display="block" onClick={() => setView('shelf')}>
-              <Trans>Show everything you own</Trans>
-            </Button>
-          )}
-        </Callout>
+        <EmptyState
+          compact
+          framed
+          mood="asleep"
+          title={t`Nothing to profile yet`}
+          description={t`Read a few chapters and this fills in.`}
+          actionLabel={shelfToShow ? t`Show everything you own` : undefined}
+          onAction={() => setView('shelf')}
+        />
         <SignalsCard />
       </Stack>
     )
@@ -185,7 +208,12 @@ export function TasteTab() {
   const groupsNote = insights?.unavailable ?? insights?.groupsUnavailable
 
   return (
-    <Stack gap="md" className="discover-tab-body taste-tab">
+    <Stack
+      gap="md"
+      className="discover-tab-body taste-tab filter-results"
+      data-stale={switching || undefined}
+      aria-busy={switching || undefined}
+    >
       <TastePortrait
         view={view}
         onView={setView}
@@ -202,7 +230,7 @@ export function TasteTab() {
           count={insights?.groups.length ? insights.groups.length : undefined}
         />
         {groupsNote ? (
-          <Callout tone="neutral" role="alert" icon={IconAlertCircle}>
+          <Callout tone="neutral" icon={IconAlertCircle}>
             {groupsNote}
           </Callout>
         ) : (
@@ -254,9 +282,7 @@ export function TasteTab() {
         <section className="taste-section">
           <SectionHeader icon={IconRoute} title={t`Where your taste has moved`} />
           {insights.driftUnavailable ? (
-            <Callout tone="neutral" role="alert" icon={IconAlertCircle}>
-              {insights.driftUnavailable}
-            </Callout>
+            <EmptyState compact framed mood="asleep" title={insights.driftUnavailable} />
           ) : (
             <TasteDrift drift={insights.drift} />
           )}

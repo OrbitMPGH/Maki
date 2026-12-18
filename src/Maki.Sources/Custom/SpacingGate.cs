@@ -37,7 +37,7 @@ public sealed class SpacingGate(TimeSpan interval, TimeProvider? time = null)
 }
 
 /// <summary>One <see cref="SpacingGate"/> per custom source name, kept across registry reloads.</summary>
-public sealed class CustomSourceThrottle
+public sealed class CustomSourceThrottle(TimeProvider? time = null)
 {
     private readonly ConcurrentDictionary<string, SpacingGate> _gates = new(StringComparer.OrdinalIgnoreCase);
 
@@ -55,5 +55,5 @@ public sealed class CustomSourceThrottle
     /// its turn with it.
     /// </summary>
     public SpacingGate Shared(string sourceName, int intervalMs) =>
-        _gates.GetOrAdd(sourceName, _ => new SpacingGate(TimeSpan.FromMilliseconds(intervalMs)));
+        _gates.GetOrAdd(sourceName, _ => new SpacingGate(TimeSpan.FromMilliseconds(intervalMs), time));
 }

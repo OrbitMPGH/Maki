@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { api } from './client'
@@ -37,6 +37,7 @@ export type InboxEventType =
   | 'chapterDelisted'
   | 'newRelatedWork'
   | 'upscalingGpuFound'
+  | 'discoverWeekly'
 
 export type InboxLevel = 'info' | 'warning' | 'error'
 
@@ -121,7 +122,7 @@ export const INBOX_CATEGORIES: {
       'chapterDelisted',
     ],
   },
-  { id: 'discover', label: msg`Discover`, types: ['followedCreatorRelease', 'newRelatedWork'] },
+  { id: 'discover', label: msg`Discover`, types: ['followedCreatorRelease', 'newRelatedWork', 'discoverWeekly'] },
   {
     id: 'downloads',
     label: msg`Downloads`,
@@ -192,6 +193,7 @@ export const INBOX_TYPE_LABELS: Record<InboxEventType, MessageDescriptor> = {
   chapterDelisted: msg`Downloaded chapters no longer listed`,
   newRelatedWork: msg`New sequels and spin-offs`,
   upscalingGpuFound: msg`Intel GPU found for upscaling`,
+  discoverWeekly: msg`Discover Weekly is ready`,
 }
 
 /**
@@ -206,6 +208,7 @@ export const INBOX_TYPE_DESCRIPTIONS: Partial<Record<InboxEventType, MessageDesc
   noteReply: msg`Someone replied in a thread you wrote or joined.`,
   chapterDelisted: msg`Every source that listed them has stopped, which can mean a source filed them here by mistake.`,
   upscalingGpuFound: msg`Once for each Intel GPU that server upscaling's setup did not use.`,
+  discoverWeekly: msg`Once a week, when new picks arrive. Never names the titles.`,
 }
 
 /** Only ever admin-visible, so the settings card hides these for everyone else. */
@@ -236,6 +239,8 @@ export function useInbox(filter?: { unreadOnly?: boolean; type?: InboxEventType 
     },
     getNextPageParam: (last) => last.nextCursor,
     enabled,
+    // Unread only narrows the same feed, so the last one stays up while the other loads.
+    placeholderData: keepPreviousData,
   })
 }
 

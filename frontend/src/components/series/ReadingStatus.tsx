@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Menu, Tooltip } from '@mantine/core'
+import { Button, Menu, Text, Tooltip } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
 import { errorText } from '../../api/errorText'
 import { useSetReadingStatus } from '../../api/hooks'
@@ -51,7 +51,7 @@ export function ReadingStatusMenu({
             className="hero-reading-status"
             leftSection={<current.Icon size={16} color={`var(--${tone})`} />}
             rightSection={<IconChevronDown size={16} />}
-            aria-label={t`Reading status: ${currentLabel}`}
+            aria-label={auto ? t`Reading status: ${currentLabel}, set automatically` : t`Reading status: ${currentLabel}`}
           >
             {currentLabel}
           </Button>
@@ -68,6 +68,12 @@ export function ReadingStatusMenu({
               onClick={() => value !== status && onChange(value)}
             >
               {label(visual.label)}
+              {/* A tap opens the menu, not the tooltip, so touch users learn here that a rule set it. */}
+              {auto && value === status && (
+                <Text component="span" display="block" size="xs" c="var(--ink-3)">
+                  {t`Set automatically`}
+                </Text>
+              )}
             </Menu.Item>
           )
         })}

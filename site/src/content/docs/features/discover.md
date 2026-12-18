@@ -5,9 +5,6 @@ description: Recommendations, rails and metadata, all computed on your server.
 
 ## Recommendations
 
-![Top pick on Discover: Demon Slayer: Kimetsu no Yaiba - Kyojuro Rengoku's Story as a spin-off, with Completed, Safe and Manga pills, a score with a rating word, Add to library and More like this, beside an Also for you list](../../../assets/ui/discover/hero.webp)
-<hr>
-
 Local ONNX embeddings over the MangaBaka dump find titles similar to your library. Seed them from
 your whole library or from specific titles, and filter by year, rating, type, status, genre,
 chapter count and content rating. The minimum rating moves in steps that match how scores spread,
@@ -24,8 +21,8 @@ to obscure.
 
 Discover has four tabs:
 
-- **Browse** has catalogue and genre rails, recent-reading picks, side interests and **Readers like
-  you**.
+- **Browse** opens with **Discover Weekly**, then has catalogue and genre rails, recent-reading
+  picks, side interests and **Readers like you**.
 - **Recommended** holds the seeded picks described above.
 - **Your taste** shows reading behaviour, grouped interests, the tags steering your picks and how
   your taste has moved. Each group has **More like this**, which opens Recommended seeded from it.

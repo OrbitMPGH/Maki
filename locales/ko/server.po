@@ -1156,6 +1156,11 @@ msgstr "폴더가 더 이상 없습니다"
 msgid "error.libraryImport.folderOwnedByOtherSeries"
 msgstr "이 폴더는 이미 라이브러리의 다른 시리즈에 속해 있습니다"
 
+#. English: This folder belongs to another library folder
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.folderInOtherRoot"
+msgstr ""
+
 #. English: This folder is a library root folder or contains one, so Maki won't import from it
 #: src/Maki.Api/Services/ManualImportService.cs
 #: src/Maki.Api/Controllers/DropFolderController.cs
@@ -1193,6 +1198,11 @@ msgstr "폴더 이름이 올바르지 않습니다."
 #, fuzzy
 msgid "error.libraryImport.mergeLeftFiles"
 msgstr "시리즈 폴더에 같은 이름의 파일이 이미 있어 파일 {count}개가 \"{folder}\"에 남았습니다"
+
+#. English: {count, plural, one {# file stayed in "{folder}" because it was in use} other {# files stayed in "{folder}" because they were in use}}
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.mergeLockedFiles"
+msgstr ""
 
 #. English: Metadata lookup failed
 #: src/Maki.Api/Services/LibraryImportService.cs
@@ -1341,6 +1351,11 @@ msgstr "이 시리즈의 소스를 아직 검색하는 중입니다. 잠시 후 
 #, fuzzy
 msgid "error.libraryImport.undoNeedsDeleteSeries"
 msgstr "이 가져오기를 되돌리면 시리즈가 제거됩니다. 직접 가져오기를 실행한 경우가 아니라면 시리즈 삭제 권한이 필요합니다."
+
+#. English: Undoing this import puts the series back in the archive. That needs the Archive series permission.
+#: src/Maki.Api/Services/LibraryImportUndoService.cs
+msgid "error.libraryImport.undoNeedsArchiveSeries"
+msgstr ""
 
 #. English: The series was removed from the library since the import, so there is nothing to undo
 #: src/Maki.Api/Services/LibraryImportUndoService.cs
@@ -2179,6 +2194,11 @@ msgstr "이 요청은 이전에 승인되었고 이후 해당 시리즈가 삭�
 #, fuzzy
 msgid "error.requests.chapterRangeInvalid"
 msgstr "마지막 챕터는 첫 챕터보다 작을 수 없습니다"
+
+#. English: A note can be at most {max} characters
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.noteTooLong"
+msgstr ""
 
 #. English: This series is above your content rating limit
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
@@ -3435,6 +3455,11 @@ msgstr "모델이 지금 페이지를 처리하는 중입니다. 잠시 후 다�
 #, fuzzy
 msgid "error.upscaling.unknownModel"
 msgstr "Maki가 그 모델을 알지 못합니다."
+
+#. English: Tick at least one model.
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.noModel"
+msgstr ""
 
 #. English: You cannot delete your own account
 #: src/Maki.Api/Controllers/UsersController.cs
@@ -4901,6 +4926,18 @@ msgstr "페이지 변환 중 파일이 변경된 채로 남았습니다"
 msgid "inbox.conversion.restoreFailedGone.body"
 msgstr "{series}: {file}을(를) 변환된 사본으로 바꾸거나 되돌리지 못했고, 원본은 더 이상 휴지통에 없습니다."
 
+#. English: Page conversion skipped a file
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.title"
+msgstr ""
+
+#. Admins only. {file} is a path inside the root folder, shown as it is. Maki stopped twice while converting
+#. this file, most likely because a page needed more memory than the server has. The file is left as it was.
+#. English: {series}: {file} was left as it was because Maki stopped twice while converting it
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.body"
+msgstr ""
+
 #. English: Chapters upgraded
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
 #, fuzzy
@@ -5058,6 +5095,16 @@ msgstr "팔로우 중인 창작자의 신작"
 #, fuzzy
 msgid "inbox.followedReleases.body"
 msgstr "카탈로그에 {count, plural, other {새 작품 #개}}가 올라왔습니다."
+
+#. English: Discover Weekly is ready
+#: src/Maki.Api/Services/DiscoverWeeklyService.cs
+msgid "inbox.discoverWeekly.title"
+msgstr ""
+
+#. English: {count, plural, one {# new series} other {# new series}} picked for this week.
+#: src/Maki.Api/Services/DiscoverWeeklyService.cs
+msgid "inbox.discoverWeekly.body"
+msgstr ""
 
 #. English: {kind, select, sequel {New sequel} prequel {New prequel} spinOff {New spin-off} sideStory {New side story} mainStory {New main story} other {New related work}}
 #: src/Maki.Api/Services/RelatedWorkWatchService.cs
@@ -6891,6 +6938,11 @@ msgstr "feel 벡터 설치"
 msgid "health.job.followedCreatorReleases"
 msgstr "팔로우한 작가의 새 시리즈 확인"
 
+#. English: Pick Discover Weekly series
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.discoverWeekly"
+msgstr ""
+
 #. English: Put idle series on hold or drop them
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy
@@ -7348,6 +7400,11 @@ msgstr "파일을 삭제하기 전에 작업이 중단되었습니다. 링크는
 msgid "health.operation.error.applyInterrupted"
 msgstr "적용 작업이 중단되어 롤백했습니다. 다시 시도하기 전에 재검사하세요"
 
+#. English: Interrupted operation could not be recovered because its files or records changed; check the folder before retrying
+#: src/Maki.Api/Services/HealthOperationService.cs
+msgid "health.operation.error.recoveryFailed"
+msgstr ""
+
 #. English: A replacement download failed. Request a new repair after reviewing Activity.
 #: src/Maki.Api/Services/HealthWorker.cs
 #, fuzzy
@@ -7723,6 +7780,12 @@ msgstr "전환 중…"
 #, fuzzy
 msgid "install.graph.schemaNewer"
 msgstr "게시된 그래프는 이 빌드에서 읽을 수 있는 것보다 최신 스키마를 사용합니다."
+
+#. Identical wording in CoReadInstaller and RecoGraphInstaller, so one key covers both.
+#. English: The published graph is an evaluation build; ignoring it.
+#: src/Maki.Metadata/CoRead/CoReadInstaller.cs
+msgid "install.graph.evaluationBuild"
+msgstr ""
 
 #. Identical wording in CoReadInstaller and RecoGraphInstaller, so one key covers both.
 #. English: The published graph looks truncated; ignoring it.

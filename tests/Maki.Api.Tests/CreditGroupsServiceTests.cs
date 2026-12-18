@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
@@ -107,6 +108,7 @@ public sealed class CreditGroupsServiceTests : IDisposable
         return notice.Id;
     }
 
+    /// <summary>A notice found on the chapter by a credit scan of the file it has now, as the scan writes both.</summary>
     private void Link(int noticeId, int chapterId, bool tail = false, int page = 0, int share = 1000)
     {
         using var db = _db.NewContext();
@@ -114,6 +116,15 @@ public sealed class CreditGroupsServiceTests : IDisposable
         {
             ChapterId = chapterId, SeriesId = _seriesId, Tail = tail, Page = page, Share = share, NoticeId = noticeId, Accepted = true,
         });
+        if (!db.ChapterCredits.Any(c => c.ChapterId == chapterId))
+        {
+            var file = db.Chapters.Where(c => c.Id == chapterId).Select(c => c.ChapterFile!).Single();
+            db.ChapterCredits.Add(new ChapterCredits
+            {
+                ChapterId = chapterId, SeriesId = _seriesId, ChapterFileId = file.Id, FileSize = file.Size, ScannedAtUtc = DateTime.UtcNow,
+            });
+        }
+
         db.SaveChanges();
     }
 
@@ -122,6 +133,29 @@ public sealed class CreditGroupsServiceTests : IDisposable
         using var db = _db.NewContext();
         var file = db.Chapters.Where(c => c.Id == chapterId).Select(c => c.ChapterFile!).Single();
         return (file.RelativePath, file.Group);
+    }
+
+    // A notice is linked to a chapter, not a file, until the credit scan searches the chapter again; after an
+    // upgrade it still described the old file's credit pages and gave the new file that group (bug hunt L15-01).
+    [Fact]
+    public async Task Apply_leaves_a_chapter_whose_file_changed_since_its_credit_scan()
+    {
+        _settings.Set(SettingKeys.LibraryChapterFormat, GroupFormat);
+        var chapter = AddChapter(1);
+        var notice = AddNotice(kind: CreditNoticeKind.Group, groupName: "Asura Scans", source: CreditGroupSource.Confirmed);
+        Link(notice, chapter);
+        using (var swap = _db.NewContext())
+        {
+            var file = swap.Chapters.Where(c => c.Id == chapter).Select(c => c.ChapterFile!).Single();
+            file.Size += 100;
+            swap.SaveChanges();
+        }
+
+        await using var db = _db.NewContext();
+        var result = await Service(db).ApplyAsync([notice], default);
+
+        Assert.Equal(0, result.ChaptersUpdated);
+        Assert.Null(FileOf(chapter).Group);
     }
 
     [Fact]
@@ -210,6 +244,130 @@ public sealed class CreditGroupsServiceTests : IDisposable
 
         Assert.Equal((1, 1), (applied.ChaptersUpdated, applied.FilesRenamed));
         Assert.Equal((Path.Combine("Solo", "Solo Ch.1 (Asura Scans).cbz"), "Asura Scans"), FileOf(chapter));
+    }
+
+    /// <summary>Cancels the request once a save has written a file's new path.</summary>
+    private sealed class CancelAfterRepath(CancellationTokenSource request) : SaveChangesInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken ct = default)
+        {
+            if (eventData.Context!.ChangeTracker.Entries<ChapterFile>().Any(e => e.Property(f => f.RelativePath).IsModified))
+            {
+                request.Cancel();
+            }
+
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    // The apply used to commit on the request token after the files had moved, so an aborted request
+    // rolled the paths back while the files stayed renamed and the chapters read as missing.
+    [Fact]
+    public async Task An_aborted_request_after_the_files_moved_keeps_the_rows_on_the_new_names()
+    {
+        _settings.Set(SettingKeys.LibraryChapterFormat, GroupFormat);
+        var chapter = AddChapter(1);
+        var notice = AddNotice(kind: CreditNoticeKind.Group, groupName: "Asura Scans", source: CreditGroupSource.Confirmed);
+        Link(notice, chapter);
+        using var request = new CancellationTokenSource();
+
+        await using (var db = new Maki.Data.MakiDbContext(new DbContextOptionsBuilder<Maki.Data.MakiDbContext>(_db.Options)
+                         .AddInterceptors(new CancelAfterRepath(request)).Options))
+        {
+            try
+            {
+                await Service(db).ApplyAsync([notice], request.Token);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        var (path, group) = FileOf(chapter);
+        Assert.True(File.Exists(Path.Combine(_root, path)));
+        Assert.Equal((Path.Combine("Solo", "Solo Ch.1 (Asura Scans).cbz"), "Asura Scans"), (path, group));
+    }
+
+    /// <summary>Fails the first save that writes a file's new path, as a full disk or a lock would.</summary>
+    private sealed class FailFirstRepath : SaveChangesInterceptor
+    {
+        private bool _failed;
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken ct = default)
+        {
+            if (!_failed && eventData.Context!.ChangeTracker.Entries<ChapterFile>().Any(e => e.Property(f => f.RelativePath).IsModified))
+            {
+                _failed = true;
+                throw new DbUpdateException("disk full");
+            }
+
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    // A failed rename save undid the moves on disk but left the new paths tracked, and taking the groups back
+    // saved the shared context, committing paths no file answers to.
+    [Fact]
+    public async Task A_rename_whose_save_fails_leaves_the_rows_on_the_files_on_disk()
+    {
+        _settings.Set(SettingKeys.LibraryChapterFormat, GroupFormat);
+        var chapter = AddChapter(1);
+        var notice = AddNotice(kind: CreditNoticeKind.Group, groupName: "Asura Scans", source: CreditGroupSource.Confirmed);
+        Link(notice, chapter);
+
+        await using (var db = new Maki.Data.MakiDbContext(new DbContextOptionsBuilder<Maki.Data.MakiDbContext>(_db.Options)
+                         .AddInterceptors(new FailFirstRepath()).Options))
+        {
+            await Assert.ThrowsAsync<DbUpdateException>(() => Service(db).ApplyAsync([notice], default));
+        }
+
+        var (path, group) = FileOf(chapter);
+        Assert.Equal(("Solo/Solo Ch.1.cbz", null), (path, group));
+        Assert.True(File.Exists(Path.Combine(_root, path)));
+    }
+
+    // The chapter-to-file read ran before the series lock, so a file a download put on the chapter meanwhile
+    // took the group of a notice found on the release it replaced.
+    [Fact]
+    public async Task Apply_leaves_a_file_that_replaced_the_scanned_one_while_it_waited_for_the_lock()
+    {
+        var chapter = AddChapter(1);
+        var notice = AddNotice(kind: CreditNoticeKind.Group, groupName: "Asura Scans", source: CreditGroupSource.Confirmed);
+        Link(notice, chapter);
+        int oldFileId;
+        int newFileId;
+        await using var db = _db.NewContext();
+        Task<ApplyCreditGroupsResult> run;
+        using (await SeriesLocks.SeriesAsync(_seriesId, default))
+        {
+            run = Service(db).ApplyAsync([notice], default);
+            await Wait.UntilAsync(() => run.IsCompleted || SeriesLocks.SeriesUsers(_seriesId) >= 2,
+                "the apply to wait for the series lock");
+
+            File.WriteAllBytes(Path.Combine(_root, "Solo", "Solo Ch.1 v2.cbz"), [4, 5, 6, 7]);
+            using var swap = _db.NewContext();
+            var replacement = new ChapterFile
+            {
+                SeriesId = _seriesId, RelativePath = "Solo/Solo Ch.1 v2.cbz", Size = 4, SourceName = "test",
+                DateAdded = DateTime.UtcNow, NamedByMaki = true,
+            };
+            swap.ChapterFiles.Add(replacement);
+            swap.SaveChanges();
+            var row = swap.Chapters.Single(c => c.Id == chapter);
+            oldFileId = row.ChapterFileId!.Value;
+            row.ChapterFileId = replacement.Id;
+            swap.SaveChanges();
+            newFileId = replacement.Id;
+        }
+
+        var result = await run;
+
+        Assert.Equal(0, result.ChaptersUpdated);
+        using var check = _db.NewContext();
+        Assert.Null(check.ChapterFiles.Single(f => f.Id == newFileId).Group);
+        Assert.Null(check.ChapterFiles.Single(f => f.Id == oldFileId).Group);
     }
 
     [Fact]

@@ -63,21 +63,64 @@ def positions(path, skip=0):
 
 
 def provenance(picks, skip=0):
-    """Which readers made the pages after --skip, from the `.json` the harness writes beside the dump."""
+    """Which readers and artifacts made the pages after --skip, from the `.json` sidecar."""
     sidecar = Path(picks).with_suffix(".json")
     about = json.loads(sidecar.read_text(encoding="utf-8")) if sidecar.exists() else {}
     out = {
         "picks": Path(picks).name,
         "skip": skip,
         "foldUsers": about.get("foldUsers"),
+        "reserveSpec": (about.get("reserveSpec") or "none").strip() or "none",
+        "legacyUnreservedArtifacts": bool(about.get("legacyUnreservedArtifacts", False)),
+        "commonUnchecked": bool(about.get("commonUnchecked", False)),
         "split": about.get("split"),
         "shelfStatus": about.get("shelfStatus"),
+        "buildPages": bool(about.get("buildPages", False)),
         "requestDigest": about.get("requestDigest"),
+        "artifactFolds": dict(about.get("artifactFolds") or {}),
+        "artifactReserves": dict(about.get("artifactReserves") or {}),
     }
     readers = about.get("readerIds")
     if readers is not None:
         out["readerIds"] = [readers[i] for i in positions(picks, skip)]
     return out
+
+
+def validate_provenance(part):
+    """Refuse a dump whose reader split, unchecked override, or artifacts violate reserve provenance."""
+    label = part.get("picks", "<unknown>")
+    if str(part.get("split") or "").strip().lower() == "reserve":
+        sys.exit(f"error: {label} came from --split reserve (outer test readers) and must never build a page-share table")
+    if part.get("legacyUnreservedArtifacts"):
+        sys.exit(f"error: {label} was scored with --allow-legacy-unreserved-artifacts and cannot build a page-share table")
+    if part.get("commonUnchecked"):
+        sys.exit(f"error: {label} was scored with --common-unchecked and cannot build a page-share table")
+    reserve = (part.get("reserveSpec") or "none").strip() or "none"
+    art_reserves = part.get("artifactReserves") or {}
+    for art_name, art_val in sorted(art_reserves.items()):
+        if art_val in (None, "", "off", "absent"):
+            continue
+        norm_val = str(art_val).strip() or "none"
+        if norm_val != reserve:
+            sys.exit(
+                f"error: {label} declares reserveSpec '{reserve}', but upstream {art_name} artifact "
+                f"declares reserveSpec '{norm_val}'. Rebuild with matching --exclude-reserve."
+            )
+    return reserve
+
+
+def merge_artifact_lineage(parts, key):
+    merged = {}
+    for part in parts:
+        for art_name, art_val in (part.get(key) or {}).items():
+            if art_val in (None, "", "off", "absent"):
+                continue
+            prev = merged.get(art_name)
+            if prev is None:
+                merged[art_name] = art_val
+            elif prev != art_val:
+                sys.exit(f"error: combined dumps disagree on {key}.{art_name}: '{prev}' vs '{art_val}'")
+    return merged
 
 
 def write_provenance(table_path, about):
@@ -204,14 +247,28 @@ def table(args):
         pages = load(args.picks[0], skip=args.skip, top=args.top)
         if not pages:
             sys.exit("no readers left after --skip")
+        about = provenance(args.picks[0], args.skip)
+        validate_provenance(about)
         share = share_of(pages)
         n = len(pages)
-        about = provenance(args.picks[0], args.skip)
     else:
         ids = [reader_ids(picks) for picks in args.picks]
         others = [reader_ids(picks) for picks in args.graded_from]
         if any(each is None for each in ids + others):
             sys.exit("every dump must name its readers (readerIds in its .json) to make one table from several")
+        parts = [provenance(picks, args.skip) for picks in args.picks]
+        reserves = sorted({validate_provenance(part) for part in parts})
+        if len(reserves) > 1:
+            sys.exit(f"error: combined dumps disagree on reserveSpec: {reserves}")
+        fold_users = sorted({str(part.get("foldUsers")) for part in parts})
+        if len(fold_users) > 1:
+            sys.exit(f"error: combined dumps disagree on foldUsers: {fold_users}")
+        splits = sorted({str(part.get("split")) for part in parts})
+        if len(splits) > 1:
+            sys.exit(f"error: combined dumps disagree on split: {splits}")
+        merged_reserves = merge_artifact_lineage(parts, "artifactReserves")
+        merged_folds = merge_artifact_lineage(parts, "artifactFolds")
+
         graded = {reader for each in ids + others for reader in each[:args.skip]}
         kept = []
         for picks, each in zip(args.picks, ids):
@@ -224,18 +281,20 @@ def table(args):
         else:
             share = combine_max([share_of([page for page, _ in dump]) for dump in kept])
         n = sum(len(dump) for dump in kept)
-        parts = [provenance(picks, args.skip) for picks in args.picks]
         about = {
             "picks": [part["picks"] for part in parts],
             "gradedFrom": [Path(picks).name for picks in args.graded_from],
             "skip": args.skip,
-            "foldUsers": parts[0]["foldUsers"],
-            "split": parts[0]["split"],
+            "foldUsers": fold_users[0],
+            "reserveSpec": reserves[0],
+            "split": splits[0],
             "shelfStatus": "+".join(str(part["shelfStatus"]) for part in parts),
             "combine": args.combine,
             "pages": [len(dump) for dump in kept],
             "gradedExcluded": len(graded),
             "requestDigest": [part["requestDigest"] for part in parts],
+            "artifactFolds": merged_folds,
+            "artifactReserves": merged_reserves,
             "readerIds": sorted({reader for dump in kept for _, reader in dump}),
         }
     with open(args.out, "w", encoding="utf-8", newline="\n") as out:

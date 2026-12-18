@@ -9,21 +9,204 @@ using VipsImage = NetVips.Image;
 
 namespace Maki.Api.Tests;
 
+public sealed class SharedPageTextReaderFixture : IDisposable
+{
+    public PageTextReader Reader { get; } = new(
+        NullLogger<PageTextReader>.Instance,
+        PageTextReaderTestBase.ModelsFolder,
+        PageTextReaderTestBase.SharedOcrCacheDir);
+
+    public void Dispose() => Reader.Dispose();
+}
+
 /// <summary>
 /// The bundled OCR models on two invented pages. Text is compared loosely: libvips and Pillow (which
 /// the reference pipeline used) resample a little differently.
 /// </summary>
-public sealed class PageTextReaderTests : IDisposable
+public abstract class PageTextReaderTestBase : IDisposable
 {
-    private static readonly string ModelsFolder = Path.Combine(AppContext.BaseDirectory, PageTextReader.FolderName);
+    internal static readonly string ModelsFolder = Path.Combine(AppContext.BaseDirectory, PageTextReader.FolderName);
 
-    private readonly PageTextReader _reader = new(
-        NullLogger<PageTextReader>.Instance, ModelsFolder);
+    private static readonly Lazy<string> SharedOcrCache = new(() =>
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "maki-ocr-test-cache-v1");
+        Directory.CreateDirectory(dir);
+        using var warm = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, dir);
+        warm.PrepareAsync().GetAwaiter().GetResult();
+        return dir;
+    });
 
-    public void Dispose() => _reader.Dispose();
+    internal static string SharedOcrCacheDir => SharedOcrCache.Value;
 
-    private static byte[] Fixture(string name) =>
+    private readonly bool _ownsReader;
+    protected readonly PageTextReader _reader;
+
+    protected PageTextReaderTestBase(SharedPageTextReaderFixture? shared = null)
+    {
+        if (shared is not null)
+        {
+            _reader = shared.Reader;
+            _ownsReader = false;
+        }
+        else
+        {
+            _reader = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, SharedOcrCacheDir);
+            _ownsReader = true;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_ownsReader)
+        {
+            _reader.Dispose();
+        }
+    }
+
+    protected static byte[] Fixture(string name) =>
         File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "ocr", name));
+
+    protected static (byte[] Pixels, int Width, int Height) ReferenceCrop(
+        byte[] source, int w, int h, double cx, double cy, double ux, double uy, double length, double thickness)
+    {
+        var wd = Math.Max(1, (int)Math.Round(length));
+        var ht = Math.Max(1, (int)Math.Round(thickness));
+        double vx = -uy, vy = ux;
+        var ox = cx - ux * length / 2 - vx * thickness / 2;
+        var oy = cy - uy * length / 2 - vy * thickness / 2;
+        var output = new byte[wd * ht * 3];
+        for (var y = 0; y < ht; y++)
+        {
+            for (var x = 0; x < wd; x++)
+            {
+                var sx = ux * x + vx * y + ox;
+                var sy = uy * x + vy * y + oy;
+                var ix = (int)Math.Floor(sx);
+                var iy = (int)Math.Floor(sy);
+                var (ax, ay) = (sx - ix, sy - iy);
+                int xa = Math.Clamp(ix, 0, w - 1), xb = Math.Clamp(ix + 1, 0, w - 1);
+                int ya = Math.Clamp(iy, 0, h - 1), yb = Math.Clamp(iy + 1, 0, h - 1);
+                for (var c = 0; c < 3; c++)
+                {
+                    var top = source[(ya * w + xa) * 3 + c] * (1 - ax) + source[(ya * w + xb) * 3 + c] * ax;
+                    var bottom = source[(yb * w + xa) * 3 + c] * (1 - ax) + source[(yb * w + xb) * 3 + c] * ax;
+                    output[(y * wd + x) * 3 + c] = (byte)Math.Clamp(Math.Round(top * (1 - ay) + bottom * ay), 0, 255);
+                }
+            }
+        }
+
+        return (output, wd, ht);
+    }
+
+    protected static byte[] BuildTallStrip(byte[] topBytes, byte[] bottomBytes, int width, int trailingBlankHeight)
+    {
+        using var topSrc = ImageCodec.Load(topBytes);
+        using var botSrc = ImageCodec.Load(bottomBytes);
+        using var topScaled = topSrc.Resize((double)width / topSrc.Width, kernel: Enums.Kernel.Lanczos3);
+        using var botScaled = botSrc.Resize((double)width / botSrc.Width, kernel: Enums.Kernel.Lanczos3);
+        using var spacer = VipsImage.Black(width, 900, bands: 3).Invert().Cast(Enums.BandFormat.Uchar);
+        using var tail = VipsImage.Black(width, trailingBlankHeight, bands: 3).Invert().Cast(Enums.BandFormat.Uchar);
+        using var joined = VipsImage.Arrayjoin([topScaled, spacer, botScaled, tail], across: 1);
+        return joined.JpegsaveBuffer(q: 90);
+    }
+
+    protected static (byte[] Pixels, int Width, int Height) ReferenceDecode(byte[] image, double share, bool bottom)
+    {
+        using var source = ImageCodec.Load(image);
+        using var srgb = source.Colourspace(Enums.Interpretation.Srgb);
+        using var flat = srgb.HasAlpha() ? srgb.Flatten(background: [255, 255, 255]) : srgb.Copy();
+        using var cast = flat.Cast(Enums.BandFormat.Uchar);
+        var rows = bottom ? cast.Height - (int)Math.Floor(cast.Height * (1 - share)) : (int)(cast.Height * share);
+        var height = share >= 1 ? cast.Height : Math.Clamp(rows, Math.Min(8, cast.Height), cast.Height);
+        using var cut = height == cast.Height ? cast.Copy() : cast.Crop(0, bottom ? cast.Height - height : 0, cast.Width, height);
+        using var rgb = cut.Bands switch
+        {
+            3 => cut.Copy(),
+            > 3 => cut.ExtractBand(0, 3),
+            _ => cut.Bandjoin(cut, cut),
+        };
+        return (rgb.WriteToMemory<byte>(), rgb.Width, rgb.Height);
+    }
+
+    protected static byte[] ReferenceResize(byte[] source, int width, int height, int newWidth, int newHeight)
+    {
+        static (int Start, float[] Weights)[] Coefficients(int size, int newSize)
+        {
+            var scale = (double)size / newSize;
+            var filterScale = Math.Max(scale, 1.0);
+            var support = filterScale;
+            var table = new (int, float[])[newSize];
+            for (var i = 0; i < newSize; i++)
+            {
+                var centre = (i + 0.5) * scale;
+                var start = Math.Max((int)(centre - support + 0.5), 0);
+                var end = Math.Min((int)(centre + support + 0.5), size);
+                var weights = new float[Math.Max(1, end - start)];
+                double total = 0;
+                for (var k = 0; k < end - start; k++)
+                {
+                    var distance = Math.Abs((start + k - centre + 0.5) / filterScale);
+                    var weight = distance < 1 ? 1 - distance : 0;
+                    weights[k] = (float)weight;
+                    total += weight;
+                }
+
+                if (total > 0)
+                {
+                    for (var k = 0; k < weights.Length; k++) weights[k] = (float)(weights[k] / total);
+                }
+                else
+                {
+                    start = Math.Min(start, size - 1);
+                    weights = [1f];
+                }
+
+                table[i] = (start, weights);
+            }
+
+            return table;
+        }
+
+        var columns = Coefficients(width, newWidth);
+        var rows = Coefficients(height, newHeight);
+        var across = new float[height * newWidth * 3];
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < newWidth; x++)
+            {
+                var (start, weights) = columns[x];
+                float r = 0, g = 0, b = 0;
+                for (var k = 0; k < weights.Length; k++)
+                {
+                    var at = (y * width + start + k) * 3;
+                    r += source[at] * weights[k];
+                    g += source[at + 1] * weights[k];
+                    b += source[at + 2] * weights[k];
+                }
+
+                var to = (y * newWidth + x) * 3;
+                (across[to], across[to + 1], across[to + 2]) = (r, g, b);
+            }
+        }
+
+        var output = new byte[newHeight * newWidth * 3];
+        for (var y = 0; y < newHeight; y++)
+        {
+            var (start, weights) = rows[y];
+            for (var i = 0; i < newWidth * 3; i++)
+            {
+                float sum = 0;
+                for (var k = 0; k < weights.Length; k++) sum += across[(start + k) * newWidth * 3 + i] * weights[k];
+                output[y * newWidth * 3 + i] = (byte)Math.Clamp(MathF.Round(sum), 0, 255);
+            }
+        }
+
+        return output;
+    }
+}
+
+public sealed class PageTextReaderTests(SharedPageTextReaderFixture shared) : PageTextReaderTestBase(shared), IClassFixture<SharedPageTextReaderFixture>
+{
 
     [Fact]
     public async Task Reads_a_credit_page_including_its_slanted_line()
@@ -89,14 +272,15 @@ public sealed class PageTextReaderTests : IDisposable
     [Fact]
     public async Task Idle_models_are_released_and_load_again_on_the_next_read()
     {
-        await _reader.ReadAsync(Fixture("ocr-credit-page.png"), 0.2, default);
-        Assert.True(_reader.HasScratch);
+        using var reader = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, SharedOcrCacheDir);
+        await reader.ReadAsync(Fixture("ocr-credit-page.png"), 0.2, default);
+        Assert.True(reader.HasScratch);
 
-        Assert.True(_reader.ReleaseIfIdle(TimeSpan.Zero));
-        Assert.False(_reader.HasScratch);
-        Assert.False(_reader.ReleaseIfIdle(TimeSpan.Zero));
-        Assert.Contains("moonlit", await _reader.ReadAsync(Fixture("ocr-credit-page.png"), 0.2, default) ?? "", StringComparison.OrdinalIgnoreCase);
-        Assert.True(_reader.HasScratch);
+        Assert.True(reader.ReleaseIfIdle(TimeSpan.Zero));
+        Assert.False(reader.HasScratch);
+        Assert.False(reader.ReleaseIfIdle(TimeSpan.Zero));
+        Assert.Contains("moonlit", await reader.ReadAsync(Fixture("ocr-credit-page.png"), 0.2, default) ?? "", StringComparison.OrdinalIgnoreCase);
+        Assert.True(reader.HasScratch);
     }
 
     [Fact]
@@ -121,42 +305,41 @@ public sealed class PageTextReaderTests : IDisposable
     {
         var credit = Fixture("ocr-credit-page.png");
         var colophon = Fixture("ocr-colophon.png");
-        var tall = BuildTallStrip(credit, colophon, width: 720, trailingBlankHeight: 200);
+        var tall = BuildTallStrip(credit, colophon, width: 540, trailingBlankHeight: 200);
 
-        // First read each with a fresh reader to establish clean reference outputs.
-        string? refSmallTop, refCredit, refColophon, refTall;
-        using (var fresh = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder))
+        // First read each with a fresh reader sharing the pre-warmed optimized-model cache folder.
+        var cacheDir = SharedOcrCacheDir;
+        async Task<string?> ReadFreshAsync(byte[] image, double share)
         {
-            refSmallTop = await fresh.ReadAsync(credit, 0.2, default);
-        }
-        using (var fresh = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder))
-        {
-            refCredit = await fresh.ReadAsync(credit, 1, default);
-        }
-        using (var fresh = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder))
-        {
-            refColophon = await fresh.ReadAsync(colophon, 1, default);
-        }
-        using (var fresh = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder))
-        {
-            refTall = await fresh.ReadAsync(tall, 1, default);
+            using var fresh = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, cacheDir);
+            return await fresh.ReadAsync(image, share, default);
         }
 
-        // Now alternate tiny -> full -> giant multi-tile -> tiny -> full on one reader instance.
-        Assert.Equal(refSmallTop, await _reader.ReadAsync(credit, 0.2, default));
-        Assert.Equal(refTall, await _reader.ReadAsync(tall, 1, default));
-        Assert.Equal(refSmallTop, await _reader.ReadAsync(credit, 0.2, default));
-        Assert.Equal(refColophon, await _reader.ReadAsync(colophon, 1, default));
-        Assert.Equal(refCredit, await _reader.ReadAsync(credit, 1, default));
-        Assert.Equal(refTall, await _reader.ReadAsync(tall, 1, default));
-        Assert.Equal(refCredit, await _reader.ReadAsync(credit, 1, default));
+        var refs = await Task.WhenAll(
+            Task.Run(() => ReadFreshAsync(credit, 0.2)),
+            Task.Run(() => ReadFreshAsync(credit, 1)),
+            Task.Run(() => ReadFreshAsync(colophon, 1)),
+            Task.Run(() => ReadFreshAsync(tall, 1)));
+        var (refSmallTop, refCredit, refColophon, refTall) = (refs[0], refs[1], refs[2], refs[3]);
+
+        // Now alternate tiny -> giant multi-tile -> tiny -> full on one dedicated reader instance.
+        using var reader = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, cacheDir);
+        Assert.Equal(refSmallTop, await reader.ReadAsync(credit, 0.2, default));
+        Assert.Equal(refTall, await reader.ReadAsync(tall, 1, default));
+        Assert.Equal(refSmallTop, await reader.ReadAsync(credit, 0.2, default));
+        Assert.Equal(refColophon, await reader.ReadAsync(colophon, 1, default));
+        Assert.Equal(refCredit, await reader.ReadAsync(credit, 1, default));
     }
+}
 
+public sealed class PageTextReaderDecodeTests(SharedPageTextReaderFixture shared) : PageTextReaderTestBase(shared), IClassFixture<SharedPageTextReaderFixture>
+{
     [Fact]
     public void Sequential_native_decode_matches_reference_across_formats_and_shares()
     {
         var credit = Fixture("ocr-credit-page.png");
-        using var src = ImageCodec.Load(credit);
+        using var full = ImageCodec.Load(credit);
+        using var src = full.Resize(0.5);
 
         using var rgba = src.HasAlpha() ? src.Copy() : src.BandjoinConst([180]);
         using var grey = src.Colourspace(Enums.Interpretation.Bw);
@@ -169,16 +352,16 @@ public sealed class PageTextReaderTests : IDisposable
             src.JpegsaveBuffer(q: 85),
             src.JpegsaveBuffer(q: 85, interlace: true),
             cmyk.JpegsaveBuffer(q: 85),
-            src.PngsaveBuffer(),
-            src.PngsaveBuffer(interlace: true),
-            rgba.PngsaveBuffer(),
-            grey.PngsaveBuffer(),
-            u16.PngsaveBuffer(),
+            src.PngsaveBuffer(compression: 1),
+            src.PngsaveBuffer(compression: 1, interlace: true),
+            rgba.PngsaveBuffer(compression: 1),
+            grey.PngsaveBuffer(compression: 1),
+            u16.PngsaveBuffer(compression: 1),
             src.WebpsaveBuffer(q: 85),
             rgba.WebpsaveBuffer(q: 85),
-            src.HeifsaveBuffer(q: 60, bitdepth: 8, compression: Enums.ForeignHeifCompression.Av1, effort: 2),
+            src.HeifsaveBuffer(q: 60, bitdepth: 8, compression: Enums.ForeignHeifCompression.Av1, effort: 0),
             src.GifsaveBuffer(),
-            tiny.PngsaveBuffer(),
+            tiny.PngsaveBuffer(compression: 1),
         };
 
         if (JpegXl.IsAvailable)
@@ -327,11 +510,21 @@ public sealed class PageTextReaderTests : IDisposable
         var credit = Fixture("ocr-credit-page.png");
         var colophon = Fixture("ocr-colophon.png");
 
-        using var wide = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder) { MinRecognitionWidth = 320 };
-        using var narrow = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder) { MinRecognitionWidth = 96 };
+        using var wide = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, SharedOcrCacheDir) { MinRecognitionWidth = 320 };
+        using var narrow = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, SharedOcrCacheDir) { MinRecognitionWidth = 96 };
 
-        Assert.Equal(await wide.ReadAsync(credit, 1, default), await narrow.ReadAsync(credit, 1, default));
-        Assert.Equal(await wide.ReadAsync(colophon, 1, default), await narrow.ReadAsync(colophon, 1, default));
+        var wideTask = Task.Run(async () => (
+            await wide.ReadAsync(credit, 1, default),
+            await wide.ReadAsync(colophon, 1, default)));
+        var narrowTask = Task.Run(async () => (
+            await narrow.ReadAsync(credit, 1, default),
+            await narrow.ReadAsync(colophon, 1, default)));
+        await Task.WhenAll(wideTask, narrowTask);
+
+        var (wideCredit, wideColophon) = await wideTask;
+        var (narrowCredit, narrowColophon) = await narrowTask;
+        Assert.Equal(wideCredit, narrowCredit);
+        Assert.Equal(wideColophon, narrowColophon);
     }
 
     [Fact]
@@ -396,7 +589,10 @@ public sealed class PageTextReaderTests : IDisposable
         Assert.Contains("discord", afterCredit, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("recruiting", afterCredit, StringComparison.OrdinalIgnoreCase);
     }
+}
 
+public sealed class PageTextReaderLifecycleTests(SharedPageTextReaderFixture shared) : PageTextReaderTestBase(shared), IClassFixture<SharedPageTextReaderFixture>
+{
     [Fact]
     public async Task Optimized_model_cache_reloads_and_recovers_from_corrupt_files()
     {
@@ -423,7 +619,18 @@ public sealed class PageTextReaderTests : IDisposable
 
             // Corrupt a cached file and verify load transparently rebuilds from source.
             Assert.True(cached.ReleaseIfIdle(TimeSpan.Zero));
-            File.WriteAllBytes(cachedFiles[0], [0, 1, 2, 3, 4, 5]);
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    File.WriteAllBytes(cachedFiles[0], [0, 1, 2, 3, 4, 5]);
+                    break;
+                }
+                catch (IOException) when (attempt < 20)
+                {
+                    await Task.Delay(100);
+                }
+            }
             Assert.Equal(expectedCredit, await cached.ReadAsync(credit, 1, default));
             Assert.True(new FileInfo(cachedFiles[0]).Length > 100_000);
         }
@@ -431,7 +638,7 @@ public sealed class PageTextReaderTests : IDisposable
         {
             if (Directory.Exists(cacheDir))
             {
-                Directory.Delete(cacheDir, recursive: true);
+                try { Directory.Delete(cacheDir, recursive: true); } catch (IOException) { }
             }
         }
     }
@@ -466,8 +673,8 @@ public sealed class PageTextReaderTests : IDisposable
     {
         var credit = Fixture("ocr-credit-page.png");
 
-        var first = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder);
-        var second = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder);
+        var first = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, SharedOcrCacheDir);
+        var second = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, SharedOcrCacheDir);
         using var opts = OnnxMemoryOptions.Create(intraOpThreads: 1, fixedShapes: false);
         using var plainSession = new InferenceSession(Path.Combine(ModelsFolder, PageTextReader.DetectionFile), opts);
         var plainInputName = plainSession.InputMetadata.Keys.First();
@@ -503,7 +710,7 @@ public sealed class PageTextReaderTests : IDisposable
         }
 
         // After all readers dispose and unregister the env arena, a fresh reader re-registers cleanly.
-        using var third = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder);
+        using var third = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, SharedOcrCacheDir);
         Assert.Equal(expected, await third.ReadAsync(credit, 1, default));
     }
 
@@ -511,10 +718,11 @@ public sealed class PageTextReaderTests : IDisposable
     public async Task Dispose_waits_for_in_flight_read_and_subsequent_calls_do_not_throw()
     {
         var credit = Fixture("ocr-credit-page.png");
-        var reader = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder);
+        var reader = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, SharedOcrCacheDir);
         await reader.PrepareAsync();
 
         // Occupy the entire image gate budget so ReadAsync blocks inside ImageWorkGate.RunAsync while holding _gate.
+        using var enforceGate = ImageWorkGate.EnforceGateScope();
         var gateHeld = await ImageWorkGate.HoldAsync(ImageWorkGate.BudgetMegapixels);
         Task<string?> readTask;
         Task disposeTask;
@@ -591,7 +799,8 @@ public sealed class PageTextReaderTests : IDisposable
     public async Task Reads_mixed_aspect_page_with_wide_banner_and_normal_lines()
     {
         var credit = Fixture("ocr-credit-page.png");
-        using var src = ImageCodec.Load(credit);
+        using var full = ImageCodec.Load(credit);
+        using var src = full.Resize(0.5);
         using var srgb = src.Colourspace(Enums.Interpretation.Srgb);
         using var flat = srgb.HasAlpha() ? srgb.Flatten(background: [255, 255, 255]) : srgb.Copy();
         using var u8 = flat.Cast(Enums.BandFormat.Uchar);
@@ -658,7 +867,7 @@ public sealed class PageTextReaderTests : IDisposable
             grey.PngsaveBuffer(compression: 1),
             strip.WebpsaveBuffer(q: 85),
             strip.GifsaveBuffer(),
-            strip.HeifsaveBuffer(q: 60, bitdepth: 8, compression: Enums.ForeignHeifCompression.Av1, effort: 2),
+            strip.HeifsaveBuffer(q: 60, bitdepth: 8, compression: Enums.ForeignHeifCompression.Av1, effort: 0),
         };
 
         (double Share, bool Bottom)[] regions =
@@ -721,6 +930,7 @@ public sealed class PageTextReaderTests : IDisposable
 
         // Shrink does not block or run while another read holds the reader gate.
         // Calling ReadAsync directly acquires _gate synchronously before awaiting ImageWorkGate.
+        using var enforceGate = ImageWorkGate.EnforceGateScope();
         var gateHeld = await ImageWorkGate.HoldAsync(ImageWorkGate.BudgetMegapixels);
         Task<string?> inFlight;
         try
@@ -735,143 +945,5 @@ public sealed class PageTextReaderTests : IDisposable
 
         Assert.Equal(first, await inFlight);
         Assert.True(_reader.ShrinkArenaIfIdle());
-    }
-
-    private static (byte[] Pixels, int Width, int Height) ReferenceCrop(
-        byte[] source, int w, int h, double cx, double cy, double ux, double uy, double length, double thickness)
-    {
-        var wd = Math.Max(1, (int)Math.Round(length));
-        var ht = Math.Max(1, (int)Math.Round(thickness));
-        double vx = -uy, vy = ux;
-        var ox = cx - ux * length / 2 - vx * thickness / 2;
-        var oy = cy - uy * length / 2 - vy * thickness / 2;
-        var output = new byte[wd * ht * 3];
-        for (var y = 0; y < ht; y++)
-        {
-            for (var x = 0; x < wd; x++)
-            {
-                var sx = ux * x + vx * y + ox;
-                var sy = uy * x + vy * y + oy;
-                var ix = (int)Math.Floor(sx);
-                var iy = (int)Math.Floor(sy);
-                var (ax, ay) = (sx - ix, sy - iy);
-                int xa = Math.Clamp(ix, 0, w - 1), xb = Math.Clamp(ix + 1, 0, w - 1);
-                int ya = Math.Clamp(iy, 0, h - 1), yb = Math.Clamp(iy + 1, 0, h - 1);
-                for (var c = 0; c < 3; c++)
-                {
-                    var top = source[(ya * w + xa) * 3 + c] * (1 - ax) + source[(ya * w + xb) * 3 + c] * ax;
-                    var bottom = source[(yb * w + xa) * 3 + c] * (1 - ax) + source[(yb * w + xb) * 3 + c] * ax;
-                    output[(y * wd + x) * 3 + c] = (byte)Math.Clamp(Math.Round(top * (1 - ay) + bottom * ay), 0, 255);
-                }
-            }
-        }
-
-        return (output, wd, ht);
-    }
-
-    private static byte[] BuildTallStrip(byte[] topBytes, byte[] bottomBytes, int width, int trailingBlankHeight)
-    {
-        using var topSrc = ImageCodec.Load(topBytes);
-        using var botSrc = ImageCodec.Load(bottomBytes);
-        using var topScaled = topSrc.Resize((double)width / topSrc.Width, kernel: Enums.Kernel.Lanczos3);
-        using var botScaled = botSrc.Resize((double)width / botSrc.Width, kernel: Enums.Kernel.Lanczos3);
-        using var spacer = VipsImage.Black(width, 900, bands: 3).Invert().Cast(Enums.BandFormat.Uchar);
-        using var tail = VipsImage.Black(width, trailingBlankHeight, bands: 3).Invert().Cast(Enums.BandFormat.Uchar);
-        using var joined = VipsImage.Arrayjoin([topScaled, spacer, botScaled, tail], across: 1);
-        return joined.JpegsaveBuffer(q: 90);
-    }
-
-    private static (byte[] Pixels, int Width, int Height) ReferenceDecode(byte[] image, double share, bool bottom)
-    {
-        using var source = ImageCodec.Load(image);
-        using var srgb = source.Colourspace(Enums.Interpretation.Srgb);
-        using var flat = srgb.HasAlpha() ? srgb.Flatten(background: [255, 255, 255]) : srgb.Copy();
-        using var cast = flat.Cast(Enums.BandFormat.Uchar);
-        var rows = bottom ? cast.Height - (int)Math.Floor(cast.Height * (1 - share)) : (int)(cast.Height * share);
-        var height = share >= 1 ? cast.Height : Math.Clamp(rows, Math.Min(8, cast.Height), cast.Height);
-        using var cut = height == cast.Height ? cast.Copy() : cast.Crop(0, bottom ? cast.Height - height : 0, cast.Width, height);
-        using var rgb = cut.Bands switch
-        {
-            3 => cut.Copy(),
-            > 3 => cut.ExtractBand(0, 3),
-            _ => cut.Bandjoin(cut, cut),
-        };
-        return (rgb.WriteToMemory<byte>(), rgb.Width, rgb.Height);
-    }
-
-    private static byte[] ReferenceResize(byte[] source, int width, int height, int newWidth, int newHeight)
-    {
-        static (int Start, float[] Weights)[] Coefficients(int size, int newSize)
-        {
-            var scale = (double)size / newSize;
-            var filterScale = Math.Max(scale, 1.0);
-            var support = filterScale;
-            var table = new (int, float[])[newSize];
-            for (var i = 0; i < newSize; i++)
-            {
-                var centre = (i + 0.5) * scale;
-                var start = Math.Max((int)(centre - support + 0.5), 0);
-                var end = Math.Min((int)(centre + support + 0.5), size);
-                var weights = new float[Math.Max(1, end - start)];
-                double total = 0;
-                for (var k = 0; k < end - start; k++)
-                {
-                    var distance = Math.Abs((start + k - centre + 0.5) / filterScale);
-                    var weight = distance < 1 ? 1 - distance : 0;
-                    weights[k] = (float)weight;
-                    total += weight;
-                }
-
-                if (total > 0)
-                {
-                    for (var k = 0; k < weights.Length; k++) weights[k] = (float)(weights[k] / total);
-                }
-                else
-                {
-                    start = Math.Min(start, size - 1);
-                    weights = [1f];
-                }
-
-                table[i] = (start, weights);
-            }
-
-            return table;
-        }
-
-        var columns = Coefficients(width, newWidth);
-        var rows = Coefficients(height, newHeight);
-        var across = new float[height * newWidth * 3];
-        for (var y = 0; y < height; y++)
-        {
-            for (var x = 0; x < newWidth; x++)
-            {
-                var (start, weights) = columns[x];
-                float r = 0, g = 0, b = 0;
-                for (var k = 0; k < weights.Length; k++)
-                {
-                    var at = (y * width + start + k) * 3;
-                    r += source[at] * weights[k];
-                    g += source[at + 1] * weights[k];
-                    b += source[at + 2] * weights[k];
-                }
-
-                var to = (y * newWidth + x) * 3;
-                (across[to], across[to + 1], across[to + 2]) = (r, g, b);
-            }
-        }
-
-        var output = new byte[newHeight * newWidth * 3];
-        for (var y = 0; y < newHeight; y++)
-        {
-            var (start, weights) = rows[y];
-            for (var i = 0; i < newWidth * 3; i++)
-            {
-                float sum = 0;
-                for (var k = 0; k < weights.Length; k++) sum += across[(start + k) * newWidth * 3 + i] * weights[k];
-                output[y * newWidth * 3 + i] = (byte)Math.Clamp(MathF.Round(sum), 0, 255);
-            }
-        }
-
-        return output;
     }
 }

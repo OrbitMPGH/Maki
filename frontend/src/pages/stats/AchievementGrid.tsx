@@ -1,7 +1,8 @@
-import { Badge, Group, Progress, SimpleGrid, Stack, Text, Title, Tooltip } from '@mantine/core'
-import { IconLock } from '../../lib/icons'
+import { Badge, Group, Progress, SimpleGrid, Stack, Text, Tooltip } from '@mantine/core'
+import { IconBook, IconBooks, IconLock } from '../../lib/icons'
 import { AchievementBadge, tierColor } from './AchievementBadge'
 import { Panel } from '../../components/ui/Panel'
+import { PanelTitle } from '../../components/ui/PanelTitle'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { Achievement } from '../../api/hooks'
 import { useAuth } from '../../auth/AuthProvider'
@@ -92,10 +93,7 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
   return (
     <Panel
       p="md"
-      style={{
-        borderColor: earned ? tierColor(achievement.tier) : undefined,
-        opacity: earned ? 1 : 0.85,
-      }}
+      style={{ borderColor: earned ? tierColor(achievement.tier) : undefined }}
     >
       <Stack gap={6}>
         <Group justify="space-between" wrap="nowrap" gap="xs">
@@ -110,6 +108,7 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
               <Badge
                 size="sm"
                 variant="light"
+                color={tierColor(achievement.tier)}
                 style={{
                   flexShrink: 0,
                   backgroundColor: tierSoftColor(achievement.tier),
@@ -166,9 +165,9 @@ export function AchievementGrid({ achievements }: { achievements: Achievement[] 
   return (
     <Stack gap="lg">
       <Stack gap="xs">
-        <Title order={3} size="h4">
+        <PanelTitle icon={IconBook}>
           <Trans>Reading</Trans>
-        </Title>
+        </PanelTitle>
         <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="sm">
           {reader.map((a) => (
             <AchievementCard key={a.key} achievement={a} />
@@ -178,9 +177,9 @@ export function AchievementGrid({ achievements }: { achievements: Achievement[] 
 
       {library.length > 0 && (
         <Stack gap="xs">
-          <Title order={3} size="h4">
+          <PanelTitle icon={IconBooks}>
             <Trans>The library</Trans>
-          </Title>
+          </PanelTitle>
           {/* Said plainly, because these count what is on disk and the library is shared: on a
               multi-user instance everybody sees the same numbers here, and presenting them beside
               the reading badges without saying so would read as a claim about the viewer. */}

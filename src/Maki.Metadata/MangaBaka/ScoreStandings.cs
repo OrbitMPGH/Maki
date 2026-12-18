@@ -4,7 +4,6 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Maki.Core.Io;
 using Microsoft.Data.Sqlite;
-using Microsoft.Extensions.Logging;
 using SQLitePCL;
 
 namespace Maki.Metadata.MangaBaka;
@@ -42,7 +41,7 @@ public sealed record ScoreShares(int GroupSize, IReadOnlyList<double> AtOrAbove)
 /// </para>
 /// </summary>
 public class ScoreStandings(
-    MangaBakaDumpOptions options, int minGroupSize = ScoreStandings.MinGroupSize, ILogger<ScoreStandings>? logger = null)
+    MangaBakaDumpOptions options, int minGroupSize = ScoreStandings.MinGroupSize)
 {
     public const double PopularShare = 0.2;
     public const int MinGroupSize = 1000;
@@ -59,15 +58,11 @@ public class ScoreStandings(
 
     private readonly SemaphoreSlim _lock = new(1, 1);
     private volatile Snapshot? _snapshot;
-    private int _prefetching;
 
     internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
 
     /// <summary>SQLite busy timeout for the browse scan (matches Microsoft.Data.Sqlite's 30 s default).</summary>
     internal int BusyTimeoutMs { get; init; } = RawSql.StandingsBusyTimeoutMs;
-
-    /// <summary>Test hook: the latest in-flight or completed prefetch task.</summary>
-    internal Task PrefetchTaskForTest { get; private set; } = Task.CompletedTask;
 
     /// <summary>Test hook: runs once a build has acquired <see cref="_lock"/>, before scanning SQLite.</summary>
     internal Action? OnBuildLockAcquiredForTest { get; set; }
@@ -101,46 +96,6 @@ public class ScoreStandings(
     /// after an install; an on-demand build keeps the pages a search session is using.
     /// </summary>
     public Task WarmAsync(CancellationToken ct = default) => LoadAsync(ct, dropAfterBuild: true);
-
-    /// <summary>
-    /// Starts a single-flight background load for an active Discover request (keeping OS page cache
-    /// warm) when not already current, so a subsequent detail lookup does not wait on it.
-    /// </summary>
-    public virtual void Prefetch(CancellationToken ct = default)
-    {
-        if (ct.IsCancellationRequested)
-        {
-            return;
-        }
-
-        var info = new FileInfo(options.DatabasePath);
-        if (!info.Exists || (_snapshot is { } cached && Matches(cached, info)))
-        {
-            return;
-        }
-
-        if (Interlocked.CompareExchange(ref _prefetching, 1, 0) != 0)
-        {
-            return;
-        }
-
-        PrefetchTaskForTest = Task.Run(async () =>
-        {
-            try
-            {
-                await LoadAsync(ct, dropAfterBuild: false);
-            }
-            catch (Exception ex)
-            {
-                // Best-effort prefetch; the real caller will observe any failure on its own call.
-                logger?.LogDebug(ex, "Score standings prefetch failed");
-            }
-            finally
-            {
-                Volatile.Write(ref _prefetching, 0);
-            }
-        }, CancellationToken.None);
-    }
 
     public virtual async Task<ScoreShares?> GetSharesAsync(CancellationToken ct = default)
     {

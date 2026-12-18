@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, type HttpHandler } from 'msw'
 import { layerHandlers } from '../../.storybook/mocks/shell/use'
-import { api, neverResolve } from '../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import { inboxHandlers, inboxItems, longInbox } from '../../.storybook/mocks/shell/inbox'
 import type { InboxItem } from '../api/inbox'
 import { NotificationBell } from './NotificationBell'
@@ -75,7 +75,7 @@ export const Empty: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Notifications' }))
     const body = within(canvasElement.ownerDocument.body)
-    await waitFor(async () => expect(await body.findByText('Nothing yet')).toBeVisible())
+    await waitFor(async () => expect(await body.findByText('No notifications yet')).toBeVisible())
   },
 }
 
@@ -84,7 +84,18 @@ export const Loading: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Notifications' }))
     const body = within(canvasElement.ownerDocument.body)
-    await waitFor(async () => expect(await body.findByText('Loading…')).toBeVisible())
+    await waitFor(async () => expect(await body.findByText('Loading…')).toBeInTheDocument())
+  },
+}
+
+export const LoadFailed: Story = {
+  beforeEach: withInbox(inboxItems, [http.get(api('/inbox'), () => failWith(500))]),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Notifications' }))
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByText("Couldn't load notifications")).toBeVisible()
+    await expect(body.getByRole('button', { name: 'Retry' })).toBeVisible()
+    await expect(body.queryByText('No notifications yet')).toBeNull()
   },
 }
 

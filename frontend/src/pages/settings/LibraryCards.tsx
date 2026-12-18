@@ -31,6 +31,8 @@ import { SettingsSection } from './SettingsSection'
 import { activeSeries } from '../../lib/series'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { MonoValue } from '../../components/ui/MonoValue'
+import { Note } from '../../components/ui/Note'
+import { errorText } from '../../api/errorText'
 import { RecommendationModelSwitch } from '../../components/RecommendationModelSwitch'
 import { NamingFormatInput } from '../../components/NamingFormatInput'
 import { CONTENT_RATINGS } from '../../components/ContentRatingCards'
@@ -116,7 +118,7 @@ export function RootFoldersSection() {
                 key={f.id}
                 title={<MonoValue value={f.path} copy minWidth="10rem" />}
                 status={f.accessible ? null : { tone: 'danger', label: t`Inaccessible` }}
-                summary={<Trans>{formatBytes(f.freeSpace)} free</Trans>}
+                summary={f.accessible ? <Trans>{formatBytes(f.freeSpace)} free</Trans> : null}
                 aside={
                   <Group gap="xs" wrap="nowrap">
                     <NewSettingPill id="low-disk-hold" />
@@ -155,6 +157,11 @@ export function RootFoldersSection() {
       {/* With no root folder yet, the New tab shows where to add one. */}
       <div {...(rootFolders && rootFolders.length > 0 ? {} : lowDiskMark)}>
         <SettingsRowsBlock>
+          {rootFolders && rootFolders.length === 0 && (
+            <SettingsHelp mb="xs">
+              <Trans>New series need a root folder to go in.</Trans>
+            </SettingsHelp>
+          )}
           <Group
             component="form"
             align="flex-end"
@@ -167,7 +174,10 @@ export function RootFoldersSection() {
               label={t`Path`}
               placeholder={t`C:\\Manga or /library`}
               value={newPath}
-              onChange={(e) => setNewPath(e.currentTarget.value)}
+              onChange={(e) => {
+                setNewPath(e.currentTarget.value)
+                if (addFolder.isError) addFolder.reset()
+              }}
               style={{ flex: '1 1 16rem' }}
             />
             <Button variant="default" onClick={() => setBrowsing(true)}>
@@ -177,13 +187,21 @@ export function RootFoldersSection() {
               <Trans>Add</Trans>
             </Button>
           </Group>
+          {addFolder.error && (
+            <Note tone="danger" role="alert" mt>
+              {errorText(addFolder.error)}
+            </Note>
+          )}
         </SettingsRowsBlock>
       </div>
 
       <FolderBrowserModal
         opened={browsing}
         onClose={() => setBrowsing(false)}
-        onSelect={setNewPath}
+        onSelect={(path) => {
+          setNewPath(path)
+          if (addFolder.isError) addFolder.reset()
+        }}
         initialPath={newPath}
       />
 
@@ -683,6 +701,7 @@ export function NamingSection() {
           label={t`Series folder format`}
           value={folderFormat}
           example={preview.data?.seriesFolder}
+          examplePending={preview.isLoading}
           error={folderError}
           onChange={setFolderDraft}
           onCommit={saveFormats}
@@ -691,6 +710,7 @@ export function NamingSection() {
           label={t`Chapter file format`}
           value={chapterFormat}
           example={preview.data?.chapterFile}
+          examplePending={preview.isLoading}
           error={chapterError}
           onChange={setChapterDraft}
           onCommit={saveFormats}

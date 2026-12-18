@@ -52,6 +52,8 @@ export const StillFetching: Story = {
   },
   play: async ({ canvasElement }) => {
     await expect(await body(canvasElement).findByRole('button', { name: 'Close preview' })).toBeVisible()
+    // The first pages show while the rest arrive, and the page badge says so.
+    await expect(await body(canvasElement).findByText('Fetching, 3 of 8 pages')).toBeVisible()
   },
 }
 

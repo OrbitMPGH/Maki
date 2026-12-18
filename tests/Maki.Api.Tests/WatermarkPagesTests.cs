@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Maki.Api.Services;
 using Maki.Api.Services.Watermarks;
 using Maki.Core.Configuration;
@@ -9,17 +10,17 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
 
-public class WatermarkPagesTests : IDisposable
+public abstract class WatermarkPagesTestBase : IDisposable
 {
-    private const int Width = 400;
-    private const int Height = 200;
-    private const long FileSize = 12345;
-    private readonly TestDb _db = new();
+    protected const int Width = 400;
+    protected const int Height = 200;
+    protected const long FileSize = 12345;
+    private protected readonly TestDb _db = new();
 
     public void Dispose() => _db.Dispose();
 
     /// <summary>A 60 x 20 box with a solid 40 x 10 stamp at opacity 0.4 in its middle.</summary>
-    private static WatermarkTemplate Template()
+    protected static WatermarkTemplate Template()
     {
         const int w = 60, h = 20;
         var n = w * h;
@@ -50,7 +51,7 @@ public class WatermarkPagesTests : IDisposable
         };
     }
 
-    private (int FileId, int StampId) Seed(string hits)
+    protected (int FileId, int StampId) Seed(string hits)
     {
         var seriesId = _db.SeedSeries();
         using var db = _db.NewContext();
@@ -68,7 +69,7 @@ public class WatermarkPagesTests : IDisposable
         return (file.Id, stamp.Id);
     }
 
-    private async Task<WatermarkPages> PagesAsync(bool enabled)
+    protected async Task<WatermarkPages> PagesAsync(bool enabled)
     {
         var settings = new FakeAppSettings();
         if (enabled)
@@ -80,6 +81,243 @@ public class WatermarkPagesTests : IDisposable
         await pages.StartAsync(default);
         return pages;
     }
+
+    protected const int PageW = 800;
+    protected const int PageH = 320;
+    protected const int StampX = 560;
+
+    private static readonly ConcurrentDictionary<(int Chapters, int PagesEach, bool Stamps), (byte[] ZipBytes, int[] Stamped)[]> CachedLibraries = new();
+
+    /// <summary>
+    /// A page on white, black, a flat colour, a gradient or noise, with a few dark strokes and, when
+    /// stamped, a seven-letter two-colour stamp at opacity 0.45 in a fixed column, saved as WebP.
+    /// </summary>
+    protected static byte[] StampedPage(Random random, int n, bool stamped, out int top)
+    {
+        var rgb = new byte[PageW * PageH * 3];
+        var (r, g, b) = (random.Next(40, 220), random.Next(40, 220), random.Next(40, 220));
+        var ground = n % 7;
+        for (var y = 0; y < PageH; y++)
+        {
+            for (var x = 0; x < PageW; x++)
+            {
+                var i = (y * PageW + x) * 3;
+                (int, int, int) c = ground switch
+                {
+                    0 or 1 or 2 => (255, 255, 255),
+                    3 => (0, 0, 0),
+                    4 => (r, g, b),
+                    5 => (r * y / PageH + 20, g * (PageH - y) / PageH + 20, b),
+                    _ => (Math.Clamp(r + random.Next(-12, 13), 0, 255), Math.Clamp(g + random.Next(-12, 13), 0, 255), Math.Clamp(b + random.Next(-12, 13), 0, 255)),
+                };
+                (rgb[i], rgb[i + 1], rgb[i + 2]) = ((byte)c.Item1, (byte)c.Item2, (byte)c.Item3);
+            }
+        }
+
+        for (var k = 0; k < 4; k++)
+        {
+            var (y0, x0) = (random.Next(0, PageH - 4), random.Next(0, 400));
+            for (var y = y0; y < y0 + 3; y++)
+            {
+                for (var x = x0; x < x0 + 120; x++)
+                {
+                    var i = (y * PageW + x) * 3;
+                    rgb[i] = rgb[i + 1] = rgb[i + 2] = 20;
+                }
+            }
+        }
+
+        top = random.Next(20, PageH - 50);
+        if (stamped)
+        {
+            for (var y = 0; y < 30; y++)
+            {
+                for (var x = 0; x < 168; x++)
+                {
+                    var (letter, lx) = (x / 24, x % 24);
+                    var bar = lx < 18 && (lx < 5 || lx >= 13 || (letter % 2 == 0 ? y < 6 || (y >= 12 && y < 18) : y >= 24));
+                    if (!bar)
+                    {
+                        continue;
+                    }
+
+                    var (cr, cg, cb) = x < 84 ? (235, 90, 110) : (250, 250, 250);
+                    var i = ((top + y) * PageW + StampX + x) * 3;
+                    rgb[i] = (byte)MathF.Round(0.55f * rgb[i] + 0.45f * cr);
+                    rgb[i + 1] = (byte)MathF.Round(0.55f * rgb[i + 1] + 0.45f * cg);
+                    rgb[i + 2] = (byte)MathF.Round(0.55f * rgb[i + 2] + 0.45f * cb);
+                }
+            }
+        }
+
+        var raster = new Raster(PageW, PageH, 3);
+        rgb.CopyTo(raster.Pixels, 0);
+        return raster.EncodeWebp(85);
+    }
+
+    /// <summary>A library of stamped chapters on disk; every sixth page is left unmarked.</summary>
+    protected (int SeriesId, string Root, List<(int FileId, string Path, HashSet<int> Stamped)> Files) Library(int chapters, int pagesEach, bool stamps = true)
+    {
+        var cached = CachedLibraries.GetOrAdd((chapters, pagesEach, stamps), static key =>
+        {
+            var (chCount, pCount, hasStamps) = key;
+            var random = new Random(3);
+            var rawPages = new (byte[] Rgb, bool Marked)[chCount * pCount];
+            for (var c = 1; c <= chCount; c++)
+            {
+                for (var p = 0; p < pCount; p++)
+                {
+                    var marked = hasStamps && p % 6 != 5;
+                    rawPages[(c - 1) * pCount + p] = (BuildPageRgb(random, c * pCount + p, marked), marked);
+                }
+            }
+
+            var encoded = new byte[rawPages.Length][];
+            Parallel.For(0, rawPages.Length, idx =>
+            {
+                var raster = new Raster(PageW, PageH, 3);
+                rawPages[idx].Rgb.CopyTo(raster.Pixels, 0);
+                encoded[idx] = raster.EncodeWebp(85);
+            });
+
+            var zips = new (byte[] ZipBytes, int[] Stamped)[chCount];
+            for (var c = 0; c < chCount; c++)
+            {
+                var stamped = new List<int>();
+                using var ms = new MemoryStream();
+                using (var zip = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+                {
+                    for (var p = 0; p < pCount; p++)
+                    {
+                        var idx = c * pCount + p;
+                        using var entry = zip.CreateEntry($"{p + 1:000}.webp", System.IO.Compression.CompressionLevel.NoCompression).Open();
+                        entry.Write(encoded[idx]);
+                        if (rawPages[idx].Marked)
+                        {
+                            stamped.Add(p);
+                        }
+                    }
+                }
+
+                zips[c] = (ms.ToArray(), [.. stamped]);
+            }
+
+            return zips;
+        });
+
+        var root = Path.Combine(Path.GetTempPath(), "maki-watermarks-" + Guid.NewGuid().ToString("N"));
+        using var db = _db.NewContext();
+        var folder = new RootFolder { Path = root };
+        db.RootFolders.Add(folder);
+        db.SaveChanges();
+        var series = new Series { Title = "S", SortTitle = "s", FolderName = "S", RootFolderId = folder.Id };
+        db.Series.Add(series);
+        db.SaveChanges();
+
+        var files = new List<(int, string, HashSet<int>)>();
+        Directory.CreateDirectory(Path.Combine(root, "S"));
+        for (var c = 1; c <= chapters; c++)
+        {
+            var path = Path.Combine(root, "S", $"c{c}.cbz");
+            var (zipBytes, stamped) = cached[c - 1];
+            File.WriteAllBytes(path, zipBytes);
+
+            var file = new ChapterFile
+            {
+                SeriesId = series.Id, RelativePath = $"S/c{c}.cbz", Size = zipBytes.Length, SourceName = "test",
+                DateAdded = DateTime.UtcNow.AddMinutes(c),
+            };
+            db.ChapterFiles.Add(file);
+            db.SaveChanges();
+            db.Chapters.Add(new Chapter { SeriesId = series.Id, Number = c, Language = "en", ChapterFileId = file.Id });
+            db.SaveChanges();
+            files.Add((file.Id, path, [.. stamped]));
+        }
+
+        return (series.Id, root, files);
+    }
+
+    protected static byte[] BuildPageRgb(Random random, int n, bool stamped)
+    {
+        var rgb = new byte[PageW * PageH * 3];
+        var (r, g, b) = (random.Next(40, 220), random.Next(40, 220), random.Next(40, 220));
+        var ground = n % 7;
+        for (var y = 0; y < PageH; y++)
+        {
+            for (var x = 0; x < PageW; x++)
+            {
+                var i = (y * PageW + x) * 3;
+                (int, int, int) c = ground switch
+                {
+                    0 or 1 or 2 => (255, 255, 255),
+                    3 => (0, 0, 0),
+                    4 => (r, g, b),
+                    5 => (r * y / PageH + 20, g * (PageH - y) / PageH + 20, b),
+                    _ => (Math.Clamp(r + random.Next(-12, 13), 0, 255), Math.Clamp(g + random.Next(-12, 13), 0, 255), Math.Clamp(b + random.Next(-12, 13), 0, 255)),
+                };
+                (rgb[i], rgb[i + 1], rgb[i + 2]) = ((byte)c.Item1, (byte)c.Item2, (byte)c.Item3);
+            }
+        }
+
+        for (var k = 0; k < 4; k++)
+        {
+            var (y0, x0) = (random.Next(0, PageH - 4), random.Next(0, 400));
+            for (var y = y0; y < y0 + 3; y++)
+            {
+                for (var x = x0; x < x0 + 120; x++)
+                {
+                    var i = (y * PageW + x) * 3;
+                    rgb[i] = rgb[i + 1] = rgb[i + 2] = 20;
+                }
+            }
+        }
+
+        var top = random.Next(20, PageH - 50);
+        if (stamped)
+        {
+            for (var y = 0; y < 30; y++)
+            {
+                for (var x = 0; x < 168; x++)
+                {
+                    var (letter, lx) = (x / 24, x % 24);
+                    var bar = lx < 18 && (lx < 5 || lx >= 13 || (letter % 2 == 0 ? y < 6 || (y >= 12 && y < 18) : y >= 24));
+                    if (!bar)
+                    {
+                        continue;
+                    }
+
+                    var (cr, cg, cb) = x < 84 ? (235, 90, 110) : (250, 250, 250);
+                    var i = ((top + y) * PageW + StampX + x) * 3;
+                    rgb[i] = (byte)MathF.Round(0.55f * rgb[i] + 0.45f * cr);
+                    rgb[i + 1] = (byte)MathF.Round(0.55f * rgb[i + 1] + 0.45f * cg);
+                    rgb[i + 2] = (byte)MathF.Round(0.55f * rgb[i + 2] + 0.45f * cb);
+                }
+            }
+        }
+
+        return rgb;
+    }
+
+    protected WatermarkScanWorker Worker(
+        ReaderArchiveCache archives, Action<string>? dropCache = null, Maki.Api.Jobs.ArtifactBuildGate? buildGate = null)
+    {
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        services.AddScoped(_ => _db.NewContext());
+        services.AddScoped(sp => new ReaderService(sp.GetRequiredService<Maki.Data.MakiDbContext>(), archives, null!, null!,
+            new ReadingSessionService(sp.GetRequiredService<Maki.Data.MakiDbContext>()), NullLogger<ReaderService>.Instance));
+        var scopes = services.BuildServiceProvider().GetRequiredService<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>();
+        var settings = new FakeAppSettings();
+        return new WatermarkScanWorker(scopes, settings, new WatermarkPages(scopes, settings, NullLogger<WatermarkPages>.Instance),
+            archives, NullLogger<WatermarkScanWorker>.Instance, buildGate: buildGate)
+        {
+            QuietPoll = TimeSpan.FromMilliseconds(25),
+            DropCache = dropCache ?? (_ => { }),
+        };
+    }
+}
+
+public class WatermarkPagesTests : WatermarkPagesTestBase
+{
 
     [Fact]
     public async Task Page_versions_change_only_for_marked_files_while_the_switch_is_on()
@@ -202,142 +440,6 @@ public class WatermarkPagesTests : IDisposable
         Assert.Equal((2, 3), await worker.ProgressAsync(default));
     }
 
-    private const int PageW = 800;
-    private const int PageH = 520;
-    private const int StampX = 560;
-
-    /// <summary>
-    /// A page on white, black, a flat colour, a gradient or noise, with a few dark strokes and, when
-    /// stamped, a seven-letter two-colour stamp at opacity 0.45 in a fixed column, saved as WebP.
-    /// </summary>
-    private static byte[] StampedPage(Random random, int n, bool stamped, out int top)
-    {
-        var rgb = new byte[PageW * PageH * 3];
-        var (r, g, b) = (random.Next(40, 220), random.Next(40, 220), random.Next(40, 220));
-        var ground = n % 7;
-        for (var y = 0; y < PageH; y++)
-        {
-            for (var x = 0; x < PageW; x++)
-            {
-                var i = (y * PageW + x) * 3;
-                (int, int, int) c = ground switch
-                {
-                    0 or 1 or 2 => (255, 255, 255),
-                    3 => (0, 0, 0),
-                    4 => (r, g, b),
-                    5 => (r * y / PageH + 20, g * (PageH - y) / PageH + 20, b),
-                    _ => (Math.Clamp(r + random.Next(-12, 13), 0, 255), Math.Clamp(g + random.Next(-12, 13), 0, 255), Math.Clamp(b + random.Next(-12, 13), 0, 255)),
-                };
-                (rgb[i], rgb[i + 1], rgb[i + 2]) = ((byte)c.Item1, (byte)c.Item2, (byte)c.Item3);
-            }
-        }
-
-        for (var k = 0; k < 4; k++)
-        {
-            var (y0, x0) = (random.Next(0, PageH - 4), random.Next(0, 400));
-            for (var y = y0; y < y0 + 3; y++)
-            {
-                for (var x = x0; x < x0 + 120; x++)
-                {
-                    var i = (y * PageW + x) * 3;
-                    rgb[i] = rgb[i + 1] = rgb[i + 2] = 20;
-                }
-            }
-        }
-
-        top = random.Next(20, PageH - 50);
-        if (stamped)
-        {
-            for (var y = 0; y < 30; y++)
-            {
-                for (var x = 0; x < 168; x++)
-                {
-                    var (letter, lx) = (x / 24, x % 24);
-                    var bar = lx < 18 && (lx < 5 || lx >= 13 || (letter % 2 == 0 ? y < 6 || (y >= 12 && y < 18) : y >= 24));
-                    if (!bar)
-                    {
-                        continue;
-                    }
-
-                    var (cr, cg, cb) = x < 84 ? (235, 90, 110) : (250, 250, 250);
-                    var i = ((top + y) * PageW + StampX + x) * 3;
-                    rgb[i] = (byte)MathF.Round(0.55f * rgb[i] + 0.45f * cr);
-                    rgb[i + 1] = (byte)MathF.Round(0.55f * rgb[i + 1] + 0.45f * cg);
-                    rgb[i + 2] = (byte)MathF.Round(0.55f * rgb[i + 2] + 0.45f * cb);
-                }
-            }
-        }
-
-        var raster = new Raster(PageW, PageH, 3);
-        rgb.CopyTo(raster.Pixels, 0);
-        return raster.EncodeWebp(85);
-    }
-
-    /// <summary>A library of stamped chapters on disk; every sixth page is left unmarked.</summary>
-    private (int SeriesId, string Root, List<(int FileId, string Path, HashSet<int> Stamped)> Files) Library(int chapters, int pagesEach, bool stamps = true)
-    {
-        var root = Path.Combine(Path.GetTempPath(), "maki-watermarks-" + Guid.NewGuid().ToString("N"));
-        using var db = _db.NewContext();
-        var folder = new RootFolder { Path = root };
-        db.RootFolders.Add(folder);
-        db.SaveChanges();
-        var series = new Series { Title = "S", SortTitle = "s", FolderName = "S", RootFolderId = folder.Id };
-        db.Series.Add(series);
-        db.SaveChanges();
-
-        var random = new Random(3);
-        var files = new List<(int, string, HashSet<int>)>();
-        for (var c = 1; c <= chapters; c++)
-        {
-            var path = Path.Combine(root, "S", $"c{c}.cbz");
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var stamped = new HashSet<int>();
-            using (var zip = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create))
-            {
-                for (var p = 0; p < pagesEach; p++)
-                {
-                    var marked = stamps && p % 6 != 5;
-                    using var entry = zip.CreateEntry($"{p + 1:000}.webp").Open();
-                    entry.Write(StampedPage(random, c * pagesEach + p, marked, out _));
-                    if (marked)
-                    {
-                        stamped.Add(p);
-                    }
-                }
-            }
-
-            var file = new ChapterFile
-            {
-                SeriesId = series.Id, RelativePath = $"S/c{c}.cbz", Size = new FileInfo(path).Length, SourceName = "test",
-                DateAdded = DateTime.UtcNow.AddMinutes(c),
-            };
-            db.ChapterFiles.Add(file);
-            db.SaveChanges();
-            db.Chapters.Add(new Chapter { SeriesId = series.Id, Number = c, Language = "en", ChapterFileId = file.Id });
-            db.SaveChanges();
-            files.Add((file.Id, path, stamped));
-        }
-
-        return (series.Id, root, files);
-    }
-
-    private WatermarkScanWorker Worker(
-        ReaderArchiveCache archives, Action<string>? dropCache = null, Maki.Api.Jobs.ArtifactBuildGate? buildGate = null)
-    {
-        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
-        services.AddScoped(_ => _db.NewContext());
-        services.AddScoped(sp => new ReaderService(sp.GetRequiredService<Maki.Data.MakiDbContext>(), archives, null!, null!,
-            new ReadingSessionService(sp.GetRequiredService<Maki.Data.MakiDbContext>()), NullLogger<ReaderService>.Instance));
-        var scopes = services.BuildServiceProvider().GetRequiredService<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>();
-        var settings = new FakeAppSettings();
-        return new WatermarkScanWorker(scopes, settings, new WatermarkPages(scopes, settings, NullLogger<WatermarkPages>.Instance),
-            archives, NullLogger<WatermarkScanWorker>.Instance, buildGate: buildGate)
-        {
-            QuietPoll = TimeSpan.FromMilliseconds(25),
-            DropCache = dropCache ?? (_ => { }),
-        };
-    }
-
     [Fact]
     public async Task A_pass_holds_while_an_artifact_build_runs_and_reads_nothing()
     {
@@ -408,13 +510,30 @@ public class WatermarkPagesTests : IDisposable
             Directory.Delete(root, true);
         }
     }
+}
+
+public class WatermarkPagesScanTests : WatermarkPagesTestBase
+{
+    private static readonly Lazy<(List<byte[]> Pages, List<Raster> Decoded)> CachedScanPages = new(() =>
+    {
+        var random = new Random(5);
+        var raw = Enumerable.Range(0, 48).Select(n => BuildPageRgb(random, n, n % 6 != 5)).ToArray();
+        var encoded = new byte[raw.Length][];
+        Parallel.For(0, raw.Length, i =>
+        {
+            var raster = new Raster(PageW, PageH, 3);
+            raw[i].CopyTo(raster.Pixels, 0);
+            encoded[i] = raster.EncodeWebp(85);
+        });
+        var decoded = new Raster[raw.Length];
+        Parallel.For(0, raw.Length, i => decoded[i] = Raster.Decode(encoded[i], 3));
+        return ([.. encoded], [.. decoded]);
+    });
 
     [Fact]
     public void The_scan_finds_on_the_stamp_columns_what_it_finds_on_the_whole_page()
     {
-        var random = new Random(5);
-        var pages = Enumerable.Range(0, 48).Select(n => StampedPage(random, n, n % 6 != 5, out _)).ToList();
-        var decoded = pages.Select(b => Raster.Decode(b, 3)).ToList();
+        var (pages, decoded) = CachedScanPages.Value;
         var learner = decoded.Select((r, n) => new WatermarkPage(n / 6, r.Pixels, r.Width, r.Height)).ToList();
         var learned = WatermarkLearner.Fit(learner, WatermarkLearner.Discover(learner)[0]).Template!;
         var small = Template();
@@ -447,7 +566,7 @@ public class WatermarkPagesTests : IDisposable
     [InlineData(false)]
     public async Task Scanned_archives_leave_the_page_cache_unless_a_reader_had_them(bool stamps)
     {
-        var (seriesId, root, files) = Library(chapters: 4, pagesEach: 12, stamps);
+        var (seriesId, root, files) = Library(chapters: 3, pagesEach: 8, stamps);
         try
         {
             var archives = new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance);
@@ -497,7 +616,10 @@ public class WatermarkPagesTests : IDisposable
         pages.Forget([file]);
         Assert.Equal("", pages.Suffix(file, FileSize));
     }
+}
 
+public class WatermarkPagesTallTests : WatermarkPagesTestBase
+{
     [Fact]
     public async Task Tall_webtoon_strips_learn_find_and_clean_stamps_across_band_boundaries()
     {
@@ -580,7 +702,7 @@ public class WatermarkPagesTests : IDisposable
                             firstClean = clean;
                         }
 
-                        using var entry = zip.CreateEntry($"{p + 1:000}.webp").Open();
+                        using var entry = zip.CreateEntry($"{p + 1:000}.webp", System.IO.Compression.CompressionLevel.NoCompression).Open();
                         entry.Write(webp);
                     }
                 }

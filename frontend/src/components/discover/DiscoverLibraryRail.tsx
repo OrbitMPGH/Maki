@@ -191,8 +191,10 @@ export function DiscoverLibraryRail({
   const add = () => {
     if (!rootFolderId || confirmingAdd || addSeries.isPending) return
     addMutationId.current ??= randomUUID()
-    addSeries.mutate(
-      {
+    // Through the promise, not per-call callbacks: those are skipped once this card unmounts (closed
+    // or hopped away before the answer), and the toast and the watched-episodes step must still run.
+    void addSeries
+      .mutateAsync({
         metadataProviderId: item.providerId,
         rootFolderId: Number(rootFolderId),
         monitored: monitorMode !== 'None',
@@ -201,9 +203,9 @@ export function DiscoverLibraryRail({
         addedFrom: addedFrom ?? 'library',
         clientMutationId: addMutationId.current,
         upgradeProfileId: upgradeProfileId ? Number(upgradeProfileId) : null,
-      },
-      {
-        onSuccess: (series) => {
+      })
+      .then(
+        (series) => {
           // Deliberately stay put: adding used to jump straight to the series page, throwing away
           // the Discover filters the user had set up and making a second add a round trip. Show a
           // brief "Added" beat, then settle smoothly into "In your library" / "Go to series".
@@ -234,7 +236,7 @@ export function DiscoverLibraryRail({
             autoClose: warnings.length > 0 ? false : undefined,
           })
         },
-        onError: (error) => {
+        (error: unknown) => {
           // 410 means this mutation id belongs to an add that committed and was then deleted. The
           // id is sticky so a retry cannot double-add; keeping it after a 410 would make every
           // later press fail the same way, so adding again becomes a genuinely new operation.
@@ -245,8 +247,7 @@ export function DiscoverLibraryRail({
             void queryClient.invalidateQueries({ queryKey: ['series'] })
           }
         },
-      },
-    )
+      )
   }
 
   const request = () => {
@@ -430,6 +431,31 @@ export function DiscoverLibraryRail({
               You can add series, but no root folder has been granted to you yet. Ask an admin to
               grant you one, or to add this title.
             </Trans>
+          </Callout>
+        </>
+      ) : canAdd && can('Admin') && rootFolders !== undefined && rootFolders.length === 0 ? (
+        <>
+          <PanelTitle order={2}>
+            <Trans>Add to library</Trans>
+          </PanelTitle>
+          <Callout
+            tone="warn"
+            role="alert"
+            mt="md"
+            actions={
+              <Button
+                size="xs"
+                variant="default"
+                onClick={() => {
+                  onClose()
+                  navigate('/settings?tab=library&s=root-folders')
+                }}
+              >
+                <Trans>Open library settings</Trans>
+              </Button>
+            }
+          >
+            <Trans>There is no root folder to add series to yet. Add one in Settings, Library.</Trans>
           </Callout>
         </>
       ) : canAdd ? (

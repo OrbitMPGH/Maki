@@ -51,6 +51,10 @@ export const WithoutDownloadPermission: Story = {
     await expect(await within(dialog).findByRole('button', { name: 'Restore only' })).toBeVisible()
     await expect(within(dialog).queryByRole('radio')).toBeNull()
     await expect(within(dialog).queryByRole('button', { name: 'Restore and download' })).toBeNull()
+    // The body says what happens, and the footer offers no "chapters wanted" count for a download
+    // that is not on offer.
+    await expect(within(dialog).getByText('Restores the series without downloading anything.')).toBeVisible()
+    await expect(within(dialog).queryByText(/chapters? wanted/)).toBeNull()
   },
 }
 

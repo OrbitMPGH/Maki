@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { MantineProvider } from '@mantine/core'
+import { MantineProvider, type MantineColorSchemeManager } from '@mantine/core'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react'
 import type { MessageDescriptor } from '@lingui/core'
@@ -315,8 +315,43 @@ export function useThemeChoice(): ThemeContextValue {
   return ctx
 }
 
+const NOOP_COLOR_SCHEME_MANAGER: MantineColorSchemeManager = {
+  get: (defaultValue) => defaultValue,
+  set: () => {},
+  subscribe: () => {},
+  unsubscribe: () => {},
+  clear: () => {},
+}
+
+const themeCache = new Map<string, ReturnType<typeof createAppTheme>>()
+
+function getCachedAppTheme(
+  accentId: AccentOption['id'],
+  ground: keyof typeof grounds,
+  scheme: 'dark' | 'light',
+  labels: ThemeLabels,
+  respectReducedMotion?: boolean,
+) {
+  const key = `${accentId}|${ground}|${scheme}|${respectReducedMotion ? 1 : 0}|${labels.close}|${labels.firstPage}|${labels.previousPage}|${labels.nextPage}|${labels.lastPage}|${labels.showPassword}`
+  let cached = themeCache.get(key)
+  if (!cached) {
+    const base = createAppTheme(accents[accentId], scheme, groundRamp(ground, accents[accentId]), labels)
+    cached = respectReducedMotion ? { ...base, respectReducedMotion: true } : base
+    themeCache.set(key, cached)
+  }
+  return cached
+}
+
 /** Wraps MantineProvider, swapping the accent palette, surface ramp and colour scheme to match. */
-export function AppThemeProvider({ children }: { children: React.ReactNode }) {
+export function AppThemeProvider({
+  children,
+  skipStylesWhenKey,
+  respectReducedMotion,
+}: {
+  children: React.ReactNode
+  skipStylesWhenKey?: string
+  respectReducedMotion?: boolean
+}) {
   const [stored] = useState(readStored)
   const [backgroundId, setBackgroundState] = useState(stored.background)
   const [accentId, setAccentState] = useState(stored.accent)
@@ -356,10 +391,11 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
   }, [accent.id, background.ground, scheme])
 
   useEffect(() => {
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (!meta) return
     return afterPaint(() => {
       const bg = resolveAppBackground()
-      const meta = document.querySelector('meta[name="theme-color"]')
-      if (bg && meta && meta.getAttribute('content') !== bg) meta.setAttribute('content', bg)
+      if (bg && meta.getAttribute('content') !== bg) meta.setAttribute('content', bg)
     })
   }, [accent.id, background.ground, scheme])
 
@@ -383,9 +419,10 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
     [_],
   )
   const mantineTheme = useMemo(
-    () => createAppTheme(accents[accent.id], scheme, groundRamp(background.ground, accents[accent.id]), labels),
-    [accent.id, background.ground, scheme, labels],
+    () => getCachedAppTheme(accent.id, background.ground, scheme, labels, respectReducedMotion),
+    [accent.id, background.ground, scheme, labels, respectReducedMotion],
   )
+  const skipStyles = skipStylesWhenKey === `${accent.id}|${background.ground}|${scheme}`
   const value = useMemo(
     () => ({
       background: background.id,
@@ -400,7 +437,15 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <ThemeContext.Provider value={value}>
-      <MantineProvider theme={mantineTheme} forceColorScheme={scheme} cssVariablesResolver={cssVariablesResolver}>
+      <MantineProvider
+        theme={mantineTheme}
+        defaultColorScheme={scheme}
+        forceColorScheme={scheme}
+        colorSchemeManager={NOOP_COLOR_SCHEME_MANAGER}
+        cssVariablesResolver={cssVariablesResolver}
+        withCssVariables={!skipStyles}
+        withGlobalClasses={!skipStyles}
+      >
         {children}
       </MantineProvider>
     </ThemeContext.Provider>

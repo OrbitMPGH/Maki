@@ -31,6 +31,26 @@ export const TrackersAdmin: Story = {
   },
 }
 
+export const TrackersSecretSaved: Story = {
+  play: async ({ canvas, userEvent }) => {
+    // The server never sends a client secret back; a stored one shows as a placeholder only.
+    await userEvent.click(await canvas.findByRole('button', { name: /^AniList/ }))
+    const [anilistSecret] = await canvas.findAllByLabelText('Client secret')
+    await expect(anilistSecret).toHaveValue('')
+    await expect(anilistSecret).toHaveAttribute('placeholder', 'Saved')
+    // Typing and deleting again leaves the stored secret alone: nothing to save.
+    await userEvent.type(anilistSecret, 'x')
+    await expect(await canvas.findByText('Unsaved')).toBeVisible()
+    await userEvent.clear(anilistSecret)
+    await waitFor(() => expect(canvas.queryByText('Unsaved')).toBeNull())
+    await userEvent.click(canvas.getByRole('button', { name: /^MyAnimeList/ }))
+    // MAL has none stored, so its field has no placeholder.
+    await waitFor(() =>
+      expect(canvas.getAllByLabelText('Client secret').some((field) => !field.hasAttribute('placeholder'))).toBe(true),
+    )
+  },
+}
+
 export const TrackersReader: Story = {
   parameters: {
     auth: 'reader',
@@ -118,7 +138,7 @@ export const ImportListsAdmin: Story = {
   render: () => <ImportListSettingsSection />,
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('switch', { name: 'Enable import lists for everyone' })).toBeInTheDocument()
-    await expect(await canvas.findByText('Not matched or ignored')).toBeVisible()
+    await expect(await canvas.findByText(/could not be matched and (was|were) not added/)).toBeVisible()
   },
 }
 
@@ -126,7 +146,7 @@ export const ImportListsReader: Story = {
   render: () => <ImportListSettingsSection />,
   parameters: { auth: 'reader' },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Not matched or ignored')).toBeVisible()
+    await expect(await canvas.findByText(/could not be matched and (was|were) not added/)).toBeVisible()
     await expect(canvas.queryByRole('switch', { name: 'Enable import lists for everyone' })).toBeNull()
   },
 }

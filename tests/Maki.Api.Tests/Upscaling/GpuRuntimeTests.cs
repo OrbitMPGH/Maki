@@ -1238,10 +1238,25 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
             Names = NamesFor(cr, igc);
         }
 
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Cr, string Igc, GpuRuntimePackageKind Kind), byte[]> DefaultPackageCache = new();
+
         public byte[] Package(string name)
         {
             var kind = GpuRuntimeReleases.KindOf(name)!.Value;
-            var igcFile = $"{_igc}+1794319455";
+            if (Extra.Count == 0 && DropFromOpenCl is null)
+            {
+                return DefaultPackageCache.GetOrAdd((_cr, _igc, kind), static key => BuildPackage(key.Igc, key.Kind, null, null));
+            }
+
+            return BuildPackage(_igc, kind, Extra.GetValueOrDefault(kind), DropFromOpenCl);
+        }
+
+        private static byte[] BuildPackage(
+            string igc, GpuRuntimePackageKind kind,
+            List<(string Name, byte[]? Data, TarEntryType Type, string? Link)>? extra,
+            string? dropFromOpenCl)
+        {
+            var igcFile = $"{igc}+1794319455";
             var entries = kind switch
             {
                 GpuRuntimePackageKind.OpenClIcd => new List<(string, byte[]?, TarEntryType, string?)>
@@ -1272,12 +1287,12 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
                     Link("./usr/local/lib/libigc-clang.so", "libigc-clang.so.23.0git", TarEntryType.SymbolicLink),
                 ],
             };
-            if (Extra.TryGetValue(kind, out var extra))
+            if (extra is not null)
             {
                 entries.AddRange(extra);
             }
 
-            if (kind == GpuRuntimePackageKind.IgcOpenCl && DropFromOpenCl is { } drop)
+            if (kind == GpuRuntimePackageKind.IgcOpenCl && dropFromOpenCl is { } drop)
             {
                 entries.RemoveAll(e => e.Item1.EndsWith("/" + drop, StringComparison.Ordinal));
             }
@@ -1365,6 +1380,7 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
             var data = Package(name);
             if (name == Tamper)
             {
+                data = [.. data];
                 data[^1] ^= 0xff;
             }
 

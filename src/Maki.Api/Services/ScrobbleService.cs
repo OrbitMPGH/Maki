@@ -55,8 +55,14 @@ public class ScrobbleService(
     /// <summary>AniList is the strictest, at about 30 calls a minute.</summary>
     private static readonly TimeSpan AniListPace = TimeSpan.FromSeconds(2);
 
-    private static TimeSpan PaceFor(IScrobbleTracker tracker) =>
-        tracker is AniListTracker ? AniListPace : Pace;
+    internal static TimeSpan? DefaultPaceOverride { get; set; }
+
+    internal TimeSpan? PaceOverride { get; set; }
+
+    private TimeSpan PaceFor(IScrobbleTracker tracker) =>
+        PaceOverride ?? DefaultPaceOverride ?? (tracker is AniListTracker ? AniListPace : Pace);
+
+    private TimeSpan AniListPaceDelay => PaceOverride ?? DefaultPaceOverride ?? AniListPace;
 
     private readonly IScrobbleTracker[] _trackers = [anilist, mal, mangaBaka, kitsu, mangaUpdates];
     private readonly SemaphoreSlim _syncLock = new(1, 1);
@@ -312,9 +318,20 @@ public class ScrobbleService(
         finally
         {
             Running = false;
-            await settings.SetAsync(SettingKeys.ScrobbleLastSyncAt,
-                DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture), CancellationToken.None);
-            _syncLock.Release();
+            try
+            {
+                await settings.SetAsync(SettingKeys.ScrobbleLastSyncAt,
+                    DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture), CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Could not record the scrobble sync time");
+            }
+            finally
+            {
+                // Skipped, every later pass would answer "sync already running" until a restart.
+                _syncLock.Release();
+            }
         }
     }
 
@@ -363,9 +380,10 @@ public class ScrobbleService(
             {
                 summaries.Add(await SyncUserAsync(userId, kavitaUrl, kavitaKey, userId == kavitaUserId, ct));
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                // One user's bad data must not stop everybody else's scrobbling until the next tick.
+                // One user's bad data or a tracker's timeout must not stop everybody else's scrobbling
+                // until the next tick.
                 logger.LogError(e, "Scrobble sync failed for user {UserId}", userId);
                 await AddKeyedLogAsync(userId, "error", "", "", "scrobble.log.syncCrashed", null, ct);
                 summaries.Add($"user {userId}: failed");
@@ -906,6 +924,12 @@ public class ScrobbleService(
             }
 
             var state = states.Native.GetValueOrDefault((row.SeriesId, tracker.Name));
+            if (state?.RemoteId is { } pushedTo && pushedTo != remoteId)
+            {
+                // Matched to another entry since: what the old one has says nothing about the new one.
+                state = null;
+            }
+
             if (state?.Error == RemoteGonePrefix + remoteId)
             {
                 continue;
@@ -919,7 +943,7 @@ public class ScrobbleService(
                 continue;
             }
 
-            var target = new PushTarget(null, row.SeriesId, row.Title, states);
+            var target = new PushTarget(null, row.SeriesId, row.Title, states, remoteId);
             async Task FailedAsync(Exception e)
             {
                 if (e is TrackerBackOffException)
@@ -1078,7 +1102,8 @@ public class ScrobbleService(
     /// Kept as two tables because the Kavita key space is shared with ScrobbleMapping and
     /// ScrobbleUnmatched and is reverse-derived by title elsewhere.
     /// </summary>
-    private readonly record struct PushTarget(int? KavitaSeriesId, int? SeriesId, string Title, PassStates? States = null);
+    private readonly record struct PushTarget(
+        int? KavitaSeriesId, int? SeriesId, string Title, PassStates? States = null, string? RemoteId = null);
 
     /// <summary>Forward-only update of one tracker. Returns true when a write happened.</summary>
     private async Task<bool> PushAsync(
@@ -1101,7 +1126,7 @@ public class ScrobbleService(
         // A write is a second call right after the read; the other trackers tolerate that.
         if (tracker is AniListTracker)
         {
-            await Task.Delay(AniListPace, ct);
+            await Task.Delay(AniListPaceDelay, ct);
         }
 
         // A re-read stays a re-read: only progress is written, not the Reading status it maps to.
@@ -1458,7 +1483,7 @@ public class ScrobbleService(
 
                 if (tracker is AniListTracker)
                 {
-                    await Task.Delay(AniListPace, ct);
+                    await Task.Delay(AniListPaceDelay, ct);
                 }
 
                 var plan = ScrobblePlanner.Decide(entry, 0, 0, held: next);
@@ -1636,6 +1661,11 @@ public class ScrobbleService(
         }
 
         await db.SaveChangesAsync(ct);
+        if (ids.Count > 0)
+        {
+            await RecommendationFeedbackService.BumpAsync(db, userId, feedback: false, signal: true, ct);
+        }
+
         return ids.Count;
     }
 
@@ -1867,10 +1897,17 @@ public class ScrobbleService(
             logger.LogInformation("Matched '{Title}' on {Service} via ids -> {RemoteId}", title, service, id);
         }
 
+        var searchedLately = await SearchedLatelyAsync(userId, kavitaSeriesId, title, missing, ct);
         foreach (var service in missing)
         {
+            if (searchedLately.Contains(service))
+            {
+                continue;
+            }
+
             var tracker = FindTracker(service)!;
             var remoteId = await MatchByTitleAsync(userId, kavitaSeriesId, title, altTitle, tracker, ct);
+            await Task.Delay(PaceFor(tracker), ct);
             if (remoteId is not null)
             {
                 result[service] = remoteId;
@@ -1989,6 +2026,32 @@ public class ScrobbleService(
         }
     }
 
+    /// <summary>How long a title search that found no confident match stands before the series is searched again.</summary>
+    internal static readonly TimeSpan UnmatchedRetry = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// The services a title search under this title found nothing confident on within <see cref="UnmatchedRetry"/>.
+    /// Without this every unmatched series was searched on every tracker on every tick. A search that failed is
+    /// not counted, so it is tried again on the next tick.
+    /// </summary>
+    private async Task<HashSet<string>> SearchedLatelyAsync(
+        int userId, int kavitaSeriesId, string title, List<string> services, CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+        var since = DateTime.UtcNow - UnmatchedRetry;
+        var rows = await db.ScrobbleUnmatched.AsNoTracking()
+            .Where(u => u.UserId == userId && u.KavitaSeriesId == kavitaSeriesId && services.Contains(u.Service) &&
+                        u.Title == title && u.UpdatedAt > since)
+            .Select(u => new { u.Service, u.Reason })
+            .ToListAsync(ct);
+        return rows.Where(r => !r.Reason.StartsWith(SearchFailedPrefix, StringComparison.Ordinal))
+            .Select(r => r.Service)
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    private const string SearchFailedPrefix = "search failed: ";
+
     internal async Task<string?> MatchByTitleAsync(
         int userId, int kavitaSeriesId, string title, string? altTitle, IScrobbleTracker tracker,
         CancellationToken ct)
@@ -2021,7 +2084,7 @@ public class ScrobbleService(
         catch (TrackerException e)
         {
             logger.LogWarning("Search on {Service} for '{Title}' failed: {Error}", service, title, e.Message);
-            await SaveUnmatchedAsync(userId, kavitaSeriesId, service, title, $"search failed: {e.Message}", [], ct);
+            await SaveUnmatchedAsync(userId, kavitaSeriesId, service, title, $"{SearchFailedPrefix}{e.Message}", [], ct);
             return null;
         }
 
@@ -2083,6 +2146,14 @@ public class ScrobbleService(
         }
         else
         {
+            if (existing.RemoteId != remoteId)
+            {
+                // What was pushed to the old entry says nothing about the new one.
+                await db.ScrobbleSyncStates
+                    .Where(s => s.UserId == userId && s.KavitaSeriesId == kavitaSeriesId && s.Service == service)
+                    .ExecuteDeleteAsync(ct);
+            }
+
             existing.RemoteId = remoteId;
             existing.Method = method;
             existing.Title = title;
@@ -2174,6 +2245,7 @@ public class ScrobbleService(
             }
 
             existing.Error = RemoteGonePrefix + remoteId;
+            existing.RemoteId = remoteId;
             existing.SyncedAt = DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
             target.States?.Native[(seriesId, tracker.Name)] = existing;
@@ -2266,6 +2338,7 @@ public class ScrobbleService(
             existing.Status = status;
             existing.SyncedAt = DateTime.UtcNow;
             existing.Error = error;
+            existing.RemoteId = target.RemoteId ?? existing.RemoteId;
             await db.SaveChangesAsync(ct);
             target.States?.Native[(seriesId, service)] = existing;
         }

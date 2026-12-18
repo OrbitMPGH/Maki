@@ -55,7 +55,7 @@ import { FOLLOWED_CREATORS_KEY, followingFeedRequest, type FollowedCreators } fr
 import { SHORTLIST_IDS_KEY, type ShortlistIdsResponse } from './shortlist'
 import { SHORTCUTS_KEY } from '../lib/shortcuts'
 import { INBOX_UNREAD_KEY } from './inbox'
-import { READER_USED_KEY, readerContinueKey } from './reader'
+import { type LastPagesDto, READER_USED_KEY, lastPagesKey, readerContinueKey } from './reader'
 import { PENDING_REQUEST_COUNT_KEY } from './requests'
 import { HOME_FROM_ANIME_KEY, seriesAnimeResumeKey } from './animeResume'
 import { RATING_SETTINGS_KEY } from './ratings'
@@ -64,7 +64,6 @@ import { seriesOutlookKey } from './releases'
 import { seriesReadingStatsKey } from './seriesReadingStats'
 import { seriesConversionKey } from './pageConversion'
 import type { SeriesDto } from './types'
-import { heroCoverUrl } from '../lib/coverSrcSet'
 import { skipSpeculativeFetch } from '../lib/routePreload'
 import { isDiscoverAvailable, rememberStartPageTarget, resolveStartPageTarget } from '../lib/startPage'
 
@@ -113,6 +112,8 @@ interface BootstrapPayload {
 
 interface HomeBundlePayload {
   reading?: unknown
+  /** The lead Continue card's Last pages; `pages` null when there are none (the endpoint's 204). */
+  leadLastPages?: { seriesId: number; pages: LastPagesDto | null } | null
   recentlyAdded?: unknown
   fromAnime?: unknown
   popular?: DiscoverRail[] | null
@@ -143,13 +144,13 @@ interface DiscoverBrowsePayload {
   following?: FollowedCreators | null
   followingFeed?: unknown
   shortlistIds?: ShortlistIdsResponse | null
-  leadProviderId?: string | null
-  leadDetail?: MangaBakaDetail | null
 }
 
 interface SeriesPagePayload {
   series?: SeriesDto | null
   continueAt?: { chapterId: number; page: number } | null
+  /** Null when nothing in the series has been read or none of it is on disk (the endpoint's 204). */
+  lastPages?: LastPagesDto | null
   readingStats?: unknown
   filesSummary?: unknown
   queue?: unknown
@@ -192,23 +193,6 @@ function preloadHeroImage(url: string | null | undefined) {
   link.addEventListener('load', cleanup, { once: true })
   link.addEventListener('error', cleanup, { once: true })
   document.head.appendChild(link)
-}
-
-function findDiscoverLeadCover(data: DiscoverBrowsePayload): string | null {
-  if (data.leadProviderId) {
-    const pools = [
-      data.recent?.items,
-      ...(data.sideInterests ?? []).map((r) => r.items),
-      data.cohort?.items,
-      ...(data.rails ?? []).map((r) => r.items),
-      ...(data.genres ?? []).map((r) => r.items),
-    ]
-    for (const items of pools) {
-      const hit = items?.find((it) => it.providerId === data.leadProviderId)
-      if (hit) return heroCoverUrl(hit)
-    }
-  }
-  return data.leadDetail ? heroCoverUrl(data.leadDetail) : null
 }
 
 async function readJsonOk<T>(res: Response | null): Promise<T | null> {
@@ -339,6 +323,9 @@ function applyBootstrap(qc: QueryClient, data: BootstrapPayload, startedAt: numb
 function applyHomeBundle(qc: QueryClient, data: HomeBundlePayload, startedAt: number): void {
   const now = Date.now()
   seedIfPresent(qc, homeReadingKey(HOME_RAIL_LIMIT), data.reading, now, startedAt)
+  if (data.leadLastPages) {
+    seedDirect(qc, lastPagesKey(data.leadLastPages.seriesId), data.leadLastPages.pages ?? null, now, startedAt)
+  }
   seedIfPresent(qc, homeRecentlyAddedKey(HOME_RAIL_LIMIT), data.recentlyAdded, now, startedAt)
   seedIfPresent(qc, HOME_FROM_ANIME_KEY, data.fromAnime, now, startedAt)
   seedIfPresent(qc, discoverRailsKey(0, 'popular'), data.popular, now, startedAt)
@@ -392,11 +379,7 @@ function applyDiscoverBrowse(qc: QueryClient, data: DiscoverBrowsePayload, refre
     if (req) seedDirect(qc, discoverFeedKey(req), data.followingFeed, now, startedAt)
   }
   seedIfPresent(qc, SHORTLIST_IDS_KEY, data.shortlistIds, now, startedAt)
-  if (data.leadProviderId && data.leadDetail) {
-    seedDirect(qc, recommendationDetailKey(data.leadProviderId), data.leadDetail, now, startedAt)
-  }
   qc.setQueryData(['discover-browse-bundle', refreshNonce], true, { updatedAt: now })
-  preloadHeroImage(findDiscoverLeadCover(data))
 }
 
 function applySeriesPage(qc: QueryClient, seriesId: number, data: SeriesPagePayload, startedAt: number): void {
@@ -404,6 +387,7 @@ function applySeriesPage(qc: QueryClient, seriesId: number, data: SeriesPagePayl
   if (!data.series) return
   seedDirect(qc, seriesDetailKey(seriesId), data.series, now, startedAt)
   seedDirect(qc, readerContinueKey(seriesId), data.continueAt ?? null, now, startedAt)
+  if (data.lastPages !== undefined) seedDirect(qc, lastPagesKey(seriesId), data.lastPages, now, startedAt)
   if (data.readingStats !== undefined) seedDirect(qc, seriesReadingStatsKey(seriesId), data.readingStats, now, startedAt)
   seedIfPresent(qc, seriesFilesSummaryKey(seriesId), data.filesSummary, now, startedAt)
   seedIfPresent(qc, seriesQueueKey(seriesId), data.queue, now, startedAt)

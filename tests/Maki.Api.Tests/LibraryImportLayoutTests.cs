@@ -48,6 +48,34 @@ public class LibraryImportLayoutTests : IDisposable
         Assert.Equal(["A-Z/Berserk", "A-Z/Monster", "Vagabond", "Viz/Shonen/Naruto"], Folders());
     }
 
+    // With nested roots the outer root's scan offered the inner root (or its series folders), and importing
+    // one moved it out of the root it belonged to.
+    [Fact]
+    public void A_folder_that_is_or_holds_another_root_is_never_offered()
+    {
+        WriteZip("shonen", "One Piece", "One Piece v01.cbz");
+        WriteZip("seinen", "inner", "Berserk", "Berserk v01.cbz");
+        WriteZip("Vagabond", "Vagabond v01.cbz");
+        string[] others = [Path.Combine(_root, "shonen"), Path.Combine(_root, "seinen", "inner")];
+
+        var folders = LibraryImportService.ImportFolders(_root, new HashSet<string>(), new HashSet<string>(), others)
+            .Select(f => f.Name);
+
+        Assert.Equal(["Vagabond"], folders);
+    }
+
+    // A second root naming the same folder owns everything in it, so neither scan may offer a folder the other holds.
+    [Fact]
+    public void A_root_that_another_root_duplicates_offers_nothing()
+    {
+        WriteZip("Vagabond", "Vagabond v01.cbz");
+
+        var folders = LibraryImportService.ImportFolders(
+            _root, new HashSet<string>(), new HashSet<string>(), [_root + Path.DirectorySeparatorChar]);
+
+        Assert.Empty(folders);
+    }
+
     [Fact]
     public void A_series_split_into_volume_folders_is_one_folder()
     {

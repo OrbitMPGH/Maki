@@ -67,7 +67,8 @@ export const LoadError: Story = {
     msw: discoverPage(http.get(api('/recommendations/feedback-lab'), () => failWith(500, 'Feedback store unavailable'))),
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/Could not load your signals/)).toBeVisible()
+    await expect(await canvas.findByText(/Couldn't load your signals/)).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 

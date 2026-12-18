@@ -1,5 +1,6 @@
 using System.Data;
 using Maki.Core.Entities;
+using Maki.Core.Sources;
 using Maki.Core.Reading;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
@@ -170,6 +171,7 @@ public class SourceMappingRemovalService(
             cancelled = await CancelAffectedQueueItemsAsync(mapping, removed, CancellationToken.None);
             db.Chapters.RemoveRange(removed);
             db.SourceMappings.Remove(mapping);
+            mapping.Series.NumberingClash = NumberingClashDetector.WithoutSource(mapping.Series.NumberingClash, mapping.SourceName);
             await db.SaveChangesAsync(CancellationToken.None);
             await transaction.CommitAsync(CancellationToken.None);
         }

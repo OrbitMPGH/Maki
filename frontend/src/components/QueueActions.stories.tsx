@@ -49,9 +49,40 @@ export const RemoveWithTorrents: Story = {
     await openMenu(canvas, userEvent)
     const body = within(canvasElement.ownerDocument.body)
     await userEvent.click(await body.findByRole('menuitem', { name: 'Remove failed' }))
-    const dialog = await body.findByRole('dialog', { name: 'Remove failed downloads' })
+    const dialog = await body.findByRole('dialog', { name: 'Remove 8 failed downloads?' })
     await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: "Don't grab removed torrent releases again" })).toBeChecked())
     await waitFor(() => expect(within(dialog).getByText('8 failed downloads match')).toBeVisible())
+    await expect(within(dialog).getByText("They leave the queue with their failure details. This can't be undone.")).toBeVisible()
+  },
+}
+
+const removeRequests = fn()
+
+/** Remove asks first: Cancel sends nothing, and the counted button removes. */
+export const RemoveAsksFirst: Story = {
+  parameters: {
+    msw: [
+      http.post(api('/queue/remove-failed'), () => {
+        removeRequests()
+        return HttpResponse.json({ affected: 6 })
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    removeRequests.mockClear()
+    await openMenu(canvas, userEvent)
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await body.findByRole('menuitem', { name: 'Remove failed' }))
+    const dialog = await body.findByRole('dialog', { name: 'Remove 8 failed downloads?' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(body.queryByRole('dialog', { name: 'Remove 8 failed downloads?' })).toBeNull())
+    await expect(removeRequests).not.toHaveBeenCalled()
+    await openMenu(canvas, userEvent)
+    await userEvent.click(await body.findByRole('menuitem', { name: 'Remove failed' }))
+    const again = await body.findByRole('dialog', { name: 'Remove 8 failed downloads?' })
+    await userEvent.click(within(again).getByRole('button', { name: 'Remove 8 downloads' }))
+    await expect(await body.findByText('Removed 6 failed downloads')).toBeVisible()
+    await expect(removeRequests).toHaveBeenCalledOnce()
   },
 }
 

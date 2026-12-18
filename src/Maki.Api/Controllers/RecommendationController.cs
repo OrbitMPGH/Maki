@@ -248,8 +248,7 @@ public class RecommendationController(
     }
 
     /// <summary>
-    /// Aggregates Discover Browse tab rails in one request, executing independent rails concurrently
-    /// and resolving the Start here lead pick's detail payload alongside them.
+    /// Aggregates Discover Browse tab rails in one request, executing independent rails concurrently.
     /// </summary>
     [HttpGet("discover/browse")]
     public async Task<IActionResult> DiscoverBrowse(
@@ -271,21 +270,14 @@ public class RecommendationController(
         var sections = layout.Sections ?? [];
         bool On(string key) => sections.FirstOrDefault(s => s.Key == key)?.Enabled ?? false;
 
-        var needRecent = On(DiscoverSections.RecentActivity) || On(DiscoverSections.Hero);
-        var needSide = On(DiscoverSections.SideInterests) || On(DiscoverSections.Hero);
-        var needCohort = On(DiscoverSections.Cohort) || On(DiscoverSections.Hero);
-        var needDiscover = On(DiscoverSections.Trending) || On(DiscoverSections.Catalogue) || On(DiscoverSections.Hero);
-        var needGenres = On(DiscoverSections.Genres) || On(DiscoverSections.Hero);
+        var needRecent = On(DiscoverSections.RecentActivity);
+        var needSide = On(DiscoverSections.SideInterests);
+        var needCohort = On(DiscoverSections.Cohort);
+        var needDiscover = On(DiscoverSections.Trending) || On(DiscoverSections.Catalogue);
+        var needGenres = On(DiscoverSections.Genres);
         var needFollowing = On(DiscoverSections.Following);
         var followingSpec = needFollowing ? FollowedCreatorsSpec.Parse(followingJson) : null;
         var genreCt = refresh ? ct : hostLifetime.ApplicationStopping;
-
-        if (On(DiscoverSections.Hero))
-        {
-            // Overlap cold ScoreStandings build with the rail fan-out so Detail(leadId) does not
-            // pay a sequential browse-table scan after Task.WhenAll completes.
-            scoreStandings.Prefetch(hostLifetime.ApplicationStopping);
-        }
 
         var recentTask = needRecent
             ? ScopedBundleRunner.RunAsync<RecommendationController>(
@@ -357,23 +349,6 @@ public class RecommendationController(
             }
         }
 
-        // Preload detail for the Start here lead pick so DiscoverHero renders complete in one hop.
-        object? leadDetail = null;
-        string? leadProviderId = null;
-        if (On(DiscoverSections.Hero))
-        {
-            var leadItem = (recent as DiscoverRail)?.Items.FirstOrDefault()
-                ?? (cohort as DiscoverRail)?.Items.FirstOrDefault()
-                ?? (sideInterests as IReadOnlyList<DiscoverRail>)?.SelectMany(r => r.Items).FirstOrDefault()
-                ?? (genresResult as IReadOnlyList<DiscoverRail>)?.FirstOrDefault(r => !string.IsNullOrEmpty(r.Genre) && r.Items.Count >= 3)?.Items.FirstOrDefault()
-                ?? (rails as IReadOnlyList<DiscoverRail>)?.FirstOrDefault(r => r.Feed == "Trending")?.Items.FirstOrDefault();
-            if (leadItem is not null && long.TryParse(leadItem.ProviderId, out var leadId))
-            {
-                leadProviderId = leadItem.ProviderId;
-                leadDetail = ScopedBundleRunner.UnwrapResult(await Detail(leadId, ct));
-            }
-        }
-
         return Ok(new
         {
             // A failed lane reads as not included, so the page asks for it on its own.
@@ -387,8 +362,6 @@ public class RecommendationController(
             following = followingSpec,
             followingFeed,
             shortlistIds,
-            leadProviderId,
-            leadDetail,
         });
     }
 

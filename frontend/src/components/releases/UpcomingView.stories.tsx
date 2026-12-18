@@ -26,9 +26,41 @@ export const BarExplainsItsConfidence: Story = {
   play: async ({ canvas }) => {
     const [bar] = await canvas.findAllByLabelText(/^Likely /)
     await userEvent.hover(bar)
-    await expect(
-      await within(document.body).findByText(/came out inside their window/),
-    ).toBeVisible()
+    await expect(await within(document.body).findByRole('tooltip')).toHaveTextContent(/came out inside their window/)
+  },
+}
+
+/** The percentage beside each name is explained in the legend. */
+export const LegendExplainsThePercentage: Story = {
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('How many recent chapters came out inside their window')).toBeVisible()
+  },
+}
+
+/** The names stay in view while a narrow window scrolls the days sideways. */
+export const NamesStayWhileDaysScroll: Story = {
+  decorators: [
+    (Story) => (
+      <div style={{ width: 640 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const panel = await waitFor(() => {
+      const el = canvasElement.querySelector<HTMLElement>('.upcoming-panel')
+      if (!el) throw new Error('no timeline yet')
+      return el
+    })
+    const name = await waitFor(() => {
+      const el = panel.querySelector<HTMLElement>('.upcoming-row .upcoming-name-cell')
+      if (!el) throw new Error('no rows yet')
+      return el
+    })
+    const before = name.getBoundingClientRect().left
+    panel.scrollLeft = 200
+    await waitFor(() => expect(panel.scrollLeft).toBeGreaterThan(0))
+    await waitFor(() => expect(Math.round(name.getBoundingClientRect().left)).toBe(Math.round(before)))
   },
 }
 
@@ -49,11 +81,18 @@ export const NothingToPlace: Story = {
 
 export const Loading: Story = {
   parameters: { msw: [http.get(api('/upcoming'), neverResolve)] },
+  play: async ({ canvas, canvasElement }) => {
+    // The legend, then the timeline's rows with a name cell and a bar track.
+    await expect(await canvas.findByTestId('upcoming-skeleton')).toBeInTheDocument()
+    await waitFor(() => expect(canvasElement.querySelectorAll('.upcoming-timeline .upcoming-row')).toHaveLength(5))
+    await waitFor(() => expect(canvasElement.querySelectorAll('.upcoming-track .mantine-Skeleton-root')).toHaveLength(5))
+  },
 }
 
 export const LoadFailed: Story = {
   parameters: { msw: [http.get(api('/upcoming'), () => failWith(500))] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText("Couldn't load this section")).toBeVisible()
+    await expect(await canvas.findByText("Couldn't load upcoming releases")).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }

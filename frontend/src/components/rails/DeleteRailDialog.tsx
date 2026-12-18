@@ -1,4 +1,4 @@
-import { Trans } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { notifications } from '../../lib/toast'
 import { useDeleteCustomRail } from '../../api/customRails'
@@ -17,14 +17,15 @@ export function DeleteRailDialog({
   railName: string
   onDeleted?: () => void
 }) {
+  const { t } = useLingui()
   const remove = useDeleteCustomRail()
 
   return (
     <ConfirmDialog
       opened={opened}
       onClose={onClose}
-      title={<Trans>Delete rail</Trans>}
-      confirmLabel={<Trans>Delete</Trans>}
+      title={t`Delete the rail ${railName}?`}
+      confirmLabel={<Trans>Delete rail</Trans>}
       loading={remove.isPending}
       onConfirm={() =>
         railId !== undefined &&
@@ -37,7 +38,7 @@ export function DeleteRailDialog({
         })
       }
     >
-      <Trans>Delete the rail "{railName}"? Its filters go with it.</Trans>
+      <Trans>Its filters go with it. This can't be undone.</Trans>
     </ConfirmDialog>
   )
 }

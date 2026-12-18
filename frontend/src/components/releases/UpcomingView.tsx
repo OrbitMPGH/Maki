@@ -1,5 +1,5 @@
 import { useMemo, type CSSProperties, type ReactNode } from 'react'
-import { Box, Group, Stack, Text, Tooltip } from '@mantine/core'
+import { Box, Group, Skeleton, Stack, Text, Tooltip } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Link } from 'react-router-dom'
 import { confidenceLevel, useUpcoming, type UpcomingSeriesDto } from '../../api/releases'
@@ -10,7 +10,7 @@ import { EmptyState } from '../ui/EmptyState'
 import { Thumb } from '../ui/Thumb'
 import { Panel } from '../ui/Panel'
 import { SectionHeader } from '../ui/SectionHeader'
-import { TableSkeleton } from '../ui/TableSkeleton'
+import { ListError } from '../ui/ListState'
 import { CONFIDENCE_LABEL } from './outlookText'
 
 /** Five weeks: long enough to hold a monthly series' window, short enough to read a day. */
@@ -58,15 +58,14 @@ export function UpcomingView() {
 
   if (!query.data) {
     return query.isError ? (
-      <EmptyState
-        compact
-        title={t`Couldn't load this section`}
-        description={query.error instanceof Error ? query.error.message : String(query.error)}
-        actionLabel={t`Retry`}
-        onAction={() => void query.refetch()}
+      <ListError
+        title={t`Couldn't load upcoming releases`}
+        error={query.error}
+        onRetry={query.refetch}
+        retrying={query.isFetching}
       />
     ) : (
-      <TableSkeleton columns={4} rows={5} />
+      <UpcomingSkeleton />
     )
   }
 
@@ -327,6 +326,71 @@ function UpcomingWeeks({ placed, today }: { placed: Placed[]; today: Date }) {
   )
 }
 
+/** Where the loading rows' bars sit: day columns, 1-based and end-exclusive. */
+const SKELETON_SPANS: [number, number][] = [
+  [1, 5],
+  [3, 9],
+  [8, 12],
+  [12, 19],
+  [20, 25],
+]
+
+/** The legend, then the timeline (desktop) or the week list (phone), at the loaded geometry. */
+function UpcomingSkeleton() {
+  return (
+    <Stack gap="lg" aria-hidden data-testid="upcoming-skeleton">
+      <Stack gap="xs">
+        <Skeleton h={12} w="min(36rem, 90%)" mt={4} mb={5} />
+        <Group gap="md">
+          {[110, 110, 160].map((w, i) => (
+            <Skeleton key={i} h={10} w={w} />
+          ))}
+        </Group>
+      </Stack>
+      <Box visibleFrom="sm">
+        <Panel p={0} className="upcoming-panel">
+          <div className="upcoming-timeline" style={{ '--upcoming-days': UPCOMING_DAYS } as CSSProperties}>
+            <div className="upcoming-head">
+              <div className="upcoming-name-cell" />
+              <div className="upcoming-head-skeleton">
+                <Skeleton h={10} w="30%" />
+                <Skeleton h={10} />
+              </div>
+            </div>
+            {SKELETON_SPANS.map(([from, to], i) => (
+              <div key={i} className="upcoming-row">
+                <div className="upcoming-name-cell upcoming-name">
+                  <Skeleton w={28} h={42} radius="var(--mantine-radius-xs)" />
+                  <Skeleton h={12} w="60%" />
+                </div>
+                <div className="upcoming-track">
+                  <Skeleton h={14} radius="var(--radius-pill)" style={{ gridRow: 1, gridColumn: `${from} / ${to}` }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      </Box>
+      <Box hiddenFrom="sm">
+        <Stack gap="xs">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="upcoming-line">
+              <div className="upcoming-name-cell upcoming-name">
+                <Skeleton w={28} h={42} radius="var(--mantine-radius-xs)" />
+                <Skeleton h={12} w="55%" />
+              </div>
+              <Stack gap={8} className="upcoming-line-text">
+                <Skeleton h={12} w="50%" />
+                <Skeleton h={10} w="30%" />
+              </Stack>
+            </div>
+          ))}
+        </Stack>
+      </Box>
+    </Stack>
+  )
+}
+
 function UpcomingLegend() {
   const renderLabel = useLabel()
   return (
@@ -342,6 +406,12 @@ function UpcomingLegend() {
       <span className="upcoming-legend-item">
         <span className="upcoming-announced" />
         <Trans>Announced by the source</Trans>
+      </span>
+      <span className="upcoming-legend-item">
+        <span className="upcoming-confidence" data-level="high" aria-hidden>
+          %
+        </span>
+        <Trans>How many recent chapters came out inside their window</Trans>
       </span>
     </Group>
   )

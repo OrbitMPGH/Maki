@@ -72,6 +72,8 @@ import { PriorityList } from './PriorityList'
 import { RecommendationModelSwitch } from './RecommendationModelSwitch'
 import { UnsavedSettingsContext } from './settings/SaveButton'
 import { ConfirmDialog } from './ui/ConfirmDialog'
+import { Note } from './ui/Note'
+import { errorText } from '../api/errorText'
 import { useApplyLanguage, useLanguageOptions } from './ui/language'
 
 const STEP_IDS = ['welcome', 'library', 'discovery', 'downloads', 'connections', 'finish'] as const
@@ -186,7 +188,7 @@ function LibraryStep() {
   return (
     <>
       <section className="setup-section">
-        <Text className="setup-section-title">
+        <Text component="h3" className="setup-section-title">
           <IconFolder size={16} aria-hidden />
           <Trans>Library folders</Trans>
         </Text>
@@ -225,13 +227,23 @@ function LibraryStep() {
               </div>
             )
           })}
+          {rootFolders?.length === 0 && (
+            <div className="setup-folder-note">
+              <Note tone="warn">
+                <Trans>Series need a library folder to download into.</Trans>
+              </Note>
+            </div>
+          )}
           <div className="setup-add-folder">
             <TextInput
               aria-label={t`Folder path`}
               placeholder={t`C:\\Manga or /library`}
               leftSection={<IconFolderPlus size={16} />}
               value={newPath}
-              onChange={(e) => setNewPath(e.currentTarget.value)}
+              onChange={(e) => {
+                setNewPath(e.currentTarget.value)
+                if (addFolder.isError) addFolder.reset()
+              }}
               onKeyDown={(e) => e.key === 'Enter' && add()}
               style={{ flex: '1 1 16rem' }}
             />
@@ -242,13 +254,21 @@ function LibraryStep() {
               <Trans>Add folder</Trans>
             </Button>
           </div>
+          {addFolder.error && (
+            <Note tone="danger" role="alert">
+              {errorText(addFolder.error)}
+            </Note>
+          )}
         </SetupPanel>
       </section>
 
       <FolderBrowserModal
         opened={browsing}
         onClose={() => setBrowsing(false)}
-        onSelect={setNewPath}
+        onSelect={(path) => {
+          setNewPath(path)
+          if (addFolder.isError) addFolder.reset()
+        }}
         initialPath={newPath}
       />
 
@@ -277,7 +297,7 @@ function LibraryStep() {
       </ConfirmDialog>
 
       <section className="setup-section">
-        <Text className="setup-section-title">
+        <Text component="h3" className="setup-section-title">
           <IconArrowRight size={16} aria-hidden />
           <Trans>Existing folders on import</Trans>
         </Text>
@@ -437,9 +457,9 @@ function DownloadsStep() {
           />
         )}
         {noneEnabled && (
-          <Text size="sm" c="var(--danger)">
+          <Note tone="danger" role="alert" mt>
             <Trans>At least one language must stay enabled.</Trans>
-          </Text>
+          </Note>
         )}
       </SettingRow>
 

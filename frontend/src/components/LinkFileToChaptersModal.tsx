@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   Badge,
   Button,
@@ -18,6 +18,7 @@ import { IconCheck, IconFileZip, IconPlus } from '../lib/icons'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
 import { Panel } from './ui/Panel'
 import { EmptyState } from './ui/EmptyState'
+import { ListError, listState } from './ui/ListState'
 import { notifications } from '../lib/toast'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
@@ -27,6 +28,7 @@ import { useAddChapter, useChapters, useLinkChapters, useUnlinkChapters } from '
 import type { ChapterDto, SeriesFileDto } from '../api/types'
 import { displayChapterTitle } from '../lib/chapterTitle'
 import { MODAL_SIZE } from './ui/modalSizes'
+import { MonoValue } from './ui/MonoValue'
 
 function chapterLabel(c: ChapterDto): string {
   if (!c.isOneShot && c.number === null && c.volume !== null) return serverChapterLabel(`Vol.${c.volume}`)
@@ -45,15 +47,20 @@ function parsedPart(file: SeriesFileDto, marker: 'Ch' | 'Vol'): number | '' {
  * has no number, or a volume past what the sources list.
  */
 function AddChapterForm({
+  id,
   seriesId,
   file,
   autoFocus,
   onAdded,
+  onStatus,
 }: {
+  id?: string
   seriesId: number
   file: SeriesFileDto
   autoFocus?: boolean
   onAdded: (id: number) => void
+  /** Given when the dialog's footer holds the submit: the form then reports its state instead of drawing a button. */
+  onStatus?: (status: { invalid: boolean; pending: boolean }) => void
 }) {
   const { t } = useLingui()
   const add = useAddChapter()
@@ -63,6 +70,9 @@ function AddChapterForm({
   const chapterNumber = numberOrNull(number)
   const volumeNumber = numberOrNull(volume)
   const invalid = chapterNumber === null && volumeNumber === null && title.trim() === ''
+  useEffect(() => {
+    onStatus?.({ invalid, pending: add.isPending })
+  }, [onStatus, invalid, add.isPending])
 
   const submit = () => {
     const { fileName } = file
@@ -81,6 +91,7 @@ function AddChapterForm({
   return (
     <Panel p="sm">
       <form
+        id={id}
         onSubmit={(e) => {
           e.preventDefault()
           if (!invalid && !add.isPending) submit()
@@ -113,9 +124,18 @@ function AddChapterForm({
             <Text size="xs" c="var(--ink-3)">
               {invalid ? <Trans>A chapter with no number or volume needs a title.</Trans> : null}
             </Text>
-            <Button size="xs" type="submit" loading={add.isPending} disabled={invalid} leftSection={<IconPlus size={16} />}>
-              <Trans>Add and link</Trans>
-            </Button>
+            {!onStatus && (
+              <Button
+                size="xs"
+                variant="light"
+                type="submit"
+                loading={add.isPending}
+                disabled={invalid}
+                leftSection={<IconPlus size={16} />}
+              >
+                <Trans>Add and link</Trans>
+              </Button>
+            )}
           </Group>
         </Stack>
       </form>
@@ -139,7 +159,11 @@ export function LinkFileToChaptersModal({
 }) {
   const { t, i18n } = useLingui()
   const opened = file !== null
-  const { data: chapters, isLoading, isError, refetch } = useChapters(seriesId, opened)
+  const chaptersQuery = useChapters(seriesId, opened)
+  const { data: chapters, refetch } = chaptersQuery
+  const phase = listState(chaptersQuery)
+  const addFormId = useId()
+  const [addStatus, setAddStatus] = useState({ invalid: true, pending: false })
   const link = useLinkChapters()
   const unlink = useUnlinkChapters()
   const [selected, setSelected] = useState<Set<number>>(new Set())
@@ -172,6 +196,7 @@ export function LinkFileToChaptersModal({
     rows.sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity))
     return rows
   }, [chapters])
+  const addingFirst = (phase === 'empty' || phase === 'ready') && sorted.length === 0 && !!file
 
   const visible = useMemo(() => {
     const q = query.trim().toLocaleLowerCase()
@@ -268,9 +293,7 @@ export function LinkFileToChaptersModal({
           <Panel p="xs">
             <Group gap="xs" wrap="nowrap">
               <IconFileZip size={16} style={{ flexShrink: 0 }} />
-              <span className="modal-mono" title={file.fileName}>
-                {file.fileName}
-              </span>
+              <MonoValue value={file.fileName} />
               {file.parsedLabel && (
                 <Badge
                   size="sm"
@@ -284,7 +307,7 @@ export function LinkFileToChaptersModal({
             </Group>
           </Panel>
         )}
-        {isLoading ? (
+        {phase === 'pending' ? (
           <div className="modal-list" aria-busy="true" aria-label={t`Loading chapters…`}>
             {[52, 64, 40, 58].map((w) => (
               <div key={w} className="modal-list-row">
@@ -293,19 +316,30 @@ export function LinkFileToChaptersModal({
               </div>
             ))}
           </div>
-        ) : isError && !chapters ? (
-          <EmptyState compact title={t`Couldn't load this series' chapters`} actionLabel={t`Retry`} onAction={() => void refetch()} />
+        ) : phase === 'offline' ? (
+          <EmptyState compact title={t`Not available offline`} />
+        ) : phase === 'error' ? (
+          <ListError title={t`Couldn't load this series' chapters`} error={chaptersQuery.error} onRetry={refetch} />
         ) : sorted.length === 0 ? (
-          file && <AddChapterForm key={file.relativePath} seriesId={seriesId} file={file} onAdded={() => onClose()} />
+          file && (
+            <AddChapterForm
+              key={file.relativePath}
+              id={addFormId}
+              seriesId={seriesId}
+              file={file}
+              onAdded={() => onClose()}
+              onStatus={setAddStatus}
+            />
+          )
         ) : (
           <>
             <Group gap="xs" wrap="wrap">
               <SearchInput
-                style={{ flex: 1, minWidth: 160 }}
+                style={{ flex: '1 1 8rem', minWidth: 120 }}
                 value={query}
                 onChange={(e) => setQuery(e.currentTarget.value)}
                 onClear={() => setQuery('')}
-                placeholder={t`Filter by chapter number or title`}
+                placeholder={t`Filter chapters`}
                 aria-label={t`Filter chapters`}
               />
               <Button
@@ -428,9 +462,20 @@ export function LinkFileToChaptersModal({
               })
         }
       >
-        <Button variant="default" onClick={onClose} disabled={pending}>
+        <Button variant="default" onClick={onClose} disabled={pending || addStatus.pending}>
           <Trans>Cancel</Trans>
         </Button>
+        {addingFirst && (
+          <Button
+            type="submit"
+            form={addFormId}
+            loading={addStatus.pending}
+            disabled={addStatus.invalid}
+            leftSection={<IconPlus size={16} />}
+          >
+            <Trans>Add and link</Trans>
+          </Button>
+        )}
         {sorted.length > 0 && (
           <Button disabled={selected.size === 0 && removed.length === 0} loading={pending} onClick={() => void confirm()}>
             {selected.size === 0 ? <Trans>Unlink</Trans> : <Trans>Link</Trans>}

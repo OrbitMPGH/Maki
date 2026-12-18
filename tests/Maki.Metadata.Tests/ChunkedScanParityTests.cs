@@ -242,12 +242,16 @@ public class ChunkedScanParityTests : IDisposable
             needQueryScales: true, needAvoidScales: true, CancellationToken.None);
 
         Assert.Equal(refPooled, chunked.Pooled);
+        Assert.DoesNotContain(50, chunked.Pooled);
+        Assert.DoesNotContain(8300, chunked.Pooled);
         Assert.Equal(refScales, chunked.Scales);
+        Assert.All(chunked.Scales!, s => Assert.True(double.IsFinite(s.Mean) && double.IsFinite(s.Deviation)));
         Assert.Equal(refAvoidScales, chunked.AvoidScales);
+        Assert.All(chunked.AvoidScales!, s => Assert.True(double.IsFinite(s.Mean) && double.IsFinite(s.Deviation)));
         for (var r = 0; r < rows; r++)
         {
             Assert.Equal(BitConverter.SingleToInt32Bits(refTasteMerged[r]), BitConverter.SingleToInt32Bits(chunked.TasteByRow[r]));
-            var expectedKept = !float.IsNegativeInfinity(refCosines[0][r]);
+            var expectedKept = float.IsFinite(refCosines[0][r]);
             var actualKept = (chunked.KeptBits[r >> 6] & (1UL << (r & 63))) != 0;
             Assert.Equal(expectedKept, actualKept);
         }

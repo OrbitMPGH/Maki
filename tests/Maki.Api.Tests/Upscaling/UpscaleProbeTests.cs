@@ -24,7 +24,7 @@ public sealed class UpscaleProbeTests(ITestOutputHelper output)
         : throw new InvalidOperationException("Maki.Api is not in the test output.");
 
     private static UpscaleProbeRequest Ort(double seconds = 0, string? path = null) =>
-        new(UpscaleOptions.OnnxRuntimeEngine, "maki-2x", path ?? Bundled(UpscaleModelId.Maki2x), Threads: 2, Seconds: seconds);
+        new(UpscaleOptions.OnnxRuntimeEngine, "maki-2x", path ?? Bundled(UpscaleModelId.Maki2x), Threads: 4, Seconds: seconds);
 
     private static UpscaleProbeRequest OpenVino(bool pinned, string model = "maki-2x", double seconds = 0.5)
     {
@@ -136,6 +136,29 @@ public sealed class UpscaleProbeTests(ITestOutputHelper output)
     {
         Assert.Equal(TimeSpan.FromSeconds(60), UpscaleProbe.DefaultTimeout(Ort()));
         Assert.Equal(TimeSpan.FromSeconds(60 + 2 + 40), UpscaleProbe.DefaultTimeout(Ort(seconds: 2) with { ExpectedSeconds = 10 }));
+    }
+}
+
+public sealed class UpscaleProbeChildTests(ITestOutputHelper output)
+{
+    private static readonly UpscaleModelCatalog Catalog = new();
+
+    private static string Bundled(UpscaleModelId id) =>
+        Path.Combine(AppContext.BaseDirectory, UpscaleModelStore.BundledFolder, Catalog.Get(id).FileName);
+
+    private static UpscaleProbe Probe() => ProbeChild.Command() is var (executable, prefix)
+        ? new UpscaleProbe(NullLogger.Instance, executable, prefix)
+        : throw new InvalidOperationException("Maki.Api is not in the test output.");
+
+    private static UpscaleProbeRequest Ort(double seconds = 0, string? path = null) =>
+        new(UpscaleOptions.OnnxRuntimeEngine, "maki-2x", path ?? Bundled(UpscaleModelId.Maki2x), Threads: 4, Seconds: seconds);
+
+    private static UpscaleProbeRequest OpenVino(bool pinned, string model = "maki-2x", double seconds = 0.5)
+    {
+        var info = Catalog.Get(UpscaleModelId.Parse(model));
+        var choice = UpscaleEngines.OpenVinoCpu(info, threads: 2, physicalCores: 2, pinned);
+        return new UpscaleProbeRequest(UpscaleOptions.OpenVinoEngine, model, Bundled(info.Id), Threads: 2, choice.TileSize,
+            Square: true, Streams: choice.Streams, Pinned: pinned, Seconds: seconds);
     }
 
     /// <summary>Maki.Api is referenced by the test project, so its build is always here: this one never skips.</summary>

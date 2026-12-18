@@ -28,10 +28,11 @@ public class ChapterFoldService(
 {
     public const string ConfirmedReason = "pagesMatch";
 
+    /// <param name="decided">The floors <paramref name="seriesId"/> decides to, when the caller already has them.</param>
     /// <returns>How many source runs of parts were folded.</returns>
-    public async Task<int> ApplyAsync(int? seriesId, CancellationToken ct)
+    public async Task<int> ApplyAsync(int? seriesId, CancellationToken ct, IReadOnlyList<FoldFloor>? decided = null)
     {
-        var (floors, _) = await previews.DecideAsync(seriesId, ct);
+        var floors = decided ?? (await previews.DecideAsync(seriesId, ct)).Floors;
         var folded = 0;
         foreach (var series in floors
                      .Where(f => f.Decision is { State: FoldState.Merged, Fold: true, Reason: ConfirmedReason })

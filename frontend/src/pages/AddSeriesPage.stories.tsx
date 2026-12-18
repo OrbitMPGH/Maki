@@ -162,7 +162,7 @@ export const MeaningSearchUnavailable: Story = {
     ],
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/title match only/, {}, { timeout: 5000 })).toBeVisible()
+    await expect(await canvas.findByText(/Title match only/, {}, { timeout: 5000 })).toBeVisible()
     await expect(await canvas.findByRole('button', { name: 'Download index' })).toBeVisible()
   },
 }
@@ -281,7 +281,10 @@ export const DetailWithoutRootFolders: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'View and add Iron Petal Academy' }))
     const body = modalOf(canvasElement)
-    await waitFor(() => expect(body.getByRole('button', { name: 'Add to library' })).toBeDisabled())
+    // An admin with no root folder is pointed at Settings rather than shown a dead Add button.
+    await expect(await body.findByText(/There is no root folder to add series to yet/)).toBeVisible()
+    await expect(body.getByRole('button', { name: 'Open library settings' })).toBeVisible()
+    await expect(body.queryByRole('button', { name: 'Add to library' })).toBeNull()
   },
 }
 
@@ -349,8 +352,13 @@ export const ListView: Story = {
 export const Mobile: Story = {
   parameters: { viewport: { defaultViewport: 'mobile1' } },
   globals: { viewport: { value: 'mobile1', isRotated: false } },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByRole('button', { name: 'View and add Iron Petal Academy' })).toBeVisible()
+    // Two posters a row at Default density, as in the Library: the third card starts a new row.
+    const cards = [...canvasElement.querySelectorAll('.cover-card')].slice(0, 3)
+    const tops = cards.map((c) => Math.round(c.getBoundingClientRect().top))
+    await expect(tops[0]).toBe(tops[1])
+    await expect(tops[2]).toBeGreaterThan(tops[0])
   },
 }
 
@@ -417,3 +425,19 @@ export const RequestFails: Story = {
 
 const catalogueItemFor = (id: number) => catalogueItem(catalogue[id - 1])
 const detailFor = (id: number) => catalogueDetail(catalogue[id - 1])
+
+/** Density has its own button, so the filter bar's menu is the only "..." at the right. */
+export const DensityHasItsOwnButton: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const density = await canvas.findByRole('button', { name: 'Density' })
+    // The filter bar stays hidden until the saved filters are applied.
+    const more = await canvas.findAllByRole('button', { name: /^More (options|filter actions)$/ })
+    await expect(more).toHaveLength(1)
+    // Its own glyph too, not a second "..." that only its name tells apart.
+    const glyph = (button: HTMLElement) => button.querySelector('svg path')?.getAttribute('d')
+    await expect(glyph(density)).toBeTruthy()
+    await expect(glyph(density)).not.toBe(glyph(more[0]))
+    await userEvent.click(density)
+    await expect(await modalOf(canvasElement).findByRole('menuitem', { name: 'Compact' })).toBeVisible()
+  },
+}

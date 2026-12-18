@@ -121,7 +121,7 @@ export function CompareView({
   }
 
   if (!originalUrl) {
-    return <Skeleton height={360} radius="md" aria-label={t`Loading the page`} />
+    return <Skeleton className="pc-compare-skeleton" radius="md" aria-label={t`Loading the page`} />
   }
 
   return (
@@ -235,7 +235,7 @@ export function CompareView({
       </div>
 
       {loading && (
-        <span className="pc-compare-busy" role="status">
+        <span className="pc-compare-busy delayed-fallback" role="status">
           <Loader size={14} />
           <VisuallyHidden>{t`Encoding the page`}</VisuallyHidden>
         </span>

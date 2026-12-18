@@ -16,7 +16,8 @@ export function PermanentDeleteFallback({ onConfirm, loading }: { onConfirm: () 
         </Trans>
       </Text>
       <Group justify="flex-end">
-        <Button color="var(--danger-fill)" leftSection={<IconTrash size={16} />} loading={loading} onClick={onConfirm}>
+        {/* Light, so it does not compete with the dialog's own filled button in the footer. */}
+        <Button variant="light" color="var(--danger)" leftSection={<IconTrash size={16} />} loading={loading} onClick={onConfirm}>
           <Trans>Delete permanently</Trans>
         </Button>
       </Group>

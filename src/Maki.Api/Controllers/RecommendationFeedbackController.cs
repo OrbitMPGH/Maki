@@ -43,7 +43,7 @@ public class RecommendationFeedbackController(RecommendationFeedbackService feed
                 (s.ContentRating == null || allowed.Contains(s.ContentRating)))
             .Select(s => new
             {
-                s.MangaBakaId, s.Title,
+                SeriesId = s.Id, s.MangaBakaId, s.Title,
                 AddedAtUtc = db.UserSeriesStates.Where(x => x.UserId == user.UserId && x.SeriesId == s.Id)
                     .Select(x => x.AddedToLibraryAtUtc).FirstOrDefault(),
                 Rating = db.UserSeriesStates.Where(x => x.UserId == user.UserId && x.SeriesId == s.Id)
@@ -77,9 +77,25 @@ public class RecommendationFeedbackController(RecommendationFeedbackService feed
             (await animeSources.ConnectedAsync(user.UserId, ct)).Count > 0;
         var likedIds = feedbackCounts.Where(x => x.Sentiment == RecommendationSentiment.Liked)
             .Select(x => x.ProviderId).ToHashSet();
-        var steering = Steering(snapshot,
-            sources.Select(x => (Id: (long)x.MangaBakaId!.Value, x.Title, x.Rating, x.SoFar, x.AddedAtUtc)),
-            likedIds, entries, now);
+        var eligibleShelf = sources
+            .Where(x => snapshot.EffectiveSeriesIds is null || snapshot.EffectiveSeriesIds.Contains(x.SeriesId))
+            .Select(x => (Id: (long)x.MangaBakaId!.Value, x.Title, x.Rating, x.SoFar, x.AddedAtUtc))
+            .ToList();
+        var coveredIds = eligibleShelf.Select(x => x.Id).ToHashSet();
+        // On multi-user instances, an untouched shelf copy liked by the caller steers via Liked
+        // even though no local copy entered EffectiveSeriesIds; include a bare entry so Feedback Lab
+        // still explains it as "liked" without leaking another copy's rating or add timestamp.
+        foreach (var g in sources.GroupBy(x => (long)x.MangaBakaId!.Value))
+        {
+            if (!coveredIds.Contains(g.Key)
+                && likedIds.Contains(g.Key)
+                && snapshot.Effective.Weights.ContainsKey(g.Key))
+            {
+                eligibleShelf.Add((g.Key, g.First().Title, null, null, null));
+            }
+        }
+
+        var steering = Steering(snapshot, eligibleShelf, likedIds, entries, now);
         var recommendationAdds = await RecommendationAddsAsync(allowed, ct);
         return Ok(new
         {
@@ -143,6 +159,7 @@ public class RecommendationFeedbackController(RecommendationFeedbackService feed
         DateTime now)
     {
         var weights = snapshot.Effective.Weights;
+        var signals = snapshot.EffectiveSignals ?? snapshot.Signals;
         // Two local copies of one MangaBaka id share a weight; the one carrying a rating explains it.
         var rows = shelf
             .GroupBy(x => x.Id)
@@ -169,9 +186,11 @@ public class RecommendationFeedbackController(RecommendationFeedbackService feed
                     : addedWon ? ("added", null)
                     : x.SoFar is { } soFar ? ("sofar", soFar)
                     : liked.Contains(x.Id) ? ("liked", null)
-                    : snapshot.Signals.TryGetValue(x.Id, out var signal) && signal.Completed > 0
-                        ? (signal.Downloaded > 0 && signal.Completed >= signal.Downloaded ? "finished" : "read",
-                            (double?)signal.Completed)
+                    : signals.TryGetValue(x.Id, out var signal) && signal.HasReading
+                        ? signal.Completed > 0
+                            ? (signal.StatusCompleted || (signal.Downloaded > 0 && signal.Completed >= signal.Downloaded)
+                                ? "finished" : "read", (double?)signal.Completed)
+                            : ("finished", null)
                     : ("added", null);
                 return new { x.Id, x.Title, Weight = weight, Source = source, Value = value };
             })

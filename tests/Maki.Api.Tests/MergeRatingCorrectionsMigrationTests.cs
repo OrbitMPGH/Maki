@@ -24,11 +24,7 @@ public class MergeRatingCorrectionsMigrationTests : IDisposable
 
     public void Dispose() => _connection.Dispose();
 
-    private void MigrateTo(string target)
-    {
-        using var db = new MakiDbContext(_options);
-        db.Database.GetInfrastructure().GetRequiredService<IMigrator>().Migrate(target);
-    }
+    private void MigrateTo(string target) => TestMigrations.Migrate(_connection, target);
 
     private void Exec(string sql)
     {
@@ -51,7 +47,7 @@ public class MergeRatingCorrectionsMigrationTests : IDisposable
     [Fact]
     public void Merges_only_close_same_chapter_pairs_and_keeps_the_earlier_origin()
     {
-        MigrateTo(Before);
+        TestMigrations.CloneAt(_connection, Before);
         Exec("PRAGMA foreign_keys = OFF;");
         Exec("""
             INSERT INTO "RatingSnapshots" ("Id", "UserId", "SeriesId", "Rating", "Final", "AtChapter", "Origin", "CreatedAt") VALUES

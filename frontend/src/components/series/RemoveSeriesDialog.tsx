@@ -11,6 +11,7 @@ export function RemoveSeriesDialog({
   onClose,
   title,
   children,
+  confirmLabel,
   deleteFiles,
   onDeleteFilesChange,
   onConfirm,
@@ -21,6 +22,8 @@ export function RemoveSeriesDialog({
   onClose: () => void
   title: ReactNode
   children: ReactNode
+  /** Names what goes, such as "Remove 3 series". */
+  confirmLabel?: ReactNode
   deleteFiles: boolean
   onDeleteFilesChange: (value: boolean) => void
   onConfirm: () => void
@@ -36,12 +39,14 @@ export function RemoveSeriesDialog({
       opened={opened}
       onClose={onClose}
       title={title}
-      confirmLabel={<Trans>Remove</Trans>}
+      confirmLabel={confirmLabel ?? <Trans>Remove series</Trans>}
       onConfirm={onConfirm}
       loading={loading}
     >
       <Stack gap="md">
-        <Text size="sm" c="var(--ink-3)">{children}</Text>
+        <Text size="sm">
+          {children} <Trans>Removing a series from Maki can't be undone.</Trans>
+        </Text>
         <Checkbox
           label={t`Also delete files on disk`}
           checked={deleteFiles}
@@ -56,9 +61,6 @@ export function RemoveSeriesDialog({
             />
           </Text>
         )}
-        <Text size="sm" c="var(--danger)">
-          <Trans>Removing the series from Maki cannot be undone.</Trans>
-        </Text>
         {onConfirmPermanent && deleteFiles && (
           <PermanentDeleteFallback loading={loading} onConfirm={onConfirmPermanent} />
         )}

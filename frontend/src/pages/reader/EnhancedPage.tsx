@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { trackedFetch } from '../../api/client'
 import { serverEnhancedUrl, serverEnhancedUrlNow } from '../../api/reader'
+import { useReduceMotion } from '../../lib/a11yPrefs'
 import { isSoftPage, knownSoft } from '../../lib/enhance/softness'
 import { useCompareHeld } from './compareHold'
 import {
@@ -18,6 +19,14 @@ import type { Region } from './pageShape'
 import type { ServerEnhance } from './useServerEnhance'
 
 const SETTLE_MS = 300
+/** Ends a fade whose animation never reports its end, as in a hidden tab. Longer than `--dur-medium`. */
+const FADE_MAX_MS = 400
+/**
+ * How long a page shows plain before an upscale arriving on it counts as landing. An upscale that
+ * was ready and only had to load or draw after a turn (preload off, a jump past the preload
+ * window, a cached result) gets there sooner and swaps in at once.
+ */
+const PLAIN_MS = 250
 
 export interface EnhancedPageProps {
   /** The decoded original page. It is the engine's source and stays mounted for crop and compare. */
@@ -356,13 +365,63 @@ export default function EnhancedPage({
   }, [serverShowing])
   const showing = active && drawn === identity && !held && !serverShowing
   const covering = showing || serverShowing
+
+  // An upscale that lands on a plain page already on screen fades in over it. One that is there
+  // when the page appears (a turn, a warmed page, a cache hit) and one coming back after compare
+  // swap at once, as does everything under reduced motion. The host's image stays painted
+  // underneath until the fade ends, so nothing blank shows between them.
+  const reduceMotion = useReduceMotion()
+  // Continuous mode mounts pages ahead of the viewport without standby; only one in view counts.
+  const [inView, setInView] = useState(true)
+  useEffect(() => {
+    if (!overlay || !box || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting))
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [overlay, box])
+  // Null until the page has shown plain for PLAIN_MS; then whether the server's upscale was
+  // already made by that point, in which case its arrival is a load, not a landing.
+  const serverReadyNow = useRef(serverReady)
+  serverReadyNow.current = serverReady
+  const [plainOnScreen, setPlainOnScreen] = useState<{ serverReady: boolean } | null>(null)
+  const [fading, setFading] = useState(false)
+  // Decided in the render that first covers the page, so that commit already holds the fade.
+  const [wasCovering, setWasCovering] = useState(covering)
+  const [wasServer, setWasServer] = useState(serverShowing)
+  if (wasCovering !== covering) {
+    setWasCovering(covering)
+    setFading(
+      covering && plainOnScreen !== null && !(serverShowing && plainOnScreen.serverReady) && !reduceMotion,
+    )
+  } else if (wasServer !== serverShowing && serverShowing) {
+    // The server's upscale taking over from the browser's mid-fade does not start a second fade
+    // from nothing, which would show the plain page through it again.
+    setFading(false)
+  }
+  if (wasServer !== serverShowing) setWasServer(serverShowing)
+  useEffect(() => {
+    if (standby || covering || held || !inView) {
+      setPlainOnScreen(null)
+      return
+    }
+    const timer = setTimeout(() => setPlainOnScreen({ serverReady: serverReadyNow.current }), PLAIN_MS)
+    return () => clearTimeout(timer)
+  }, [standby, covering, held, inView])
+  useEffect(() => {
+    if (!fading) return
+    const timer = setTimeout(() => setFading(false), FADE_MAX_MS)
+    return () => clearTimeout(timer)
+  }, [fading])
+  const endFade = () => setFading(false)
+  const covered = covering && !fading
+
   const reportShowing = useRef(onShowing)
   reportShowing.current = onShowing
   // Before paint: the canvas hides in this commit, and a passive effect would leave one frame with
   // neither it nor the host's image showing.
   useLayoutEffect(() => {
-    reportShowing.current(covering)
-  }, [covering])
+    reportShowing.current(covered)
+  }, [covered])
   useEffect(() => () => reportShowing.current(false), [])
 
   return (
@@ -373,6 +432,8 @@ export default function EnhancedPage({
         role="img"
         aria-label={alt}
         data-enhanced={showing}
+        data-fade={(showing && fading) || undefined}
+        onAnimationEnd={endFade}
         style={{ filter: tone, visibility: showing ? undefined : 'hidden' }}
       />
       {serverWanted && (
@@ -384,6 +445,8 @@ export default function EnhancedPage({
             overlay ? 'reader-enhanced reader-enhanced-overlay reader-enhanced-server' : 'reader-region-image reader-enhanced-server'
           }
           data-enhanced={serverShowing}
+          data-fade={(serverShowing && fading) || undefined}
+          onAnimationEnd={endFade}
           data-no-cover-fallback
           // Hidden until decoded, so this only matters on the warmed path: no blank frame while it paints.
           decoding="sync"

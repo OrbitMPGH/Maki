@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import type { DiscoverCohortGroup, DiscoverRail, RecommendationItem } from '../../api/hooks'
@@ -14,6 +15,7 @@ import type { OpenItem } from '../ui/DiscoverRail'
 import { formatNumber } from '../../format'
 import { recommendationCoverProps, smallCoverUrl } from '../../lib/coverSrcSet'
 import { FadeCover } from './FadeCover'
+import { fadeInImage } from '../../lib/useImageReveal'
 
 /** Rows per column on the page. */
 const ROWS = 3
@@ -54,7 +56,8 @@ export function DiscoverCohortColumns({
             key={group.key}
             group={group}
             genres={names[i]}
-            rows={cohortRows(group, byId).slice(0, ROWS)}
+            // The backend picks the rows by damped lift; shown by the share on screen so the column reads top-down.
+            rows={cohortRows(group, byId).slice(0, ROWS).sort((a, b) => b.share - a.share)}
             top={top}
             seriesIdFor={seriesIdFor}
             onOpen={onOpen}
@@ -101,7 +104,7 @@ function GroupColumn({
         {covers.length > 0 && (
           <span className="discover-cohort-yours" aria-hidden>
             {covers.map((c) => (
-              <img key={c} src={smallCoverUrl(c)} alt="" loading="lazy" decoding="async" />
+              <img {...fadeInImage} key={c} src={smallCoverUrl(c)} alt="" loading="lazy" decoding="async" />
             ))}
           </span>
         )}
@@ -204,7 +207,6 @@ function CohortRowView({
       type="button"
       className="discover-cohort-row"
       onClick={() => onOpen(item, sectionSource('cohort'))}
-      aria-label={owned ? t`${item.title}, in your library` : item.title}
     >
       {coverProps ? (
         <FadeCover {...coverProps} thumbHash={item.thumbHash} className="discover-cohort-cover" loading="lazy" decoding="async" />
@@ -212,7 +214,10 @@ function CohortRowView({
         <span className="discover-cohort-blank" aria-hidden />
       )}
       <span className="discover-cohort-copy">
-        <span className="discover-cohort-row-title">{item.title}</span>
+        <span className="discover-cohort-row-title">
+          {item.title}
+          {owned && <VisuallyHidden>, {t`in your library`}</VisuallyHidden>}
+        </span>
         <MetaList
           inline
           className="discover-cohort-meta"

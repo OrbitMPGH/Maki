@@ -3,6 +3,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { useSetSoFarSync } from '../api/hooks'
 import { closeSoFarSyncAsk, useSoFarSyncAsk } from '../lib/soFarSyncAsk'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
+import { MODAL_SIZE } from './ui/modalSizes'
 
 /**
  * The one-time question after a reader's first "so far" score with a rating-syncing tracker signed in:
@@ -28,6 +29,7 @@ export function SoFarSyncAskDialog() {
     <Modal
       opened={ask != null}
       onClose={() => closeSoFarSyncAsk(false)}
+      size={MODAL_SIZE.narrow}
       // Asked after a score saved at the end of a chapter too, where the reader sits above Mantine's modals.
       zIndex="var(--reader-overlay-z-index)"
       title={

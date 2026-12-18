@@ -367,12 +367,15 @@ def load_pairs(co_path: Path, rc_path: Path, id_to_row: dict[int, int], max_deg:
     pairs = []
     deg = Counter()
     training_fold = "no-coread"
+    reserve_spec = "none"
     trained_readers = 0
     if co_path.exists():
         co = sqlite3.connect(f"file:{co_path}?mode=ro", uri=True)
         meta_rows = dict(co.execute("SELECT key, value FROM meta"))
         raw_fold = (meta_rows.get("trainingFold") or "").strip()
         training_fold = raw_fold if raw_fold else "all"
+        raw_reserve = (meta_rows.get("reserveSpec") or "").strip()
+        reserve_spec = raw_reserve if raw_reserve else "none"
         trained_readers = int(meta_rows.get("userCount") or 0)
         for a, b, _ in co.execute("SELECT a_id, b_id, strength FROM pair ORDER BY strength DESC"):
             ra, rb = id_to_row.get(a), id_to_row.get(b)
@@ -393,8 +396,8 @@ def load_pairs(co_path: Path, rc_path: Path, id_to_row: dict[int, int], max_deg:
         rc.close()
 
     arr = np.asarray(pairs, dtype=np.int32)
-    log(f"Collected {len(arr):,} positive training pairs (max_deg={max_deg}, trainingFold={training_fold}, readers={trained_readers})")
-    return arr, training_fold, trained_readers
+    log(f"Collected {len(arr):,} positive training pairs (max_deg={max_deg}, trainingFold={training_fold}, reserveSpec={reserve_spec}, readers={trained_readers})")
+    return arr, training_fold, reserve_spec, trained_readers
 
 
 def train(
@@ -562,6 +565,10 @@ def main():
     p.add_argument("--max-deg", type=int, default=25)
     p.add_argument("--publishers", type=int, default=256, help="Top publishers to include (0 to disable)")
     p.add_argument("--seed", type=int, default=20261129)
+    p.add_argument("--exclude-reserve", default=None,
+                   help="require --coread meta.reserveSpec to match this outer reserve spec ('default' -> maki-reserve-v2:1500)")
+    p.add_argument("--bundle-version", default=None,
+                   help="optional release bundle identifier recorded in meta.bundleVersion")
 
     mm = p.add_argument_group("multimodal options (optional; omit all for legacy Arctic-only build)")
     mm.add_argument("--qwen-text", help="PCA-ordered public text embedding .npz (e.g. qwen3_8b_feel_pca1024.npz)")
@@ -656,7 +663,15 @@ def main():
             )
 
     ids, id_to_row, X_arctic, F_extra = load_base_features(emb_path, dump_path, top_pubs_k=a.publishers)
-    pairs, training_fold, trained_readers = load_pairs(co_path, rc_path, id_to_row, max_deg=a.max_deg)
+    pairs, training_fold, reserve_spec, trained_readers = load_pairs(co_path, rc_path, id_to_row, max_deg=a.max_deg)
+    if a.exclude_reserve is not None:
+        from user_partition import normalize_reserve_spec
+        expected_reserve = normalize_reserve_spec(a.exclude_reserve)
+        if reserve_spec != expected_reserve:
+            p.error(
+                f"--exclude-reserve {expected_reserve} requires --coread meta.reserveSpec == '{expected_reserve}', "
+                f"but {co_path} reports '{reserve_spec}'"
+            )
 
     if not is_multimodal:
         X = np.hstack([X_arctic, F_extra]).astype(np.float32)
@@ -668,10 +683,12 @@ def main():
         E = pack_vectors(E_dist, None, content_weight=0.0, cone_shift=cone_shift) if cone_shift > 0.0 else E_dist
         meta = {
             "schemaVersion": "1",
+            "formatVersion": "1",
             "generatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
             "format": "feel-vectors-v1",
             "dimensions": "256",
             "trainingFold": training_fold,
+            "reserveSpec": reserve_spec,
             "trainedReaders": str(trained_readers),
             "epochs": str(a.epochs),
             "temp": str(a.temp),
@@ -680,6 +697,8 @@ def main():
             "seed": str(a.seed),
             "pairs": str(len(pairs)),
         }
+        if a.bundle_version:
+            meta["bundleVersion"] = a.bundle_version
         if cone_shift > 0.0:
             meta["coneShift"] = str(cone_shift)
         write_feel_db(Path(a.output), ids, E, meta)
@@ -767,16 +786,20 @@ def main():
 
     meta = {
         "schemaVersion": "1",
+        "formatVersion": "1",
         "generatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
         "format": "feel-vectors-v2-mm",
         "dimensions": "256",
         "trainingFold": training_fold,
+        "reserveSpec": reserve_spec,
         "trainedReaders": str(trained_readers),
         "modalities": ",".join(modality_names),
         "inputs": ",".join(input_digests),
         "contentWeight": str(content_weight),
         "coneShift": str(cone_shift),
     }
+    if a.bundle_version:
+        meta["bundleVersion"] = a.bundle_version
     if content_weight < 1.0:
         meta.update({
             "epochs": str(a.epochs),

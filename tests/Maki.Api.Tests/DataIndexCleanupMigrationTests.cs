@@ -40,18 +40,12 @@ public class DataIndexCleanupMigrationTests : IDisposable
     [Fact]
     public void Upgrade_keeps_the_opds_index_and_drops_the_unused_auth_event_indexes()
     {
-        using (var db = new MakiDbContext(_options))
-        {
-            db.Database.GetInfrastructure().GetRequiredService<IMigrator>().Migrate(Previous);
-        }
+        TestMigrations.CloneAt(_connection, Previous);
 
         Assert.Contains("IX_AuthEvents_Timestamp", Indexes("AuthEvents"));
         Assert.Contains("IX_UserApiKeys_Opds_Live_UserId", Indexes("UserApiKeys"));
 
-        using (var db = new MakiDbContext(_options))
-        {
-            db.Database.Migrate();
-        }
+        TestMigrations.Migrate(_connection);
 
         var authIndexes = Indexes("AuthEvents");
         Assert.DoesNotContain("IX_AuthEvents_Timestamp", authIndexes);
@@ -67,17 +61,11 @@ public class DataIndexCleanupMigrationTests : IDisposable
     [Fact]
     public void Downgrade_restores_the_auth_event_indexes_and_keeps_the_opds_index()
     {
-        using (var db = new MakiDbContext(_options))
-        {
-            db.Database.Migrate();
-        }
+        TestMigrations.CloneAt(_connection);
 
         Assert.DoesNotContain("IX_AuthEvents_Timestamp", Indexes("AuthEvents"));
 
-        using (var db = new MakiDbContext(_options))
-        {
-            db.Database.GetInfrastructure().GetRequiredService<IMigrator>().Migrate(Previous);
-        }
+        TestMigrations.Migrate(_connection, Previous);
 
         var authIndexes = Indexes("AuthEvents");
         Assert.Contains("IX_AuthEvents_Timestamp", authIndexes);

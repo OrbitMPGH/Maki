@@ -53,7 +53,6 @@ public class SideInterestRailTests
     public async Task Fully_incognito_and_disliked_titles_do_not_supply_themes()
     {
         using var test = new TestDb();
-        test.SeedUser();
         test.SeedSeries("Visible", configure: s => { s.MangaBakaId = 1; s.Tags = ["Space"]; });
         test.SeedSeries("Private", configure: s => { s.MangaBakaId = 2; s.Incognito = IncognitoMode.Full; });
         test.SeedSeries("Above ceiling", configure: s => { s.MangaBakaId = 4; s.ContentRating = "pornographic"; });
@@ -74,16 +73,18 @@ public class SideInterestRailTests
     public async Task Ignored_and_thumbed_down_titles_do_not_supply_themes()
     {
         using var test = new TestDb();
-        test.SeedUser();
         test.SeedSeries("Visible", configure: s => s.MangaBakaId = 1);
         test.SeedSeries("Ignored", configure: s => s.MangaBakaId = 2);
         test.SeedSeries("Thumbed down", configure: s => s.MangaBakaId = 3);
+        var dropped = test.SeedSeries("Dropped", configure: s => s.MangaBakaId = 4);
         using (var db = test.NewContext())
         {
             db.RecommendationSignalOverrides.Add(new RecommendationSignalOverride
             { UserId = 1, ProviderId = 2, IgnoreAsSeed = true });
             db.RecommendationFeedback.Add(new RecommendationFeedback
             { UserId = 1, ProviderId = 3, Sentiment = RecommendationSentiment.Disliked, Revision = 1 });
+            db.UserSeriesStates.Add(new UserSeriesState
+            { UserId = 1, SeriesId = dropped, Status = ReadingStatus.Dropped });
             await db.SaveChangesAsync();
         }
         var service = new SideInterestRailService(test.ScopeFactory(), null!,

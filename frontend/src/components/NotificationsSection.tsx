@@ -9,6 +9,7 @@ import {
   NumberInput,
   PasswordInput,
   Select,
+  Skeleton,
   Stack,
   Switch,
   Text,
@@ -52,8 +53,11 @@ import type { MessageDescriptor } from '@lingui/core'
 import { SettingsSection } from '../pages/settings/SettingsSection'
 import { SettingsRow, SettingsRows, SettingsRowsBlock, type RowStatus } from './settings/SettingsRow'
 import { EmptyState } from './ui/EmptyState'
+import { ListError, listState } from './ui/ListState'
 import { ConfirmDialog } from './ui/ConfirmDialog'
 import { ModalFooter, ModalHeading } from './ui/ModalShell'
+import { MODAL_SIZE } from './ui/modalSizes'
+import { TagChip, TagChips } from './ui/TagChip'
 import { useLabel } from '../i18n-context'
 import { useAuth } from '../auth/AuthProvider'
 import { formatDateTime } from '../format'
@@ -273,7 +277,7 @@ function useTagOptions() {
   )
 }
 
-/** Coloured badges for the connections table; "All series" is the unscoped default. */
+/** The scoped tags as chips for the connections table; "All series" is the unscoped default. */
 function TagScope({ tagIds, tags }: { tagIds: number[]; tags: TagDto[] | undefined }) {
   if (tagIds.length === 0) {
     return (
@@ -284,17 +288,17 @@ function TagScope({ tagIds, tags }: { tagIds: number[]; tags: TagDto[] | undefin
   }
   const byId = new Map((tags ?? []).map((tag) => [tag.id, tag]))
   return (
-    <Group gap={4} wrap="wrap">
+    <TagChips>
       {tagIds.map((id) => {
         const tag = byId.get(id)
         if (!tag) return null
         return (
-          <Badge key={id} size="sm" variant="light" color={tag.color}>
+          <TagChip key={id} size="sm" dot={`var(--mantine-color-${tag.color}-6)`}>
             {tag.label}
-          </Badge>
+          </TagChip>
         )
       })}
-    </Group>
+    </TagChips>
   )
 }
 
@@ -371,6 +375,24 @@ function TypeIcon({ type }: { type: NotificationType }) {
   )
 }
 
+/** Connection rows while the list loads: the row's name, badge and summary lines as bars. */
+function ConnectionRowsSkeleton() {
+  return (
+    <div className="settings-rows delayed-fallback" aria-busy>
+      {[0, 1].map((i) => (
+        <div key={i} className="settings-row">
+          <div className="settings-row-head">
+            <div className="settings-row-text">
+              <Skeleton h={16} w={180} maw="100%" radius="sm" />
+              <Skeleton h={12} w={260} maw="100%" radius="sm" />
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function TypeBadge({ type }: { type: NotificationType }) {
   const renderLabel = useLabel()
   const { icon: Icon, color } = typeStyle(type)
@@ -387,7 +409,9 @@ export function NotificationsSection() {
   const renderLabel = useLabel()
   const { singleUser } = useAuth()
   const { data: providers } = useNotificationProviders()
-  const { data: connections, isError: connectionsError, refetch: refetchConnections } = useNotifications()
+  const connectionsQuery = useNotifications()
+  const connections = connectionsQuery.data
+  const phase = listState(connectionsQuery)
   const { data: tags } = useTags()
   const tagOptions = useTagOptions()
   const create = useCreateNotification()
@@ -459,6 +483,7 @@ export function NotificationsSection() {
       actions={
         <Button
           size="xs"
+          variant="light"
           leftSection={<IconBellPlus size={16} />}
           onClick={openNew}
           disabled={!providers || providers.length === 0}
@@ -468,12 +493,18 @@ export function NotificationsSection() {
       }
     >
 
-      {connectionsError ? (
+      {phase === 'pending' ? (
+        <ConnectionRowsSkeleton />
+      ) : phase === 'offline' ? (
         <SettingsRowsBlock>
-          <EmptyState
+          <EmptyState compact title={t`Not available offline`} />
+        </SettingsRowsBlock>
+      ) : phase === 'error' ? (
+        <SettingsRowsBlock>
+          <ListError
             title={t`Couldn't load notification connections`}
-            actionLabel={t`Retry`}
-            onAction={() => void refetchConnections()}
+            error={connectionsQuery.error}
+            onRetry={connectionsQuery.refetch}
           />
         </SettingsRowsBlock>
       ) : connections && connections.length > 0 ? (
@@ -535,6 +566,7 @@ export function NotificationsSection() {
       <Modal
         opened={editing !== null}
         onClose={close}
+        size={MODAL_SIZE.default}
         title={<ModalHeading title={editing?.id === null ? t`Add connection` : t`Edit connection`} />}
       >
         {form && (
@@ -611,13 +643,10 @@ export function NotificationsSection() {
               </Stack>
             ))}
 
-            <ModalFooter
-              status={
-                <Button variant="default" loading={test.isPending} disabled={missingRequired} onClick={runTest}>
-                  <Trans>Test</Trans>
-                </Button>
-              }
-            >
+            <ModalFooter>
+              <Button variant="default" loading={test.isPending} disabled={missingRequired} onClick={runTest}>
+                <Trans>Test</Trans>
+              </Button>
               <Button variant="default" onClick={close}>
                 <Trans>Cancel</Trans>
               </Button>

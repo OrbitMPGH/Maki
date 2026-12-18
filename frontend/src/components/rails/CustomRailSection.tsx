@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { LazyOverlay } from '../LazyOverlay'
 import { useNavigate } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import {
@@ -8,8 +9,8 @@ import {
   Modal,
   SimpleGrid,
   Skeleton,
-  Text,
 } from '@mantine/core'
+import { useMediaQuery } from '@mantine/hooks'
 import {
   IconCopy,
   IconFilter,
@@ -20,7 +21,9 @@ import {
   IconTrash,
 } from '../../lib/icons'
 import { OverflowButton } from '../ui/OverflowButton'
-import { ModalHeading } from '../ui/ModalShell'
+import { ModalFooter, ModalHeading } from '../ui/ModalShell'
+import { Note } from '../ui/Note'
+import { MODAL_SIZE } from '../ui/modalSizes'
 import {
   useSeries,
   useSeriesIdLookup,
@@ -41,10 +44,11 @@ import { CoverCard } from '../ui/CoverCard'
 import { DiscoverRailRow, EngineRailRow, type OpenItem } from '../ui/DiscoverRail'
 import type { ShortlistSource } from '../../api/shortlist'
 import { EmptyState } from '../ui/EmptyState'
+import { ListError, listState } from '../ui/ListState'
 import { Rail } from '../ui/Rail'
 import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
-import { DensityMenu, LIBRARY_POSTER_COLS_BY_DENSITY, useDensityPref } from '../ui/viewPrefs'
+import { DensityMenu, POSTER_COLS_BY_DENSITY, useDensityPref } from '../ui/viewPrefs'
 import type { CustomRailDraft } from './CustomRailEditor'
 import { retryableLazy } from '../../lib/retryableLazy'
 import { ensureCatalogGroup } from '../../i18n'
@@ -102,14 +106,15 @@ export function CustomRailSection({
     return () => observer.disconnect()
   }, [seen])
 
-  const { data, isLoading, isError, refetch } = useCustomRailItems(rail.id, limit, seen)
+  const query = useCustomRailItems(rail.id, limit, seen)
+  const { data, error, refetch } = query
   const [editing, setEditing] = useState<{ rail?: CustomRail; draft?: CustomRailDraft } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [libraryOpen, setLibraryOpen] = useState(false)
 
   const source = rail.spec.source
   const count = source === 'library' ? data?.seriesIds.length : data?.items.length
-  const empty = data != null && !data.unavailable && count === 0
+  const phase = listState(query, count)
   const otherPlacement: CustomRailPlacement = rail.placement === 'home' ? 'discover' : 'home'
   const canDuplicateAcross = source !== 'library' || otherPlacement === 'home'
 
@@ -144,7 +149,7 @@ export function CustomRailSection({
         count={count || undefined}
         action={
           <Group gap={4} wrap="nowrap">
-            {!empty && !isError && !data?.unavailable && (
+            {phase === 'ready' && !data?.unavailable && (
               <Button variant="subtle" size="xs" onClick={showMore}>
                 <Trans>Show more</Trans>
               </Button>
@@ -181,26 +186,28 @@ export function CustomRailSection({
       />
 
       {data?.unavailable === 'filterDeleted' ? (
-        <Text c="var(--ink-3)" size="sm">
+        <Note
+          tone="warn"
+          action={
+            <Button size="xs" variant="default" onClick={() => setEditing({ rail })}>
+              <Trans>Edit rail</Trans>
+            </Button>
+          }
+        >
           <Trans>The saved Library filter this rail showed was deleted. Edit the rail to pick another.</Trans>
-        </Text>
+        </Note>
       ) : data?.unavailable ? (
-        <Text c="var(--ink-3)" size="sm">
+        <Note tone="warn">
           <Trans>This rail needs the local MangaBaka database, which is switched off or still downloading.</Trans>
-        </Text>
-      ) : isError ? (
-        <EmptyState
-          compact
-          title={t`Couldn't load this rail`}
-          actionLabel={t`Retry`}
-          onAction={() => void refetch()}
-        />
-      ) : empty ? (
-        <Text c="var(--ink-3)" size="sm">
-          <Trans>Nothing matches this rail right now.</Trans>
-        </Text>
-      ) : !data || isLoading ? (
+        </Note>
+      ) : phase === 'pending' ? (
         <RailSkeleton flush engine={source === 'recommendations'} />
+      ) : phase === 'offline' ? (
+        <EmptyState compact framed title={t`Not available offline`} />
+      ) : phase === 'error' ? (
+        <ListError title={t`Couldn't load this rail`} error={error} onRetry={refetch} />
+      ) : phase === 'empty' || !data ? (
+        <EmptyState compact framed mood="asleep" title={t`Nothing matches this rail right now`} />
       ) : source === 'library' ? (
         <LibraryRailRow ids={data.seriesIds} />
       ) : source === 'recommendations' ? (
@@ -214,7 +221,11 @@ export function CustomRailSection({
           <LazyCustomRailEditor {...editing} onClose={() => setEditing(null)} />
         </Suspense>
       )}
-      {libraryOpen && <LibraryRailModal rail={rail} onClose={() => setLibraryOpen(false)} />}
+      <LazyOverlay open={libraryOpen}>
+        {(committed, onExited) => (
+          <LibraryRailModal rail={rail} opened={committed && libraryOpen} onExited={onExited} onClose={() => setLibraryOpen(false)} />
+        )}
+      </LazyOverlay>
       {confirmDelete && (
         <Suspense fallback={null}>
           <LazyDeleteRailDialog
@@ -229,17 +240,29 @@ export function CustomRailSection({
   )
 }
 
+/** Undefined until the library has loaded, so an id list never reads as empty before then. */
 function useSeriesById() {
-  const { data: series } = useSeries()
-  return useMemo(() => new Map(activeSeries(series ?? []).map((s) => [s.id, s])), [series])
+  const seriesQuery = useSeries()
+  const series = seriesQuery.data
+  const byId = useMemo(() => (series ? new Map(activeSeries(series).map((s) => [s.id, s])) : undefined), [series])
+  return { byId, seriesQuery }
 }
 
 const noop = () => {}
 
 /** A library rail's series, drawn with the library grid's own card. */
 function LibraryRailRow({ ids }: { ids: number[] }) {
-  const byId = useSeriesById()
+  const { t } = useLingui()
+  const { byId, seriesQuery } = useSeriesById()
   const readTracking = useReadTracking()
+  if (!byId) {
+    const phase = listState(seriesQuery)
+    if (phase === 'offline') return <EmptyState compact framed title={t`Not available offline`} />
+    if (phase === 'error') {
+      return <ListError title={t`Couldn't load your library`} error={seriesQuery.error} onRetry={seriesQuery.refetch} />
+    }
+    return <RailSkeleton flush />
+  }
   const series = ids.map((id) => byId.get(id)).filter((s): s is SeriesDto => s != null)
   return (
     <Rail>
@@ -253,35 +276,47 @@ function LibraryRailRow({ ids }: { ids: number[] }) {
 }
 
 /** Every series a library rail matches, as a grid. */
-function LibraryRailModal({ rail, onClose }: { rail: CustomRail; onClose: () => void }) {
+function LibraryRailModal({
+  rail,
+  opened,
+  onExited,
+  onClose,
+}: {
+  rail: CustomRail
+  opened: boolean
+  onExited: () => void
+  onClose: () => void
+}) {
   const { t } = useLingui()
-  const { data, isLoading, isError, refetch } = useCustomRailItems(rail.id, 500)
-  const byId = useSeriesById()
+  const query = useCustomRailItems(rail.id, 500)
+  const { data } = query
+  const { byId, seriesQuery } = useSeriesById()
   const readTracking = useReadTracking()
   const { density, setDensity } = useDensityPref('custom-rail-expand')
-  const cols = LIBRARY_POSTER_COLS_BY_DENSITY[density]
-  const series = (data?.seriesIds ?? []).map((id) => byId.get(id)).filter((s): s is SeriesDto => s != null)
+  const phone = useMediaQuery('(max-width: 48em)') ?? false
+  const cols = POSTER_COLS_BY_DENSITY[density]
+  const series = byId ? (data?.seriesIds ?? []).map((id) => byId.get(id)).filter((s): s is SeriesDto => s != null) : []
   const count = series.length
+  // The rail's ids and the library both have to land; whichever failed is the one Retry asks again.
+  const failedQuery = query.isError && !data ? query : !byId && seriesQuery.isError ? seriesQuery : null
+  const phase = failedQuery ? listState(failedQuery) : byId ? listState(query, count) : 'pending'
   return (
-    <Modal opened onClose={onClose} fullScreen title={<ModalHeading title={rail.name} />}>
-      {isError ? (
-        <EmptyState
-          title={t`Couldn't load this rail`}
-          actionLabel={t`Retry`}
-          onAction={() => void refetch()}
-        />
-      ) : !data || isLoading ? (
-        <SimpleGrid cols={cols} spacing="md">
+    <Modal opened={opened} onExitTransitionEnd={onExited} onClose={onClose} size={MODAL_SIZE.xwide} fullScreen={phone} title={<ModalHeading title={rail.name} />}>
+      {phase === 'offline' ? (
+        <EmptyState compact title={t`Not available offline`} />
+      ) : phase === 'error' ? (
+        <ListError title={t`Couldn't load this rail`} error={failedQuery?.error} onRetry={failedQuery?.refetch} />
+      ) : phase === 'pending' ? (
+        <SimpleGrid cols={cols} spacing="md" aria-hidden>
           {Array.from({ length: 12 }, (_, i) => (
             <Skeleton key={i} radius="var(--radius-cover)" style={{ aspectRatio: '2 / 3' }} />
           ))}
         </SimpleGrid>
+      ) : phase === 'empty' ? (
+        <EmptyState compact mood="asleep" title={t`Nothing matches this rail right now`} />
       ) : (
         <>
-          <Group justify="space-between" mb="sm">
-            <Text c="var(--ink-3)" size="sm">
-              <Plural value={count} one="# series" other="# series" />
-            </Text>
+          <Group justify="flex-end" mb="sm">
             <DensityMenu value={density} onChange={setDensity} />
           </Group>
           <SimpleGrid cols={cols} spacing="md">
@@ -291,6 +326,11 @@ function LibraryRailModal({ rail, onClose }: { rail: CustomRail; onClose: () => 
           </SimpleGrid>
         </>
       )}
+      <ModalFooter status={phase === 'ready' && <Plural value={count} one="# series" other="# series" />}>
+        <Button variant="default" onClick={onClose}>
+          <Trans>Close</Trans>
+        </Button>
+      </ModalFooter>
     </Modal>
   )
 }

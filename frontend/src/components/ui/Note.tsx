@@ -29,7 +29,7 @@ export function Note({
 }: {
   tone?: NoteTone
   icon?: Icon
-  /** Sits at the end of the line, wrapping under the text when it does not fit. */
+  /** Sits at the end of the line with the dismiss, wrapping under the text when it does not fit. */
   action?: ReactNode
   closeLabel?: string
   onClose?: () => void
@@ -49,6 +49,12 @@ export function Note({
           marginBottom: mb ? 'var(--mantine-spacing-lg)' : undefined,
         }
       : undefined
+  // In the action's box, so the dismiss wraps with the action instead of alone on its own line.
+  const close = closeLabel && onClose && (
+    <ActionIcon variant="subtle" color="var(--ink-3)" size="sm" aria-label={closeLabel} onClick={onClose}>
+      <IconX size={16} />
+    </ActionIcon>
+  )
   return (
     <div
       className="note"
@@ -58,11 +64,11 @@ export function Note({
     >
       <NoteIcon size={16} className="note-icon" aria-hidden />
       <div className="note-body">{children}</div>
-      {action && <div className="note-action">{action}</div>}
-      {closeLabel && onClose && (
-        <ActionIcon variant="subtle" color="var(--ink-3)" size="sm" aria-label={closeLabel} onClick={onClose}>
-          <IconX size={16} />
-        </ActionIcon>
+      {(action || close) && (
+        <div className="note-action">
+          {action}
+          {close}
+        </div>
       )}
     </div>
   )

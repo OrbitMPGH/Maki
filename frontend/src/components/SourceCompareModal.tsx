@@ -14,10 +14,14 @@ import {
   Switch,
   Text,
   Tooltip,
+  UnstyledButton,
+  VisuallyHidden,
 } from '@mantine/core'
 import {
+  IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
+  IconChevronUp,
   IconGripVertical,
   IconPhotoCheck,
   IconRefresh,
@@ -45,6 +49,8 @@ import type { QualityTierName } from '../api/upgrades'
 import { formatBytes } from '../format'
 import { useLabel } from '../i18n-context'
 import { MetaList } from './ui/MetaList'
+import { Note } from './ui/Note'
+import { Callout } from './ui/Callout'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 
 const COLUMN_WIDTH = 300
@@ -257,6 +263,22 @@ export function SourceCompareModal({
     setHoverIndex(Math.min(Math.max(raw, 0), panels.length - 1))
   }
 
+  /** The touch and keyboard path to the same order the drag sets: one place left or right. */
+  function moveColumn(from: number, delta: -1 | 1, name: string) {
+    const to = from + delta
+    if (to < 0 || to >= panels.length) return
+    const next = panels.map((p) => p.mappingId)
+    ;[next[from], next[to]] = [next[to], next[from]]
+    setOrder(next)
+    setRanked(true)
+    // Keep focus on the moved column. At an end the pressed arrow turns disabled, so the other one takes it.
+    const atEnd = delta < 0 ? to === 0 : to === panels.length - 1
+    const label = (delta < 0) !== atEnd ? t`Move ${name} left` : t`Move ${name} right`
+    requestAnimationFrame(() => {
+      rowRef.current?.querySelector<HTMLElement>(`.compare-moves [aria-label="${CSS.escape(label)}"]`)?.focus()
+    })
+  }
+
   function commitDrag() {
     if (dragFromIndex !== null && hoverIndex !== null && dragFromIndex !== hoverIndex) {
       const next = panels.map((p) => p.mappingId)
@@ -357,6 +379,14 @@ export function SourceCompareModal({
   const zoomRank = zoomRow.findIndex(({ index }) => index === zoom?.panel)
   const zoomRowNumber = (zoom?.page ?? 0) + 1
   const zoomTotalPages = zoomPanel?.pages.length ?? 0
+  const zoomName = zoomPanel ? (blind ? (blindLabels.get(zoomPanel.mappingId) ?? '?') : zoomPanel.displayName) : ''
+  const zoomHasPage = (delta: -1 | 1) => {
+    const pages = zoomPanel?.pages ?? []
+    for (let page = (zoom?.page ?? 0) + delta; page >= 0 && page < pages.length; page += delta) {
+      if (pages[page] != null) return true
+    }
+    return false
+  }
 
   // The point of ranking sources is the files you end up with, and those were downloaded before
   // the ranking existed. Anything on disk from a source other than the new favourite is a candidate
@@ -524,6 +554,58 @@ export function SourceCompareModal({
             </ModalNote>
           )}
 
+          {!pick && saved && ((staleChapters > 0 && winner) || isAdmin) && (
+            <Callout
+              tone="ok"
+              actions={
+                <>
+                  {staleChapters > 0 && winner && (
+                    <Tooltip
+                      label={`${plural(staleChapters, {
+                        one: '# downloaded chapter came from another source.',
+                        other: '# downloaded chapters came from another source.',
+                      })} ${t`Chapters ${winnerDisplayName} doesn't carry are left alone, as are files imported from disk.`}`}
+                      withArrow
+                      multiline
+                      w={280}
+                    >
+                      <Button
+                        size="xs"
+                        variant="light"
+                        leftSection={<IconRefresh size={16} />}
+                        loading={redownload.isPending}
+                        onClick={runRedownload}
+                      >
+                        <Trans>
+                          Re-download {staleChapters} from {winnerDisplayName}
+                        </Trans>
+                      </Button>
+                    </Tooltip>
+                  )}
+                  {isAdmin && (
+                    <Tooltip
+                      label={t`Puts these sources, in this order, at the front of the global priority list used when new series auto-match.`}
+                      withArrow
+                      multiline
+                      w={260}
+                    >
+                      <Button
+                        size="xs"
+                        variant="default"
+                        loading={saveGlobal.isPending}
+                        onClick={applyGlobally}
+                      >
+                        <Trans>Also make this my default order</Trans>
+                      </Button>
+                    </Tooltip>
+                  )}
+                </>
+              }
+            >
+              <Trans>Order saved.</Trans>
+            </Callout>
+          )}
+
           <ScrollArea type="auto" offsetScrollbars style={{ flex: 1, minHeight: 0 }}>
             <Group
               gap={0}
@@ -537,6 +619,7 @@ export function SourceCompareModal({
                 const { chapterLabel, quality } = panel
                 const score = quality?.score ?? null
                 const weight = formatBytes(weightOf(panel))
+                const name = blind ? (blindLabels.get(panel.mappingId) ?? '?') : panel.displayName
                 let shift = 0
                 if (dragFromIndex !== null && hoverIndex !== null && i !== dragFromIndex) {
                   if (dragFromIndex < hoverIndex && i > dragFromIndex && i <= hoverIndex) shift = -1
@@ -585,7 +668,7 @@ export function SourceCompareModal({
                         {!pick && <IconGripVertical size={16} style={{ opacity: 0.5 }} />}
                         <span className="compare-rank tnum">{i + 1}</span>
                         <Text size="sm" fw={500} truncate>
-                          {blind ? (blindLabels.get(panel.mappingId) ?? '?') : panel.displayName}
+                          {name}
                         </Text>
                         {pick && pick.currentSourceName === panel.sourceName && (
                           <Badge size="sm" variant="light" color="var(--neutral)">
@@ -608,6 +691,32 @@ export function SourceCompareModal({
                               <Trans>Unmatched</Trans>
                             </Badge>
                           </Tooltip>
+                        )}
+                        {!pick && (
+                          <span className="compare-moves">
+                            <ActionIcon
+                              variant="subtle"
+                              color="var(--neutral)"
+                              size="sm"
+                              aria-label={t`Move ${name} left`}
+                              disabled={i === 0}
+                              draggable={false}
+                              onClick={() => moveColumn(i, -1, name)}
+                            >
+                              <IconChevronLeft size={16} />
+                            </ActionIcon>
+                            <ActionIcon
+                              variant="subtle"
+                              color="var(--neutral)"
+                              size="sm"
+                              aria-label={t`Move ${name} right`}
+                              disabled={i === panels.length - 1}
+                              draggable={false}
+                              onClick={() => moveColumn(i, 1, name)}
+                            >
+                              <IconChevronRight size={16} />
+                            </ActionIcon>
+                          </span>
                         )}
                       </Group>
 
@@ -691,23 +800,24 @@ export function SourceCompareModal({
                       )}
 
                       {panel.status === 'failed' ? (
-                        <Text size="xs" c="var(--ink-3)">
-                          {panel.error ?? <Trans>Failed</Trans>}
-                        </Text>
+                        <Note tone="danger">
+                          {panel.error ?? <Trans>Couldn't load this source's pages.</Trans>}
+                        </Note>
                       ) : panel.status === 'ready' ? (
                         <Stack gap="xs">
-                          {panel.pages.map((page, pageIndex) =>
-                            page ? (
+                          {panel.pages.map((page, pageIndex) => {
+                            const rowNumber = pageIndex + 1
+                            return page ? (
                               <Box key={page.url}>
-                                <Image
-                                  src={page.url}
-                                  alt=""
-                                  fit="contain"
+                                <UnstyledButton
+                                  className="compare-page"
+                                  aria-label={t`Open row ${rowNumber} from ${name} at full size`}
                                   draggable={false}
-                                  style={{ cursor: 'zoom-in' }}
                                   onMouseDown={(e) => e.stopPropagation()}
                                   onClick={() => setZoom({ panel: i, page: pageIndex })}
-                                />
+                                >
+                                  <Image src={page.url} alt="" fit="contain" draggable={false} />
+                                </UnstyledButton>
                                 <Text fz="var(--type-micro)" c="var(--ink-3)" ta="center" mt={2}>
                                   <MetaList
                                     inline
@@ -724,17 +834,16 @@ export function SourceCompareModal({
                                   display: 'flex',
                                   alignItems: 'center',
                                   justifyContent: 'center',
-                                  border: '1px dashed var(--ink-3)',
+                                  border: '1px dashed var(--border-strong)',
                                   borderRadius: 'var(--mantine-radius-xs)',
-                                  opacity: 0.4,
                                 }}
                               >
                                 <Text size="xs" c="var(--ink-3)">
                                   <Trans>No matching page</Trans>
                                 </Text>
                               </Box>
-                            ),
-                          )}
+                            )
+                          })}
                         </Stack>
                       ) : (
                         <Stack gap="xs">
@@ -755,56 +864,7 @@ export function SourceCompareModal({
             </Group>
           </ScrollArea>
 
-          <ModalFooter
-            status={
-              !pick && saved ? (
-                <Group gap="xs">
-                  {staleChapters > 0 && winner && (
-                    <Tooltip
-                      label={`${plural(staleChapters, {
-                        one: '# downloaded chapter came from another source.',
-                        other: '# downloaded chapters came from another source.',
-                      })} ${t`Chapters ${winnerDisplayName} doesn't carry are left alone, as are files imported from disk.`}`}
-                      withArrow
-                      multiline
-                      w={280}
-                    >
-                      <Button
-                        size="xs"
-                        variant="light"
-                        leftSection={<IconRefresh size={16} />}
-                        loading={redownload.isPending}
-                        onClick={runRedownload}
-                      >
-                        <Trans>
-                          Re-download {staleChapters} from {winnerDisplayName}
-                        </Trans>
-                      </Button>
-                    </Tooltip>
-                  )}
-                  {isAdmin && (
-                    <Tooltip
-                      label={t`Puts these sources, in this order, at the front of the global priority list used when new series auto-match.`}
-                      withArrow
-                      multiline
-                      w={260}
-                    >
-                      <Button
-                        size="xs"
-                        variant="default"
-                        loading={saveGlobal.isPending}
-                        onClick={applyGlobally}
-                      >
-                        <Trans>Also make this my default order</Trans>
-                      </Button>
-                    </Tooltip>
-                  )}
-                </Group>
-              ) : !pick ? (
-                <Trans>Maki downloads from the first column first.</Trans>
-              ) : null
-            }
-          >
+          <ModalFooter status={!pick && <Trans>Maki downloads from the first column first.</Trans>}>
             <Button variant="default" onClick={onClose}>
               <Trans>Close</Trans>
             </Button>
@@ -825,49 +885,78 @@ export function SourceCompareModal({
         size="auto"
         withCloseButton={false}
         padding={0}
+        attributes={{ content: { 'aria-label': t`Page at full size` } }}
         styles={{ content: { overflow: 'hidden' } }}
       >
         {zoomPage && zoomPanel && (
           <Stack gap={0}>
-            <Group justify="space-between" wrap="nowrap" px="sm" py={6} gap="md">
-              <Group gap="xs" wrap="nowrap">
-                <ActionIcon
-                  variant="subtle"
-                  size="sm"
-                  disabled={zoomRank <= 0}
-                  onClick={() => zoomStep('source', -1)}
-                  aria-label={t`Previous source`}
-                >
-                  <IconChevronLeft size={16} />
-                </ActionIcon>
-                <Text size="sm" fw={500} miw={110} ta="center">
-                  {blind ? (blindLabels.get(zoomPanel.mappingId) ?? '?') : zoomPanel.displayName}
+            {/* The controls wrap on a narrow screen; Close keeps its own slot at the top right. */}
+            <Group justify="space-between" align="flex-start" wrap="nowrap" px="sm" py={6} gap="xs">
+              <Group gap="md" wrap="wrap" style={{ flex: 1, minWidth: 0, rowGap: 4 }}>
+                <Group gap="xs" wrap="nowrap">
+                  <ActionIcon
+                    variant="subtle"
+                    size="sm"
+                    data-disabled={zoomRank <= 0 || undefined}
+                    aria-disabled={zoomRank <= 0 || undefined}
+                    onClick={() => zoomStep('source', -1)}
+                    aria-label={t`Previous source`}
+                  >
+                    <IconChevronLeft size={16} />
+                  </ActionIcon>
+                  <Text size="sm" fw={500} miw={110} ta="center">
+                    {zoomName}
+                  </Text>
+                  <ActionIcon
+                    variant="subtle"
+                    size="sm"
+                    data-disabled={zoomRank < 0 || zoomRank >= zoomRow.length - 1 || undefined}
+                    aria-disabled={zoomRank < 0 || zoomRank >= zoomRow.length - 1 || undefined}
+                    onClick={() => zoomStep('source', 1)}
+                    aria-label={t`Next source`}
+                  >
+                    <IconChevronRight size={16} />
+                  </ActionIcon>
+                </Group>
+                <Group gap={4} wrap="nowrap">
+                  <ActionIcon
+                    variant="subtle"
+                    size="sm"
+                    data-disabled={!zoomHasPage(-1) || undefined}
+                    aria-disabled={!zoomHasPage(-1) || undefined}
+                    onClick={() => zoomStep('page', -1)}
+                    aria-label={t`Previous page`}
+                  >
+                    <IconChevronUp size={16} />
+                  </ActionIcon>
+                  <ActionIcon
+                    variant="subtle"
+                    size="sm"
+                    data-disabled={!zoomHasPage(1) || undefined}
+                    aria-disabled={!zoomHasPage(1) || undefined}
+                    onClick={() => zoomStep('page', 1)}
+                    aria-label={t`Next page`}
+                  >
+                    <IconChevronDown size={16} />
+                  </ActionIcon>
+                </Group>
+                <Text size="xs" c="var(--ink-3)">
+                  <MetaList
+                    inline
+                    items={[
+                      <Trans key="row">
+                        Row {zoomRowNumber} of {zoomTotalPages}
+                      </Trans>,
+                      zoomPage.width ? `${zoomPage.width}×${zoomPage.height}` : null,
+                      formatBytes(zoomPage.bytes),
+                    ]}
+                  />
                 </Text>
-                <ActionIcon
-                  variant="subtle"
-                  size="sm"
-                  disabled={zoomRank < 0 || zoomRank >= zoomRow.length - 1}
-                  onClick={() => zoomStep('source', 1)}
-                  aria-label={t`Next source`}
-                >
-                  <IconChevronRight size={16} />
-                </ActionIcon>
               </Group>
-              <Text size="xs" c="var(--ink-3)">
-                <MetaList
-                  inline
-                  items={[
-                    <Trans key="row">
-                      Row {zoomRowNumber} of {zoomTotalPages}
-                    </Trans>,
-                    zoomPage.width ? `${zoomPage.width}×${zoomPage.height}` : null,
-                    formatBytes(zoomPage.bytes),
-                  ]}
-                />
-              </Text>
               <ActionIcon
                 variant="subtle"
                 size="sm"
+                style={{ flex: 'none' }}
                 onClick={() => setZoom(null)}
                 aria-label={t`Close`}
               >
@@ -875,6 +964,11 @@ export function SourceCompareModal({
               </ActionIcon>
             </Group>
 
+            <VisuallyHidden aria-live="polite" aria-atomic>
+              <Trans>
+                {zoomName}, row {zoomRowNumber} of {zoomTotalPages}
+              </Trans>
+            </VisuallyHidden>
             <Box style={{ maxHeight: '80vh', overflow: 'auto' }}>
               <img
                 src={zoomPage.url}

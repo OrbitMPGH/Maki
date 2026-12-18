@@ -30,7 +30,8 @@ public class QueueController(
     EventBroadcaster events,
     ISchedulerFactory schedulerFactory,
     ILogger<QueueController> logger,
-    DownloadDiskHold? diskHold = null)
+    DownloadDiskHold? diskHold = null,
+    RemovedQueueRows? removedRows = null)
     : ControllerBase
 {
     /// <summary>
@@ -207,7 +208,25 @@ public class QueueController(
             Active: counts.Where(kv => kv.Key is not (QueueStatus.Failed or QueueStatus.AwaitingImport or QueueStatus.Waiting)).Sum(kv => kv.Value),
             AwaitingImport: counts.GetValueOrDefault(QueueStatus.AwaitingImport),
             Failed: counts.GetValueOrDefault(QueueStatus.Failed),
-            Waiting: counts.GetValueOrDefault(QueueStatus.Waiting)));
+            Waiting: counts.GetValueOrDefault(QueueStatus.Waiting),
+            Queued: counts.GetValueOrDefault(QueueStatus.Queued)));
+    }
+
+    /// <summary>
+    /// Every active row of one series that names a chapter, slim and unpaged, so the series page can mark
+    /// each queued chapter however many there are. The paged list stops at 200 rows, and a long series
+    /// queues far more.
+    /// </summary>
+    [HttpGet("series/{seriesId:int}/chapters")]
+    public async Task<IActionResult> SeriesChapters(int seriesId, CancellationToken ct)
+    {
+        var rows = await db.DownloadQueue.AsNoTracking()
+            .Where(q => q.SeriesId == seriesId && q.ChapterId != null &&
+                        q.Status != QueueStatus.Completed && q.Status != QueueStatus.Cancelled)
+            .OrderBy(q => q.Id)
+            .Select(q => new { q.Id, ChapterId = q.ChapterId!.Value, q.Status })
+            .ToListAsync(ct);
+        return Ok(rows.Select(r => new QueueChapterStateDto(r.Id, r.ChapterId, r.Status.ToString())).ToList());
     }
 
     /// <summary>What is paused right now. Torrents already handed to the download client are not part of it.</summary>
@@ -645,7 +664,17 @@ public class QueueController(
         // reading as in-flight makes it refuse to name the files it just imported.
         await db.SaveChangesAsync(CancellationToken.None);
         await Broadcast(item);
-        await importer.ApplyNamingAsync(item.Series!, outcome.ImportedPaths, ct);
+        try
+        {
+            await importer.ApplyNamingAsync(item.Series!, outcome.ImportedPaths, ct);
+        }
+        finally
+        {
+            if (outcome.Imported > 0 || outcome.Linked > 0 || outcome.Deleted > 0)
+            {
+                await events.ChapterImported(item.SeriesId, 0, item.Series!.RootFolderId);
+            }
+        }
         if (outcome.Imported > 0)
         {
             await ChapterFileMeasureJob.TriggerAsync(schedulerFactory, logger);
@@ -667,10 +696,8 @@ public class QueueController(
     public async Task<IActionResult> Remove(
         int id, CancellationToken ct = default, [FromQuery] bool blockRelease = true, [FromServices] ICurrentUser? user = null)
     {
-        var row = await db.DownloadQueue.AsNoTracking()
-            .Where(q => q.Id == id)
-            .Select(q => new { q.SeriesId, q.Protocol, q.ReleaseInfoJson, q.Status })
-            .FirstOrDefaultAsync(ct);
+        // The whole row, so Undo can put a chapter row back as it was (see Restore).
+        var row = await db.DownloadQueue.AsNoTracking().FirstOrDefaultAsync(q => q.Id == id, ct);
         if (row is null)
         {
             return NotFound();
@@ -684,7 +711,7 @@ public class QueueController(
             return this.Conflict(localizer, "error.queue.importInProgress");
         }
 
-        var removal = await QueueItemCancellation.RemoveOrCancelAsync(db, queue, id, ct, spareImporting: torrent);
+        var (removal, removedFrom) = await QueueItemCancellation.RemoveOrCancelReadingAsync(db, queue, id, ct, spareImporting: torrent);
         if (removal == RowCancellation.Importing)
         {
             return this.Conflict(localizer, "error.queue.importInProgress");
@@ -700,8 +727,70 @@ public class QueueController(
             // The item will never report an outcome now, so let go of it, otherwise it holds its
             // series' download batch open and the batch's summary never fires.
             await batches.DiscardAsync(row.SeriesId, id);
+
+            // A torrent row also comes out of the client, which an Undo could not take back.
+            if (!torrent && removedFrom is { } from)
+            {
+                removedRows?.Remember(row, from, deleted: removal == RowCancellation.Removed);
+            }
         }
 
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Undo for removing one chapter row: puts it back with the same source, origin, priority and place
+    /// in the queue, in the status it had when it was waiting (Queued for one that was downloading or
+    /// resolving). Always as a new row: a cancelled download's worker can still hold the old id, with its
+    /// cancelled token, until it winds down, and a worker claiming the same id again would inherit both.
+    /// The cancelled row goes once nothing holds it; one still held stays in history as Cancelled.
+    /// 404 once the row is past restoring (a restart, ten minutes, an Undo already taken) or outside the
+    /// caller's library.
+    /// </summary>
+    [Authorize(Policy = Policies.ManageDownloadQueue)]
+    [HttpPost("{id:int}/restore")]
+    public async Task<IActionResult> Restore(int id, CancellationToken ct)
+    {
+        // Checked through the caller's library scope before the entry is used up, as Remove found the row.
+        if (removedRows is null || !removedRows.TryPeek(id, out var peeked) ||
+            !await db.Series.AnyAsync(s => s.Id == peeked.Row.SeriesId, ct) ||
+            !removedRows.TryTake(id, out var removed))
+        {
+            return NotFound();
+        }
+
+        if (!removed.Deleted &&
+            !await db.DownloadQueue.AnyAsync(q => q.Id == id && q.Status == QueueStatus.Cancelled, ct))
+        {
+            // Settled some other way since (a worker that finished regardless, a cleared history).
+            return NotFound();
+        }
+
+        var item = removed.Row;
+        item.Id = 0;
+        db.DownloadQueue.Add(item);
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException) when (item.ChapterId is { } chapterId)
+        {
+            // Queued again in the meantime, and only one row per chapter may be active; or the chapter has gone.
+            db.ChangeTracker.Clear();
+            return await db.DownloadQueue.AnyAsync(q => q.ActiveChapterId == chapterId, ct)
+                ? this.Conflict(localizer, "error.chapter.alreadyQueued")
+                : NotFound();
+        }
+
+        if (!removed.Deleted && !queue.IsOwned(id))
+        {
+            // Nothing claims a Cancelled row, so one unowned now stays unowned.
+            await db.DownloadQueue.Where(q => q.Id == id && q.Status == QueueStatus.Cancelled)
+                .ExecuteDeleteAsync(CancellationToken.None);
+        }
+
+        await queue.SignalAsync(item.Id, ct);
         return NoContent();
     }
 

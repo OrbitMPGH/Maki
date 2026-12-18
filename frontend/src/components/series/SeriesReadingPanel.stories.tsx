@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
+import { expect, within } from 'storybook/test'
 import { seriesReadingStats } from '../../../.storybook/mocks/series'
 import { SeriesReadingPanel } from './SeriesReadingPanel'
 
@@ -27,7 +27,10 @@ export const Default: Story = {
     await expect(canvas.getByText('11h 44m')).toBeVisible()
     await expect(canvas.getByText('across 37 sittings')).toBeVisible()
     await expect(canvas.getByText('About 5h 44m')).toBeVisible()
-    await expect(canvas.getByRole('img', { name: 'Time per week' })).toBeVisible()
+    const bars = canvas.getByRole('list', { name: 'Time per week' })
+    await expect(bars).toBeVisible()
+    // Each week's total is text in the list, not only in a hover tooltip.
+    await expect(within(bars).getAllByRole('listitem').at(-1)).toHaveTextContent(/^Week of .+: /)
   },
 }
 
@@ -63,7 +66,7 @@ export const MonthlyHistory: Story = {
     },
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('img', { name: 'Time per month' })).toBeVisible()
+    await expect(await canvas.findByRole('list', { name: 'Time per month' })).toBeVisible()
     await expect(canvas.getByText('This month: 40m')).toBeVisible()
   },
 }

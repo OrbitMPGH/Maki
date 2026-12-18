@@ -22,9 +22,9 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Card: Story = {
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Files to keep' })).toHaveValue('7'))
-    await expect(await canvas.findByText('/config/logs')).toBeVisible()
+    await waitFor(() => expect(canvasElement.querySelector('.mono-value')).toHaveTextContent('/config/logs'))
     await userEvent.clear(canvas.getByRole('textbox', { name: 'Files to keep' }))
     await userEvent.type(canvas.getByRole('textbox', { name: 'Files to keep' }), '14')
     await expect(await canvas.findByRole('button', { name: 'Save' })).toBeVisible()

@@ -103,6 +103,7 @@ public class SeriesController(
             return this.Fail(localizer, "error.series.metadataRefreshFailed");
         }
 
+        var (mangaBakaId, key) = (series.MangaBakaId, SeriesIdentity.For(series));
         await metadataRefresh.ApplyAsync(series, metadata, includeCover: true, SeriesMetadataField.None, ct,
             reloadSeries: () => SeriesMetadataLocks.ReloadAsync(db, series, ct));
         if (db.Entry(series).State == EntityState.Detached)
@@ -110,7 +111,13 @@ public class SeriesController(
             return NotFound();
         }
 
-        await db.SaveChangesAsync(ct);
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            await SeriesIdentityService.SettleRefreshAsync(db, series, mangaBakaId, key, ct);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+
         await metadataRefresh.PublishChangesAsync(ct);
         if (series.RootFolder is { } rootFolder)
         {
@@ -2009,6 +2016,8 @@ public class SeriesController(
                 origin ?? (prompted ? RatingSnapshotOrigin.Checkpoint : RatingSnapshotOrigin.Manual), ct);
         }
 
+        await RecommendationFeedbackService.BumpAsync(db, currentUser.UserId, feedback: false, signal: true, ct);
+
         // Push the score (0 clears it on trackers that support that) in the background — tracker
         // auth-checks + network + pacing take several seconds, and the UI shouldn't wait on them.
         // The scrobble log records what synced.
@@ -2070,6 +2079,7 @@ public class SeriesController(
 
         if (state.Rating is null)
         {
+            await RecommendationFeedbackService.BumpAsync(db, currentUser.UserId, feedback: false, signal: true, ct);
             // Only trackers with the "so far" switch on take it; a cleared score clears it there too.
             scrobbler.QueueRatingPush(currentUser.UserId, series, request.Rating ?? 0, soFar: true);
             if (request.Rating is not null && currentUser.Has(MakiPermission.UseTrackers))

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
+import { expect, waitFor } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../../../.storybook/mocks/api'
 import {
@@ -49,17 +49,34 @@ export const NewReader: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('No goals set yet.')).toBeVisible()
+    await expect(await canvas.findByRole('link', { name: 'Set a goal' })).toHaveAttribute(
+      'href',
+      '/settings?tab=reading&s=progress',
+    )
     await expect(await canvas.findByText('No one else on this instance has opted in yet.')).toBeVisible()
     await expect(canvas.queryByText('Badges')).toBeNull()
   },
 }
 
-/** An admin looking at another reader sees no leaderboard: it answers about who opted in, not about them. */
+/** An admin looking at another reader sees no leaderboard: it answers about who opted in, not about
+ * them. Level and Goals then share the row in two columns instead of leaving a third empty. */
 export const ViewingAnotherReader: Story = {
   args: { userId: 2 },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Level 12')).toBeVisible()
     await expect(canvas.queryByText('Leaderboard')).toBeNull()
+    const grid = (await canvas.findByText('Goals')).closest('.mantine-SimpleGrid-root')!
+    await waitFor(() => expect(getComputedStyle(grid).gridTemplateColumns.split(' ')).toHaveLength(2))
+  },
+}
+
+/** Someone else's goals are theirs to set, so their empty Goals panel offers no action. */
+export const AnotherReaderWithoutGoals: Story = {
+  args: { userId: 2 },
+  parameters: { msw: [progressSummaryHandler(progressSummaryNewcomer)] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('No goals set yet.')).toBeVisible()
+    await expect(canvas.queryByRole('link', { name: 'Set a goal' })).toBeNull()
   },
 }
 
@@ -70,8 +87,13 @@ export const SwitchedOff: Story = {
   },
 }
 
+/** The skeleton holds the loaded layout: the insight line, the three panels and the badges panel. */
 export const Loading: Story = {
   parameters: { msw: [http.get(api('/progress/summary'), () => neverResolve())] },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelector('.stats-insight')).not.toBeNull())
+    await waitFor(() => expect(canvasElement.querySelectorAll('.panel')).toHaveLength(4))
+  },
 }
 
 /** A failed request is not reported as "switched off". */

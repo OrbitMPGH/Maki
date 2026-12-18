@@ -15,8 +15,9 @@ export function SelectCards<T extends string>({
   value,
   onChange,
   disabled,
-  // Two-up below `xs`, otherwise a phone-width column squeezes every tile below its min-content width.
-  cols = { base: 2, xs: options.length },
+  // At most two-up below `xs`, otherwise a phone-width column squeezes every tile below its
+  // min-content width. An odd count stacks one per row rather than leaving a lone half-width tile.
+  cols = { base: options.length % 2 === 0 ? 2 : 1, xs: options.length },
   fillLeft = false,
 }: {
   options: SelectCardOption<T>[]
@@ -32,23 +33,19 @@ export function SelectCards<T extends string>({
       {options.map((o, index) => {
         const active = value === o.value
         const selectedIndex = options.findIndex((opt) => opt.value === value)
+        // The options a ceiling also allows: a faint accent fill, so only the chosen card has the edge.
+        const inRange = fillLeft && index < selectedIndex
         return (
           <UnstyledButton
             key={o.value}
+            className="select-card"
             disabled={disabled}
             onClick={() => {
               onChange(o.value)
             }}
             aria-pressed={active}
-            style={{
-              padding: '12px 14px',
-              borderRadius: 'var(--radius-surface)',
-              border: `1px ${(fillLeft && index < selectedIndex) ? 'dashed' : 'solid'} ${active || (fillLeft && index < selectedIndex) ? 'var(--brand)' : 'var(--border-control)'}`,
-              background: active || (fillLeft && index < selectedIndex) ? 'var(--surface-hover)' : 'transparent',
-              boxShadow: active ? '0 0 0 1px var(--brand)' : undefined,
-              opacity: disabled && !active ? 0.6 : 1,
-              cursor: disabled ? 'default' : 'pointer',
-            }}
+            data-active={active || undefined}
+            data-included={inRange || undefined}
           >
             <Text size="sm" fw={active ? 700 : 600}>
               {o.title}

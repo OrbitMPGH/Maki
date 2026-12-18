@@ -28,7 +28,7 @@ const reader = (patch: Partial<typeof readerSettings>) =>
 export const KavitaSyncConnected: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Connected to Kavita.')).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('switch', { name: /^Mark chapters read in Kavita too/ })).toBeChecked())
+    await waitFor(() => expect(canvas.getByRole('switch', { name: /^Send read marks to Kavita/ })).toBeChecked())
     await expect(await canvas.findByText(/912 chapters marked read across 38 series/)).toBeVisible()
   },
 }
@@ -37,7 +37,7 @@ export const KavitaSyncBelongsToAnotherAccount: Story = {
   parameters: { msw: settingsMsw(reader({ kavitaUserId: 7 })) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/belongs to another Maki account/)).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('switch', { name: /^Mark chapters read in Kavita too/ })).toBeDisabled())
+    await waitFor(() => expect(canvas.getByRole('switch', { name: /^Send read marks to Kavita/ })).toBeDisabled())
     await expect(canvas.queryByRole('button', { name: 'Import read status' })).toBeNull()
   },
 }

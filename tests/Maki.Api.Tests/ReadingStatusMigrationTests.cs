@@ -69,10 +69,7 @@ public class ReadingStatusMigrationTests : IDisposable
     [Fact]
     public void Anime_resume_marks_do_not_start_a_series_as_reading()
     {
-        using (var db = new MakiDbContext(_options))
-        {
-            db.Database.GetInfrastructure().GetRequiredService<IMigrator>().Migrate(Previous);
-        }
+        TestMigrations.CloneAt(_connection, Previous);
 
         Exec("PRAGMA foreign_keys = OFF");
         for (var id = 1; id <= 4; id++)
@@ -106,10 +103,7 @@ public class ReadingStatusMigrationTests : IDisposable
             ["StartedAt"] = "2026-01-01 00:00:00", ["UpdatedAt"] = "2026-01-01 00:00:00",
         });
 
-        using (var db = new MakiDbContext(_options))
-        {
-            db.Database.Migrate();
-        }
+        TestMigrations.Migrate(_connection);
 
         using var cmd = _connection.CreateCommand();
         cmd.CommandText = "SELECT \"SeriesId\" FROM \"UserSeriesStates\" WHERE \"Status\" = 1 ORDER BY \"SeriesId\"";

@@ -12,13 +12,14 @@ import {
   IconRoute,
 } from '../../lib/icons'
 import type { RecommendationItem } from '../../api/hooks'
-import { useRemoveManyFromShortlist, useSaveManyToShortlist } from '../../api/shortlist'
+import { useRemoveManyFromShortlist, useSaveManyToShortlist, useShortlistIds } from '../../api/shortlist'
 import { useShortlistToggle } from './shortlistActions'
 import { notifications } from '../../lib/toast'
 import { seenCount, stopSource, stripStops, type Trail, type TrailStop } from './hopTrail'
 import { LENS_GLYPH } from './hopLens'
 import { thumbHashStyle } from '../../lib/thumbhash'
 import { fadeInImage } from '../../lib/useImageReveal'
+import { PanelTitle } from '../ui/PanelTitle'
 
 const PHONE = '(max-width: 47.9375em)'
 
@@ -101,11 +102,13 @@ function TrailButtons({
   const { t } = useLingui()
   const saveMany = useSaveManyToShortlist()
   const removeMany = useRemoveManyFromShortlist()
-  // The reader's own series and anything since added to the library are not shortlist material.
+  const { data: shortlisted } = useShortlistIds()
+  // The reader's own series, anything since added to the library, and what is already on the
+  // shortlist are left out.
   const savable = trail.stops
     .filter((s) => !s.origin && seriesIdFor(s.item) == null)
     .map((s) => ({ id: Number(s.item.providerId), source: stopSource(s) }))
-    .filter(({ id }) => Number.isSafeInteger(id) && id > 0)
+    .filter(({ id }) => Number.isSafeInteger(id) && id > 0 && !shortlisted?.has(id))
   const count = savable.length
 
   const shortlistAll = () => {
@@ -204,9 +207,7 @@ function TrailPanelBody({
   return (
     <div className="trail-panel">
       <div className="trail-panel-head">
-        <Text fw={700} c="var(--ink-hi)" className="trail-panel-heading">
-          {t`This trail`}
-        </Text>
+        <PanelTitle className="trail-panel-heading">{t`This trail`}</PanelTitle>
         <TrailButtons trail={trail} actions={actions} seriesIdFor={seriesIdFor} onDone={onDone} />
       </div>
       <div className="trail-panel-grid">
@@ -299,7 +300,6 @@ function TrailPanel({
       offset={8}
       width={440}
       zIndex={1002}
-      shadow="lg"
       radius="lg"
       withinPortal
       trapFocus

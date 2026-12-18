@@ -13,6 +13,8 @@ import { formatNumber } from '../../format'
 import { siteInfo } from '../../lib/metadataSites'
 import { MetadataSiteIcon } from '../MetadataSiteIcon'
 import { Panel } from '../ui/Panel'
+import { ListError } from '../ui/ListState'
+import { Note } from '../ui/Note'
 import { ScoreInline } from '../ui/ScoreInline'
 import { PanelTitle } from '../ui/PanelTitle'
 import { TagChip } from '../ui/TagChip'
@@ -29,7 +31,7 @@ const TOOLTIP_Z = 1001
  * site answered and nobody has reviewed it. The modal starts the same query as it opens.
  */
 export function DiscoverReviews({ providerId, ids }: { providerId: string; ids: ReviewIds }) {
-  const { data, isLoading, isError } = useCatalogueReviews(providerId)
+  const { data, isLoading, isError, error, refetch } = useCatalogueReviews(providerId)
 
   if (!hasReviewIds(ids)) return null
   // An empty bordered box at the foot of the column reads as something that broke, so only a
@@ -42,7 +44,7 @@ export function DiscoverReviews({ providerId, ids }: { providerId: string; ids: 
         <Trans>Reviews</Trans>
       </PanelTitle>
 
-      <ReviewList data={data} isLoading={isLoading} isError={isError} />
+      <ReviewList data={data} isLoading={isLoading} isError={isError} error={error} onRetry={refetch} />
     </Panel>
   )
 }
@@ -52,11 +54,16 @@ export function ReviewList({
   data,
   isLoading,
   isError = false,
+  error,
+  onRetry,
 }: {
   data: SeriesReviews | undefined
   isLoading: boolean
   isError?: boolean
+  error?: unknown
+  onRetry?: () => unknown
 }) {
+  const { t } = useLingui()
   return (
     <>
       {isLoading && (
@@ -68,10 +75,10 @@ export function ReviewList({
         </Stack>
       )}
 
-      {isError && (
-        <Text size="sm" c="var(--ink-4)" mt="sm">
-          <Trans>Reviews couldn't be loaded right now.</Trans>
-        </Text>
+      {isError && !data && (
+        <div style={{ marginTop: 'var(--mantine-spacing-sm)' }}>
+          <ListError title={t`Couldn't load reviews`} error={error} onRetry={onRetry} />
+        </div>
       )}
 
       {data && data.reviews.length > 0 && (
@@ -144,7 +151,8 @@ function ReviewByline({ review }: { review: MangaReview }) {
   })
 
   return (
-    <Group justify="space-between" wrap="nowrap" mb={6} gap="xs">
+    // Top-aligned, so when the byline wraps the link stays on its first line instead of between two.
+    <Group justify="space-between" align="flex-start" wrap="nowrap" mb={6} gap="xs">
       <Group gap="xs" wrap="wrap" style={{ minWidth: 0 }}>
         <SourceMark site={review.source} />
         {review.score != null && (
@@ -175,7 +183,7 @@ function ReviewByline({ review }: { review: MangaReview }) {
           size="xs"
           c="var(--ink-3)"
           underline="hover"
-          style={{ whiteSpace: 'nowrap' }}
+          style={{ whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', minHeight: 22 }}
         >
           <Group gap={3} wrap="nowrap">
             <Trans>Full review</Trans> <IconExternalLink size={12} />
@@ -204,8 +212,8 @@ function UnavailableNote({ site }: { site: string }) {
   const { label } = siteInfo(site)
 
   return (
-    <Text size="sm" c="var(--ink-4)" mt="sm">
+    <Note tone="warn" mt>
       <Trans>{label} didn't respond, so its reviews are missing for now.</Trans>
-    </Text>
+    </Note>
   )
 }

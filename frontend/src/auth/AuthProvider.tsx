@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { getInitialize, isOfflineUnavailable, setUnauthorizedHandler } from '../api/client'
+import { getInitialize, initializeNow, isOfflineUnavailable, isServerUnreachable, setUnauthorizedHandler } from '../api/client'
 import { dropAccountData, ME_QUERY_KEY, setSetupDoneHandler, useMe, type Me, type Permission } from '../api/auth'
 import { clearQueueUser } from '../pwa/progressQueue'
 
@@ -15,34 +15,49 @@ interface AuthState {
   singleUser: boolean
   /** Signed-in state unknown: the server is unreachable and this device holds no copy of it. */
   offline: boolean
-  /** Asks the server who is signed in again, for the offline screen. */
-  retry: () => void
+  /** Asks the server who is signed in again, for the offline screen. Settles once it has answered. */
+  retry: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthState | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient()
-  // If preloaded bootstrap already populated ME_QUERY_KEY, setup is known to be complete.
+  // If preloaded bootstrap already populated ME_QUERY_KEY or /initialize.json already resolved,
+  // setup status is known synchronously without waiting a render cycle.
   const [setupNeeded, setSetupNeeded] = useState<boolean | null>(() =>
-    qc.getQueryData<Me | null>(ME_QUERY_KEY) ? false : null,
+    qc.getQueryData<Me | null>(ME_QUERY_KEY) ? false : (initializeNow()?.setupNeeded ?? null),
   )
 
+  // An unreachable bootstrap is treated as "setup done" so the identity check runs, and marked so the
+  // gate shows the offline screen, whose retry asks for the bootstrap again.
+  const [bootFailed, setBootFailed] = useState(false)
+  const askInitialize = useCallback(
+    (live: () => boolean = () => true) =>
+      getInitialize().then(
+        (init) => {
+          if (!live()) return init.setupNeeded
+          setBootFailed(false)
+          setSetupNeeded(init.setupNeeded)
+          return init.setupNeeded
+        },
+        () => {
+          if (live()) {
+            setBootFailed(true)
+            setSetupNeeded((known) => known ?? false)
+          }
+          return null
+        },
+      ),
+    [],
+  )
   useEffect(() => {
     let cancelled = false
-    void getInitialize()
-      .then((init) => {
-        if (!cancelled) setSetupNeeded(init.setupNeeded)
-      })
-      // If the bootstrap endpoint is unreachable there is nothing useful to show; treating it as
-      // "setup done" lets the normal signed-out path render its own error.
-      .catch(() => {
-        if (!cancelled) setSetupNeeded(false)
-      })
+    void askInitialize(() => !cancelled)
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [askInitialize])
 
   // Don't ask who the user is until we know an account even exists; during first-run setup /auth/me
   // is guaranteed to 401 and would only produce a spurious redirect.
@@ -50,7 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // leaves whatever identity is cached, and with none cached the gate shows the offline screen
   // rather than a login form that could only fail.
   const { data: me, isLoading, isFetched, error, refetch } = useMe(setupNeeded === false)
-  const offline = !me && isOfflineUnavailable(error)
+  const offline = !me && (isOfflineUnavailable(error) || bootFailed || isServerUnreachable(error))
   const isAdmin = me?.permissionNames.includes('Admin') ?? false
   const prevHealthScope = useRef<{ id: number | undefined; isAdmin: boolean } | null>(null)
   useEffect(() => {
@@ -90,9 +105,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       can: (permission) => me?.permissionNames.includes(permission) ?? false,
       singleUser: me?.singleUser ?? false,
       offline,
-      retry: () => void refetch(),
+      retry: async () => {
+        if (bootFailed && (await askInitialize()) !== false) return
+        await refetch()
+      },
     }),
-    [me, isLoading, isFetched, setupNeeded, offline, refetch],
+    [me, isLoading, isFetched, setupNeeded, offline, refetch, bootFailed, askInitialize],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

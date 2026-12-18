@@ -101,6 +101,9 @@ var smoothing = 10.0;        // the k above
 var topPerItem = 60;         // neighbours kept per series, so the artifact stays shippable
 var foldOut = -1;            // --fold-out k/n: leave reader fold k out, so library mode can grade co-read
 var foldCount = 0;
+var reserveSpec = "none";
+(string Salt, int Bps)? reserveParsed = null;
+string? bundleVersion = null;
 
 for (var i = 0; i < args.Length; i++)
 {
@@ -163,6 +166,17 @@ for (var i = 0; i < args.Length; i++)
             }
 
             break;
+        case "--exclude-reserve":
+            if (!UserReserve.TryParse(args[++i], out reserveParsed, out reserveSpec))
+            {
+                Console.WriteLine($"error: --exclude-reserve wants '<salt>:<bps>', 'default', or 'none', not '{args[i]}'.");
+                return 2;
+            }
+
+            break;
+        case "--bundle-version":
+            bundleVersion = args[++i];
+            break;
         default:
             Console.WriteLine($"error: unknown argument '{args[i]}'");
             return 2;
@@ -190,6 +204,30 @@ Console.WriteLine($"artifacts: {artifactsDir}");
 Console.WriteLine($"work     : {workPath}");
 Console.WriteLine($"mode     : {mode}");
 Console.WriteLine();
+
+if (File.Exists(workPath) && new FileInfo(workPath).Length > 0)
+{
+    using var checkConn = new SqliteConnection($"Data Source={workPath};Mode=ReadOnly;Pooling=False");
+    checkConn.Open();
+    using var tblCmd = checkConn.CreateCommand();
+    tblCmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND LOWER(name) = 'meta'";
+    if (tblCmd.ExecuteScalar() is not null)
+    {
+        using var metaCmd = checkConn.CreateCommand();
+        metaCmd.CommandText = "SELECT key, value FROM meta WHERE key IN ('trainingFold', 'purpose')";
+        using var reader = metaCmd.ExecuteReader();
+        while (reader.Read())
+        {
+            var k = reader.GetString(0);
+            var v = reader.GetString(1);
+            if ((k == "trainingFold" && v == "eval-only") || (k == "purpose" && v == "wave0b-temporal-eval"))
+            {
+                Console.Error.WriteLine($"error: refusing to open eval-only temporal database {workPath} in fetch-coread-graph.cs");
+                return 2;
+            }
+        }
+    }
+}
 
 using var work = Work.Open(workPath);
 
@@ -702,6 +740,16 @@ int Build()
         Console.WriteLine($"fold     : holding reader fold {foldOut} of {foldCount} out");
     }
 
+    if (reserveParsed is { } res)
+    {
+        foreach (var user in byUser.Keys.Where(u => UserReserve.IsReserved(u, res.Salt, res.Bps)).ToList())
+        {
+            byUser.Remove(user);
+        }
+
+        Console.WriteLine($"reserve  : excluding outer reserve '{reserveSpec}'");
+    }
+
     Console.WriteLine($"lists    : {byUser.Count} users with at least one resolvable completed series");
     if (byUser.Count == 0)
     {
@@ -880,7 +928,7 @@ int Build()
     var trainedOn = foldCount == 0
         ? "all"
         : string.Join(',', Enumerable.Range(0, foldCount).Where(f => f != foldOut));
-    work.WriteMatrix(survivors.Select(i => rows[i]), users, trainedOn);
+    work.WriteMatrix(survivors.Select(i => rows[i]), users, trainedOn, reserveSpec);
     Console.WriteLine($"done in {clock.Elapsed.TotalSeconds:F0}s. Next: export");
     return 0;
 
@@ -941,15 +989,25 @@ int Export()
         meta.CommandText = """
             INSERT INTO meta (key, value) VALUES
                 ('schemaVersion', '1'),
+                ('formatVersion', '1'),
                 ('generatedAt', $at),
                 ('pairCount', (SELECT COUNT(*) FROM pair)),
                 ('seriesCount', (SELECT COUNT(*) FROM (SELECT a_id AS id FROM pair UNION SELECT b_id FROM pair))),
                 ('userCount', (SELECT value FROM w.meta WHERE key = 'buildUsers')),
                 ('trainingFold', COALESCE((SELECT value FROM w.meta WHERE key = 'buildFold'), 'all')),
+                ('reserveSpec', COALESCE((SELECT value FROM w.meta WHERE key = 'buildReserve'), 'none')),
                 ('source', 'anilist-lists')
             """;
         meta.Parameters.AddWithValue("$at", DateTime.UtcNow.ToString("O"));
         meta.ExecuteNonQuery();
+    }
+
+    if (!string.IsNullOrWhiteSpace(bundleVersion))
+    {
+        using var bcmd = conn.CreateCommand();
+        bcmd.CommandText = "INSERT INTO meta (key, value) VALUES ('bundleVersion', $b)";
+        bcmd.Parameters.AddWithValue("$b", bundleVersion);
+        bcmd.ExecuteNonQuery();
     }
 
     Exec(conn, "DETACH DATABASE w;");
@@ -1481,7 +1539,7 @@ internal sealed class Work : IDisposable
         return byUser;
     }
 
-    public void WriteMatrix(IEnumerable<(long A, long B, int Support, double Strength)> rows, int users, string trainedOn)
+    public void WriteMatrix(IEnumerable<(long A, long B, int Support, double Strength)> rows, int users, string trainedOn, string reserveSpec = "none")
     {
         using var tx = _conn.BeginTransaction();
         Run(_conn, tx, "DELETE FROM cooccurrence;");
@@ -1510,11 +1568,12 @@ internal sealed class Work : IDisposable
         {
             meta.Transaction = tx;
             meta.CommandText = """
-                INSERT INTO meta (key, value) VALUES ('buildUsers', $u), ('buildFold', $f)
+                INSERT INTO meta (key, value) VALUES ('buildUsers', $u), ('buildFold', $f), ('buildReserve', $r)
                 ON CONFLICT (key) DO UPDATE SET value = excluded.value
                 """;
             meta.Parameters.AddWithValue("$u", users.ToString(CultureInfo.InvariantCulture));
             meta.Parameters.AddWithValue("$f", trainedOn);
+            meta.Parameters.AddWithValue("$r", reserveSpec);
             meta.ExecuteNonQuery();
         }
 
@@ -1675,5 +1734,63 @@ internal static class UserFold
         }
 
         return (int)(hash % (uint)folds);
+    }
+}
+
+internal static class UserReserve
+{
+    public const string DefaultSpec = "maki-reserve-v2:1500";
+
+    public static bool TryParse(string? raw, out (string Salt, int Bps)? parsed, out string normalized)
+    {
+        parsed = null;
+        normalized = "none";
+        var s = (raw ?? string.Empty).Trim();
+        if (s.Length == 0 || s.Equals("none", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (s.Equals("default", StringComparison.OrdinalIgnoreCase))
+        {
+            s = DefaultSpec;
+        }
+
+        var colon = s.IndexOf(':');
+        if (colon <= 0 || colon == s.Length - 1)
+        {
+            return false;
+        }
+
+        var salt = s[..colon];
+        foreach (var ch in salt)
+        {
+            if (!(char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or '-'))
+            {
+                return false;
+            }
+        }
+
+        if (!int.TryParse(s[(colon + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var bps)
+            || bps < 1 || bps > 9999)
+        {
+            return false;
+        }
+
+        parsed = (salt, bps);
+        normalized = $"{salt}:{bps.ToString(CultureInfo.InvariantCulture)}";
+        return true;
+    }
+
+    public static bool IsReserved(long userId, string salt, int bps)
+    {
+        var payload = System.Text.Encoding.UTF8.GetBytes($"{salt}:{userId.ToString(CultureInfo.InvariantCulture)}");
+        var hash = 2166136261u;
+        foreach (var b in payload)
+        {
+            hash = (hash ^ b) * 16777619u;
+        }
+
+        return (hash % 10000u) < (uint)bps;
     }
 }

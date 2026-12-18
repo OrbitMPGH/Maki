@@ -278,6 +278,35 @@ public sealed class KoreaderSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task An_early_pass_indexes_only_files_after_the_last_one_a_pass_reached()
+    {
+        var (earlier, _) = SeedFile(SeedSeries("Earlier"), "Earlier.cbz", ["001.jpg", "002.jpg"], 1m);
+        await IndexAsync();
+        await using (var db = _db.NewContext())
+        {
+            // Rewritten by hand since: an early run leaves that to the timer's pass.
+            await db.KoreaderDocuments.IgnoreQueryFilters().ExecuteDeleteAsync();
+        }
+
+        var (later, _) = SeedFile(SeedSeries("Later"), "Later.cbz", ["001.jpg", "002.jpg", "003.jpg"], 1m);
+        await using (var db = _db.NewContext())
+        {
+            var indexer = new KoreaderDocumentIndexer(db, NullLogger<KoreaderDocumentIndexer>.Instance);
+            Assert.True(await indexer.RunAsync(CancellationToken.None, onlyNew: true) > 0);
+            var digests = await db.KoreaderDocuments.IgnoreQueryFilters().Select(d => d.Digest).ToListAsync();
+            Assert.Contains(KoreaderDigest.PartialMd5(later), digests);
+            Assert.DoesNotContain(KoreaderDigest.PartialMd5(earlier), digests);
+        }
+
+        Assert.True(await IndexAsync() > 0);
+        await using (var db = _db.NewContext())
+        {
+            Assert.Contains(KoreaderDigest.PartialMd5(earlier),
+                await db.KoreaderDocuments.IgnoreQueryFilters().Select(d => d.Digest).ToListAsync());
+        }
+    }
+
+    [Fact]
     public async Task A_push_inside_a_volume_completes_earlier_chapters_and_positions_the_current_one()
     {
         var (path, chapters) = SeedVolume();

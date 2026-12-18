@@ -18,6 +18,12 @@ public record ReaderCohortManifest
 {
     [JsonPropertyName("schemaVersion")] public int SchemaVersion { get; init; }
 
+    [JsonPropertyName("formatVersion")] public int? FormatVersion { get; init; }
+
+    [JsonPropertyName("bundleVersion")] public string? BundleVersion { get; init; }
+
+    [JsonPropertyName("reserveSpec")] public string? ReserveSpec { get; init; }
+
     [JsonPropertyName("cohortCount")] public int CohortCount { get; init; }
 
     [JsonPropertyName("cohortItemCount")] public long CohortItemCount { get; init; }
@@ -84,6 +90,8 @@ public class ReaderCohortInstaller(
     /// </summary>
     public const int SupportedSchemaVersion = 1;
 
+    public const int SupportedFormatVersion = 1;
+
     /// <summary>A moving tag, so the manifest URL stays the same across republishes.</summary>
     public const string ReleaseTag = "reader-cohorts-latest";
 
@@ -140,11 +148,12 @@ public class ReaderCohortInstaller(
             return new ReaderCohortResult(false, "install.readerCohorts.manifestMalformed");
         }
 
-        if (manifest.SchemaVersion > SupportedSchemaVersion)
+        if (manifest.SchemaVersion > SupportedSchemaVersion
+            || ArtifactChecks.IsManifestFormatNewer(manifest.FormatVersion, SupportedFormatVersion))
         {
             logger.LogInformation(
-                "Ignoring the published reader cohorts: schema {Theirs}, this build reads {Ours}",
-                manifest.SchemaVersion, SupportedSchemaVersion);
+                "Ignoring the published reader cohorts: schema {Theirs}/format {FormatTheirs}, this build reads {Ours}/{FormatOurs}",
+                manifest.SchemaVersion, manifest.FormatVersion ?? 1, SupportedSchemaVersion, SupportedFormatVersion);
             return new ReaderCohortResult(false, "install.readerCohorts.schemaNewer");
         }
 
@@ -155,11 +164,11 @@ public class ReaderCohortInstaller(
 
         // Checked here so an evaluation build is not even downloaded, and again from the file in
         // ValidateStaged because a manifest can say anything.
-        if (IsFoldLimited(manifest.TrainingFold))
+        if (IsFoldLimited(manifest.TrainingFold) || ArtifactChecks.IsManifestReserveLimited(manifest.ReserveSpec))
         {
             logger.LogInformation(
-                "Ignoring the published reader cohorts: trainingFold '{Fold}' is a fold-limited build",
-                manifest.TrainingFold);
+                "Ignoring the published reader cohorts: trainingFold '{Fold}' (reserve '{Reserve}') is an evaluation build",
+                manifest.TrainingFold, manifest.ReserveSpec ?? "none");
             return new ReaderCohortResult(false, "install.readerCohorts.evaluationBuild");
         }
 
@@ -279,6 +288,8 @@ public class ReaderCohortInstaller(
         // this. Refusing it here does not undo a publish, but it stops every install that would
         // otherwise have downloaded and kept a copy.
         ArtifactChecks.RefusePerUserTables(conn, "fetcher's");
+        ArtifactChecks.RequireCompatibleFormat(conn, SupportedFormatVersion, "reader cohorts");
+        ArtifactChecks.RefuseReservedBuild(conn, "reader cohorts");
 
         foreach (var table in new[] { "cohort", "cohort_item", "item_global" })
         {

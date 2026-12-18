@@ -17,6 +17,9 @@ type OpenedBy = 'mouse' | 'touch' | 'focus'
 /** How long a tip opened by the mouse waits once the pointer leaves, so it can cross onto the bubble. */
 const LEAVE_GRACE_MS = 150
 
+/** Matches the TipLayer bubble, so both kinds of tip wrap at the same width. */
+const TIP_MAX_WIDTH = 260
+
 /** Closes whichever HoverTooltip is open, so a new one never joins it on screen. */
 let closeOpenTooltip: (() => void) | null = null
 
@@ -33,7 +36,8 @@ function tapShowsTip(node: HTMLElement) {
  * of rows long, where they were a fifth of the render. It opens on mouse hover, on keyboard focus
  * (`:focus-visible`, so a click does not), and on a tap when the target is a badge or a disabled
  * control. Escape closes it, and the pointer can rest on the bubble (WCAG 1.4.13) while a click on it still
- * reaches what is underneath.
+ * reaches what is underneath. Like the TipLayer it has an arrow and wraps at 260px unless the call
+ * site says otherwise.
  *
  * The text is also in a hidden element the target is described by from the first render, so a
  * screen reader hears it without the tip having to open. The Tooltip anchors to the target
@@ -144,6 +148,9 @@ export function HoverTooltip({ children, disabled, label, accessibleLabel, ...pr
       )}
       {mounted && !disabled && (
         <Tooltip
+          withArrow
+          multiline
+          {...(props.w == null && props.maw == null ? { maw: TIP_MAX_WIDTH } : null)}
           {...props}
           label={typeof label === 'function' ? label() : label}
           data-hover-tip={tipId}

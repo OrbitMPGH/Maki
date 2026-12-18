@@ -50,6 +50,41 @@ public class BehavioralTasteService(TasteTuning tuning)
             return new Dictionary<long, SeriesReadSignal>();
         }
 
+        var visible = visibleIds as IReadOnlySet<long> ?? visibleIds.ToHashSet();
+        // Resolve visible local series through the scoped query so an inaccessible root-folder copy
+        // sharing a MangaBakaId can never contribute reading evidence to a visible duplicate.
+        var visibleSeries = await db.Series
+            .Where(s => s.MangaBakaId != null && s.Incognito != IncognitoMode.Full)
+            .Select(s => new { s.Id, MangaBakaId = (long)s.MangaBakaId!.Value })
+            .ToListAsync(ct);
+
+        var scoped = visibleSeries.Where(s => visible.Contains(s.MangaBakaId)).ToList();
+        if (scoped.Count == 0)
+        {
+            return new Dictionary<long, SeriesReadSignal>();
+        }
+
+        var bySeries = await ReadSignalsBySeriesAsync(db, userId, [.. scoped.Select(s => s.Id)], ct);
+        return CollapseByMangaBakaId(scoped.Select(s => (s.Id, s.MangaBakaId)), bySeries);
+    }
+
+    /// <summary>
+    /// Raw read signals keyed by local <c>Series.Id</c> for the caller's already-visible local
+    /// series rows. Preserving local identity lets callers evaluate per-copy visibility, Dropped
+    /// status, and multi-user interaction before aggregating surviving evidence by MangaBaka id.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<int, SeriesReadSignal>> ReadSignalsBySeriesAsync(
+        MakiDbContext db, int userId, IReadOnlyCollection<int> visibleSeriesIds, CancellationToken ct = default)
+    {
+        if (userId <= 0 || visibleSeriesIds.Count == 0)
+        {
+            return new Dictionary<int, SeriesReadSignal>();
+        }
+
+        var visible = visibleSeriesIds as IReadOnlySet<int> ?? visibleSeriesIds.ToHashSet();
+
+        // Bulk-marked chapters count toward read depth, never toward recency: marking an old back
+        // catalogue read today must not make it look freshly read.
         var read = await ReadCounts.ReadFor(db, userId)
             .GroupBy(p => p.SeriesId)
             .Select(g => new
@@ -57,16 +92,27 @@ public class BehavioralTasteService(TasteTuning tuning)
                 SeriesId = g.Key,
                 Completed = g.Count(),
                 Seconds = g.Sum(p => (long)p.ReadSeconds),
-                LastReadAt = g.Max(p => p.UpdatedAt),
+                LastReadAt = g.Max(p => p.BulkMarked ? (DateTime?)null : p.UpdatedAt),
             })
             .ToListAsync(ct);
 
-        if (read.Count == 0)
+        var completedSeries = (await db.UserSeriesStates.IgnoreQueryFilters()
+            .Where(u => u.UserId == userId && u.Status == ReadingStatus.Completed)
+            .Select(u => u.SeriesId)
+            .ToListAsync(ct)).ToHashSet();
+
+        if (read.Count == 0 && completedSeries.Count == 0)
         {
-            return new Dictionary<long, SeriesReadSignal>();
+            return new Dictionary<int, SeriesReadSignal>();
         }
 
-        var candidates = read.Select(r => r.SeriesId).ToList();
+        var readBySeries = read.Where(r => visible.Contains(r.SeriesId)).ToDictionary(r => r.SeriesId);
+        completedSeries.IntersectWith(visible);
+        var candidates = readBySeries.Keys.Union(completedSeries).ToList();
+        if (candidates.Count == 0)
+        {
+            return new Dictionary<int, SeriesReadSignal>();
+        }
 
         var downloaded = await db.Chapters.IgnoreQueryFilters()
             .Where(c => candidates.Contains(c.SeriesId) && (c.ChapterFileId != null || c.FileRemovedAt != null))
@@ -74,38 +120,65 @@ public class BehavioralTasteService(TasteTuning tuning)
             .Select(g => new { SeriesId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.SeriesId, x => x.Count, ct);
 
-        // Fully-incognito series are dropped here rather than anywhere upstream: their ChapterProgress
-        // rows exist (only the StatsEvents are suppressed), so this is the second aggregate that has
-        // to write the gate out by hand — UserMetricsService.FullyReadAsync is the other one.
-        // ScrobbleOnly is deliberately kept: it already counts in Rewind and read history.
-        var mangaBakaIds = await db.Series.IgnoreQueryFilters()
+        // Fully-incognito series are dropped here as a defence in depth even when the caller already
+        // filtered db.Series. ScrobbleOnly is deliberately kept: it already counts in Rewind and read history.
+        var seriesMeta = await db.Series.IgnoreQueryFilters()
             .Where(s => candidates.Contains(s.Id)
                         && s.MangaBakaId != null
                         && s.Incognito != IncognitoMode.Full)
-            .Select(s => new { s.Id, MangaBakaId = (long)s.MangaBakaId!.Value })
-            .ToDictionaryAsync(x => x.Id, x => x.MangaBakaId, ct);
+            .Select(s => new { s.Id, s.TotalChapters })
+            .ToDictionaryAsync(x => x.Id, ct);
 
-        var visible = visibleIds as IReadOnlySet<long> ?? visibleIds.ToHashSet();
-        var signals = new Dictionary<long, SeriesReadSignal>();
+        var signals = new Dictionary<int, SeriesReadSignal>();
 
-        foreach (var row in read)
+        foreach (var seriesId in candidates)
         {
-            if (!mangaBakaIds.TryGetValue(row.SeriesId, out var id) || !visible.Contains(id))
+            if (!seriesMeta.TryGetValue(seriesId, out var meta))
             {
                 continue;
             }
 
-            var signal = new SeriesReadSignal(
-                row.Completed, downloaded.GetValueOrDefault(row.SeriesId), row.Seconds, row.LastReadAt);
+            var hasRead = readBySeries.TryGetValue(seriesId, out var row);
+            var completedCount = hasRead ? row!.Completed : 0;
+            var seconds = hasRead ? row!.Seconds : 0L;
+            var lastReadAt = hasRead ? row!.LastReadAt : null;
+            var dl = downloaded.GetValueOrDefault(seriesId);
+            var statusCompleted = completedSeries.Contains(seriesId);
 
-            // MangaBakaId carries no unique index, so two local series can map to one catalogue entry
-            // (a split release, a re-add that kept both rows). Keep the strongest evidence rather than
-            // whichever row the scan happened to reach last, so the result does not depend on row order.
-            // Ordered on the same channels the weight function reads first, so this picks the same row
-            // the old Math.Max over the computed weights did.
-            if (!signals.TryGetValue(id, out var existing) || Stronger(signal, existing))
+            // Keep actual chapter counts separate from StatusCompleted so explanations and
+            // provisional-rating confidence never fabricate reading history; depth imputation stays
+            // inside TasteWeights.Weight.
+            signals[seriesId] = new SeriesReadSignal(
+                completedCount,
+                dl,
+                seconds,
+                lastReadAt,
+                statusCompleted,
+                statusCompleted ? meta.TotalChapters : null);
+        }
+
+        return signals;
+    }
+
+    /// <summary>
+    /// Collapses per-copy signals to one signal per MangaBaka id across <paramref name="rows"/>,
+    /// keeping the strongest evidence regardless of row order.
+    /// </summary>
+    public static Dictionary<long, SeriesReadSignal> CollapseByMangaBakaId(
+        IEnumerable<(int SeriesId, long MangaBakaId)> rows,
+        IReadOnlyDictionary<int, SeriesReadSignal> bySeries)
+    {
+        var signals = new Dictionary<long, SeriesReadSignal>();
+        foreach (var (seriesId, mangaBakaId) in rows)
+        {
+            if (!bySeries.TryGetValue(seriesId, out var signal))
             {
-                signals[id] = signal;
+                continue;
+            }
+
+            if (!signals.TryGetValue(mangaBakaId, out var existing) || Stronger(signal, existing))
+            {
+                signals[mangaBakaId] = signal;
             }
         }
 
@@ -173,9 +246,21 @@ public class BehavioralTasteService(TasteTuning tuning)
     /// </summary>
     private static bool Stronger(SeriesReadSignal candidate, SeriesReadSignal existing)
     {
+        var candidateDepth = TasteWeights.EffectiveDepth(candidate);
+        var existingDepth = TasteWeights.EffectiveDepth(existing);
+        if (candidateDepth != existingDepth)
+        {
+            return candidateDepth > existingDepth;
+        }
+
         if (candidate.Completed != existing.Completed)
         {
             return candidate.Completed > existing.Completed;
+        }
+
+        if (candidate.StatusCompleted != existing.StatusCompleted)
+        {
+            return candidate.StatusCompleted;
         }
 
         if (candidate.Seconds != existing.Seconds)
@@ -183,6 +268,6 @@ public class BehavioralTasteService(TasteTuning tuning)
             return candidate.Seconds > existing.Seconds;
         }
 
-        return candidate.LastReadAt > existing.LastReadAt;
+        return Nullable.Compare(candidate.LastReadAt, existing.LastReadAt) > 0;
     }
 }

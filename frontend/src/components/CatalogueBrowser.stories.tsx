@@ -54,7 +54,7 @@ export const SpellingCorrected: Story = {
   parameters: { msw: searchWith({ mode: 'title', items: [catalogueItem(0)], correctedQuery: 'The Salt Cartographer' }) },
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(await canvas.findByRole('textbox'), 'salt cartogrpher')
-    await expect(await canvas.findByText(/showing results for/, {}, { timeout: 4000 })).toBeVisible()
+    await expect(await canvas.findByText(/Showing results for/, {}, { timeout: 4000 })).toBeVisible()
   },
 }
 
@@ -79,7 +79,7 @@ export const SmartSearchWarming: Story = {
   parameters: { msw: searchWith({ mode: 'title', items: [catalogueItem(0)], fallback: 'warming' }) },
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(await canvas.findByRole('textbox'), 'salt')
-    await expect(await canvas.findByText(/loading search by meaning/, {}, { timeout: 4000 })).toBeVisible()
+    await expect(await canvas.findByText(/Loading search by meaning/, {}, { timeout: 4000 })).toBeVisible()
   },
 }
 
@@ -87,7 +87,7 @@ export const SmartSearchPreparing: Story = {
   parameters: { msw: searchWith({ mode: 'title', items: [catalogueItem(0)], fallback: 'preparing' }) },
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(await canvas.findByRole('textbox'), 'salt')
-    await expect(await canvas.findByText(/search by meaning is being set up/, {}, { timeout: 4000 })).toBeVisible()
+    await expect(await canvas.findByText(/Search by meaning is being set up/, {}, { timeout: 4000 })).toBeVisible()
   },
 }
 

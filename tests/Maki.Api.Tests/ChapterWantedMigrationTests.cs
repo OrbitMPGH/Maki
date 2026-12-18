@@ -23,6 +23,7 @@ public class ChapterWantedMigrationTests : IDisposable
 {
     /// <summary>The migration immediately before the rename.</summary>
     private const string PreRename = "20260902182132_AddChapterFileReleaseName";
+    private const string Rename = "20260903013512_RenameChapterMonitoredToWanted";
 
     private readonly SqliteConnection _connection;
     private readonly DbContextOptions<MakiDbContext> _options;
@@ -36,17 +37,11 @@ public class ChapterWantedMigrationTests : IDisposable
 
     public void Dispose() => _connection.Dispose();
 
-    private void MigrateTo(string target)
-    {
-        using var db = new MakiDbContext(_options);
-        db.Database.GetInfrastructure().GetRequiredService<IMigrator>().Migrate(target);
-    }
+    private void MigrateTo(string target) => TestMigrations.CloneAt(_connection, target);
 
-    private void MigrateToHead()
-    {
-        using var db = new MakiDbContext(_options);
-        db.Database.Migrate();
-    }
+    private void MigrateToRename() => TestMigrations.Migrate(_connection, Rename);
+
+    private void MigrateToHead() => TestMigrations.Migrate(_connection);
 
     private void Exec(string sql)
     {
@@ -115,7 +110,7 @@ public class ChapterWantedMigrationTests : IDisposable
         MigrateTo(PreRename);
         SeedPreRename(unmonitorSpecials: true);
 
-        MigrateToHead();
+        MigrateToRename();
 
         Assert.True(WantedOf(2));
         Assert.False(WantedOf(3)); // 2.5 is a special
@@ -128,7 +123,7 @@ public class ChapterWantedMigrationTests : IDisposable
         MigrateTo(PreRename);
         SeedPreRename(unmonitorSpecials: false);
 
-        MigrateToHead();
+        MigrateToRename();
 
         Assert.True(WantedOf(5));
         Assert.False(WantedOf(6));
@@ -149,7 +144,7 @@ public class ChapterWantedMigrationTests : IDisposable
             VALUES (1, 1, 2.5, 'en', 0, 0);
             """);
 
-        MigrateToHead();
+        MigrateToRename();
 
         Assert.True(WantedOf(1));
     }

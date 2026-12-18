@@ -40,9 +40,16 @@ public sealed class CreditStore(IServiceScopeFactory scopes, IPageTextReader tex
     /// versions. An answer the colour rule gave alone stops counting once the OCR models can be read.
     /// </summary>
     public bool Current(ChapterCredits row, string? edgeKey) =>
-        edgeKey is not null && row.EdgeKey == edgeKey && !row.Failed &&
+        edgeKey is not null && row.EdgeKey == edgeKey && CurrentVersions(row, text.Available);
+
+    /// <summary>
+    /// <see cref="Current"/> without the edge key: the row did not fail and was found under the current
+    /// versions. Last pages pairs it with the file id, size and page count, so it never opens an archive.
+    /// </summary>
+    public static bool CurrentVersions(ChapterCredits row, bool ocrAvailable) =>
+        !row.Failed &&
         row.DetectorVersion == CreditDetector.Version && row.TextVersion == CreditText.Version &&
-        row.OcrVersion == PageTextReader.Version && (row.Judge == CreditJudge.Ocr || !text.Available);
+        row.OcrVersion == PageTextReader.Version && (row.Judge == CreditJudge.Ocr || !ocrAvailable);
 
     /// <summary>Whether answers the colour rule gave alone are due again: the OCR models can be read.</summary>
     public bool OcrAvailable => text.Available;

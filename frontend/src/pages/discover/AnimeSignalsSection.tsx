@@ -1,9 +1,9 @@
 import { errorText } from '../../api/errorText'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { randomUUID } from '../../lib/uuid'
 import {
-  Button, Group, SegmentedControl, Stack, Switch, Text, Tooltip,
+  Button, Group, SegmentedControl, Stack, Switch, Text, Tooltip, VisuallyHidden,
 } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -18,6 +18,8 @@ import { GENRE_LABELS } from '../../components/CatalogueFilters'
 import { useLabel } from '../../i18n-context'
 import { SeriesThumb } from '../stats/SeriesLink'
 import { Callout } from '../../components/ui/Callout'
+import { EmptyState } from '../../components/ui/EmptyState'
+import { ListError, listState } from '../../components/ui/ListState'
 import { MetaList } from '../../components/ui/MetaList'
 import { Panel } from '../../components/ui/Panel'
 import { PanelTitle } from '../../components/ui/PanelTitle'
@@ -94,7 +96,9 @@ export function useAnimeRoleFilters(counts: AnimeSignalCounts | undefined) {
  */
 export function AnimeSignalsSection({ onOpenList }: { onOpenList: () => void }) {
   const { t } = useLingui()
-  const { data, isLoading, error } = useAnimeSignals()
+  const signals = useAnimeSignals()
+  const { data, error, refetch } = signals
+  const phase = listState(signals)
   const setEnabled = useSetAnimeSignalsEnabled()
   const setStrength = useSetAnimeSignalsStrength()
   const [toggleError, setToggleError] = useState('')
@@ -138,11 +142,22 @@ export function AnimeSignalsSection({ onOpenList }: { onOpenList: () => void }) 
   }, [data])
   const total = data?.entries.length ?? 0
 
-  if (isLoading || !data) {
-    const reason = error ? errorText(error) : ''
-    return error ? (
-      <Callout tone="danger" role="alert"><Trans>Could not load anime signals: {reason}</Trans></Callout>
-    ) : null
+  // Nothing while pending: an instance with anime signals off returns no panel once loaded, so a
+  // placeholder would only flash and shift the tab.
+  if (!data) {
+    if (phase === 'pending') return null
+    return (
+      <Panel>
+        <Stack gap="sm">
+          <PanelTitle icon={IconDeviceTv}><Trans>Anime you've watched</Trans></PanelTitle>
+          {phase === 'error' ? (
+            <ListError title={t`Couldn't load anime signals`} error={error} onRetry={refetch} />
+          ) : (
+            <EmptyState compact title={t`Not available offline`} />
+          )}
+        </Stack>
+      </Panel>
+    )
   }
 
   if (!data.instanceEnabled) return null
@@ -164,9 +179,10 @@ export function AnimeSignalsSection({ onOpenList }: { onOpenList: () => void }) 
             </Text>
           </div>
           <Switch
-            checked={data.enabled} onChange={(event) => void toggle(event.currentTarget.checked)}
+            checked={data.enabled && !noTracker}
+            onChange={(event) => void toggle(event.currentTarget.checked)}
             disabled={setEnabled.isPending || noTracker}
-            label={data.enabled ? t`On` : t`Off`}
+            label={data.enabled && !noTracker ? t`On` : t`Off`}
           />
         </Group>
 
@@ -292,6 +308,7 @@ function AnimeSignalStrengthControl({
   onChange: (value: AnimeSignalStrength) => void
 }) {
   const { t } = useLingui()
+  const hintId = useId()
 
   const hint = ((): string => {
     switch (value) {
@@ -321,9 +338,11 @@ function AnimeSignalStrengthControl({
   return (
     <Group gap="sm" wrap="wrap" align="center">
       <Text size="xs" fw={500}><Trans>How much they count</Trans></Text>
-      <Tooltip label={tooltipLabel} multiline w={300}>
+      {/* A tap on a level also opens the tip, so a phone learns what the level does. */}
+      <Tooltip label={tooltipLabel} multiline w={300} events={{ hover: true, focus: true, touch: true }}>
         <SegmentedControl
           aria-label={t`How much they count`}
+          aria-describedby={hintId}
           size="xs"
           value={value}
           disabled={pending}
@@ -335,6 +354,7 @@ function AnimeSignalStrengthControl({
           ]}
         />
       </Tooltip>
+      <VisuallyHidden id={hintId}>{hint}</VisuallyHidden>
     </Group>
   )
 }
@@ -409,16 +429,19 @@ export function AnimeSignalRow({ entry }: { entry: AnimeSignalEntry }) {
     <div className="signals-row">
       <SeriesThumb url={entry.mangaCoverUrl} alt={entry.mangaTitle ?? ''} large />
       <div className="signals-row-main">
-        <Group gap={8} wrap="nowrap" style={{ minWidth: 0 }}>
-          <Text size="sm" fw={600} c="var(--ink-hi)" truncate style={{ minWidth: 0 }}>{entry.title}</Text>
-          {entry.animeCount > 1 && (
-            <Text span size="sm" c="var(--ink-4)" className="tnum" style={{ flexShrink: 0 }}>
-              <Plural value={entry.animeCount} one="# season" other="# seasons" />
-            </Text>
-          )}
-        </Group>
+        <Text size="sm" fw={600} c="var(--ink-hi)" truncate>{entry.title}</Text>
         <Text size="sm" c="var(--ink-3)" truncate>
-          {supersededNote ?? entry.mangaTitle ?? t`No manga match`}
+          <MetaList
+            inline
+            items={[
+              entry.animeCount > 1 && (
+                <span key="seasons" className="tnum">
+                  <Plural value={entry.animeCount} one="# season" other="# seasons" />
+                </span>
+              ),
+              supersededNote ?? entry.mangaTitle ?? t`No manga match`,
+            ]}
+          />
         </Text>
       </div>
       <div className="signals-col signals-col-services">

@@ -2,6 +2,7 @@
 using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
+using Maki.Core.Http;
 using Maki.Core.Sources;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -159,6 +160,42 @@ public class SourceMatchServiceTests : IDisposable
         Assert.Equal(["c", "a"], candidates.Select(c => c.SourceSeriesId));
         Assert.Equal([1, 3], candidates.Select(c => c.Priority));
         Assert.Empty(MappingsOf(seriesId));
+    }
+
+    // Matching searched a source still cooling down after a 429, and a 429 during matching never started the
+    // cooldown that downloads and syncs respect (known item SM6).
+    [Fact]
+    public async Task Matching_skips_a_cooling_source_and_a_rate_limit_starts_its_cooldown()
+    {
+        var seriesId = _db.SeedSeries("Hajime no Ippo");
+        var queue = new DownloadQueueService(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance);
+        queue.EnterRateLimitCooldown("cooling", TimeSpan.FromMinutes(5));
+        var searched = 0;
+        var cooling = new FakeSource
+        {
+            Name = "cooling",
+            OnSearch = _ =>
+            {
+                searched++;
+                return [Hit("a", "Hajime no Ippo")];
+            },
+        };
+        var limited = new FakeSource
+        {
+            Name = "limited", OnSearch = _ => throw new RateLimitException("429", TimeSpan.FromMinutes(3)),
+        };
+
+        var context = _db.NewContext();
+        var service = new SourceMatchService(
+            context, new SourceRegistry([cooling, limited]), new FakeAppSettings(), Sources.AllEnabled,
+            new SourceExternalIdCache(TimeProvider.System), new SourceMatchSearchCache(TimeProvider.System),
+            _store.Provider(), NullLogger<SourceMatchService>.Instance, queue);
+
+        var candidates = await Candidates(service, new Series { Id = seriesId, Title = "Hajime no Ippo" });
+
+        Assert.Empty(candidates);
+        Assert.Equal(0, searched);
+        Assert.True(queue.CooldownRemaining("limited") > TimeSpan.FromMinutes(2));
     }
 
     [Fact]

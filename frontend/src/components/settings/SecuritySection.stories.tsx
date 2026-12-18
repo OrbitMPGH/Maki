@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { api, failWith } from '../../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import { hostDesktop, oidcSettings, securitySettings } from '../../../.storybook/mocks/settings/data'
 import { NetworkSection, OidcSection, SecuritySection, SignInPageSection } from './SecuritySection'
 
@@ -62,7 +62,9 @@ export const SignInPolicyLockoutOff: Story = {
 export const SignInPolicyLoadFailed: Story = {
   parameters: { msw: settingsMsw(http.get(api('/settings/security'), () => failWith(500))) },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.queryByRole('textbox', { name: /Failed sign-ins/ })).toBeNull())
+    await expect(await canvas.findByText("Couldn't load the sign-in policy")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
+    await expect(canvas.queryByRole('textbox', { name: /Failed sign-ins/ })).toBeNull()
   },
 }
 
@@ -138,6 +140,25 @@ export const SingleSignOn: Story = {
     await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Issuer URL' })).toHaveValue('https://sso.example.test/application/o/maki/'))
     await waitFor(() => expect(canvas.getByRole('switch', { name: /^Enable single sign-on/ })).toBeChecked())
     await expect(await canvas.findByRole('button', { name: /^Copy .*\/signin-oidc$/ })).toBeInTheDocument()
+  },
+}
+
+export const SingleSignOnLoading: Story = {
+  render: () => <OidcSection />,
+  parameters: { msw: settingsMsw(http.get(api('/settings/oidc'), () => neverResolve())) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('heading', { name: 'Single sign-on' })).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: /OpenID Connect provider/ })).toBeNull()
+  },
+}
+
+export const SingleSignOnLoadFailed: Story = {
+  render: () => <OidcSection />,
+  parameters: { msw: settingsMsw(http.get(api('/settings/oidc'), () => failWith(500))) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('heading', { name: 'Single sign-on' })).toBeVisible()
+    await expect(await canvas.findByText("Couldn't load the single sign-on settings")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 

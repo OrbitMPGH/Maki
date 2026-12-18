@@ -1,6 +1,6 @@
 import '../../styles/notes.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Drawer, Group, SegmentedControl, Skeleton, Stack, Text } from '@mantine/core'
+import { Drawer, Group, SegmentedControl, Skeleton, Stack, Text } from '@mantine/core'
 import { IconCloudOff } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { errorText } from '../../api/errorText'
@@ -9,7 +9,10 @@ import { reduceMotion } from '../../lib/a11yPrefs'
 import NoteComposer, { type ComposerValues } from './NoteComposer'
 import NoteThread from './NoteThread'
 import { usePhoneSheet } from './phone'
+import { NoteDialogLayerContext } from './noteDialogLayer'
 import { useNotesWorkspace } from './useNotesWorkspace'
+import { EmptyState } from '../ui/EmptyState'
+import { ListError } from '../ui/ListState'
 
 type Scope = 'page' | 'chapter'
 
@@ -53,6 +56,7 @@ export default function NotesPanel({
   const { t } = useLingui()
   const phone = usePhoneSheet()
   const modeless = inReader && !phone
+  const layer = useMemo(() => ({ zIndex: zIndex === undefined ? undefined : zIndex + 1 }), [zIndex])
   // When lazy-mounted already open, defer opening by one frame so Mantine's Drawer plays its enter transition.
   const [readyToOpen, setReadyToOpen] = useState(() => !opened || reduceMotion())
   useEffect(() => {
@@ -77,17 +81,19 @@ export default function NotesPanel({
       returnFocus
       classNames={{ content: 'notes-drawer notes-surface', body: 'notes-drawer-body', title: 'notes-drawer-title', close: 'notes-close' }}
     >
-      <NotesPanelBody
-        chapterId={chapterId}
-        seriesId={seriesId}
-        page={page}
-        pinPage={pinPage}
-        pageCount={pageCount}
-        spoilerGuard={spoilerGuard}
-        initialThreadId={initialThreadId}
-        onGoToPage={onGoToPage}
-        takeFocus={modeless}
-      />
+      <NoteDialogLayerContext.Provider value={layer}>
+        <NotesPanelBody
+          chapterId={chapterId}
+          seriesId={seriesId}
+          page={page}
+          pinPage={pinPage}
+          pageCount={pageCount}
+          spoilerGuard={spoilerGuard}
+          initialThreadId={initialThreadId}
+          onGoToPage={onGoToPage}
+          takeFocus={modeless}
+        />
+      </NoteDialogLayerContext.Provider>
     </Drawer>
   )
 }
@@ -188,29 +194,23 @@ export function NotesPanelBody({
             <Skeleton height={56} />
           </Stack>
         ) : notes.isError && notes.data === undefined ? (
-          <Stack gap="xs" align="flex-start" className="notes-empty">
-            <Text c="var(--ink-3)">
-              <Trans>Could not load the notes.</Trans>
-            </Text>
-            <Button size="xs" variant="light" onClick={() => void notes.refetch()}>
-              <Trans>Try again</Trans>
-            </Button>
-          </Stack>
+          <ListError title={t`Couldn't load the notes`} error={notes.error} onRetry={notes.refetch} />
         ) : shown.length === 0 ? (
-          <Stack gap="xs" align="flex-start" className="notes-empty">
-            <Text c="var(--ink-3)">
-              {scope === 'page' ? (
-                <Trans>No notes on this page.</Trans>
-              ) : (
-                <Trans>No notes on this chapter yet.</Trans>
-              )}
-            </Text>
-            {scope === 'page' && !lockPage && roots.length > 0 && (
-              <Button size="xs" variant="subtle" color="var(--neutral)" onClick={() => setPicked('chapter')}>
-                <Trans>Show the whole chapter</Trans>
-              </Button>
-            )}
-          </Stack>
+          scope === 'page' && !lockPage && roots.length > 0 ? (
+            <EmptyState
+              compact
+              mood="asking"
+              title={t`No notes on this page.`}
+              actionLabel={t`Show the whole chapter`}
+              onAction={() => setPicked('chapter')}
+            />
+          ) : (
+            <EmptyState
+              compact
+              mood="asleep"
+              title={scope === 'page' ? t`No notes on this page.` : t`No notes on this chapter yet.`}
+            />
+          )
         ) : (
           <Stack gap="sm">
             {shown.map((note) => (

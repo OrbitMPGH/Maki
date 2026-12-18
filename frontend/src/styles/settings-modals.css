@@ -10,14 +10,16 @@
 }
 .recycle-bin-tabs {
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
 }
 .recycle-bin-tab-count {
   color: var(--ink-3);
   font-size: var(--type-meta);
 }
+/* Starts narrow and takes the rest of the line, so it sits beside the tabs on a laptop-wide modal
+   and wraps under them only where they leave no room. */
 .recycle-bin-search {
-  flex: 0 1 260px;
+  flex: 1 1 200px;
   padding-bottom: 8px;
 }
 .recycle-bin-list {
@@ -52,12 +54,14 @@
   white-space: nowrap;
 }
 .recycle-bin-chevron {
+  display: flex;
   flex-shrink: 0;
-  margin-left: auto;
   color: var(--ink-3);
+  cursor: pointer;
   transition: transform var(--dur-medium) var(--ease), color var(--dur-base) var(--ease);
 }
-.recycle-bin-group-toggle:hover .recycle-bin-chevron {
+.recycle-bin-group-head:has(.recycle-bin-group-toggle:hover) .recycle-bin-chevron,
+.recycle-bin-chevron:hover {
   color: var(--ink-hi);
 }
 .recycle-bin-group[data-open] .recycle-bin-chevron {
@@ -96,10 +100,14 @@
   .recycle-bin-search {
     flex-basis: 100%;
   }
+  /* The actions drop under the title; the chevron stays on the title's line. */
   .recycle-bin-group-head {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
   .recycle-bin-group-actions {
+    grid-row: 2;
+    grid-column: 1 / -1;
     margin-inline-start: 40px;
   }
   .recycle-bin-row {
@@ -378,4 +386,18 @@ button.credit-notice-image {
   .credit-notice[data-shape='page'] .credit-notice-image img {
     max-height: 17rem;
   }
+}
+
+/* --- release notes modal (Settings > System > Updates) --- */
+
+.release-notes-media {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-surface);
+  box-shadow: 0 0 0 1px var(--hairline);
+  background: var(--surface-2);
+}
+.release-notes-list li + li {
+  margin-top: 4px;
 }

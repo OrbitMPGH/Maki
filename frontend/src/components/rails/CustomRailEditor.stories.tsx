@@ -31,6 +31,20 @@ export const NewRail: Story = {
   },
 }
 
+/** At 393px the four Sort by options wrap onto rows inside the dialog, none cut short. */
+export const SortByOnPhone: Story = {
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    const modal = await dialog(canvasElement, 'New rail')
+    await within(modal).findByText('Recently added')
+    const control = modal.querySelector<HTMLElement>('.mantine-SegmentedControl-root[aria-label="Sort by"]')!
+    const body = modal.querySelector<HTMLElement>('.mantine-Modal-body')!
+    await expect(control.getBoundingClientRect().right).toBeLessThanOrEqual(body.getBoundingClientRect().right)
+    for (const label of control.querySelectorAll<HTMLElement>('.mantine-SegmentedControl-label'))
+      await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth)
+  },
+}
+
 export const EditLibraryRail: Story = {
   args: { rail: customRails[0], draft: undefined },
   play: async ({ canvasElement }) => {
@@ -135,7 +149,7 @@ export const FromSavedLibraryFilter: Story = {
     await userEvent.click(await within(modal).findByRole('combobox', { name: 'Saved Library filter' }))
     await userEvent.click(await body.findByRole('option', { name: 'Favourites' }))
     await expect(await within(modal).findByText(/Series your saved Library filter shows/)).toBeVisible()
-    expect(within(modal).queryByRole('combobox', { name: 'Sort by' })).toBeNull()
+    expect(within(modal).queryByRole('radiogroup', { name: 'Sort by' })).toBeNull()
     await userEvent.type(await within(modal).findByRole('textbox', { name: 'Name' }), 'Bedtime')
     await userEvent.click(await within(modal).findByRole('button', { name: 'Add rail' }))
     await waitFor(() =>
@@ -152,7 +166,7 @@ export const SavedLibraryFilterDeleted: Story = {
   play: async ({ canvasElement }) => {
     const modal = await dialog(canvasElement, 'Edit rail')
     await expect(await within(modal).findByText(/saved Library filter this rail used was deleted/)).toBeVisible()
-    await expect(await within(modal).findByRole('combobox', { name: 'Sort by' })).toBeVisible()
+    await expect(await within(modal).findByRole('radiogroup', { name: 'Sort by' })).toBeVisible()
   },
 }
 

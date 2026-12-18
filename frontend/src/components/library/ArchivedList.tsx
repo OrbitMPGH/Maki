@@ -1,10 +1,10 @@
 import { forwardRef, memo, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { ActionIcon, Button, Checkbox, Tooltip } from '@mantine/core'
+import { ActionIcon, Button, Menu } from '@mantine/core'
 import { RatingPanelOpener } from '../series/RatingPanelOpener'
 import { RatingPill } from '../series/RatingPill'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { IconArchiveOff, IconCheck, IconFileOff, IconTrash, IconX } from '../../lib/icons'
+import { IconArchiveOff, IconCheck, IconFileOff, IconTrash, IconTrashX, IconX } from '../../lib/icons'
 import { useArchivePreview, useChapters } from '../../api/hooks'
 import { useSeriesReadProgress } from '../../api/reader'
 import type { SeriesDto } from '../../api/types'
@@ -13,6 +13,7 @@ import { isProvisional, shownRating } from '../../lib/rating'
 import { SignalStatus } from '../../pages/discover/SignalStatus'
 import { countSkipped } from '../series/chapterTable'
 import type { ArchivedCardAction } from '../series/ArchivedSeriesCard'
+import { OverflowButton } from '../ui/OverflowButton'
 import { Panel } from '../ui/Panel'
 import { Thumb } from '../ui/Thumb'
 
@@ -68,14 +69,22 @@ const ArchivedRow = memo(function ArchivedRow({
       className="archived-row"
       data-series-id={series.id}
       data-selected={selected || undefined}
+      data-select-mode={selectMode || undefined}
       onClick={selectMode ? (e) => onToggle(series.id, e.shiftKey) : undefined}
     >
       {selectMode && (
-        <Checkbox
-          checked={selected}
-          onChange={(e) => onToggle(series.id, (e.nativeEvent as MouseEvent).shiftKey === true)}
+        <button
+          type="button"
+          role="checkbox"
+          className="row-check archived-row-check"
+          data-visible
+          data-checked={selected || undefined}
+          aria-checked={selected}
           aria-label={t`Select ${displayTitle}`}
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            onToggle(series.id, e.shiftKey)
+          }}
         />
       )}
       <Thumb src={series.coverUrl} size="md" aria-hidden data-series-cover={series.id} />
@@ -121,17 +130,16 @@ const ArchivedRow = memo(function ArchivedRow({
           )}
         />
         {score && !selectMode ? (
-          <Tooltip label={t`Clear rating`} withArrow>
-            <ActionIcon
-              size="xs"
-              variant="subtle"
-              color="var(--neutral)"
-              onClick={() => onRate(series.id, null)}
-              aria-label={t`Clear rating of ${displayTitle}`}
-            >
-              <IconX size={12} />
-            </ActionIcon>
-          </Tooltip>
+          <ActionIcon
+            size="xs"
+            variant="subtle"
+            color="var(--neutral)"
+            onClick={() => onRate(series.id, null)}
+            aria-label={t`Clear rating of ${displayTitle}`}
+            data-tip={t`Clear rating`}
+          >
+            <IconX size={12} />
+          </ActionIcon>
         ) : null}
       </div>
       <div className="archived-row-date tnum">{date && t({ message: `Archived ${date}`, context: 'series' })}</div>
@@ -153,45 +161,45 @@ const ArchivedRow = memo(function ArchivedRow({
           ) : null}
         </div>
       </div>
-      {!selectMode && (
-        <div className="archived-row-actions">
-          {canRestore && (
-            <Button
-              size="compact-sm"
-              variant="default"
-              leftSection={<IconArchiveOff size={16} />}
-              aria-label={t`Restore ${displayTitle}`}
-              onClick={() => onAction('restore', series)}
-            >
-              <Trans context="series">Restore</Trans>
-            </Button>
-          )}
-          {canRemoveFiles && kept && (
-            <Button
-              size="compact-sm"
-              variant="subtle"
-              color="var(--danger)"
-              leftSection={<IconFileOff size={16} />}
-              aria-label={t`Delete files for ${displayTitle}`}
-              onClick={() => onAction('removeFiles', series)}
-            >
-              <Trans>Delete files</Trans>
-            </Button>
-          )}
-          {canDelete && (
-            <Tooltip label={t`Delete series`} withArrow>
-              <ActionIcon
-                variant="subtle"
-                color="var(--danger)"
-                aria-label={t`Delete ${displayTitle}`}
-                onClick={() => onAction('delete', series)}
-              >
-                <IconTrash size={16} />
-              </ActionIcon>
-            </Tooltip>
-          )}
-        </div>
-      )}
+      {/* Kept mounted in select mode so its width holds the columns in place; the CSS hides it. */}
+      <div className="archived-row-actions" aria-hidden={selectMode || undefined}>
+        {canRestore && (
+          <Button
+            size="compact-sm"
+            variant="default"
+            leftSection={<IconArchiveOff size={16} />}
+            aria-label={t`Restore ${displayTitle}`}
+            onClick={() => onAction('restore', series)}
+          >
+            <Trans context="series">Restore</Trans>
+          </Button>
+        )}
+        {/* The two permanent actions wait in a menu, as on the archived card, so the row shows no red. */}
+        {((canRemoveFiles && kept) || canDelete) && (
+          <Menu withinPortal position="bottom-end" shadow="md">
+            <Menu.Target>
+              <OverflowButton aria-label={t`Actions for ${displayTitle}`} />
+            </Menu.Target>
+            <Menu.Dropdown>
+              {canRemoveFiles && kept && (
+                <Menu.Item leftSection={<IconTrashX size={16} />} onClick={() => onAction('removeFiles', series)}>
+                  <Trans>Delete files</Trans>
+                </Menu.Item>
+              )}
+              {canRemoveFiles && kept && canDelete && <Menu.Divider />}
+              {canDelete && (
+                <Menu.Item
+                  color="var(--danger)"
+                  leftSection={<IconTrash size={16} />}
+                  onClick={() => onAction('delete', series)}
+                >
+                  <Trans>Delete series</Trans>
+                </Menu.Item>
+              )}
+            </Menu.Dropdown>
+          </Menu>
+        )}
+      </div>
     </div>
   )
 })

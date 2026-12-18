@@ -124,7 +124,7 @@ public class RecentActivityRailTests : IDisposable
 
     /// <summary>A library series with a MangaBaka id, and one completed chapter read at <paramref name="readAt"/>.</summary>
     private int SeedRead(
-        int mangaBakaId, DateTime readAt, Action<Series>? configure = null, int unread = 0)
+        int mangaBakaId, DateTime readAt, Action<Series>? configure = null, int unread = 0, bool bulkMarked = false)
     {
         var seriesId = _db.SeedSeries($"Series {mangaBakaId}", configure: s =>
         {
@@ -159,6 +159,7 @@ public class RecentActivityRailTests : IDisposable
             ChapterId = chapter.Id,
             PageCount = 20,
             Completed = true,
+            BulkMarked = bulkMarked,
             ReadSeconds = 600,
             StartedAt = readAt,
             UpdatedAt = readAt,
@@ -411,5 +412,140 @@ public class RecentActivityRailTests : IDisposable
         Assert.Equal(RecentActivityRailService.RailKey, result!.Key);
         Assert.Equal(RecentActivityRailService.RailFeed, result.Feed);
         Assert.Equal([101], result.SeedIds!);
+    }
+
+    [Fact]
+    public async Task Dropped_on_hold_and_bulk_marked_series_do_not_seed_the_rail()
+    {
+        SeedRead(101, Now.AddDays(-20));
+        var dropped = SeedRead(202, Now.AddDays(-1));
+        var onHold = SeedRead(303, Now.AddDays(-2));
+        SeedRead(404, Now.AddHours(-1), bulkMarked: true);
+
+        using (var db = _db.NewContext())
+        {
+            db.UserSeriesStates.Single(s => s.UserId == 1 && s.SeriesId == dropped).Status = ReadingStatus.Dropped;
+            db.UserSeriesStates.Single(s => s.UserId == 1 && s.SeriesId == onHold).Status = ReadingStatus.OnHold;
+            db.SaveChanges();
+        }
+
+        var (rail, recommender) = Service();
+        var result = await rail.GetAsync(new TestCurrentUser(1), refresh: false);
+
+        Assert.NotNull(result);
+        Assert.Equal([101], recommender.Seen.Single());
+        Assert.Equal(["Series 101"], result.SubtitleTitles);
+    }
+
+    [Fact]
+    public async Task Changing_reading_status_invalidates_cached_recent_seeds()
+    {
+        SeedRead(101, Now.AddDays(-10));
+        var latest = SeedRead(202, Now.AddDays(-1));
+
+        var (rail, recommender) = Service();
+        var first = await rail.GetAsync(new TestCurrentUser(1), refresh: false);
+        Assert.NotNull(first);
+        Assert.Equal([101, 202], recommender.Seen[^1].Order());
+
+        using (var db = _db.NewContext())
+        {
+            var statuses = new ReadingStatusService(db);
+            await statuses.SetAsync(1, [latest], ReadingStatus.Dropped, auto: false, CancellationToken.None);
+        }
+
+        var second = await rail.GetAsync(new TestCurrentUser(1), refresh: false);
+        Assert.NotNull(second);
+        Assert.Equal([101], recommender.Seen[^1].Order());
+    }
+
+    [Fact]
+    public async Task More_than_24_dropped_or_on_hold_reads_do_not_hide_older_eligible_seeds()
+    {
+        // Two older eligible reads, buried behind 26 more-recent Dropped/OnHold reads (> SeedCount * 4).
+        SeedRead(101, Now.AddDays(-60));
+        SeedRead(102, Now.AddDays(-59));
+
+        var excludedIds = new List<int>();
+        for (var i = 0; i < 26; i++)
+        {
+            excludedIds.Add(SeedRead(500 + i, Now.AddDays(-1 - i)));
+        }
+
+        using (var db = _db.NewContext())
+        {
+            for (var i = 0; i < excludedIds.Count; i++)
+            {
+                var sid = excludedIds[i];
+                db.UserSeriesStates.Single(s => s.UserId == 1 && s.SeriesId == sid).Status =
+                    i % 2 == 0 ? ReadingStatus.Dropped : ReadingStatus.OnHold;
+            }
+
+            db.SaveChanges();
+        }
+
+        var (rail, recommender) = Service();
+        var result = await rail.GetAsync(new TestCurrentUser(1), refresh: false);
+
+        Assert.NotNull(result);
+        Assert.Equal([101L, 102L], recommender.Seen.Single().Order());
+    }
+
+    [Fact]
+    public async Task Over_ceiling_duplicate_copy_does_not_leak_subtitle_when_safe_duplicate_is_eligible()
+    {
+        // Safe copy makes MangaBakaId 101 eligible, while a more recently read over-ceiling copy
+        // shares the same MangaBakaId. The over-ceiling copy must never supply the seed or subtitle.
+        _db.SeedSeries("Safe Copy", configure: s => { s.MangaBakaId = 101; s.ContentRating = "safe"; });
+        var matureCopy = _db.SeedSeries("Mature Secret Title", configure: s => { s.MangaBakaId = 101; s.ContentRating = "pornographic"; });
+        using (var db = _db.NewContext())
+        {
+            var file = new ChapterFile { SeriesId = matureCopy, RelativePath = "mat-1.cbz", DateAdded = Now };
+            db.ChapterFiles.Add(file);
+            db.SaveChanges();
+            var ch = new Chapter { SeriesId = matureCopy, Number = 1, ChapterFileId = file.Id };
+            db.Chapters.Add(ch);
+            db.SaveChanges();
+            db.ChapterProgress.Add(new ChapterProgress
+            {
+                UserId = 1, SeriesId = matureCopy, ChapterId = ch.Id,
+                PageCount = 20, Completed = true, StartedAt = Now, UpdatedAt = Now,
+            });
+            db.SaveChanges();
+        }
+
+        SeedRead(202, Now.AddDays(-5));
+
+        var (rail, recommender) = Service();
+        var restricted = new TestCurrentUser(1, maxContentRating: "safe");
+        var result = await rail.GetAsync(restricted, refresh: false);
+
+        Assert.NotNull(result);
+        Assert.Equal([202L], recommender.Seen.Single());
+        Assert.DoesNotContain("Mature Secret Title", result.SubtitleTitles!);
+    }
+
+    [Fact]
+    public async Task Toggling_full_incognito_immediately_invalidates_warm_recent_seeds_cache()
+    {
+        SeedRead(101, Now.AddDays(-5));
+        var hidden = SeedRead(202, Now.AddDays(-1));
+
+        var (rail, recommender) = Service();
+        var before = await rail.GetAsync(new TestCurrentUser(1), refresh: false);
+        Assert.NotNull(before);
+        Assert.Equal([101L, 202L], recommender.Seen[^1].Order());
+
+        using (var db = _db.NewContext())
+        {
+            db.Series.Single(s => s.Id == hidden).Incognito = IncognitoMode.Full;
+            db.SaveChanges();
+        }
+
+        StatsEventService.InvalidateVisibility();
+
+        var after = await rail.GetAsync(new TestCurrentUser(1), refresh: false);
+        Assert.NotNull(after);
+        Assert.Equal([101L], recommender.Seen[^1].Order());
     }
 }

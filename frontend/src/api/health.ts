@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 
 /** Status that changes on its own (background jobs), with no live event to refresh it. */
@@ -316,12 +316,16 @@ export interface HealthOptions {
 /** How often a query refetches: a fixed number of ms, false for never, or decided from the latest data. */
 type HealthPoll<T> = number | false | ((data: T | undefined) => number | false)
 
-/** No polling unless a caller asks: lists and detail views refetch when something invalidates them. */
-export function useHealthData<T>(path = '', enabled = true, poll: HealthPoll<T> = false) {
+/**
+ * No polling unless a caller asks: lists and detail views refetch when something invalidates them.
+ * `keepPrevious` keeps a filtered or paged list on screen while the next one loads.
+ */
+export function useHealthData<T>(path = '', enabled = true, poll: HealthPoll<T> = false, keepPrevious = false) {
   return useQuery({
     queryKey: ['health-workspace', path],
     queryFn: () => api<T>(`/health${path}`),
     enabled,
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
     staleTime: STATUS_STALE_MS,
     refetchInterval: typeof poll === 'function' ? (query) => poll(query.state.data as T | undefined) : poll,
     refetchIntervalInBackground: false,

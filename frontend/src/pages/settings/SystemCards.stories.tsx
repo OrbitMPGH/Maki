@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { api, failWith, hoursAgo } from '../../../.storybook/mocks/api'
+import { api, failWith, hoursAgo, neverResolve } from '../../../.storybook/mocks/api'
 import {
   backupSettings,
   imageCache,
@@ -54,6 +54,25 @@ export const NoBackupsYet: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('button', { name: 'Back up now' })).toBeVisible()
     await expect(canvas.queryByRole('table')).toBeNull()
+    await expect(await canvas.findByText('No backups yet')).toBeVisible()
+  },
+}
+
+export const BackupsLoading: Story = {
+  parameters: { msw: settingsMsw(http.get(api('/system/backups'), neverResolve)) },
+  play: async ({ canvasElement, canvas }) => {
+    // The latest backup's row keeps its place while the list loads, and the empty state waits.
+    await waitFor(() => expect(canvasElement.querySelector('[aria-busy] .mantine-Skeleton-root')).not.toBeNull())
+    await expect(canvas.queryByText('No backups yet')).toBeNull()
+    await expect(canvas.getByRole('button', { name: 'Back up now' })).toBeVisible()
+  },
+}
+
+export const BackupsFailed: Story = {
+  parameters: { msw: settingsMsw(http.get(api('/system/backups'), () => failWith(500))) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load backups")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 
@@ -81,7 +100,7 @@ export const RestoreFromUploadedFile: Story = {
     const input = canvasElement.querySelector<HTMLInputElement>('input[type="file"]')!
     await userEvent.upload(input, new File(['zip'], 'maki-from-laptop.zip', { type: 'application/zip' }))
     const dialog = await dialogOf(canvasElement)
-    await expect(await dialog.findByText('maki-from-laptop.zip')).toBeVisible()
+    await expect(dialog.getByRole('heading', { name: 'Restore maki-from-laptop.zip?' })).toBeVisible()
   },
 }
 
@@ -105,9 +124,9 @@ export const EscapeClosesOnlyTheConfirm: Story = {
     const list = within(await within(document.body).findByRole('dialog', { name: 'Backups' }))
     const [first] = await list.findAllByRole('button', { name: 'Delete backup' })
     await userEvent.click(first)
-    await within(document.body).findByRole('dialog', { name: 'Delete backup' })
+    await within(document.body).findByRole('dialog', { name: /^Delete maki-.*\?$/ })
     await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(within(document.body).queryByRole('dialog', { name: 'Delete backup' })).toBeNull())
+    await waitFor(() => expect(within(document.body).queryByRole('dialog', { name: /^Delete maki-.*\?$/ })).toBeNull())
     await expect(within(document.body).getByRole('dialog', { name: 'Backups' })).toBeVisible()
   },
 }
@@ -118,7 +137,7 @@ export const DeleteBackupConfirm: Story = {
     const list = within(await within(document.body).findByRole('dialog', { name: 'Backups' }))
     const [first] = await list.findAllByRole('button', { name: 'Delete backup' })
     await userEvent.click(first)
-    const confirm = within(await within(document.body).findByRole('dialog', { name: 'Delete backup' }))
+    const confirm = within(await within(document.body).findByRole('dialog', { name: /^Delete maki-.*\?$/ }))
     await expect(await confirm.findByRole('button', { name: 'Delete backup' })).toBeVisible()
   },
 }
@@ -149,12 +168,12 @@ export const UpdateAvailableWithNotes: Story = {
   parameters: { msw: settingsMsw(http.get(api('/system/update'), () => HttpResponse.json(updateStatusAvailable))) },
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText('Update available: 0.33.0')).toBeVisible()
-    const notes = await canvas.findByRole('button', { name: /What's new/ })
-    await waitFor(() => expect(notes).toHaveAttribute('aria-expanded', 'false'))
-    await userEvent.click(notes)
-    await waitFor(() => expect(notes).toHaveAttribute('aria-expanded', 'true'))
-    const bullet = await canvas.findByText('Offline reading keeps your place')
+    await userEvent.click(await canvas.findByRole('button', { name: /What's new in 0.33.0/ }))
+    const dialog = await within(document.body).findByRole('dialog', { name: /What's new in Maki 0.33.0/ })
+    const bullet = await within(dialog).findByText('Offline reading keeps your place')
     await waitFor(() => expect(bullet).toBeVisible())
+    await expect(within(dialog).getByText('Faster')).toBeVisible()
+    await expect(within(dialog).getByRole('link', { name: '#42' })).toHaveAttribute('href', expect.stringContaining('/issues/42'))
   },
 }
 

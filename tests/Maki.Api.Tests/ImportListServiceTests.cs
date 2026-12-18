@@ -569,6 +569,8 @@ public class ImportListServiceTests : IDisposable
     {
         var user = Adder();
         _tracker.Entries = [Entry("r1", mangaBaka: 101), Entry("r2", mangaBaka: 102)];
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _tracker.OnList = _ => entered.TrySetResult();
         _tracker.Hold = new TaskCompletionSource();
         await Controller(user).SetPrefs(
             new ImportListsController.PrefsRequest(FakeTracker.ServiceName, true, ["Reading"], null, MaxPerRun: 1), default);
@@ -576,6 +578,7 @@ public class ImportListServiceTests : IDisposable
         using var cts = new CancellationTokenSource();
         var started = await Controller(user).Run(new ImportListsController.RunRequest(null), cts.Token);
         Assert.IsType<AcceptedResult>(started);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Empty(LibraryIds());
 
         cts.Cancel();

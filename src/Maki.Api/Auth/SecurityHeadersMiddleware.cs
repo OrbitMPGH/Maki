@@ -22,12 +22,17 @@ public class SecurityHeadersMiddleware(RequestDelegate next)
     /// open-ended set that can't be allowlisted per host the way the per-source cover proxy in
     /// <c>SearchController</c> is.
     /// </para>
+    /// <para>
+    /// <c>media-src</c> allows <c>https:</c> for the release video in the What's new dialog: GitHub
+    /// serves it through a redirect to a signed storage host, and CSP checks the redirect target too.
+    /// </para>
     /// </summary>
     private const string StaticDirectives =
         "default-src 'self'; " +
         "script-src 'self'; " +
         "style-src 'self' 'unsafe-inline'; " +
         "img-src 'self' data: blob: https:; " +
+        "media-src 'self' https:; " +
         "font-src 'self' data:; " +
         "object-src 'none'; " +
         "base-uri 'self'; " +

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api } from '../../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { AutoTagRulesModal } from './AutoTagRulesModal'
 
@@ -31,6 +31,25 @@ export const Empty: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogIn(canvasElement)
     await expect(await within(dialog).findByText('No rules yet')).toBeVisible()
+  },
+}
+
+export const Loading: Story = {
+  parameters: { msw: settingsMsw(http.get(api('/tags/rules'), () => neverResolve())) },
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogIn(canvasElement)
+    await expect(await within(dialog).findByRole('button', { name: 'Add rule' })).toBeVisible()
+    await expect(within(dialog).queryByText('No rules yet')).toBeNull()
+  },
+}
+
+export const LoadFailed: Story = {
+  parameters: { msw: settingsMsw(http.get(api('/tags/rules'), () => failWith(500))) },
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogIn(canvasElement)
+    await expect(await within(dialog).findByText("Couldn't load your rules")).toBeVisible()
+    await expect(within(dialog).getByRole('button', { name: 'Retry' })).toBeVisible()
+    await expect(within(dialog).queryByText('No rules yet')).toBeNull()
   },
 }
 

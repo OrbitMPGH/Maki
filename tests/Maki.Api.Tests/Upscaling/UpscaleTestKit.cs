@@ -12,17 +12,28 @@ namespace Maki.Api.Tests.Upscaling;
 
 internal static class UpscaleTestKit
 {
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int Pages, int Width, int Height), byte[]> CbzCache = new();
+
     /// <summary>A CBZ of <paramref name="pages"/> small PNG pages named 001.png onwards.</summary>
     public static void WriteCbz(string path, int pages, int width = 48, int height = 64)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
-        for (var i = 0; i < pages; i++)
+        var bytes = CbzCache.GetOrAdd((pages, width, height), static key =>
         {
-            var page = new Raster(width, height, new Rgba((byte)(40 + i * 20), 90, 160), bands: 3);
-            using var entry = zip.CreateEntry($"{i + 1:000}.png").Open();
-            entry.Write(page.EncodePng());
-        }
+            using var ms = new MemoryStream();
+            using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                for (var i = 0; i < key.Pages; i++)
+                {
+                    var page = new Raster(key.Width, key.Height, new Rgba((byte)(40 + i * 20), 90, 160), bands: 3);
+                    using var entry = zip.CreateEntry($"{i + 1:000}.png").Open();
+                    entry.Write(page.EncodePng());
+                }
+            }
+
+            return ms.ToArray();
+        });
+        File.WriteAllBytes(path, bytes);
     }
 
     public static ReaderService.PageSlice Slice(int chapterId = 1, int fileId = 1, string path = "x.cbz", int pages = 20) =>

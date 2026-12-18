@@ -21,6 +21,7 @@ import type { RequestSummaryDto, SourceReliabilityDto } from './stats'
 import type { IncognitoMode } from '../components/ui/incognito'
 import type { ReadingStatus } from '../components/ui/status'
 import type { ReleaseParsedDto } from './upgrades'
+import type { SeriesQueueChapterDto } from './queuePatch'
 import { obtainedCount } from '../lib/chapterCounts'
 import { optimistic, optimisticMerge, optimisticSeries } from './optimistic'
 import { refreshMintProofOn } from './auth'
@@ -359,7 +360,7 @@ export interface RecommendationApplyState {
   recommendationFilters: RecommendationFilters
   /** Seeds to recommend from, for "more like this group". Their titles ride along as labels. */
   seeds?: { id: number; title: string | null }[]
-  source: 'taste-profile' | 'discover-hero' | 'custom-rail'
+  source: 'taste-profile' | 'custom-rail'
   /** Carried by a custom rail's "Show more", so the tab ranks exactly as the rail did. */
   obscurity?: number
   diversity?: number
@@ -467,6 +468,8 @@ export function useTasteInsights(view: TasteView, refreshNonce = 0, enabled = tr
     enabled,
     staleTime: 30 * 60 * 1000,
     retry: false,
+    // Switching between the read and shelf views keeps the last answer up while the other loads.
+    placeholderData: keepPreviousData,
   })
 }
 
@@ -657,6 +660,7 @@ export function useTasteProfile(view: TasteView, refreshNonce = 0, enabled = tru
     enabled,
     staleTime: 30 * 60 * 1000,
     retry: false,
+    placeholderData: keepPreviousData,
   })
 }
 
@@ -947,6 +951,8 @@ export const discoverCohortKey = (request: DiscoverCohortRequest | null) => ['di
 export function useDiscoverCohort(
   request: DiscoverCohortRequest | null,
   enabled = true,
+  /** Keeps the previous answer up while a wider or refiltered request loads. */
+  keepPrevious = false,
 ) {
   return useQuery({
     queryKey: discoverCohortKey(request),
@@ -958,6 +964,7 @@ export function useDiscoverCohort(
     enabled: enabled && request != null,
     staleTime: 30 * 60 * 1000,
     retry: false,
+    ...(keepPrevious ? { placeholderData: keepPreviousData } : {}),
     meta: { silent: true },
   })
 }
@@ -1185,6 +1192,8 @@ export interface HomeReadingItem {
   unreadChapters: number
   /** The colour the cover lends to the card's bar and button, `#rrggbb`; null keeps the theme accent. */
   coverAccent: string | null
+  /** The series' content rating, so the card can hide mature pages. */
+  contentRating?: string | null
 }
 
 export interface HomeReadingResponse {
@@ -1306,7 +1315,7 @@ export const HOME_SECTION_OPTIONS: Record<string, Record<string, boolean>> = {
 
 /** Discover Browse tab section keys, in the order they ship. Mirrors `DiscoverSections.All`. */
 export const DISCOVER_SECTIONS = [
-  'hero',
+  'weekly',
   'recent',
   'following',
   'sideinterests',
@@ -1319,7 +1328,7 @@ export const DISCOVER_SECTIONS = [
 export type DiscoverSectionKey = (typeof DISCOVER_SECTIONS)[number]
 
 export const DISCOVER_SECTION_LABELS: Record<DiscoverSectionKey, MessageDescriptor> = {
-  hero: msg`Start here`,
+  weekly: msg`Discover Weekly`,
   recent: msg`Based on your recent activity`,
   following: msg`New from creators you follow`,
   sideinterests: msg`Another side of your library`,
@@ -1891,11 +1900,11 @@ export const hasReviewIds = (ids: ReviewIds) => ids.malId != null || ids.aniList
 export const recommendationDetailKey = (id: string | null) => ['recommendation-detail', id]
 
 /** Rich detail for a Discover recommendation. `id` is a MangaBaka id; null disables the query. */
-export function useRecommendationDetail(id: string | null, inlineError = false) {
+export function useRecommendationDetail(id: string | null, inlineError = false, enabled = true) {
   return useQuery({
     queryKey: recommendationDetailKey(id),
     queryFn: () => api<MangaBakaDetail>(`/recommendations/detail/${id}`),
-    enabled: id != null,
+    enabled: enabled && id != null,
     staleTime: 30 * 60 * 1000,
     meta: { silent: inlineError },
   })
@@ -1923,11 +1932,11 @@ export function useSeriesReviews(ids: ReviewIds, enabled = true) {
  * Reviews for a catalogue series by its MangaBaka id. The server reads the external ids itself, so
  * the detail card can start this beside `useRecommendationDetail` instead of after it.
  */
-export function useCatalogueReviews(id: string | null) {
+export function useCatalogueReviews(id: string | null, enabled = true) {
   return useQuery({
     queryKey: ['catalogue-reviews', id],
     queryFn: () => api<SeriesReviews>(`/recommendations/reviews/${id}`),
-    enabled: id != null,
+    enabled: enabled && id != null,
     staleTime: 30 * 60 * 1000,
     retry: false,
     meta: { silent: true },
@@ -2664,10 +2673,11 @@ export function useLinkChapters() {
   })
 }
 
-function useChapterEdit<TVars, TResult>(mutationFn: (vars: TVars) => Promise<TResult>) {
+function useChapterEdit<TVars, TResult>(mutationFn: (vars: TVars) => Promise<TResult>, meta?: { silent: true }) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn,
+    meta,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['chapters'] })
       void queryClient.invalidateQueries({ queryKey: ['series-files'] })
@@ -2694,6 +2704,8 @@ export function useEditChapter() {
   return useChapterEdit(
     ({ id, ...body }: { id: number; number: number | null; volume: number | null; title: string | null }) =>
       api<{ edited: number }>(`/chapter/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+    // EditChaptersModal says why in the dialog, where the fields to change are.
+    { silent: true },
   )
 }
 
@@ -2702,6 +2714,7 @@ export function useRenumberChapters() {
   return useChapterEdit(
     (body: { chapterIds: number[]; shift: number | null; setVolume: boolean; volume: number | null }) =>
       api<{ edited: number }>('/chapter/renumber', { method: 'PUT', body: JSON.stringify(body) }),
+    { silent: true },
   )
 }
 
@@ -2831,6 +2844,22 @@ export function useSeriesQueue(seriesId: number, enabled = true) {
   })
 }
 
+export const seriesQueueChaptersKey = (seriesId: number) => ['queue', 'series', seriesId, 'chapters']
+
+/**
+ * Every active queue row of one series, unpaged, as id, chapter and status only. The series page
+ * reads its queue state from this, since `useSeriesQueue` stops at the first 200 rows.
+ */
+export function useSeriesQueueChapters(seriesId: number, enabled = true) {
+  const refetchInterval = useQueuePollInterval(enabled)
+  return useQuery({
+    queryKey: seriesQueueChaptersKey(seriesId),
+    queryFn: ({ signal }) => api<SeriesQueueChapterDto[]>(`/queue/series/${seriesId}/chapters`, { signal }),
+    enabled,
+    refetchInterval,
+  })
+}
+
 export const QUEUE_SUMMARY_KEY = ['queue-summary']
 
 /**
@@ -2942,6 +2971,11 @@ export function useSettleImport() {
       void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
       void queryClient.invalidateQueries({ queryKey: ['queue-history'] })
       void queryClient.invalidateQueries({ queryKey: ['series'] })
+      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
+      void queryClient.invalidateQueries({ queryKey: ['series-files'] })
+      void queryClient.invalidateQueries({ queryKey: ['reader-continue'] })
+      void queryClient.invalidateQueries({ queryKey: ['reader-ending'] })
+      void queryClient.invalidateQueries({ queryKey: ['home', 'recently-added'] })
     },
   })
 }
@@ -3035,6 +3069,24 @@ export function useRemoveQueueItem() {
       pendingQueueRemovals.delete(id)
       activeQueueRemovals = Math.max(0, activeQueueRemovals - 1)
       if (activeQueueRemovals > 0) return
+      void queryClient.invalidateQueries({ queryKey: ['queue'] })
+      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
+      void queryClient.invalidateQueries({ queryKey: ['queue-failed'] })
+    },
+  })
+}
+
+/**
+ * Undo for removing one chapter row: the server puts it back with its source, origin, priority and
+ * place. Only for a few minutes after the remove, and only once.
+ */
+export function useRestoreQueueItem() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api<void>(`/queue/${id}/restore`, { method: 'POST' }),
+    // The Undo shows its own failure.
+    meta: { silent: true },
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['queue'] })
       void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
       void queryClient.invalidateQueries({ queryKey: ['queue-failed'] })
@@ -3773,11 +3825,13 @@ export function useTags(enabled = true) {
 }
 
 /** Creating an existing label is a no-op server-side: it hands back the tag that's already there. */
-export function useCreateTag() {
+/** `silent` for a caller that shows the failure itself. */
+export function useCreateTag({ silent = false }: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ label, color }: { label: string; color?: string }) =>
       api<TagDto>('/tags', { method: 'POST', body: JSON.stringify({ label, color }) }),
+    meta: { silent },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['tags'] })
     },
@@ -3816,7 +3870,12 @@ export function useSetSeriesTags() {
         method: 'PUT',
         body: JSON.stringify({ tagIds }),
       }),
-    onSuccess: (_data, { seriesId }) => {
+    // The series tag editor shows the failure under its input.
+    meta: { silent: true },
+    onSuccess: (data, { seriesId }) => {
+      // The editor builds the next change from these ids: waiting for the refetch let a quick
+      // second edit start from the old set and undo the first.
+      queryClient.setQueryData<SeriesDto>(seriesDetailKey(seriesId), (series) => series && { ...series, tagIds: data.tagIds })
       void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['series'] })
       void queryClient.invalidateQueries({ queryKey: ['tags'] })
@@ -4320,15 +4379,30 @@ export function useAutoMatchSources() {
 
 export function useUpdateMapping() {
   const queryClient = useQueryClient()
+  const mutationKey = ['sourcemapping', 'update']
+  // Each edit sends the whole mapping, so the cache takes it at once and the saves run in order:
+  // a second edit before the first answered would otherwise send the old value back.
   return useMutation({
+    mutationKey,
+    scope: { id: 'sourcemapping-update' },
     mutationFn: (mapping: SourceMappingDto) =>
       api<SourceMappingDto>(`/sourcemapping/${mapping.id}`, {
         method: 'PUT',
         body: JSON.stringify(mapping),
       }),
-    onSuccess: (_d, v) => {
+    onMutate: async (mapping) => {
+      const key = sourceMappingsKey(mapping.seriesId)
+      await queryClient.cancelQueries({ queryKey: key })
+      queryClient.setQueryData<SourceMappingDto[]>(key, (list) =>
+        list?.map((m) => (m.id === mapping.id ? { ...m, ...mapping } : m)),
+      )
+    },
+    onSettled: (_d, _e, v) => {
+      // Refetching while a later save is still queued would put the server's older copy back.
+      if (queryClient.isMutating({ mutationKey }) !== 1) return
       void queryClient.invalidateQueries({ queryKey: ['sourcemappings', v.seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['source-order', v.seriesId] })
+      void queryClient.invalidateQueries({ queryKey: ['series', v.seriesId] })
     },
   })
 }
@@ -4413,6 +4487,7 @@ export function useDeleteMapping() {
     onSuccess: (_d, v) => {
       void queryClient.invalidateQueries({ queryKey: ['sourcemappings', v.seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['source-order', v.seriesId] })
+      void queryClient.invalidateQueries({ queryKey: ['series', v.seriesId] })
     },
   })
 }
@@ -5199,8 +5274,13 @@ export function useRenameSeries(seriesId: number) {
         method: 'POST',
         body: JSON.stringify({ fingerprint }),
       }),
+    // The rename dialog says why it refused (a folder another series owns, the root offline) in place.
+    meta: { silent: true },
+    // File names and paths changed on disk, so the Files tab and the chapter list are stale too.
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['series'] })
+      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId] })
+      void queryClient.invalidateQueries({ queryKey: ['series-files', seriesId] })
     },
   })
 }
@@ -5214,7 +5294,11 @@ export function useRenameManySeries() {
         method: 'POST',
         body: JSON.stringify({ seriesIds }),
       }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['series'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['series'] })
+      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
+      void queryClient.invalidateQueries({ queryKey: ['series-files'] })
+    },
   })
 }
 
@@ -5284,11 +5368,17 @@ export function useDownloadSettings() {
   })
 }
 
-export function useSaveDownloadSettings() {
+/** `silentCodes`: error codes the calling form shows under their field, so they don't toast as well. */
+export function useSaveDownloadSettings(silentCodes?: string[]) {
   const queryClient = useQueryClient()
-  return useSaveSettingsRecord<DownloadSettings>(['settings', 'download'], '/settings/download', () => {
-    void queryClient.invalidateQueries({ queryKey: ['source-order'] })
-  })
+  return useSaveSettingsRecord<DownloadSettings>(
+    ['settings', 'download'],
+    '/settings/download',
+    () => {
+      void queryClient.invalidateQueries({ queryKey: ['source-order'] })
+    },
+    { meta: silentCodes && { silentCodes } },
+  )
 }
 
 export interface SourcePrioritySettings {
@@ -5414,6 +5504,8 @@ export function useAddRootFolder() {
   return useMutation({
     mutationFn: (path: string) =>
       api<RootFolder>('/rootfolder', { method: 'POST', body: JSON.stringify({ path }) }),
+    // Both forms that add a folder show the refusal under the path.
+    meta: { silent: true },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['rootfolders'] })
     },
@@ -5701,6 +5793,8 @@ export function useStartRatingImport() {
   return useMutation({
     mutationFn: (service: string) =>
       api<{ started: boolean }>(`/scrobble/import-ratings/${service}/preview`, { method: 'POST' }),
+    // The rating import dialog shows the failure with Retry.
+    meta: { silent: true },
     onSuccess: (_data, service) => {
       void queryClient.invalidateQueries({ queryKey: ['rating-import', service] })
     },
@@ -5749,12 +5843,19 @@ export interface ScrobbleSettings {
   kitsuPasswordSet: boolean
   mangaUpdatesPasswordSet: boolean
   mangaBakaTokenSet: boolean
+  /** Always false for a non-admin, who gets none of the instance half. */
+  aniListClientSecretSet: boolean
+  malClientSecretSet: boolean
   intervalMinutes: number
   planToRead: boolean
   libraryIds: string | null
   /** The app registrations, interval and library filter are instance-wide; the server drops them for anyone else. */
   isAdmin: boolean
+  /** Write-only: stored secrets to remove on this save. An empty or null secret keeps the stored one. */
+  clearSecrets?: ScrobbleSecret[]
 }
+
+export type ScrobbleSecret = 'mangaBakaToken' | 'kitsuPassword' | 'mangaUpdatesPassword' | 'aniListClientSecret' | 'malClientSecret'
 
 export function useScrobbleSettings() {
   return useQuery({

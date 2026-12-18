@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, Group, Progress, Stack, Text } from '@mantine/core'
+import { Button, Progress, Stack, Text } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { Callout } from '../ui/Callout'
+import { ModalFooter } from '../ui/ModalShell'
 import { IconRefresh } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import {
@@ -106,62 +107,66 @@ export function Range({ low, high, format }: { low: number; high: number; format
   return <>{from === to ? from : <Trans>{from} to {to}</Trans>}</>
 }
 
-/** What the pass passes over and what was converted earlier, with errors and a way to run it again. */
-export function EstimateDetails({ plan }: { plan: PlanEstimate }) {
+/**
+ * The details dialog's body: what the pass passes over and what was converted earlier, with errors,
+ * and a footer to run it again.
+ */
+export function EstimateDetails({ plan, onClose }: { plan: PlanEstimate; onClose: () => void }) {
   const { estimate, result, running, broken, startFailed, stale, starting, restart } = plan
 
   return (
-    <Stack gap="md">
-      <Text size="sm" c="var(--ink-3)">
-        <Trans>
-          Sizes come from encoding a sample of each row's files. Nothing is changed.
-        </Trans>
-      </Text>
-
-      {startFailed && !running && (
-        <Callout tone="danger" role="alert" title={<Trans>The estimate could not be started</Trans>}>
-          <Button variant="default" size="xs" leftSection={<IconRefresh size={16} />} onClick={restart}>
-            <Trans>Try again</Trans>
-          </Button>
-        </Callout>
-      )}
-
-      {!startFailed && broken && !running && (
-        <Callout
-          tone="danger"
-          role="alert"
-          title={
-            estimate?.state === 'cancelled' ? <Trans>The estimate was cancelled</Trans> : <Trans>The estimate failed</Trans>
-          }
-        >
-          <Stack gap="xs" align="flex-start">
-            {estimate?.state === 'failed' && (
-              <Text size="sm">
-                <Trans>The estimate failed on this server. Try again, or check the log.</Trans>
-              </Text>
-            )}
+    <>
+      <Stack gap="md">
+        {startFailed && !running && (
+          <Callout tone="danger" role="alert" title={<Trans>The estimate could not be started</Trans>}>
             <Button variant="default" size="xs" leftSection={<IconRefresh size={16} />} onClick={restart}>
               <Trans>Try again</Trans>
             </Button>
-          </Stack>
-        </Callout>
-      )}
+          </Callout>
+        )}
 
-      {running && <Sampling estimate={estimate} starting={starting} />}
+        {!startFailed && broken && !running && (
+          <Callout
+            tone="danger"
+            role="alert"
+            title={
+              estimate?.state === 'cancelled' ? <Trans>The estimate was cancelled</Trans> : <Trans>The estimate failed</Trans>
+            }
+          >
+            <Stack gap="xs" align="flex-start">
+              {estimate?.state === 'failed' && (
+                <Text size="sm">
+                  <Trans>The server log says why.</Trans>
+                </Text>
+              )}
+              <Button variant="default" size="xs" leftSection={<IconRefresh size={16} />} onClick={restart}>
+                <Trans>Try again</Trans>
+              </Button>
+            </Stack>
+          </Callout>
+        )}
 
-      {result && (
-        <>
-          <Overrides bucket={result.overrides} stale={stale} />
-          <PassedOver passed={result.passedOver} stale={stale} />
-          <ConvertedEarlier lines={result.convertedEarlier} inTrash={result.convertedWithOriginalInTrash} stale={stale} />
-          <Group>
-            <Button variant="default" size="xs" leftSection={<IconRefresh size={16} />} disabled={running} onClick={restart}>
-              <Trans>Re-estimate</Trans>
-            </Button>
-          </Group>
-        </>
-      )}
-    </Stack>
+        {running && <Sampling estimate={estimate} starting={starting} />}
+
+        {result && (
+          <>
+            <Overrides bucket={result.overrides} stale={stale} />
+            <PassedOver passed={result.passedOver} stale={stale} />
+            <ConvertedEarlier lines={result.convertedEarlier} inTrash={result.convertedWithOriginalInTrash} stale={stale} />
+          </>
+        )}
+      </Stack>
+      <ModalFooter>
+        <Button variant="default" onClick={onClose}>
+          <Trans>Close</Trans>
+        </Button>
+        {result && (
+          <Button variant="default" leftSection={<IconRefresh size={16} />} disabled={running} onClick={restart}>
+            <Trans>Re-estimate</Trans>
+          </Button>
+        )}
+      </ModalFooter>
+    </>
   )
 }
 
@@ -193,9 +198,9 @@ function Overrides({ bucket, stale }: { bucket: EstimateBucket; stale: boolean }
   const time = formatReadingTime(bucket.seconds)
   return (
     <Stack gap={4} style={{ opacity: stale ? 0.55 : 1 }}>
-      <Text size="sm" fw={500}>
+      <SectionLabel>
         <Trans>Series with their own setting</Trans>
-      </Text>
+      </SectionLabel>
       <Text size="sm">
         <Plural
           value={bucket.files}
@@ -231,9 +236,9 @@ function PassedOver({ passed, stale }: { passed: EstimatePassedOver; stale: bool
 
   return (
     <Stack gap={4} style={{ opacity: stale ? 0.55 : 1 }}>
-      <Text size="sm" fw={500}>
+      <SectionLabel>
         <Trans>Passed over</Trans>
-      </Text>
+      </SectionLabel>
       <Stack component="ul" gap={2} m={0} pl="md">
         {passed.hardlinkedFiles > 0 && (
           <Line>
@@ -335,9 +340,9 @@ function ConvertedEarlier({
 
   return (
     <Stack gap={4} style={{ opacity: stale ? 0.55 : 1 }}>
-      <Text size="sm" fw={500}>
+      <SectionLabel>
         <Trans>Converted earlier</Trans>
-      </Text>
+      </SectionLabel>
       <Text size="xs" c="var(--ink-3)">
         <Trans>These are never converted again.</Trans>
       </Text>
@@ -372,6 +377,15 @@ function ConvertedEarlier({
 function Line({ children }: { children: ReactNode }) {
   return (
     <Text component="li" size="sm">
+      {children}
+    </Text>
+  )
+}
+
+/** A section's name in the details dialog, a tier above its lines. */
+function SectionLabel({ children }: { children: ReactNode }) {
+  return (
+    <Text component="h3" size="sm" fw={600} c="var(--ink-hi)">
       {children}
     </Text>
   )

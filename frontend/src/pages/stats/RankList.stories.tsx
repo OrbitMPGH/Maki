@@ -53,6 +53,7 @@ export const RemovedSeriesAndNoCover: Story = {
   },
 }
 
+/** An empty ranking keeps its title on its own line, with the house empty state under it. */
 export const Empty: Story = {
   args: { icon: IconHourglassLow, title: 'Barely touched', items: [], emptyText: 'Everything you started, you kept reading.' },
   play: async ({ canvas }) => {

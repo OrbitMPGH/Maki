@@ -481,7 +481,7 @@ public class AuthorizationTests
         using var context = db.NewContext();
         var users = new UserManager<MakiUser>(
             new UserStore<MakiUser, IdentityRole<int>, Maki.Data.MakiDbContext, int>(context),
-            Options.Create(identity), new PasswordHasher<MakiUser>(), [], [],
+            Options.Create(identity), IdentityTestKit.FastHasher, [], [],
             new UpperInvariantLookupNormalizer(), new IdentityErrorDescriber(), null!,
             NullLogger<UserManager<MakiUser>>.Instance);
         var user = (await users.FindByIdAsync(userId.ToString()))!;

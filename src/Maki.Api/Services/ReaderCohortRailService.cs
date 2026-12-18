@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Maki.Core.Security;
 using Maki.Data;
 using Maki.Metadata.Embedding;
@@ -46,13 +47,6 @@ public class ReaderCohortRailService(
     public const string RailKey = "reader-cohorts";
 
     private const int RailSize = 40;
-
-    /// <summary>
-    /// The rail, or null when there is nothing to show: the artifact is absent or off, the reader
-    /// has no library, or they finished too little for any cohort to claim them. Null rather than
-    /// an empty rail, so the client leaves the row out entirely instead of rendering a heading over
-    /// nothing.
-    /// </summary>
     public async Task<DiscoverRail?> GetAsync(
         ICurrentUser scope, RecommendationFilters? filters, int limit, CancellationToken ct = default,
         int? onlyCohort = null)
@@ -75,7 +69,8 @@ public class ReaderCohortRailService(
         }
 
         var allowed = ContentRating.Allowed(scope.MaxContentRating);
-        var accept = await BuildFilterAsync(WithCeiling(filters, scope.MaxContentRating), ct);
+        var scoped = WithCeiling(filters, scope.MaxContentRating);
+        var accept = await BuildFilterAsync(scoped, ct);
         var baseAccept = accept;
         accept = id => !suppressed.Contains(id) && (baseAccept?.Invoke(id) ?? true);
 
@@ -86,7 +81,7 @@ public class ReaderCohortRailService(
         }
 
         var ids = draw.Picks.Select(p => p.Id).ToList();
-        var items = await store.GetByIdsAsync(ids, allowed, ct);
+        var items = await store.GetByIdsAsync(ids, scoped?.ContentRatings ?? allowed, ct);
         if (items.Count == 0)
         {
             return null;
@@ -96,7 +91,7 @@ public class ReaderCohortRailService(
             "Reader-cohort rail for user {User}: {Ids} candidates, {Items} hydrated",
             scope.UserId, ids.Count, items.Count);
 
-        return new DiscoverRail(
+        var rail = new DiscoverRail(
             RailKey,
             "discover.rail.readerCohorts",
             RailFeed,
@@ -105,6 +100,7 @@ public class ReaderCohortRailService(
         {
             Groups = GroupsOf(draw, items, owned),
         };
+        return rail;
     }
 
     /// <summary>
@@ -171,7 +167,7 @@ public class ReaderCohortRailService(
     private async Task<Func<long, bool>?> BuildFilterAsync(
         RecommendationFilters? filters, CancellationToken ct)
     {
-        if (filters is null || filters == RecommendationFilters.None)
+        if (filters is null || (filters.ContentRatings is null && !filters.NarrowsBeyondContentRatings))
         {
             return null;
         }
@@ -179,7 +175,10 @@ public class ReaderCohortRailService(
         var index = await vectorIndex.GetAsync(ct);
         if (index is null || index.Count == 0)
         {
-            return null;
+            // Only the content ratings can be applied without the index, at hydration. A never-show list or a
+            // Discover filter dropped silently would offer exactly what the reader asked not to see, so the rail
+            // is left out until the index is built.
+            return filters.NarrowsBeyondContentRatings ? _ => false : null;
         }
 
         return AcceptFor(index, filters);

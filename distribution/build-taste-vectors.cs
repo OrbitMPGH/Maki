@@ -1,5 +1,5 @@
 #:project ../src/Maki.Metadata/Maki.Metadata.csproj
-#:package Microsoft.Data.Sqlite@10.0.9
+#:package Microsoft.Data.Sqlite@10.0.16
 #:package SQLitePCLRaw.bundle_e_sqlite3@3.0.3
 
 // Learns an item vector per series from the reading lists the co-read fetcher already collected,
@@ -87,6 +87,9 @@ var minInteractions = 5;
 var minReaderEntries = 300;
 var foldOut = -1;
 var foldCount = 0;
+var reserveSpec = "none";
+(string Salt, int Bps)? reserveParsed = null;
+string? bundleVersion = null;
 var threads = Environment.ProcessorCount;
 var seed = 20260829;
 // Which list statuses become interactions. COMPLETED alone is what ships and what measured best
@@ -138,6 +141,17 @@ for (var i = 0; i < args.Length; i++)
             }
 
             break;
+        case "--exclude-reserve":
+            if (!UserReserve.TryParse(args[++i], out reserveParsed, out reserveSpec))
+            {
+                Console.WriteLine($"error: --exclude-reserve wants '<salt>:<bps>', 'default', or 'none', not '{args[i]}'.");
+                return 2;
+            }
+
+            break;
+        case "--bundle-version":
+            bundleVersion = args[++i];
+            break;
         default:
             Console.WriteLine($"error: unknown argument '{args[i]}'");
             return 2;
@@ -163,6 +177,11 @@ if (foldCount > 0)
     Console.WriteLine($"fold     : holding reader fold {foldOut} of {foldCount} OUT of training");
 }
 
+if (reserveParsed is not null)
+{
+    Console.WriteLine($"reserve  : excluding outer reserve '{reserveSpec}'");
+}
+
 var clock = Stopwatch.StartNew();
 
 // -------------------------------------------------------------------------------------------------
@@ -176,6 +195,27 @@ var userSize = new Dictionary<int, int>();
 using (var conn = new SqliteConnection($"Data Source={workPath};Mode=ReadOnly;Pooling=False"))
 {
     conn.Open();
+
+    using (var metaCheck = conn.CreateCommand())
+    {
+        metaCheck.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND LOWER(name) = 'meta'";
+        if (metaCheck.ExecuteScalar() is not null)
+        {
+            using var metaCmd = conn.CreateCommand();
+            metaCmd.CommandText = "SELECT key, value FROM meta WHERE key IN ('trainingFold', 'purpose')";
+            using var metaReader = metaCmd.ExecuteReader();
+            while (metaReader.Read())
+            {
+                var k = metaReader.GetString(0);
+                var v = metaReader.GetString(1);
+                if ((k == "trainingFold" && v == "eval-only") || (k == "purpose" && v == "wave0b-temporal-eval"))
+                {
+                    Console.Error.WriteLine($"error: refusing to train taste vectors from eval-only database {workPath}");
+                    return 2;
+                }
+            }
+        }
+    }
 
     // Two passes rather than one: a reader's score has to be read against their OWN average, and
     // that average is not known until their whole list has been seen.
@@ -208,6 +248,11 @@ using (var conn = new SqliteConnection($"Data Source={workPath};Mode=ReadOnly;Po
         {
             var user = (int)reader.GetInt64(0);
             if (foldCount > 0 && UserFold.Of(user, foldCount) == foldOut)
+            {
+                continue;
+            }
+
+            if (reserveParsed is { } res && UserReserve.IsReserved(user, res.Salt, res.Bps))
             {
                 continue;
             }
@@ -404,7 +449,7 @@ for (var item = 0; item < items; item++)
 Console.WriteLine($"vectors  : {vectors.Count:N0} mapped to MangaBaka ids");
 
 Write(
-    outPath, vectors, dims, foldCount, foldOut, users, items,
+    outPath, vectors, dims, foldCount, foldOut, reserveSpec, bundleVersion, users, items,
     string.Join(",", statuses.OrderBy(x => x, StringComparer.Ordinal)),
     lambda, alpha, iterations, minInteractions, minReaderEntries);
 
@@ -457,7 +502,7 @@ static Dictionary<long, long> CrossReference(string dumpPath)
 
 static void Write(
     string outPath, List<(long Id, float Scale, byte[] Blob)> vectors, int dims,
-    int foldCount, int foldOut, int users, int items,
+    int foldCount, int foldOut, string reserveSpec, string? bundleVersion, int users, int items,
     string statusList, float lambda, float alpha, int iterations, int minInteractions,
     int minReaderEntries)
 {
@@ -520,15 +565,17 @@ static void Write(
         meta.CommandText = "INSERT INTO meta (key, value) VALUES ($k, $v)";
         var pk = meta.Parameters.Add("$k", SqliteType.Text);
         var pv = meta.Parameters.Add("$v", SqliteType.Text);
-        foreach (var (k, v) in new (string, string)[]
+        var metaRows = new List<(string, string)>
         {
             ("schemaVersion", "1"),
+            ("formatVersion", "1"),
             ("generatedAt", DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture)),
             ("dimensions", dims.ToString(CultureInfo.InvariantCulture)),
             ("itemCount", vectors.Count.ToString(CultureInfo.InvariantCulture)),
             ("trainedItems", items.ToString(CultureInfo.InvariantCulture)),
             ("trainedReaders", users.ToString(CultureInfo.InvariantCulture)),
             ("trainingFold", trainedOn),
+            ("reserveSpec", reserveSpec),
             // What the vectors were actually fit on and with. Two artifacts of the same width and
             // fold are not comparable if these differ, and nothing else on the file says so - which
             // is exactly the hole trainingFold was added to close for the reader population.
@@ -539,7 +586,13 @@ static void Write(
             ("minInteractions", minInteractions.ToString(CultureInfo.InvariantCulture)),
             ("minReaderEntries", minReaderEntries.ToString(CultureInfo.InvariantCulture)),
             ("source", "anilist-lists-ials"),
-        })
+        };
+        if (!string.IsNullOrWhiteSpace(bundleVersion))
+        {
+            metaRows.Add(("bundleVersion", bundleVersion));
+        }
+
+        foreach (var (k, v) in metaRows)
         {
             pk.Value = k;
             pv.Value = v;
@@ -578,6 +631,68 @@ file static class UserFold
         }
 
         return (int)(hash % (uint)folds);
+    }
+}
+
+/// <summary>
+/// Outer test-reader reserve partition. MUST stay byte-identical to <c>user_partition.py</c> and
+/// <c>eval-reco-labels.cs</c>.
+/// </summary>
+file static class UserReserve
+{
+    public const string DefaultSpec = "maki-reserve-v2:1500";
+
+    public static bool TryParse(string? raw, out (string Salt, int Bps)? parsed, out string normalized)
+    {
+        parsed = null;
+        normalized = "none";
+        var s = (raw ?? string.Empty).Trim();
+        if (s.Length == 0 || s.Equals("none", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (s.Equals("default", StringComparison.OrdinalIgnoreCase))
+        {
+            s = DefaultSpec;
+        }
+
+        var colon = s.IndexOf(':');
+        if (colon <= 0 || colon == s.Length - 1)
+        {
+            return false;
+        }
+
+        var salt = s[..colon];
+        foreach (var ch in salt)
+        {
+            if (!(char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or '-'))
+            {
+                return false;
+            }
+        }
+
+        if (!int.TryParse(s[(colon + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var bps)
+            || bps < 1 || bps > 9999)
+        {
+            return false;
+        }
+
+        parsed = (salt, bps);
+        normalized = $"{salt}:{bps.ToString(CultureInfo.InvariantCulture)}";
+        return true;
+    }
+
+    public static bool IsReserved(long userId, string salt, int bps)
+    {
+        var payload = System.Text.Encoding.UTF8.GetBytes($"{salt}:{userId.ToString(CultureInfo.InvariantCulture)}");
+        var hash = 2166136261u;
+        foreach (var b in payload)
+        {
+            hash = (hash ^ b) * 16777619u;
+        }
+
+        return (hash % 10000u) < (uint)bps;
     }
 }
 

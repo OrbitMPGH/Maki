@@ -18,6 +18,7 @@ import { useAuth } from '../../auth/AuthProvider'
 import { useLabel } from '../../i18n-context'
 import type { MihonParseResponse } from '../../api/mihonImport'
 import type { MetadataSearchResult } from '../../api/types'
+import { EmptyState } from '../ui/EmptyState'
 import { Panel } from '../ui/Panel'
 import { TagChip } from '../ui/TagChip'
 import { Thumb } from '../ui/Thumb'
@@ -38,6 +39,7 @@ import {
   type MihonRowChoice,
 } from './mihonRows'
 
+// list-state-file: the rows come from props, and the empty state is a filter that matches none of them.
 const PAGE_SIZE = 100
 
 /** The folder picker's value for "let the root folder rules decide". */
@@ -249,10 +251,14 @@ export function MihonReview({
         </Text>
       )}
 
+      {filtered.length === 0 && (
+        <EmptyState compact framed mood="asleep" title={t`Nothing matches this filter`} />
+      )}
+
       {filtered.length > 0 && (
         <Panel p={0} className="table-panel">
           <Table.ScrollContainer minWidth={760}>
-            <Table className="panel-table ops-table import-table">
+            <Table className="panel-table ops-table import-table" data-actions-last>
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th w={40} />

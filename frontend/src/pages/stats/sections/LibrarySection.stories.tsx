@@ -73,7 +73,46 @@ export const Loading: Story = {
 export const LoadFailed: Story = {
   parameters: { msw: [http.get(api('/stats/library'), () => failWith(500))] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Could not load library stats')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Try again' })).toBeVisible()
+    await expect(await canvas.findByText("Couldn't load library stats")).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible()
+  },
+}
+
+export const GrowthFailed: Story = {
+  parameters: { msw: [http.get(api('/stats/library/growth'), () => failWith(500))] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load library growth")).toBeVisible()
+    await expect(canvas.queryByText('Nothing to show yet.')).toBeNull()
+  },
+}
+
+/** A library with series but no status, type or rating data says so instead of three bare headings. */
+export const CompositionWithoutData: Story = {
+  parameters: {
+    msw: [
+      http.get(api('/stats/library'), () =>
+        HttpResponse.json({ ...libraryFor('rich'), byStatus: [], byType: [], byContentRating: [] }),
+      ),
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('No status, type or rating data yet.')).toBeVisible()
+    await expect(canvas.queryByText('By status')).toBeNull()
+  },
+}
+
+/** The request and monitor figures sit under their own heading, and a zero dims like any other. */
+export const NoRequestsResolved: Story = {
+  parameters: {
+    msw: [
+      http.get(api('/stats/library'), () =>
+        HttpResponse.json({ ...libraryFor('rich'), requests: { allUsers: true, open: 0, resolved90d: 0, medianResolveHours: null } }),
+      ),
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('heading', { name: 'Requests and monitoring' })).toBeVisible()
+    const cell = (await canvas.findByText('All requests')).closest('.figure-strip-item')
+    await expect(cell).toHaveAttribute('data-zero', 'true')
   },
 }

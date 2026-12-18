@@ -1,4 +1,4 @@
-import { Tooltip } from '@mantine/core'
+import { Tooltip, VisuallyHidden } from '@mantine/core'
 import { t } from '@lingui/core/macro'
 import { plural } from '@lingui/core/macro'
 import type { SeriesReadingStats } from '../../api/seriesReadingStats'
@@ -106,13 +106,15 @@ function ReadingTimeline({ stats }: { stats: SeriesReadingStats }) {
         <span>{title}</span>
         <span className="tnum">{weekly ? t`This week: ${currentTime}` : t`This month: ${currentTime}`}</span>
       </div>
-      <div className="series-reading-bars" role="img" aria-label={title}>
+      <div className="series-reading-bars" role="list" aria-label={title}>
         {timeline.map((b, i) => {
           const label = formatStatsBucket(b.bucket)
           const time = formatTimeSpent(b.seconds)
+          const tip = weekly ? t`Week of ${label}: ${time}` : `${label}: ${time}`
           return (
-            <Tooltip key={b.bucket} label={weekly ? t`Week of ${label}: ${time}` : `${label}: ${time}`} withArrow>
-              <div className="series-reading-bar-slot">
+            <Tooltip key={b.bucket} label={tip} withArrow events={{ hover: true, focus: true, touch: true }}>
+              <div className="series-reading-bar-slot" role="listitem">
+                <VisuallyHidden>{tip}</VisuallyHidden>
                 <div
                   className="series-reading-bar"
                   data-empty={b.seconds === 0 || undefined}

@@ -59,6 +59,7 @@ export const Loading: Story = {
   parameters: { msw: settingsMsw(http.get(api('/notifications'), () => neverResolve())) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('button', { name: 'Add connection' })).toBeVisible()
+    await expect(canvas.queryByText('No connections yet')).toBeNull()
   },
 }
 
@@ -66,6 +67,8 @@ export const LoadFailed: Story = {
   parameters: { msw: settingsMsw(http.get(api('/notifications'), () => failWith(500))) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText("Couldn't load notification connections")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
+    await expect(canvas.queryByText('No connections yet')).toBeNull()
   },
 }
 

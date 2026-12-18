@@ -57,7 +57,7 @@ public class BehavioralTasteServiceTests : IDisposable
 
     private void SeedProgress(
         int userId, int seriesId, int chapterId, bool completed = true,
-        int readSeconds = 600, DateTime? updatedAt = null, DateTime? unreadAt = null)
+        int readSeconds = 600, DateTime? updatedAt = null, DateTime? unreadAt = null, bool bulkMarked = false)
     {
         using var db = _db.NewContext();
         db.ChapterProgress.Add(new ChapterProgress
@@ -70,6 +70,7 @@ public class BehavioralTasteServiceTests : IDisposable
             Completed = completed,
             ReadSeconds = readSeconds,
             UnreadAt = unreadAt,
+            BulkMarked = bulkMarked,
             StartedAt = updatedAt ?? Now,
             UpdatedAt = updatedAt ?? Now
         });
@@ -312,5 +313,112 @@ public class BehavioralTasteServiceTests : IDisposable
 
         Assert.Single(weights);
         Assert.True(weights[101] > TasteWeights.Neutral);
+    }
+
+    [Fact]
+    public async Task Bulk_marked_chapters_do_not_set_last_read_time()
+    {
+        var bulkOnly = SeedSeries(101);
+        for (var i = 1; i <= 30; i++)
+        {
+            SeedProgress(1, bulkOnly, SeedChapter(bulkOnly, i), readSeconds: 0, updatedAt: Now, bulkMarked: true);
+        }
+
+        var mixed = SeedSeries(202);
+        var older = Now.AddDays(-180);
+        SeedProgress(1, mixed, SeedChapter(mixed, 1), readSeconds: 300, updatedAt: older, bulkMarked: false);
+        for (var i = 2; i <= 30; i++)
+        {
+            SeedProgress(1, mixed, SeedChapter(mixed, i), readSeconds: 0, updatedAt: Now, bulkMarked: true);
+        }
+
+        var signals = await SignalsAsync(1, [101L, 202L]);
+
+        Assert.Equal(30, signals[101].Completed);
+        Assert.Null(signals[101].LastReadAt);
+        Assert.Equal(30, signals[202].Completed);
+        Assert.Equal(older, signals[202].LastReadAt);
+    }
+
+    [Fact]
+    public async Task Series_marked_completed_counts_as_read_without_files()
+    {
+        var withTotal = _db.SeedSeries("Completed With Total", configure: s =>
+        {
+            s.MangaBakaId = 101;
+            s.TotalChapters = 45;
+        });
+        var withoutTotal = _db.SeedSeries("Completed No Total", configure: s =>
+        {
+            s.MangaBakaId = 202;
+            s.TotalChapters = null;
+        });
+        var incognito = _db.SeedSeries("Completed Incognito", configure: s =>
+        {
+            s.MangaBakaId = 303;
+            s.TotalChapters = 40;
+            s.Incognito = IncognitoMode.Full;
+        });
+
+        using (var db = _db.NewContext())
+        {
+            foreach (var sid in new[] { withTotal, withoutTotal, incognito })
+            {
+                db.UserSeriesStates.Add(new Maki.Data.Identity.UserSeriesState
+                {
+                    UserId = 1,
+                    SeriesId = sid,
+                    Status = ReadingStatus.Completed,
+                    StatusChangedAt = Now,
+                    UpdatedAt = Now,
+                });
+            }
+
+            db.SaveChanges();
+        }
+
+        var signals = await SignalsAsync(1, [101L, 202L, 303L]);
+        var weights = await WeightsAsync(1, [101L, 202L, 303L]);
+
+        Assert.Equal(0, signals[101].Completed);
+        Assert.Equal(0, signals[101].Downloaded);
+        Assert.True(signals[101].StatusCompleted);
+        Assert.Equal(45, signals[101].KnownChapters);
+        Assert.True(signals[101].HasReading);
+        Assert.Null(signals[101].LastReadAt);
+        Assert.True(weights[101] > TasteWeights.Neutral);
+
+        Assert.Equal(0, signals[202].Completed);
+        Assert.Equal(0, signals[202].Downloaded);
+        Assert.True(signals[202].StatusCompleted);
+        Assert.Null(signals[202].KnownChapters);
+        Assert.True(signals[202].HasReading);
+        Assert.Null(signals[202].LastReadAt);
+        Assert.True(weights[202] > TasteWeights.Neutral);
+
+        Assert.False(signals.ContainsKey(303));
+    }
+
+    [Fact]
+    public async Task Duplicate_series_prefers_real_last_read_time_over_null_regardless_of_order()
+    {
+        var recent = Now.AddDays(-2);
+
+        // Order 1: null LastReadAt first, real LastReadAt second.
+        var bulkFirst = SeedSeries(101);
+        var realSecond = SeedSeries(101);
+        SeedProgress(1, bulkFirst, SeedChapter(bulkFirst, 1), readSeconds: 0, updatedAt: Now, bulkMarked: true);
+        SeedProgress(1, realSecond, SeedChapter(realSecond, 1), readSeconds: 0, updatedAt: recent, bulkMarked: false);
+
+        // Order 2: real LastReadAt first, null LastReadAt second.
+        var realFirst = SeedSeries(202);
+        var bulkSecond = SeedSeries(202);
+        SeedProgress(1, realFirst, SeedChapter(realFirst, 1), readSeconds: 0, updatedAt: recent, bulkMarked: false);
+        SeedProgress(1, bulkSecond, SeedChapter(bulkSecond, 1), readSeconds: 0, updatedAt: Now, bulkMarked: true);
+
+        var signals = await SignalsAsync(1, [101L, 202L]);
+
+        Assert.Equal(recent, signals[101].LastReadAt);
+        Assert.Equal(recent, signals[202].LastReadAt);
     }
 }

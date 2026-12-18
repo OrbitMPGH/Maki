@@ -131,13 +131,19 @@ public class SeriesPageController(
                     var sourceMappings = ScopedBundleRunner.UnwrapResult(await mCtrl.List(id, ct));
                     var nearMisses = ScopedBundleRunner.UnwrapResult(await mCtrl.NearMisses(id, ct));
                     var sourceQuality = ScopedBundleRunner.UnwrapResult(await mCtrl.Quality(
-                        id, s.GetRequiredService<UpgradeEvaluationService>(), ct));
+                        id,
+                        s.GetRequiredService<UpgradeEvaluationService>(),
+                        s.GetRequiredService<ChapterFoldChecks>(),
+                        ct));
                     return (sourceMappings, nearMisses, sourceQuality);
                 })
             : Task.FromResult<(object? sourceMappings, object? nearMisses, object? sourceQuality)>((null, null, null));
 
         var continueAt = await ScopedBundleRunner.RunInlineAsync<ReaderController>(HttpContext, (c, _) => c.Continue(id, ct));
         int? nextChapterId = continueAt is ContinuePointDto point ? point.ChapterId : null;
+        // In the bundle so the hero's Last pages segment draws with the page instead of a round trip later.
+        var lastPages = await ScopedBundleRunner.RunInlineAsync<ReaderController>(
+            HttpContext, (c, s) => c.LastPages(id, s.GetRequiredService<ReadingTrailService>(), ct: ct));
 
         var chapterSummary = await BuildChapterSummaryAsync(db, id, nextChapterId, ct);
         var readingStats = ScopedBundleRunner.UnwrapResult(await seriesCtrl.ReadingStats(
@@ -165,6 +171,7 @@ public class SeriesPageController(
         {
             series,
             continueAt,
+            lastPages,
             readingStats,
             filesSummary,
             queue,

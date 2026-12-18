@@ -37,10 +37,7 @@ public class ChapterProgressCountedAtMigrationTests : IDisposable
     [Fact]
     public void Only_genuinely_read_one_shots_are_marked_as_counted()
     {
-        using (var db = new MakiDbContext(_options))
-        {
-            db.Database.GetInfrastructure().GetRequiredService<IMigrator>().Migrate(Previous);
-        }
+        TestMigrations.CloneAt(_connection, Previous);
 
         Exec("PRAGMA foreign_keys = OFF");
         Exec("""
@@ -60,10 +57,7 @@ public class ChapterProgressCountedAtMigrationTests : IDisposable
                 (6, 1, 1, 6, 0, 10, 1, 0, 0, 0, 0, 0, '2026-01-01 00:00:00', '2026-01-02 00:00:00', '2026-01-02 00:00:00');
             """);
 
-        using (var db = new MakiDbContext(_options))
-        {
-            db.Database.Migrate();
-        }
+        TestMigrations.Migrate(_connection);
 
         using var cmd = _connection.CreateCommand();
         cmd.CommandText = "SELECT \"Id\" FROM \"ChapterProgress\" WHERE \"CountedAt\" IS NOT NULL ORDER BY \"Id\"";

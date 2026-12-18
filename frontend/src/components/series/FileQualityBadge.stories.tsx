@@ -12,9 +12,12 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+// Meets the cutoff, so it shows the plain badge that BelowCutoff marks.
 export const Scanlator: Story = {
+  args: { quality: fileQuality(1, { cutoffMet: true }) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Scanlator/)).toBeVisible()
+    await expect(canvas.queryByText(/Below the series' upgrade cutoff/)).toBeNull()
   },
 }
 
@@ -34,6 +37,9 @@ export const Aggregator: Story = {
 
 export const BelowCutoff: Story = {
   args: { quality: fileQuality(5, { cutoffMet: false, score: 40 }) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/Below the series' upgrade cutoff/)).toBeInTheDocument()
+  },
 }
 
 export const Protected: Story = {

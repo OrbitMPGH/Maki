@@ -36,6 +36,12 @@ const readerHandlers: HttpHandler[] = [
     return manifest ? HttpResponse.json(manifest) : failWith(404, 'This chapter has no readable file.', 'error.reader.noFile')
   }),
   http.put(api('/reader/chapter/:id/progress'), () => new HttpResponse(null, { status: 204 })),
+  // Offline copies' hourly check. Every chapter still readable at 'v1', the version stories seed, so
+  // the check removes and re-downloads nothing.
+  http.post(api('/reader/chapters/versions'), async ({ request }) => {
+    const { ids } = (await request.json()) as { ids: number[] }
+    return HttpResponse.json(ids.map((id) => ({ id, pageVersion: 'v1' })))
+  }),
   // The end screen's live read. Unanswered by default, so it shows what the manifest says; a story
   // that needs a chapter to land or a rating to be asked for overrides it.
   http.get(api('/reader/chapter/:id/ending'), () => failWith(404, 'This chapter has no readable file.', 'error.reader.noFile')),

@@ -131,30 +131,45 @@ public sealed class ProgressTests : IDisposable
     {
         using var db = _db.NewContext();
         var n = 0;
+        var files = new List<ChapterFile>(onDisk);
         for (var i = 0; i < onDisk; i++)
         {
-            var file = new ChapterFile { SeriesId = seriesId, RelativePath = $"{seriesId}-{++n}.cbz", DateAdded = Now };
-            db.ChapterFiles.Add(file);
-            db.SaveChanges();
-            db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = n, ChapterFileId = file.Id });
-            db.SaveChanges();
+            files.Add(new ChapterFile { SeriesId = seriesId, RelativePath = $"{seriesId}-{++n}.cbz", DateAdded = Now });
         }
 
+        if (files.Count > 0)
+        {
+            db.ChapterFiles.AddRange(files);
+        }
+
+        var removedChapters = new List<Chapter>(removedRead + removedUnread);
         for (var i = 0; i < removedRead + removedUnread; i++)
         {
-            var chapter = new Chapter { SeriesId = seriesId, Number = ++n, FileRemovedAt = Now };
-            db.Chapters.Add(chapter);
-            db.SaveChanges();
-            if (i < removedRead)
-            {
-                db.ChapterProgress.Add(new ChapterProgress
-                {
-                    UserId = UserId, SeriesId = seriesId, ChapterId = chapter.Id,
-                    PageCount = 20, Completed = true, StartedAt = Now, UpdatedAt = Now
-                });
-                db.SaveChanges();
-            }
+            removedChapters.Add(new Chapter { SeriesId = seriesId, Number = ++n, FileRemovedAt = Now });
         }
+
+        if (removedChapters.Count > 0)
+        {
+            db.Chapters.AddRange(removedChapters);
+        }
+
+        db.SaveChanges();
+
+        for (var i = 0; i < files.Count; i++)
+        {
+            db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = i + 1, ChapterFileId = files[i].Id });
+        }
+
+        for (var i = 0; i < removedRead; i++)
+        {
+            db.ChapterProgress.Add(new ChapterProgress
+            {
+                UserId = UserId, SeriesId = seriesId, ChapterId = removedChapters[i].Id,
+                PageCount = 20, Completed = true, StartedAt = Now, UpdatedAt = Now
+            });
+        }
+
+        db.SaveChanges();
     }
 
     private void ReadOnDisk(int seriesId)

@@ -50,10 +50,12 @@ public class TagsControllerTests : IDisposable
         Assert.Equal(1, await db.Tags.CountAsync());
     }
 
+    // A label used only in folders the caller cannot open can name one of their series (bug hunt L20-07).
     [Fact]
-    public async Task List_counts_only_series_the_caller_can_see()
+    public async Task List_leaves_out_a_tag_used_only_on_series_the_caller_cannot_see()
     {
         var tag = await CreateTag("Action");
+        var unused = await CreateTag("Unused");
         var seriesId = _db.SeedSeries("Berserk");
         var restricted = _db.SeedUser("restricted", allRootFolders: false);
 
@@ -66,7 +68,8 @@ public class TagsControllerTests : IDisposable
         var controller = NewController(_db.NewContext(restricted, allRootFolders: false));
         var tags = Body<IEnumerable<TagDto>>(await controller.List(CancellationToken.None)).ToList();
 
-        Assert.Equal(0, tags.Single(t => t.Id == tag.Id).SeriesCount);
+        Assert.DoesNotContain(tags, t => t.Id == tag.Id);
+        Assert.Equal(0, tags.Single(t => t.Id == unused.Id).SeriesCount);
     }
 
     [Fact]

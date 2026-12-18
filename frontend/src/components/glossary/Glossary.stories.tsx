@@ -77,6 +77,25 @@ export const HoverCard: Story = {
   },
 }
 
+/** A word is a button: focus opens the card, Escape closes it, and Enter opens it again without leaving the word. */
+export const KeyboardToggle: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const word = await canvas.findByRole('button', { name: 'ronin' })
+    await expect(word).toHaveAccessibleDescription('Ronin: A samurai with no master.')
+    for (let i = 0; i < 20 && document.activeElement !== word; i++) await userEvent.tab()
+    await expect(word).toHaveFocus()
+    await waitFor(() => expect(word).toHaveAttribute('aria-expanded', 'true'))
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(word).toHaveAttribute('aria-expanded', 'false'))
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(word).toHaveAttribute('aria-expanded', 'true'))
+    await expect(await within(document.body).findByText('A samurai with no master.')).toBeVisible()
+    await userEvent.keyboard(' ')
+    await waitFor(() => expect(word).toHaveAttribute('aria-expanded', 'false'))
+  },
+}
+
 export const MartialArtsSeries: Story = {
   args: { seriesTags: [...tags.map((t) => t.name), 'Martial Arts'] },
   play: async ({ canvasElement }) => {

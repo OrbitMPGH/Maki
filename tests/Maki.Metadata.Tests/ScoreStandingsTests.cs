@@ -141,7 +141,7 @@ public class ScoreStandingsTests : IDisposable
     }
 
     [Fact]
-    public async Task Prefetch_warms_without_dropping_page_cache_coalesces_and_handles_ties_and_custom_types()
+    public async Task Ties_keep_the_first_inserted_row_and_custom_types_get_a_standing()
     {
         // Five rows with identical rank 1 so keep = ceil(5 * 0.2) = 1 must stably pick the first inserted row (rating 95).
         _db.AddSeries(1, "Tie 1", type: "custom-web", rating: 95, popularityType: 1);
@@ -149,47 +149,19 @@ public class ScoreStandingsTests : IDisposable
         _db.AddSeries(3, "Tie 3", type: "custom-web", rating: 55, popularityType: 1);
         _db.AddSeries(4, "Tie 4", type: "custom-web", rating: 55, popularityType: 1);
         _db.AddSeries(5, "Tie 5", type: "custom-web", rating: 55, popularityType: 1);
+        var standings = new ScoreStandings(new MangaBakaDumpOptions(_db.Path, Path.GetTempPath()), minGroupSize: 1);
 
-        var dropped = new List<string>();
-        var builds = 0;
-        using var releaseBuild = new ManualResetEventSlim(false);
-        using var buildEntered = new ManualResetEventSlim(false);
-        var standings = new ScoreStandings(new MangaBakaDumpOptions(_db.Path, Path.GetTempPath()), minGroupSize: 1)
-        {
-            DropCache = dropped.Add,
-            OnBuildLockAcquiredForTest = () =>
-            {
-                Interlocked.Increment(ref builds);
-                buildEntered.Set();
-                releaseBuild.Wait(TimeSpan.FromSeconds(5));
-            },
-        };
-
-        standings.Prefetch();
-        Assert.True(buildEntered.Wait(TimeSpan.FromSeconds(5)));
-        var firstTask = standings.PrefetchTaskForTest;
-        // Concurrent prefetches must coalesce instead of queuing extra background tasks.
-        standings.Prefetch();
-        standings.Prefetch();
-        Assert.Same(firstTask, standings.PrefetchTaskForTest);
-
-        releaseBuild.Set();
-        await firstTask;
-
-        // Snapshot is already built by Prefetch, so GetAsync returns without building again.
         var standing = await standings.GetAsync("custom-web", 95);
 
-        Assert.Equal(1, Volatile.Read(ref builds));
         Assert.NotNull(standing);
         Assert.Equal("custom-web", standing.Group);
         Assert.Equal(1, standing.GroupSize);
         Assert.Equal(0, standing.Percentile, 6);
         Assert.Equal([0, 0, 0, 0, 0, 0, 0, 0, 0, 1], standing.Histogram);
-        Assert.Empty(dropped);
     }
 
     [Fact]
-    public async Task Prefetch_under_sqlite_lock_respects_busy_timeout_and_releases_build_lock_for_detail()
+    public async Task A_build_under_a_sqlite_lock_gives_up_at_the_busy_timeout_and_releases_the_build_lock()
     {
         SeedManga(15);
 
@@ -211,10 +183,17 @@ public class ScoreStandingsTests : IDisposable
                 cmd.ExecuteNonQuery();
             }
 
-            standings.Prefetch();
+            var warm = standings.WarmAsync();
             Assert.True(lockEntered.Wait(TimeSpan.FromSeconds(5)));
-            // Prefetch fails within BusyTimeoutMs (~100 ms) rather than blocking for 10 minutes.
-            await standings.PrefetchTaskForTest.WaitAsync(TimeSpan.FromSeconds(5));
+            // The build ends within BusyTimeoutMs (~100 ms) rather than blocking for 10 minutes.
+            try
+            {
+                await warm.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            catch (Exception ex) when (ex is not TimeoutException)
+            {
+            }
+
             tx.Rollback();
         }
 

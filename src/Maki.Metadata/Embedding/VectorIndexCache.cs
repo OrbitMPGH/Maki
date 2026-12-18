@@ -379,6 +379,8 @@ public sealed class VectorIndexCache(
         }
     }
 
+    internal int SwapBusyTimeoutMs { get; set; } = 5000;
+
     private enum CopyResult { Copied, Busy, Unusable }
 
     private CopyResult CopyInto(string stagedPath)
@@ -392,7 +394,7 @@ public sealed class VectorIndexCache(
             live.Open();
             using (var setup = live.CreateCommand())
             {
-                setup.CommandText = "PRAGMA busy_timeout=5000; PRAGMA journal_size_limit=8388608;";
+                setup.CommandText = $"PRAGMA busy_timeout={SwapBusyTimeoutMs}; PRAGMA journal_size_limit=8388608;";
                 setup.ExecuteNonQuery();
             }
 
@@ -1599,7 +1601,7 @@ public sealed class VectorIndexCache(
                     }
 
                     var scale = (float)raw.sqlite3_column_double(stmt, 1);
-                    if (scale == 0 || slots[row] >= 0)
+                    if (!float.IsFinite(scale) || scale <= 0 || slots[row] >= 0)
                     {
                         continue;
                     }
@@ -1760,7 +1762,7 @@ public sealed class VectorIndexCache(
                 }
 
                 var scale = (float)reader.GetDouble(1);
-                if (scale == 0 || slots[row] >= 0 || covered >= artifactRows)
+                if (!float.IsFinite(scale) || scale <= 0 || slots[row] >= 0 || covered >= artifactRows)
                 {
                     continue;
                 }

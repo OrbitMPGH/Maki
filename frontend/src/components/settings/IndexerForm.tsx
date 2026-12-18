@@ -69,7 +69,7 @@ export function IndexerForm() {
   const form = useIndexerForm()
   return (
     <IndexerFieldRow form={form}>
-      <SaveButton dirty={form.dirty} loading={form.saving} onClick={form.save} />
+      <SaveButton dirty={form.dirty} loading={form.saving} onClick={form.save} onDiscard={form.reset} />
     </IndexerFieldRow>
   )
 }

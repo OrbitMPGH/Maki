@@ -152,7 +152,7 @@ public class AccountController(
         // Setting the password rotates the security stamp, which invalidates every issued cookie,
         // including the one making this request. Re-issuing it here keeps the user signed in on this
         // device while every other session dies, which is the behaviour a password change should have.
-        await signInManager.RefreshSignInAsync(user);
+        await signInManager.RefreshSessionAsync(user, HttpContext);
         var devices = await DropLiveConnectionsAsync(user.Id);
         await auditLog.LogAsync(AuthEventType.PasswordChanged, user.UserName ?? string.Empty, user.Id, HttpContext, ct: ct);
         await AlertAsync(user.Id, AccountSecurityAlerts.PasswordChanged, ct, devices: devices);
@@ -210,7 +210,7 @@ public class AccountController(
         await TotpReplayGuard.ClearAsync(userManager, user);
         // Every stamp-rotating call here re-issues this device's cookie, as ChangePassword does.
         // Otherwise the next stamp validation, a minute away, signs the user out mid-enrolment.
-        await signInManager.RefreshSignInAsync(user);
+        await signInManager.RefreshSessionAsync(user, HttpContext);
         await DropLiveConnectionsAsync(user.Id);
         var key = await userManager.GetAuthenticatorKeyAsync(user);
         if (string.IsNullOrEmpty(key))
@@ -265,7 +265,7 @@ public class AccountController(
 
         await userManager.SetTwoFactorEnabledAsync(user, true);
         var codes = await userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, RecoveryCodeCount);
-        await signInManager.RefreshSignInAsync(user);
+        await signInManager.RefreshSessionAsync(user, HttpContext);
         var devices = await DropLiveConnectionsAsync(user.Id);
         await auditLog.LogAsync(AuthEventType.TwoFactorEnabled, user.UserName ?? string.Empty, user.Id, HttpContext, ct: ct);
         await AlertAsync(user.Id, AccountSecurityAlerts.TwoFactorEnabled, ct, devices: devices);
@@ -336,7 +336,7 @@ public class AccountController(
         // reactivating whatever app still has the old one.
         await userManager.ResetAuthenticatorKeyAsync(user);
         await TotpReplayGuard.ClearAsync(userManager, user);
-        await signInManager.RefreshSignInAsync(user);
+        await signInManager.RefreshSessionAsync(user, HttpContext);
         var devices = await DropLiveConnectionsAsync(user.Id);
         await auditLog.LogAsync(AuthEventType.TwoFactorDisabled, user.UserName ?? string.Empty, user.Id, HttpContext, ct: ct);
         await AlertAsync(user.Id, AccountSecurityAlerts.TwoFactorDisabled, ct, devices: devices);
@@ -368,7 +368,7 @@ public class AccountController(
 
         return Ok(new MintProofDto(
             await AccountCredentials.MintProofForAsync(userManager, oidc, user),
-            (int)AccountCredentials.RecentSignInLeft(user, clock).TotalSeconds,
+            (int)AccountCredentials.RecentSignInLeft(AccountCredentials.SessionSignedInAt(HttpContext), clock).TotalSeconds,
             await IsOidcLinkedAsync(user)));
     }
 
@@ -404,7 +404,8 @@ public class AccountController(
         var user = await LoadAsync();
         if (user is null) return Unauthorized();
 
-        if (await AccountCredentials.ConfirmForMintAsync(userManager, signInManager, oidc, user, request.Password, clock)
+        if (await AccountCredentials.ConfirmForMintAsync(
+                userManager, signInManager, oidc, user, request.Password, AccountCredentials.SessionSignedInAt(HttpContext), clock)
             is { } refusal)
         {
             return refusal == AccountCredentials.RecentSignInRequiredKey
@@ -489,7 +490,7 @@ public class AccountController(
         }
 
         // RemoveLoginAsync rotates the security stamp.
-        await signInManager.RefreshSignInAsync(user);
+        await signInManager.RefreshSessionAsync(user, HttpContext);
         await DropLiveConnectionsAsync(user.Id);
         await auditLog.LogAsync(AuthEventType.UserUpdated, user.UserName ?? string.Empty, user.Id,
             HttpContext, detail: "single sign-on login removed", ct: ct);
@@ -509,7 +510,7 @@ public class AccountController(
         await userManager.UpdateSecurityStampAsync(user);
         // Keep the caller signed in on this device, otherwise "sign out everywhere" also signs you
         // out here, which reads as a bug rather than a feature.
-        await signInManager.RefreshSignInAsync(user);
+        await signInManager.RefreshSessionAsync(user, HttpContext);
         await DropLiveConnectionsAsync(user.Id);
         await auditLog.LogAsync(AuthEventType.SessionsRevoked, user.UserName ?? string.Empty, user.Id, HttpContext, ct: ct);
         return NoContent();

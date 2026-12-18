@@ -18,36 +18,39 @@ namespace Maki.Api.Tests;
 
 internal static class TestQuality
 {
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int Width, int Height), byte[]> PngCache = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int Width, int Height, int Seed), byte[]> UpscaledJpegCache = new();
+
     public static ChapterFileQualityService Create(SourceRegistry? registry = null) =>
         new(registry ?? new SourceRegistry([]), TimeProvider.System, NullLogger<ChapterFileQualityService>.Instance);
 
-    public static byte[] Png(int width, int height)
-    {
-        return new Raster(width, height).EncodePng();
-    }
+    public static byte[] Png(int width, int height) =>
+        PngCache.GetOrAdd((width, height), static key => new Raster(key.Width, key.Height).EncodePng());
 
     /// <summary>Discs and rings on white, reduced to half size and enlarged again: an upscaled page.</summary>
-    public static byte[] UpscaledJpeg(int width, int height, int seed)
-    {
-        var random = new Random(seed);
-        var pixels = new byte[width * height];
-        Array.Fill(pixels, (byte)255);
-        for (var shape = 0; shape < 400; shape++)
+    public static byte[] UpscaledJpeg(int width, int height, int seed) =>
+        UpscaledJpegCache.GetOrAdd((width, height, seed), static key =>
         {
-            var cx = random.NextDouble() * width;
-            var cy = random.NextDouble() * height;
-            var radius = 4 + random.NextDouble() * 60;
-            var ink = (byte)random.Next(0, 160);
-            for (var y = (int)Math.Max(0, cy - radius); y < Math.Min(height, cy + radius); y++)
-            for (var x = (int)Math.Max(0, cx - radius); x < Math.Min(width, cx + radius); x++)
-                if ((x - cx) * (x - cx) + (y - cy) * (y - cy) < radius * radius) pixels[y * width + x] = ink;
-        }
+            var (w, h, s) = key;
+            var random = new Random(s);
+            var pixels = new byte[w * h];
+            Array.Fill(pixels, (byte)255);
+            for (var shape = 0; shape < 400; shape++)
+            {
+                var cx = random.NextDouble() * w;
+                var cy = random.NextDouble() * h;
+                var radius = 4 + random.NextDouble() * 60;
+                var ink = (byte)random.Next(0, 160);
+                for (var y = (int)Math.Max(0, cy - radius); y < Math.Min(h, cy + radius); y++)
+                for (var x = (int)Math.Max(0, cx - radius); x < Math.Min(w, cx + radius); x++)
+                    if ((x - cx) * (x - cx) + (y - cy) * (y - cy) < radius * radius) pixels[y * w + x] = ink;
+            }
 
-        using var native = NetVips.Image.NewFromMemory(pixels, width, height, 1, NetVips.Enums.BandFormat.Uchar);
-        using var small = native.Resize(0.5);
-        using var large = small.Resize(2);
-        return large.JpegsaveBuffer(q: 92);
-    }
+            using var native = NetVips.Image.NewFromMemory(pixels, w, h, 1, NetVips.Enums.BandFormat.Uchar);
+            using var small = native.Resize(0.5);
+            using var large = small.Resize(2);
+            return large.JpegsaveBuffer(q: 92);
+        });
 
     public static void WriteUpscaledCbz(string path, int pages)
     {
@@ -530,11 +533,11 @@ public class ChapterFileMeasureServiceTests : IDisposable
                         NullLogger<ChapterFileMeasureService>.Instance, buildGate: gate)
                     {
                         DelayBetweenFiles = TimeSpan.Zero,
-                        UpscaleCheckBudget = TimeSpan.FromSeconds(3)
+                        UpscaleCheckBudget = TimeSpan.FromMilliseconds(500)
                     }.RunAsync(CancellationToken.None);
                 }
             });
-            await Task.Delay(TimeSpan.FromSeconds(4));
+            await Task.Delay(TimeSpan.FromMilliseconds(550));
             Assert.Null(Load(first).UpscaleCheckedAtUtc);
         }
 

@@ -19,6 +19,8 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Related series' })).toBeVisible()
+    // Each card names its relation, from the values the endpoint sends.
+    for (const label of ['Sequel', 'Spin-off', 'Side story']) await expect(await canvas.findByText(label)).toBeVisible()
   },
 }
 

@@ -1,0 +1,91 @@
+<!doctype html>
+<!-- Maki mockup starter. Don't copy it by hand: `node docs/mockup-kit/new-mockup.mjs <out.html>`
+     copies it, points the data-kit links at docs/mockup-kit/ and makes the icons and covers.
+     URL options: ?bg=paper&accent=indigo (theme), ?shell=1&nav=library (app sidebar).
+     Backgrounds: tinted (default), night, charcoal, moss, oled, light, paper.
+     Accents: blush (default), indigo, rose, emerald, amber, vermilion, teal, plum.
+     Markup for every shared component: design-system/components/<Name>/preview.html.
+     Covers: <div class="mk-grid-covers" data-covers="6"></div> fills with real cover cards;
+     MAKI_SERIES (docs/mockup-kit/covers/series.json) has the data, makiCover(s.cover) the full image. -->
+<html lang="en" data-theme="dark" data-ground="tinted" data-accent="blush" data-mantine-color-scheme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maki mockup</title>
+<script data-keep>
+  // Same attributes public/theme-init.js sets in the app. data-keep: bundle.mjs keeps this script.
+  ;(function () {
+    var q = new URLSearchParams(location.search)
+    var bg = q.get('bg') || 'tinted'
+    var accent = q.get('accent') || 'blush'
+    var light = bg === 'light' || bg === 'paper'
+    var r = document.documentElement
+    r.dataset.ground = { oled: 'ink', paper: 'paper', light: 'tinted' }[bg] || bg
+    r.dataset.accent = accent
+    r.dataset.theme = light ? 'light' : 'dark'
+    r.setAttribute('data-mantine-color-scheme', light ? 'light' : 'dark')
+  })()
+</script>
+<link rel="stylesheet" href="maki-mockup.css" data-kit>
+<script src="icons.js" data-kit></script>
+<script src="covers.js" data-kit></script>
+<script src="shell.js" data-kit></script>
+<style>
+  /* Mockup-only styles go here. Tokens only (var(--surface), var(--ink-3), var(--spacing-md)): no hex. */
+</style>
+</head>
+<body>
+<main class="mk-page">
+
+  <div class="page-header">
+    <div class="page-header-text">
+      <h1 class="page-header-title">Library</h1>
+    </div>
+    <div class="page-header-actions">
+      <button class="mk-button" data-variant="default"><svg data-icon="IconListCheck" data-size="16" class="mk-icon"></svg> Select</button>
+      <button class="mk-button"><svg data-icon="IconPlus" data-size="16" class="mk-icon"></svg> Add series</button>
+    </div>
+  </div>
+
+  <!-- React sets --figures to the cell count. -->
+  <div class="figure-strip" style="--figures:4">
+    <div class="figure-strip-item"><span class="figure-strip-n figure">98</span><span class="figure-strip-l">Series</span></div>
+    <div class="figure-strip-item"><span class="figure-strip-n figure" style="color:var(--ok)">71</span><span class="figure-strip-l">On disk</span></div>
+    <div class="figure-strip-item"><span class="figure-strip-n figure" style="color:var(--warn)">412</span><span class="figure-strip-l">Missing</span></div>
+    <div class="figure-strip-item" data-zero><span class="figure-strip-n figure">0</span><span class="figure-strip-l">Failed</span></div>
+  </div>
+
+  <section>
+    <div class="section-header">
+      <svg data-icon="IconBook" data-size="20" class="section-header-icon"></svg>
+      <h2 class="section-header-title">Jump back in</h2>
+      <span class="section-header-count tnum">6</span>
+      <span class="section-header-rule"></span>
+      <div class="section-header-action" data-chevron><button class="mk-button" data-variant="subtle" data-size="xs">See all</button></div>
+    </div>
+    <!-- The first four entries are the longest titles in the library; data-covers-from="4" skips them. -->
+    <div class="mk-grid-covers" data-covers="6"></div>
+  </section>
+
+  <section>
+    <div class="section-header">
+      <svg data-icon="IconSettings" data-size="20" class="section-header-icon"></svg>
+      <h2 class="section-header-title">Panels and badges</h2>
+      <span class="section-header-rule"></span>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--spacing-md)">
+      <div class="panel"><h3>Root folders</h3><p>Where series land on disk.</p></div>
+      <div class="panel"><h3>Low disk <span class="status-dot" style="--dot:var(--warn)"></span></h3><p>12 GiB left on /manga.</p></div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px">
+      <span class="mk-badge" style="--tone:var(--info)">Ongoing</span>
+      <span class="mk-badge" style="--tone:var(--ok)">Completed</span>
+      <span class="mk-badge" style="--tone:var(--warn)">Hiatus</span>
+      <span class="mk-badge" style="--tone:var(--danger);--tone-fg:var(--danger-fg)">Cancelled</span>
+      <span class="mk-badge" style="--tone:var(--volume)">Vol. 3</span>
+    </div>
+  </section>
+
+</main>
+</body>
+</html>

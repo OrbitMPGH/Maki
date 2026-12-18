@@ -15,12 +15,15 @@ namespace Maki.Api.Tests;
 /// </summary>
 internal static class IdentityTestKit
 {
+    public static readonly IPasswordHasher<MakiUser> FastHasher =
+        new PasswordHasher<MakiUser>(Options.Create(new PasswordHasherOptions { IterationCount = 1 }));
+
     public static UserManager<MakiUser> UserManager(MakiDbContext db, IdentityOptions? options = null)
     {
         var users = new UserManager<MakiUser>(
             new UserStore<MakiUser, IdentityRole<int>, MakiDbContext, int>(db),
             Options.Create(options ?? new IdentityOptions()),
-            new PasswordHasher<MakiUser>(),
+            FastHasher,
             [new UserValidator<MakiUser>()],
             [new PasswordValidator<MakiUser>()],
             new UpperInvariantLookupNormalizer(),
@@ -33,7 +36,7 @@ internal static class IdentityTestKit
     }
 
     public static string Hash(MakiUser user, string password) =>
-        new PasswordHasher<MakiUser>().HashPassword(user, password);
+        FastHasher.HashPassword(user, password);
 
     public static ClaimsPrincipal Principal(int userId) =>
         new(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId.ToString())], "Test"));

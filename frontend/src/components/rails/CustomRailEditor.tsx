@@ -145,6 +145,7 @@ export function CustomRailForm({
     source === 'library' && libraryFilterId != null && savedFilters != null && !savedFilters.some((f) => f.id === libraryFilterId)
   const liveFilterId = savedFilterGone ? null : libraryFilterId
   const [error, setError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const catalogue = useCatalogueFilters(filtersFromSpec(start.spec.filters ?? {}))
   const filterSlots = useCatalogueFilterSlots(catalogue.controls, { creators: true })
   const coverFor = useLibraryCoverLookup()
@@ -199,12 +200,13 @@ export function CustomRailForm({
       return
     }
     const body = { name: trimmed, placement, spec }
+    setSaveError(null)
     const options = {
       onSuccess: (saved: CustomRail) => {
         notifications.show({ color: 'var(--ok)', message: rail ? now`Rail saved` : now`Rail added` })
         onSaved?.(saved)
       },
-      onError: (err: unknown) => setError(errorText(err)),
+      onError: (err: unknown) => setSaveError(errorText(err)),
     }
     if (rail) update.mutate({ id: rail.id, ...body }, options)
     else create.mutate(body, options)
@@ -340,26 +342,32 @@ export function CustomRailForm({
         )}
 
         {!fromSavedFilter && (sortOptions.length > 0 || source === 'catalogue') && (
-          <Group gap="lg" align="flex-end">
+          <Stack gap="sm">
             {sortOptions.length > 0 && (
-              <Select
-                label={t`Sort by`}
-                w={200}
-                data={sortOptions}
-                value={sort}
-                onChange={(v) => setSort((v as CustomRailSort) ?? RAIL_SORTS[source][0] ?? null)}
-                allowDeselect={false}
-              />
+              <Input.Wrapper label={t`Sort by`} labelElement="div">
+                <SegmentedControl
+                  aria-label={t`Sort by`}
+                  fullWidth
+                  data={sortOptions}
+                  value={sort ?? RAIL_SORTS[source][0]}
+                  onChange={(v) => setSort(v as CustomRailSort)}
+                />
+              </Input.Wrapper>
             )}
             {source === 'catalogue' && (
               <Switch
                 label={t`Leave out series in your library`}
                 checked={excludeOwned}
                 onChange={(e) => setExcludeOwned(e.currentTarget.checked)}
-                mb={8}
               />
             )}
-          </Group>
+          </Stack>
+        )}
+
+        {saveError && (
+          <Note tone="danger" role="alert">
+            {saveError}
+          </Note>
         )}
 
         {inModal ? (

@@ -455,6 +455,9 @@ public class MihonImportService(
         await tags.AddToSeriesAsync(seriesId, ids, ct);
     }
 
+    /// <summary>The highest chapter number an import may mark read.</summary>
+    internal const decimal MaxReadNumber = 100_000;
+
     private async Task ApplyReadStateAsync(int seriesId, string title, MihonImportItem item, CancellationToken ct)
     {
         var chapters = db.Chapters.IgnoreQueryFilters().Where(c => c.SeriesId == seriesId);
@@ -463,8 +466,18 @@ public class MihonImportService(
             return;
         }
 
-        var numbers = (item.ReadNumbers ?? []).Where(n => n >= 0).Distinct().ToList();
-        var mark = numbers.Count > 0 ? numbers.Max() : item.TrackerLastRead;
+        // The numbers come back from the client, so each is bounded: past the bound (or past every chapter
+        // the series lists, such as a "9999" placeholder read in Mihon) the forward-only shared mark would
+        // stop Smart top-ups for every reader, and near decimal's limit it failed every Smart run.
+        var numbers = (item.ReadNumbers ?? []).Where(n => n is >= 0 and <= MaxReadNumber).Distinct().ToList();
+        var mark = numbers.Count > 0 ? numbers.Max() : item.TrackerLastRead is <= MaxReadNumber ? item.TrackerLastRead : null;
+        var known = (await chapters.Where(c => c.Number != null).Select(c => c.Number!.Value).ToListAsync(ct))
+            .DefaultIfEmpty().Max();
+        if (known > 0 && mark > known)
+        {
+            mark = known;
+        }
+
         if (mark is > 0)
         {
             // Silent on purpose: Mihon read dates would dump the back catalogue into Rewind.

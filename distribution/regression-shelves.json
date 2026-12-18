@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "description": "Public end-to-end RecommendationService regression shelves with deterministic invariants. Zero private data.",
+  "shelves": [
+    {
+      "id": "owner-like-rom-manga-webtoon-mix",
+      "description": "Romance manga majority with romance and action manhwa side tastes",
+      "seeds": [266, 295, 356, 1061, 2198, 4318, 5387, 5750, 9291, 10366, 10803, 11031, 11437, 11716, 12037, 12404, 16119, 21066, 23466, 31782, 6160, 8387, 62087, 67119, 75817, 586650, 1449, 4100, 37371, 55685],
+      "invariants": {
+        "min_picks": 40,
+        "min_franchise_spacing": 8,
+        "max_seed_reason_per_20": 2,
+        "require_side_type": "manhwa",
+        "min_side_type_top40": 1
+      }
+    },
+    {
+      "id": "niche-rom-manga-rom-manhwa",
+      "description": "Niche romance manga majority with niche romance manhwa side taste",
+      "seeds": [2512, 5388, 9229, 9709, 10626, 11327, 12386, 13123, 13234, 14756, 15144, 18093, 23056, 24575, 25012, 36074, 46972, 47698, 2702, 45016, 51527, 57352, 88200, 91504],
+      "invariants": {
+        "min_picks": 40,
+        "min_franchise_spacing": 8,
+        "max_seed_reason_per_20": 2,
+        "require_side_type": "manhwa",
+        "min_side_type_top40": 1
+      }
+    },
+    {
+      "id": "act-manhwa-sol-manga",
+      "description": "Action manhwa majority with slice-of-life manga side taste",
+      "seeds": [146, 1485, 1540, 3799, 5248, 7973, 41474, 48550, 49861, 50280, 52908, 70416, 98680, 110592, 353318, 356897, 570301, 598660, 2022, 3754, 12133, 15215, 38145, 358988],
+      "invariants": {
+        "min_picks": 40,
+        "min_franchise_spacing": 8,
+        "max_seed_reason_per_20": 2,
+        "require_side_type": "manga",
+        "min_side_type_top40": 1
+      }
+    },
+    {
+      "id": "sol-manga-act-manhwa",
+      "description": "Slice-of-life manga majority with action manhwa side taste",
+      "seeds": [2167, 2972, 4689, 7138, 9061, 9268, 9315, 9953, 10053, 10428, 14587, 19639, 22680, 30931, 32256, 32924, 35399, 82056, 192, 5481, 5575, 355156, 568308, 606321],
+      "invariants": {
+        "min_picks": 40,
+        "min_franchise_spacing": 8,
+        "max_seed_reason_per_20": 2,
+        "require_side_type": "manhwa",
+        "min_side_type_top40": 1
+      }
+    },
+    {
+      "id": "blind-spot-sol-horror-manga",
+      "description": "Single-type blind-spot mix: slice-of-life manga plus horror manga",
+      "seeds": [283, 903, 1068, 1424, 3372, 4045, 4063, 10379, 19639, 20643, 21837, 22849, 31319, 33272, 33388, 47180, 55762, 98414, 11292, 11422, 13710, 14722, 30951, 155557],
+      "invariants": {
+        "min_picks": 40,
+        "min_franchise_spacing": 8,
+        "max_seed_reason_per_20": 2
+      }
+    },
+    {
+      "id": "small-10-seed-shelf",
+      "description": "Small 10-seed curated manga/manhwa shelf testing low-seed stability",
+      "seeds": [2409, 6886, 8718, 6766, 86, 3347, 3397, 2060, 2871, 5896],
+      "disliked": [1692],
+      "invariants": {
+        "min_picks": 40,
+        "min_franchise_spacing": 8,
+        "max_seed_reason_per_20": 2
+      }
+    }
+  ]
+}

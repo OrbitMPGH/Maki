@@ -138,6 +138,7 @@ catch (Exception ex) when (ex is not HostAbortedException)
     return;
 }
 
+var hostAborted = false;
 try
 {
     // The content root decides where wwwroot is looked for, and the default is the current directory.
@@ -250,8 +251,7 @@ try
     builder.Services.AddSingleton<MangaBakaDumpService>();
     builder.Services.AddSingleton<Maki.Api.Jobs.MangaBakaDumpRetry>();
     builder.Services.AddSingleton<MangaBakaLocalStore>();
-    builder.Services.AddSingleton(sp => new ScoreStandings(
-        sp.GetRequiredService<MangaBakaDumpOptions>(), logger: sp.GetRequiredService<ILogger<ScoreStandings>>()));
+    builder.Services.AddSingleton(sp => new ScoreStandings(sp.GetRequiredService<MangaBakaDumpOptions>()));
     // Credits and the title-index term dictionary, both RAM-resident and both built lazily from the
     // dump. They are what answer "junji ito" and what let a misspelled title still find its series;
     // DiscoverCacheWarmJob builds them after a dump install so the cost never lands on a keystroke.
@@ -386,6 +386,7 @@ try
     builder.Services.AddSingleton<RecommendationService>();
     builder.Services.AddSingleton<RecentActivityRailService>();
     builder.Services.AddSingleton<SideInterestRailService>();
+    builder.Services.AddSingleton<DiscoverWeeklyService>();
     builder.Services.AddSingleton<ReaderCohortService>();
     builder.Services.AddSingleton<ReaderCohortRailService>();
     builder.Services.AddSingleton<TasteProfileService>();
@@ -1130,6 +1131,7 @@ try
     builder.Services.AddSingleton<DownloadQueueService>();
     builder.Services.AddSingleton<IDownloadQueueLiveness, DownloadQueueLiveness>();
     builder.Services.AddSingleton<DownloadBatchNotifier>();
+    builder.Services.AddSingleton<RemovedQueueRows>();
     builder.Services.AddSingleton<IDownloadCooldown>(sp => sp.GetRequiredService<DownloadQueueService>());
     builder.Services.AddSingleton<ChapterListingSchedule>();
     builder.Services.AddScoped<ChapterSyncService>();
@@ -1236,6 +1238,7 @@ try
     builder.Services.AddSingleton<ReadingProgressGate>();
     builder.Services.AddScoped<ReadingProgressService>();
     builder.Services.AddSingleton<ReaderArchiveCache>();
+    builder.Services.AddSingleton<ReaderPageSizes>();
     builder.Services.AddSingleton<KavitaProgressPusher>();
     // Singleton like the two Kavita services that use it: it opens its own scope per call, so it
     // can be reached from both the import's background task and the scrobble job.
@@ -1260,6 +1263,7 @@ try
     builder.Services.AddSingleton<Maki.Api.Services.Ocr.IPageTextReader>(sp =>
         sp.GetRequiredService<Maki.Api.Services.Ocr.PageTextReader>());
     builder.Services.AddScoped<ContinueReadingService>();
+    builder.Services.AddScoped<ReadingTrailService>();
     builder.Services.AddScoped<ReadingStatusService>();
     builder.Services.AddScoped<ReadingProfileService>();
     builder.Services.AddScoped<Maki.Api.Services.Upscaling.EnhanceAvailability>();
@@ -1652,6 +1656,16 @@ try
             .StartAt(DateTimeOffset.UtcNow.AddMinutes(20))
             .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
+        // Discover Weekly. A due check every half hour reaches each reader soon after their local
+        // Monday midnight; the first run after startup recovers a week missed while the server was down.
+        q.AddJob<Maki.Api.Jobs.DiscoverWeeklyJob>(j => j
+            .WithIdentity(Maki.Api.Jobs.DiscoverWeeklyJob.Key));
+        q.AddTrigger(t => t
+            .ForJob(Maki.Api.Jobs.DiscoverWeeklyJob.Key)
+            .WithIdentity("discover-weekly-trigger")
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(12))
+            .WithSimpleSchedule(s => s.WithIntervalInMinutes(30).RepeatForever().WithMisfireHandlingInstructionNextWithRemainingCount()));
+
         // New sequels and spin-offs of library series, same schedule as the follow check.
         q.AddJob<Maki.Api.Jobs.RelatedWorkWatchJob>(j => j
             .WithIdentity(Maki.Api.Jobs.RelatedWorkWatchJob.Key));
@@ -1857,6 +1871,7 @@ try
     builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
     builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
 
+    builder.Services.Configure<HostOptions>(o => o.ServicesStartConcurrently = true);
     var app = builder.Build();
     DataDiagnostics.Logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Maki.Data");
     app.Lifetime.ApplicationStopped.Register(() => SqliteStartup.Release(paths));
@@ -1904,6 +1919,10 @@ try
         {
             startupLog.LogInformation("Left the migration lock in place: it was taken after this process started, so another start may hold it");
         }
+        // Enable WAL before applying pending migrations so a fresh install or multi-migration
+        // upgrade avoids per-migration rollback-journal fsyncs while staying crash-safe.
+        db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
+
         // Only invoke Migrate() when migrations are pending or the DB is fresh. On a normal start
         // where every migration is already applied, Migrate() is a schema no-op that still builds
         // EF Core's full design-time model and snapshot (~10+ MB of Gen2 and hundreds of ms at boot).
@@ -1916,8 +1935,10 @@ try
                 throw;
             }
         }
-        scope.ServiceProvider.GetRequiredService<HealthOperationService>().RecoverAsync(CancellationToken.None).GetAwaiter().GetResult();
-        db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
+        // Recovery handles each operation on its own; this catch is for anything else (a locked
+        // database, a bad row), so an interrupted health operation never stops the start.
+        try { scope.ServiceProvider.GetRequiredService<HealthOperationService>().RecoverAsync(CancellationToken.None).GetAwaiter().GetResult(); }
+        catch (Exception ex) { startupLog.LogError(ex, "Recovering interrupted health operations failed; continuing startup"); }
         SqliteStartup.KeepAttached(paths);
 
         VersionHistory.RecordAsync(scope.ServiceProvider.GetRequiredService<IAppSettings>(), VersionInfo.Version, freshDatabase)
@@ -2265,14 +2286,24 @@ try
 
     app.Run();
 }
-catch (Exception ex) when (ex is not HostAbortedException)
+catch (HostAbortedException)
+{
+    // WebApplicationFactory and EF design-time tools abort Program.Main right after building the
+    // host; keep the logger open because the caller is about to run that host.
+    hostAborted = true;
+    throw;
+}
+catch (Exception ex)
 {
     startupLog.LogCritical(ex, "Maki terminated unexpectedly");
     Environment.ExitCode = 1;
 }
 finally
 {
-    Log.CloseAndFlush();
+    if (!hostAborted)
+    {
+        Log.CloseAndFlush();
+    }
 }
 
 static async Task TrackInFlightAsync(HttpContext context, RequestDelegate next, AppIdleActivity activity)

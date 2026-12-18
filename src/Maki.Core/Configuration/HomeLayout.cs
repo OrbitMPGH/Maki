@@ -51,7 +51,6 @@ public static class HomeSections
     /// Earlier shipping orders, which <see cref="HomeLayoutSpec.MigrateShippingOrder"/> recognises.
     /// Without <see cref="Glance"/>, which led the oldest, and <see cref="JumpBackIn"/>, which followed
     /// Continue reading in each: both have been folded into Continue reading by the time the move runs.
-    /// The order before this one is the current order once Jump back in is folded away.
     /// </summary>
     internal static readonly string[][] ShippingOrderPredecessors =
     [
@@ -288,7 +287,9 @@ public record HomeLayoutSpec(bool Enabled = true, IReadOnlyList<PageSection>? Se
             return stored;
         }
 
-        var migrated = HomeSections.All.Select(key => builtIn.First(s => s.Key == key)).ToList();
+        var migrated = HomeSections.All
+            .Select(key => builtIn.FirstOrDefault(s => s.Key == key) ?? new PageSection(key))
+            .ToList();
         migrated.AddRange(stored.Where(s => LayoutRails.TryParse(s.Key, out _)));
         return migrated;
     }

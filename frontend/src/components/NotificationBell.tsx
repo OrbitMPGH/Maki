@@ -16,9 +16,9 @@ import { useDisclosure } from '@mantine/hooks'
 import {
   IconAffiliate,
   IconGraphicsCard,
+  IconCalendar,
   IconAlertTriangle,
   IconBell,
-  IconBellOff,
   IconBook,
   IconBooks,
   IconCircleArrowUp,
@@ -56,6 +56,8 @@ import {
   type InboxItem,
 } from '../api/inbox'
 import { CountIndicator } from './ui/CountIndicator'
+import { EmptyState } from './ui/EmptyState'
+import { ListError, SkeletonRows, listState } from './ui/ListState'
 import { Thumb } from './ui/Thumb'
 import { AchievementBadge } from '../pages/stats/AchievementBadge'
 import { relativeTime } from './ui/time'
@@ -76,13 +78,15 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
   const onPage = useLocation().pathname.startsWith('/notifications')
 
   const { data: unread } = useInboxUnread()
-  const { data, isPending } = useInbox(undefined, opened)
+  const inbox = useInbox(undefined, opened)
+  const { data, error, refetch } = inbox
   const markRead = useMarkInboxRead()
   const markAll = useMarkAllInboxRead()
 
   // The bell shows a slice; the page shows the history. Only the first page is ever rendered here.
   const items = data?.pages[0]?.items ?? []
   const count = unread?.count ?? 0
+  const phase = listState(inbox, items.length)
 
   function open(item: InboxItem) {
     if (!item.read) markRead.mutate(item.id)
@@ -139,17 +143,25 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
           )}
         </Group>
 
-        {isPending ? (
-          <Text size="xs" c="var(--ink-3)" px="sm" pb="sm">
-            <Trans>Loading…</Trans>
-          </Text>
-        ) : items.length === 0 ? (
-          <Stack align="center" gap={6} px="sm" py="lg">
-            <IconBellOff size={22} opacity={0.4} />
-            <Text size="xs" c="var(--ink-3)">
-              <Trans>Nothing yet</Trans>
-            </Text>
-          </Stack>
+        {phase === 'pending' ? (
+          <Box px="sm" pb="sm" aria-busy className="delayed-fallback">
+            <VisuallyHidden>
+              <Trans>Loading…</Trans>
+            </VisuallyHidden>
+            <SkeletonRows rows={4} height={44} gap={6} />
+          </Box>
+        ) : phase === 'offline' ? (
+          <Box px="sm" pb="sm">
+            <EmptyState compact title={t`Not available offline`} />
+          </Box>
+        ) : phase === 'error' ? (
+          <Box px="sm" pb="sm">
+            <ListError title={t`Couldn't load notifications`} error={error} onRetry={refetch} />
+          </Box>
+        ) : phase === 'empty' ? (
+          <Box px="sm">
+            <EmptyState compact mood="pleased" title={t`No notifications yet`} />
+          </Box>
         ) : (
           <ScrollArea.Autosize mah={380} type="auto">
             <Stack gap={0}>
@@ -162,8 +174,9 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
 
         <Box px="sm" py={8} style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
           <Button
-            variant="subtle"
-            size="compact-xs"
+            variant="light"
+            size="xs"
+            fullWidth
             onClick={() => {
               close()
               navigate('/notifications')
@@ -247,6 +260,7 @@ const TYPE_ICONS: Record<InboxEventType, Icon> = {
   chapterDelisted: IconLinkOff,
   newRelatedWork: IconAffiliate,
   upscalingGpuFound: IconGraphicsCard,
+  discoverWeekly: IconCalendar,
 }
 
 /** A warning or error shows its severity; anything else shows what kind of event it was. */
@@ -305,15 +319,25 @@ export function InboxToastTitle({ title, count }: { title: string; count?: numbe
  * the one distinction the row's colour is carrying.
  */
 export function NotificationVisual({ item, size }: { item: InboxItem; size: number }) {
+  const thumbSize = size < 30 ? 'sm' : 'md'
+  // A badge or a bare icon sits in a slot as wide as the poster, so every row's text starts at one edge.
   if (item.badge) {
-    return <AchievementBadge icon={item.badge.icon} tier={item.badge.tier} size={size < 30 ? 'sm' : 'md'} />
+    return (
+      <span className="inbox-visual-slot" data-size={thumbSize}>
+        <AchievementBadge icon={item.badge.icon} tier={item.badge.tier} size={thumbSize} />
+      </span>
+    )
   }
   if (!item.coverUrl) {
-    return <LevelIcon level={item.level} type={item.type} />
+    return (
+      <span className="inbox-visual-slot" data-size={thumbSize}>
+        <LevelIcon level={item.level} type={item.type} />
+      </span>
+    )
   }
 
   return (
-    <Thumb src={item.coverUrl} size={size < 30 ? 'sm' : 'md'}>
+    <Thumb src={item.coverUrl} size={thumbSize}>
       {item.level !== 'info' && (
         <span className="inbox-cover-badge">
           <IconAlertTriangle

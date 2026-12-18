@@ -2,6 +2,7 @@ using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Recommendations;
+using Maki.Data.Identity;
 using Maki.Metadata.Embedding;
 using Maki.Metadata.MangaBaka;
 using Maki.Metadata.CoRead;
@@ -72,7 +73,20 @@ public class RecommendationServiceTasteTests : IDisposable
     private sealed class EmptyStore() : MangaBakaLocalStore(
         new MangaBakaDumpOptions("", ""), NullLogger<MangaBakaLocalStore>.Instance)
     {
+        /// <summary>Content rating per catalogue id, for the ceiling check on chosen seeds.</summary>
+        public Dictionary<long, string> Ratings { get; } = [];
+
         public override Task<bool> IsAvailableAsync(CancellationToken ct = default) => Task.FromResult(true);
+
+        public override Task<IReadOnlyList<MangaBakaRecommendation>> GetByIdsAsync(
+            IReadOnlyList<long> ids, IReadOnlyList<string>? contentRatings = null, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<MangaBakaRecommendation>>(ids
+                .Where(id => Ratings.TryGetValue(id, out var rating) &&
+                             (contentRatings is null || contentRatings.Contains(rating)))
+                .Select(id => new MangaBakaRecommendation(
+                    id.ToString(System.Globalization.CultureInfo.InvariantCulture), "Title", null, null, null,
+                    SeriesStatus.Completed, 80, null, [], [], false, null, null))
+                .ToList());
 
         public override Task<IReadOnlyList<MangaBakaRecommendation>> GetRelatedAsync(
             IReadOnlyCollection<long> seedIds, IReadOnlyCollection<long> excludeIds,
@@ -81,14 +95,14 @@ public class RecommendationServiceTasteTests : IDisposable
     }
 
     private (RecommendationService Service, CapturingRecommender Recommender) Service(
-        FakeAppSettings? settings = null, TasteTuning? tuning = null)
+        FakeAppSettings? settings = null, TasteTuning? tuning = null, EmptyStore? store = null)
     {
         var recommender = new CapturingRecommender();
         var effectiveTuning = tuning ?? TasteTuning.Default;
         var effectiveSettings = settings ?? new FakeAppSettings();
         var service = new RecommendationService(
             _db.ScopeFactory(),
-            new EmptyStore(),
+            store ?? new EmptyStore(),
             recommender,
             new SeedWeightService(
                 new BehavioralTasteService(effectiveTuning), effectiveTuning, effectiveSettings),
@@ -103,29 +117,42 @@ public class RecommendationServiceTasteTests : IDisposable
     private void SeedFinished(int seriesId, int chapters = 40)
     {
         using var db = _db.NewContext();
-        for (var i = 1; i <= chapters; i++)
+        var files = new ChapterFile[chapters];
+        for (var i = 0; i < chapters; i++)
         {
-            var file = new ChapterFile { SeriesId = seriesId, RelativePath = $"{seriesId}-{i}.cbz", DateAdded = Now };
-            db.ChapterFiles.Add(file);
-            db.SaveChanges();
+            files[i] = new ChapterFile { SeriesId = seriesId, RelativePath = $"{seriesId}-{i + 1}.cbz", DateAdded = Now };
+        }
 
-            var chapter = new Chapter { SeriesId = seriesId, Number = i, ChapterFileId = file.Id };
-            db.Chapters.Add(chapter);
-            db.SaveChanges();
+        db.ChapterFiles.AddRange(files);
+        db.SaveChanges();
 
-            db.ChapterProgress.Add(new ChapterProgress
+        var chapterRows = new Chapter[chapters];
+        for (var i = 0; i < chapters; i++)
+        {
+            chapterRows[i] = new Chapter { SeriesId = seriesId, Number = i + 1, ChapterFileId = files[i].Id };
+        }
+
+        db.Chapters.AddRange(chapterRows);
+        db.SaveChanges();
+
+        var progress = new ChapterProgress[chapters];
+        for (var i = 0; i < chapters; i++)
+        {
+            progress[i] = new ChapterProgress
             {
                 UserId = 1,
                 SeriesId = seriesId,
-                ChapterId = chapter.Id,
+                ChapterId = chapterRows[i].Id,
                 PageCount = 20,
                 Completed = true,
                 ReadSeconds = 600,
                 StartedAt = Now,
                 UpdatedAt = Now
-            });
-            db.SaveChanges();
+            };
         }
+
+        db.ChapterProgress.AddRange(progress);
+        db.SaveChanges();
     }
 
     private void SeedRating(int seriesId, int rating)
@@ -345,7 +372,7 @@ public class RecommendationServiceTasteTests : IDisposable
         // not owned. Filtering chosen seeds down to shelf titles left the request with none.
         SeedSeries(101);
 
-        var (service, recommender) = Service();
+        var (service, recommender) = Service(store: new EmptyStore { Ratings = { [909] = "safe" } });
         await service.GetAsync(new RecommendationRequest(SeedIds: [909]), new TestCurrentUser(1));
 
         Assert.Equal([909L], Assert.Single(recommender.SeenSeeds));
@@ -419,11 +446,18 @@ public class RecommendationServiceTasteTests : IDisposable
     [Fact]
     public async Task Two_users_with_the_same_inputs_share_one_pool()
     {
-        // The pool is keyed on the seeds, not on who asked. On a shared library that is most of the
-        // instance: naming the user in the key would give every reader a private copy of the same
-        // 200 rows and thrash CacheSlots, so this is the case that has to stay a single scan.
+        // The pool is keyed on the seeds, not on who asked. Naming the user in the key would give
+        // every reader with identical seeds a private copy of the same 200 rows and thrash
+        // CacheSlots, so this is the case that has to stay a single scan.
         var other = _db.SeedUser("other");
-        SeedSeries(101);
+        var seriesId = SeedSeries(101);
+        using (var db = _db.NewContext())
+        {
+            db.UserSeriesStates.AddRange(
+                new UserSeriesState { UserId = 1, SeriesId = seriesId, Rating = 5, UpdatedAt = Now },
+                new UserSeriesState { UserId = other, SeriesId = seriesId, Rating = 5, UpdatedAt = Now });
+            db.SaveChanges();
+        }
 
         var (service, recommender) = Service();
         await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
@@ -438,7 +472,14 @@ public class RecommendationServiceTasteTests : IDisposable
         // Behavioural weights make every user's cache key distinct, so a single cache slot would
         // recompute on every alternating request.
         var other = _db.SeedUser("other");
-        SeedFinished(SeedSeries(101));
+        var seriesId = SeedSeries(101);
+        SeedFinished(seriesId);
+        using (var db = _db.NewContext())
+        {
+            db.UserSeriesStates.Add(
+                new UserSeriesState { UserId = other, SeriesId = seriesId, Rating = 5, UpdatedAt = Now });
+            db.SaveChanges();
+        }
 
         var (service, recommender) = Service();
         await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
@@ -446,5 +487,19 @@ public class RecommendationServiceTasteTests : IDisposable
         await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
 
         Assert.Equal(2, recommender.Seen.Count);
+    }
+
+    // A chosen seed comes from the request body, and its title and cover are copied onto every pick it
+    // explains; one over the caller's content ceiling leaked both (bug hunt L21-01).
+    [Fact]
+    public async Task A_chosen_seed_over_the_callers_content_ceiling_is_dropped()
+    {
+        var store = new EmptyStore { Ratings = { [500] = "pornographic", [501] = "safe" } };
+        var (service, recommender) = Service(store: store);
+
+        await service.GetAsync(new RecommendationRequest(SeedIds: [500, 501]),
+            new TestCurrentUser(1, maxContentRating: "safe"));
+
+        Assert.Equal([501L], Assert.Single(recommender.SeenSeeds));
     }
 }

@@ -158,8 +158,11 @@ export const settingsHandlers: HttpHandler[] = [
   http.delete(api('/rootfolder/:id'), ok),
   http.get(api('/settings/library'), () => HttpResponse.json(d.libraryDefaults)),
   putEcho('/settings/library'),
-  http.get(api('/settings/creditscan'), () => HttpResponse.json({ enabled: false })),
-  putEcho('/settings/creditscan'),
+  http.get(api('/settings/creditscan'), () => HttpResponse.json(creditScanSettings)),
+  http.put(api('/settings/creditscan'), async ({ request }) => {
+    creditScanSettings = (await request.json()) as { enabled: boolean }
+    return HttpResponse.json(creditScanSettings)
+  }),
   http.get(api('/settings/watermarks'), () => HttpResponse.json({ enabled: false, files: 0, series: 0 })),
   putEcho('/settings/watermarks'),
   ...creditGroupsHandlers(),
@@ -420,6 +423,12 @@ export const settingsHandlers: HttpHandler[] = [
   http.get(api('/system/image-cache'), () => HttpResponse.json(d.imageCache)),
   http.post(api('/system/image-cache/rebuild'), () => HttpResponse.json({ started: true })),
 ]
+
+let creditScanSettings = { enabled: false }
+
+export function resetSettingsMockState() {
+  creditScanSettings = { enabled: false }
+}
 
 /**
  * Settings stories pass their handlers through this, so the cards see this file's fixtures even

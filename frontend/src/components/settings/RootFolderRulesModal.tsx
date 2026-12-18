@@ -1,6 +1,6 @@
 import { SearchInput } from '../ui/SearchInput'
 import { useMemo, useState } from 'react'
-import { ActionIcon, Badge, Button, Group, Modal, Stack, Switch, Text, Tooltip, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Badge, Button, Group, Menu, Modal, Stack, Switch, Text, Tooltip, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { announce } from '../../lib/announce'
@@ -31,11 +31,13 @@ import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { DrillPanes } from '../ui/DrillPanes'
 import { DrillBack, DrillChoices, DrillRow, useDrillPages } from '../ui/DrillPanel'
 import { EmptyState } from '../ui/EmptyState'
+import { ListState, SkeletonRows } from '../ui/ListState'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { ConditionFieldPage, ConditionGroupRows } from './RuleConditions'
 import { conditionParents, savedGroups, useGroupsSummary } from './conditionGroups'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { MonoValue } from '../ui/MonoValue'
+import { OverflowButton } from '../ui/OverflowButton'
 
 type View = { kind: 'list' } | { kind: 'edit'; id: number | null; draft: SaveRootFolderRule } | { kind: 'check' }
 
@@ -116,7 +118,8 @@ function RuleList({
 }) {
   const { t } = useLingui()
   const moveButton = useReorderFocus()
-  const { data: rules, isLoading } = useRootFolderRules()
+  const rulesQuery = useRootFolderRules()
+  const rules = rulesQuery.data
   const { data: folders } = useRootFolders()
   const summary = useGroupsSummary()
   const save = useSaveRootFolderRule()
@@ -137,13 +140,13 @@ function RuleList({
 
   return (
     <Stack gap="sm">
-      {!isLoading && list.length === 0 ? (
-        <EmptyState
-          compact
-          title={t`No rules yet`}
-        />
-      ) : (
-        list.map((rule, index) => {
+      <ListState
+        query={rulesQuery}
+        skeleton={<SkeletonRows rows={2} height={44} />}
+        errorTitle={t`Couldn't load your rules`}
+        empty={<EmptyState compact mood="asleep" title={t`No rules yet`} />}
+      >
+        {list.map((rule, index) => {
           const position = index + 1
           return (
             <Group key={rule.id} gap="sm" wrap="nowrap" align="flex-start">
@@ -165,7 +168,7 @@ function RuleList({
                   </Badge>
                   <VisuallyHidden>{t`Rule ${position}`}</VisuallyHidden>
                   <IconFolder size={16} aria-hidden />
-                  <MonoValue value={pathOf(rule.rootFolderId)} copy />
+                  <MonoValue value={pathOf(rule.rootFolderId)} copy wrap />
                 </Group>
                 <Text size="xs" c="var(--ink-3)">
                   {summary(rule.groups)}
@@ -186,22 +189,24 @@ function RuleList({
                 >
                   <IconArrowDown size={16} />
                 </ActionIcon>
-                <ActionIcon variant="subtle" aria-label={t`Edit rule ${position}`} onClick={() => onEdit(rule)}>
-                  <IconPencil size={16} />
-                </ActionIcon>
-                <ActionIcon
-                  variant="subtle"
-                  color="var(--danger)"
-                  aria-label={t`Delete rule ${position}`}
-                  onClick={() => setDeleting(rule)}
-                >
-                  <IconTrash size={16} />
-                </ActionIcon>
+                <Menu position="bottom-end" withinPortal>
+                  <Menu.Target>
+                    <OverflowButton aria-label={t`Actions for rule ${position}`} />
+                  </Menu.Target>
+                  <Menu.Dropdown>
+                    <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => onEdit(rule)}>
+                      <Trans>Edit</Trans>
+                    </Menu.Item>
+                    <Menu.Item color="var(--danger)" leftSection={<IconTrash size={16} />} onClick={() => setDeleting(rule)}>
+                      <Trans>Delete</Trans>
+                    </Menu.Item>
+                  </Menu.Dropdown>
+                </Menu>
               </Group>
             </Group>
           )
-        })
-      )}
+        })}
+      </ListState>
 
       <ModalFooter>
         {list.length > 0 && (

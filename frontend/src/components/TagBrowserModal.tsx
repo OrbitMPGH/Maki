@@ -450,7 +450,9 @@ function GroupTile({ row, inside, onOpen }: { row: Row; inside: number; onOpen: 
           <Plural value={inside} one="# picked" other="# picked" />
         </span>
       )}
-      <span className="tag-browser-tile-count">{formatNumber(row.children)}</span>
+      <span className="tag-browser-tile-count">
+        <Plural value={row.children} one="# tag" other="# tags" />
+      </span>
       <IconChevronRight size={16} className="tag-browser-tile-chevron" aria-hidden />
     </UnstyledButton>
   )
@@ -536,7 +538,10 @@ function BrowseRow({
           </span>
           <IconChevronRight size={16} aria-hidden />
         </UnstyledButton>
-      ) : null}
+      ) : (
+        // Holds the open button's column, so a leaf row's count lines up with its neighbours'.
+        <span className="tag-browser-open-slot" aria-hidden />
+      )}
     </div>
   )
 }

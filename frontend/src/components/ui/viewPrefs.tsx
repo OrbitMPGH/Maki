@@ -1,6 +1,6 @@
-import { type ComponentPropsWithRef, type ReactNode, useMemo, useState } from 'react'
+import { type ComponentPropsWithRef, type CSSProperties, type ReactNode, useMemo, useState } from 'react'
 import { ActionIcon, Menu, SegmentedControl, Tooltip } from '@mantine/core'
-import { IconCheck, IconDots, IconLayoutGrid, IconLayoutList, IconTable } from '../../lib/icons'
+import { IconCheck, IconDots, IconDotsNine, IconLayoutGrid, IconLayoutList, IconTable } from '../../lib/icons'
 import { onRovingKeyDown } from '../../lib/rovingFocus'
 import { msg } from '@lingui/core/macro'
 import { useLingui as useLinguiMacro } from '@lingui/react/macro'
@@ -46,17 +46,9 @@ export function useDensityOptions(): { value: Density; label: string }[] {
  */
 export const POSTER_COLS_BY_DENSITY: Record<Density, Record<string, number>> = {
   compact: { base: 3, xs: 4, sm: 5, md: 6, lg: 8, xl: 10 },
-  default: { base: 3, xs: 3, sm: 4, md: 5, lg: 6, xl: 8 },
+  // Two on a phone, where three cut titles to stubs and dropped the year; Compact keeps the three.
+  default: { base: 2, xs: 3, sm: 4, md: 5, lg: 6, xl: 8 },
   comfortable: { base: 2, xs: 2, sm: 3, md: 4, lg: 5, xl: 6 },
-}
-
-/**
- * The Library grid's columns. Default shows two posters on a phone, where three cut titles to stubs;
- * Compact keeps the three.
- */
-export const LIBRARY_POSTER_COLS_BY_DENSITY: Record<Density, Record<string, number>> = {
-  ...POSTER_COLS_BY_DENSITY,
-  default: { ...POSTER_COLS_BY_DENSITY.default, base: 2 },
 }
 
 const VIEW_MODES: readonly ViewMode[] = ['grid', 'list']
@@ -147,7 +139,7 @@ export type ViewPrefs = ReturnType<typeof useViewPrefs>
 export function ViewModeToggle({
   value,
   onChange,
-  size: _size = 'sm',
+  size = 'sm',
   withTable = false,
 }: {
   value: TableViewMode
@@ -168,6 +160,8 @@ export function ViewModeToggle({
       role="radiogroup"
       aria-label={t`View`}
       className="view-mode-toggle"
+      // As tall as an input of the same size, so it lines up with the menu button and fields beside it.
+      style={{ '--view-mode-h': `var(--control-height-${size}, var(--control-height-sm))` } as CSSProperties}
       onKeyDown={onRovingKeyDown}
     >
       {options.map(({ mode, label, icon }) => {
@@ -232,7 +226,19 @@ export function ToolbarMenuButton({
   )
 }
 
-/** Density behind the toolbar's "..." button, on its own for a grid with no list form. */
+/** The button that opens the density menu, named "Density" so it never reads as a second "..." menu. */
+function DensityMenuButton({ size, ...rest }: { size: string } & ComponentPropsWithRef<'button'>) {
+  const { t } = useLinguiMacro()
+  return (
+    <Tooltip label={t`Density`} withArrow>
+      <ActionIcon {...rest} variant="default" size={size} aria-label={t`Density`}>
+        <IconDotsNine size={16} />
+      </ActionIcon>
+    </Tooltip>
+  )
+}
+
+/** Density in a menu of its own, behind a button with its own glyph. */
 export function DensityMenu({
   value,
   onChange,
@@ -245,7 +251,7 @@ export function DensityMenu({
   return (
     <Menu position="bottom-end" withinPortal>
       <Menu.Target>
-        <ToolbarMenuButton size={`input-${size}`} />
+        <DensityMenuButton size={`input-${size}`} />
       </Menu.Target>
       <Menu.Dropdown>
         <DensityMenuItems value={value} onChange={onChange} />
@@ -254,7 +260,7 @@ export function DensityMenu({
   )
 }
 
-/** Grid/list toggle plus a menu holding density, the pattern every poster grid shares. */
+/** Grid/list toggle plus the density menu, the pattern every poster grid shares. */
 export function ViewPrefsControls({
   prefs,
   size = 'sm',

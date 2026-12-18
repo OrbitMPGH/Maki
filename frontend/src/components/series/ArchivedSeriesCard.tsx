@@ -1,8 +1,8 @@
 import { memo, useMemo } from 'react'
-import { ActionIcon, Group, Menu, Stack, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, Group, Menu, Text } from '@mantine/core'
 import { RatingPanelOpener } from './RatingPanelOpener'
 import { RatingPill } from './RatingPill'
-import { IconArchiveOff, IconArrowRight, IconFileOff, IconTrash, IconX } from '../../lib/icons'
+import { IconArchiveOff, IconArrowRight, IconTrash, IconTrashX, IconX } from '../../lib/icons'
 import { OverflowButton } from '../ui/OverflowButton'
 import { Link } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -12,23 +12,21 @@ import type { SeriesDto } from '../../api/types'
 import { formatDate } from '../../format'
 import { isProvisional, shownRating } from '../../lib/rating'
 import { CoverCard, type OfflineAvailability } from '../ui/CoverCard'
-import { SeriesRow } from '../ui/SeriesRow'
 import { countSkipped } from './chapterTable'
 import { LightBadge } from './lightMantine'
 
 export type ArchivedCardAction = 'restore' | 'removeFiles' | 'delete'
 
 /**
- * A library card in the Archived view: the normal poster or row, with the reader's own rating,
- * how far they read, when it was archived and whether its files are gone. The actions menu is a
+ * A library poster in the Archived view: the normal poster, with the reader's own rating,
+ * when it was archived and whether its files are gone, on one wrapping line. How far they read is
+ * on the cover already. The actions menu is a
  * sibling of the card's link, never inside it, so picking an item does not also open the series.
  *
  * Memoized like the cards it wraps; keep `onRate` and `onAction` stable at the call site.
  */
 export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
   series,
-  variant,
-  density,
   selectMode,
   selected,
   readTracking,
@@ -41,8 +39,6 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
   onAction,
 }: {
   series: SeriesDto
-  variant: 'grid' | 'list'
-  density: 'compact' | 'default' | 'comfortable'
   selectMode: boolean
   selected: boolean
   readTracking: boolean
@@ -57,7 +53,6 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
   const { t } = useLingui()
   const { displayTitle } = series
   const read = series.readChapterCount ?? 0
-  const total = series.wantedChapterCount || series.knownChapterCount || 0
   const date = series.archivedAt ? formatDate(series.archivedAt) : ''
   const filesRemoved = series.chapterFileCount === 0 && series.removedChapterCount > 0
 
@@ -85,7 +80,7 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
           </Menu.Item>
         )}
         {canRemoveFiles && series.chapterFileCount > 0 && (
-          <Menu.Item leftSection={<IconFileOff size={16} />} onClick={() => onAction('removeFiles', series)}>
+          <Menu.Item leftSection={<IconTrashX size={16} />} onClick={() => onAction('removeFiles', series)}>
             <Trans>Remove files</Trans>
           </Menu.Item>
         )}
@@ -129,72 +124,39 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
         )}
       />
       {score && !selectMode ? (
-        <Tooltip label={t`Clear rating`} withArrow>
-          <ActionIcon
-            size="xs"
-            variant="subtle"
-            color="var(--neutral)"
-            onClick={() => onRate(series.id, null)}
-            aria-label={t`Clear rating`}
-          >
-            <IconX size={12} />
-          </ActionIcon>
-        </Tooltip>
+        <ActionIcon
+          size="xs"
+          variant="subtle"
+          color="var(--neutral)"
+          onClick={() => onRate(series.id, null)}
+          aria-label={t`Clear rating`}
+          data-tip={t`Clear rating`}
+        >
+          <IconX size={12} />
+        </ActionIcon>
       ) : null}
     </Group>
   )
 
   const facts = (
     <>
-      {readTracking && total > 0 && (
-        <Text size="xs" c="var(--ink-3)" className="tnum">
-          {t`Read ${read} of ${total}`}
+      {date && (
+        <Text size="xs" c="var(--ink-3)">
+          {t({ message: `Archived ${date}`, context: 'series' })}
         </Text>
       )}
-      <Group gap={6} wrap="wrap">
-        {date && (
-          <Text size="xs" c="var(--ink-3)">
-            {t({ message: `Archived ${date}`, context: 'series' })}
-          </Text>
-        )}
-        {filesRemoved && (
-          <LightBadge color="var(--neutral)">
-            <Trans>Files removed</Trans>
-          </LightBadge>
-        )}
-        {skipped > 0 && (
-          <LightBadge color="var(--neutral)">
-            <Plural value={skipped} one="# skipped" other="# skipped" />
-          </LightBadge>
-        )}
-      </Group>
+      {filesRemoved && (
+        <LightBadge color="var(--neutral)">
+          <Trans>Files removed</Trans>
+        </LightBadge>
+      )}
+      {skipped > 0 && (
+        <LightBadge color="var(--neutral)">
+          <Plural value={skipped} one="# skipped" other="# skipped" />
+        </LightBadge>
+      )}
     </>
   )
-
-  if (variant === 'list') {
-    return (
-      <Group gap="xs" wrap="wrap" align="center" justify="flex-end">
-        <div style={{ flex: '1 1 18rem', minWidth: 0 }}>
-          <SeriesRow
-            series={series}
-            selectMode={selectMode}
-            selected={selected}
-            readTracking={readTracking}
-            density={density}
-            onToggle={onToggle}
-            offline={offline}
-          />
-        </div>
-        <Stack gap={4} align="flex-end" style={{ flexShrink: 0 }}>
-          <Group gap={4} wrap="nowrap">
-            {rating}
-            {menu}
-          </Group>
-          {facts}
-        </Stack>
-      </Group>
-    )
-  }
 
   return (
     <div className="archived-card">
@@ -206,13 +168,13 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
         onToggle={onToggle}
         offline={offline}
       />
-      <Stack gap={4} mt={8}>
-        <Group justify="space-between" wrap="nowrap" gap={4}>
+      <Group mt={8} gap={4} wrap="nowrap" align="flex-start" justify="space-between">
+        <Group className="archived-card-facts" gap={6} wrap="wrap" mih={26} style={{ minWidth: 0, rowGap: 2 }}>
           {rating}
-          {menu}
+          {facts}
         </Group>
-        {facts}
-      </Stack>
+        {menu}
+      </Group>
     </div>
   )
 })

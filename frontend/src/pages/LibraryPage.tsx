@@ -1,8 +1,10 @@
+import { pruneSelection } from '../lib/pruneSelection'
 import { SearchInput } from '../components/ui/SearchInput'
 import { errorText } from '../api/errorText'
 import { type FormEvent, Fragment, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { retryableLazy } from '../lib/retryableLazy'
-import { LazyBoundary } from '../components/LazyOverlay'
+import { LazyBoundary, LazyOverlay } from '../components/LazyOverlay'
+import { useKeptValue } from '../lib/useKeptValue'
 import { SectionErrorBoundary } from '../components/SectionErrorBoundary'
 import { hasPageState, usePageState } from '../lib/pageState'
 import { paramsToSpec, specToParams, VIEW_PARAM, viewFromParams } from '../lib/libraryUrl'
@@ -16,6 +18,7 @@ import {
   ActionIcon,
   Box,
   Button,
+  UnstyledButton,
   Checkbox,
   Divider,
   Group,
@@ -133,6 +136,7 @@ import { TableSkeleton } from '../components/ui/TableSkeleton'
 import { TYPE_LABELS, TYPE_OPTIONS } from '../components/CatalogueFilters'
 import { CoverCard, type OfflineAvailability } from '../components/ui/CoverCard'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
+import { MODAL_SIZE } from '../components/ui/modalSizes'
 import { SeriesRow } from '../components/ui/SeriesRow'
 import { EmptyState } from '../components/ui/EmptyState'
 import { DrillChoices } from '../components/ui/DrillPanel'
@@ -208,7 +212,7 @@ import {
 import { showBulkRestoreQueued, showRestoreResult } from '../components/series/restoreToast'
 import {
   DensityMenuItems,
-  LIBRARY_POSTER_COLS_BY_DENSITY,
+  POSTER_COLS_BY_DENSITY,
   readStored,
   ToolbarMenuButton,
   ViewModeToggle,
@@ -699,6 +703,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const { data: rootFolders } = useRootFolders()
   const { data: tags } = useTags(!libraryBundlePending)
   const { data: savedFilters } = useSavedFilters(!libraryBundlePending)
+  // Saved filters are presets for the library; the Archived view leaves them out.
+  const shownSavedFilters = archivedScope ? [] : (savedFilters ?? [])
   const sourceLabel = useSourceLabel(!libraryBundlePending)
   const saveFilter = useSaveFilter()
   const deleteSavedFilter = useDeleteSavedFilter()
@@ -843,6 +849,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const [replaceComicInfoTitles, setReplaceComicInfoTitles] = useState(false)
   const [readStateModalOpen, setReadStateModalOpen] = useState(false)
   const [settingModal, setSettingModal] = useState<BulkSetting | null>(null)
+  const shownSetting = useKeptValue(settingModal)
   const [settingValue, setSettingValue] = useState('')
   const incognitoOptions = useIncognitoOptions()
   const [archiveModalOpen, setArchiveModalOpen] = useState(false)
@@ -2052,27 +2059,19 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const moreActions = bulkActions.slice(4)
   const bulkDisabled = (key: string) => selected.size === 0 || (busy !== null && busy !== key)
 
-  // A series that drops out of `visible` (filter change, bulk tag removal, ...) must drop out of
-  // `selected` too, or a later bulk action (Delete, optionally with files) still hits it even
-  // though it's no longer shown as selected.
-  useEffect(() => {
-    const visibleIds = new Set(visible.map((s) => s.id))
-    setSelected((prev) => {
-      if (prev.size === 0) return prev
-      let changed = false
-      const next = new Set<number>()
-      for (const id of prev) {
-        if (visibleIds.has(id)) next.add(id)
-        else changed = true
-      }
-      return changed ? next : prev
-    })
-  }, [visible])
-
   // Against the *filtered* set, not the whole library: "select all" under an active filter that
   // silently grabbed hidden series would make every bulk action a foot-gun. Series in a collapsed
   // group are hidden too.
   const selectable = groups == null ? visible : displayOrder
+
+  // A series that drops out of view (filter change, bulk tag removal, a collapsed group, ...) must
+  // drop out of `selected` too, or a later bulk action (Delete, optionally with files) still hits it
+  // even though it's no longer shown as selected.
+  useEffect(() => {
+    const shownIds = new Set(selectable.map((s) => s.id))
+    setSelected((prev) => pruneSelection(prev, shownIds))
+  }, [selectable])
+
   const allSelected = selectable.length > 0 && selectable.every((s) => selected.has(s.id))
   const selectedCount = selected.size
 
@@ -2375,14 +2374,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       )
     }
     return (
-      <SimpleGrid ref={innerRef} cols={LIBRARY_POSTER_COLS_BY_DENSITY[density]} spacing="md">
+      <SimpleGrid ref={innerRef} cols={POSTER_COLS_BY_DENSITY[density]} spacing="md">
         {items.map((s, idx) =>
           archivedScope ? (
             <ArchivedSeriesCard
               key={s.id}
               series={s}
-              variant="grid"
-              density={density}
               selectMode={selectMode}
               selected={selected.has(s.id)}
               readTracking={readTracking}
@@ -2658,14 +2655,16 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                   onChange={(e) => setQuery(e.currentTarget.value)}
                 />
                 {/* The chips under the bar name each active filter, so the button carries no count. */}
-                <Button
+                {/* The same pill as the sort and Group by controls beside it. */}
+                <UnstyledButton
                   visibleFrom="sm"
-                  variant={activeFilterCount > 0 ? 'light' : 'default'}
-                  leftSection={<IconFilter size={16} />}
+                  className="filter-bar-button"
+                  data-active={activeFilterCount > 0 || undefined}
                   onClick={() => setFiltersOpen(true)}
                 >
+                  <IconFilter size={16} aria-hidden className="filter-bar-button-icon" />
                   <Trans>Filters</Trans>
-                </Button>
+                </UnstyledButton>
                 {/* On a phone the bar is one sticky line, so the button gives up its label. */}
                 <CountIndicator hiddenFrom="sm" count={activeFilterCount}>
                   <ActionIcon
@@ -2808,7 +2807,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         </Panel>
       )}
 
-      {showChrome && ((savedFilters ?? []).length > 0 || filtersActive || offlineSeries.size > 0) && (
+      {showChrome && (shownSavedFilters.length > 0 || filtersActive || offlineSeries.size > 0) && (
         <Group
           className="library-saved-filters"
           data-select-muted={selectMode || undefined}
@@ -2844,13 +2843,13 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               <Trans>Clear</Trans>
             </Button>
           )}
-          {(savedFilters ?? []).length > 0 && (
+          {shownSavedFilters.length > 0 && (
             <span className="library-saved-label">
               <IconBookmark size={16} />
               <Trans>Saved filters</Trans>
             </span>
           )}
-          {(savedFilters ?? []).map((f, index, all) => {
+          {shownSavedFilters.map((f, index, all) => {
             const { name } = f
             return (
               <Group key={f.id} gap={2}>
@@ -2903,7 +2902,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               </Group>
             )
           })}
-          {specActive && (
+          {specActive && !archivedScope && (
             <Button
               size="compact-xs"
               variant="subtle"
@@ -2950,10 +2949,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         </Suspense>
       )}
 
-      {saveFilterOpen && (
+      <LazyOverlay open={saveFilterOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && saveFilterOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setSaveFilterOpen(false)}
+        size={MODAL_SIZE.default}
         title={
           <ModalHeading
             title={t`Save this filter`}
@@ -3006,10 +3007,10 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </ModalFooter>
         </Stack>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {renameTarget != null && (
-      <Modal opened onClose={() => setRenameTarget(null)} title={<ModalHeading title={t`Rename saved filter`} />}>
+      <LazyOverlay open={renameTarget != null}>{(committed, onExited) => (
+      <Modal opened={committed && (renameTarget != null)} onExitTransitionEnd={onExited} onClose={() => setRenameTarget(null)} size={MODAL_SIZE.narrow} title={<ModalHeading title={t`Rename saved filter`} />}>
         <Stack
           component="form"
           gap="md"
@@ -3046,12 +3047,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </ModalFooter>
         </Stack>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {tagModalOpen && (
+      <LazyOverlay open={tagModalOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && tagModalOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setTagModalOpen(false)}
+        size={MODAL_SIZE.default}
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Tag # series', other: 'Tag # series' })}
@@ -3112,12 +3115,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </ModalFooter>
         </Stack>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {autoMatchModalOpen && (
+      <LazyOverlay open={autoMatchModalOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && autoMatchModalOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setAutoMatchModalOpen(false)}
+        size={MODAL_SIZE.narrow}
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Auto-match sources for # series', other: 'Auto-match sources for # series' })}
@@ -3155,12 +3160,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {renameModalOpen && (
+      <LazyOverlay open={renameModalOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && renameModalOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setRenameModalOpen(false)}
+        size={MODAL_SIZE.narrow}
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Rename files of # series', other: 'Rename files of # series' })}
@@ -3191,12 +3198,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {comicInfoModalOpen && (
+      <LazyOverlay open={comicInfoModalOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && comicInfoModalOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setComicInfoModalOpen(false)}
+        size={MODAL_SIZE.narrow}
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Update ComicInfo for # series', other: 'Update ComicInfo for # series' })}
@@ -3253,12 +3262,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {readStateModalOpen && (
+      <LazyOverlay open={readStateModalOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && readStateModalOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setReadStateModalOpen(false)}
+        size={MODAL_SIZE.narrow}
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Mark # series read or unread', other: 'Mark # series read or unread' })}
@@ -3286,18 +3297,20 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {settingModal != null && (
+      <LazyOverlay open={settingModal != null}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && (settingModal != null)}
+        onExitTransitionEnd={onExited}
         onClose={() => setSettingModal(null)}
+        size={MODAL_SIZE.default}
         title={
-          settingModal ? (
+          shownSetting ? (
             <ModalHeading
-              title={settingTitles[settingModal]}
+              title={settingTitles[shownSetting]}
               description={
-                settingModal === 'Page conversion' ? <Trans>Files already converted stay as they are.</Trans> : undefined
+                shownSetting === 'Page conversion' ? <Trans>Files already converted stay as they are.</Trans> : undefined
               }
             />
           ) : undefined
@@ -3306,12 +3319,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         <Radio.Group
           value={settingValue}
           onChange={setSettingValue}
-          aria-label={settingModal ? _(BULK_ACTION_LABELS[settingModal]) : undefined}
+          aria-label={shownSetting ? _(BULK_ACTION_LABELS[shownSetting]) : undefined}
           mb="lg"
         >
           <Stack gap="sm">
-            {settingModal &&
-              settingOptions[settingModal].map((o) => (
+            {shownSetting &&
+              settingOptions[shownSetting].map((o) => (
                 <Radio key={o.value} value={o.value} label={o.label} description={o.hint} />
               ))}
           </Stack>
@@ -3340,7 +3353,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
       {deleteModalOpen && (
         <Suspense fallback={null}>
@@ -3348,6 +3361,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             opened
             onClose={() => setDeleteModalOpen(false)}
             title={plural(selectedCount, { one: 'Remove # series?', other: 'Remove # series?' })}
+            confirmLabel={<Plural value={selectedCount} one="Remove # series" other="Remove # series" />}
             deleteFiles={deleteFiles}
             onDeleteFilesChange={setDeleteFiles}
             onConfirm={() => {
@@ -3357,7 +3371,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               ).then(() => exitSelectMode())
             }}
           >
-            <Trans>The selected series will be removed from Maki and stop being monitored.</Trans>
+            <Trans>Their chapters go with them, and Maki stops monitoring them.</Trans>
           </LazyRemoveSeriesDialog>
         </Suspense>
       )}
@@ -3429,22 +3443,24 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           <LazyRemoveSeriesDialog
             opened
             onClose={() => setDeleteOne(null)}
-            title={<Trans>Remove series?</Trans>}
+            title={t`Remove ${seriesTitle}?`}
             deleteFiles={deleteOneFiles}
             onDeleteFilesChange={setDeleteOneFiles}
             loading={deleteSeries.isPending}
             onConfirm={() => deleteOneNow(false)}
             onConfirmPermanent={deleteOne?.binRefused ? () => deleteOneNow(true) : undefined}
           >
-            <Trans>This removes "{seriesTitle}" and its chapters from Maki.</Trans>
+            <Trans>Its chapters go with it, and Maki stops monitoring it.</Trans>
           </LazyRemoveSeriesDialog>
         </Suspense>
       )}
 
-      {monitorModalOpen && (
+      <LazyOverlay open={monitorModalOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && monitorModalOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setMonitorModalOpen(false)}
+        size={MODAL_SIZE.default}
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Set monitoring for # series', other: 'Set monitoring for # series' })}
@@ -3488,12 +3504,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {profileModalOpen && (
+      <LazyOverlay open={profileModalOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && profileModalOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setProfileModalOpen(false)}
+        size={MODAL_SIZE.default}
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Set quality profile for # series', other: 'Set quality profile for # series' })}
@@ -3558,12 +3576,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {readingStatusModalOpen && (
+      <LazyOverlay open={readingStatusModalOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && readingStatusModalOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setReadingStatusModalOpen(false)}
+        size={MODAL_SIZE.default}
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Set reading status for # series', other: 'Set reading status for # series' })}
@@ -3615,12 +3635,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {notifyModalOpen && (
+      <LazyOverlay open={notifyModalOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && notifyModalOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setNotifyModalOpen(false)}
+        size={MODAL_SIZE.default}
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Set notifications for # series', other: 'Set notifications for # series' })}
@@ -3674,12 +3696,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
-      {moveModalOpen && (
+      <LazyOverlay open={moveModalOpen}>{(committed, onExited) => (
       <Modal
-        opened
+        opened={committed && moveModalOpen}
+        onExitTransitionEnd={onExited}
         onClose={() => setMoveModalOpen(false)}
+        size={MODAL_SIZE.default}
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Move # series', other: 'Move # series' })}
@@ -3735,7 +3759,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </ModalFooter>
         </Stack>
       </Modal>
-      )}
+      )}</LazyOverlay>
 
       {isLoading &&
         (shownView === 'table' ? (
@@ -3744,7 +3768,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           <PosterSkeletons
             density={density}
             viewMode={shownView === 'grid' ? 'grid' : 'list'}
-            colsByDensity={LIBRARY_POSTER_COLS_BY_DENSITY}
+            colsByDensity={POSTER_COLS_BY_DENSITY}
           />
         ))}
       {error && (
@@ -3856,6 +3880,7 @@ function LibraryColumnsModal({
     <Modal
       opened={opened}
       onClose={onClose}
+      size={MODAL_SIZE.narrow}
       title={
         <ModalHeading
           title={t`Columns`}

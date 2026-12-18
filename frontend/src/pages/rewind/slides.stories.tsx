@@ -36,7 +36,8 @@ export const AllSlides: Story = {
     await body.findByRole('dialog')
     for (const [i, text] of SLIDES.entries()) {
       if (i > 0) await userEvent.keyboard('{ArrowRight}')
-      await waitFor(() => expect(body.getByText(text)).toBeVisible())
+      // The live region repeats the slide's text for screen readers, so it is left out of the match.
+      await waitFor(() => expect(body.getByText(text, { ignore: 'script, style, [aria-live]' })).toBeVisible())
     }
   },
 }
@@ -49,5 +50,19 @@ export const SingleFinish: Story = {
     await body.findByRole('dialog')
     for (let i = 0; i < 7; i++) await userEvent.keyboard('{ArrowRight}')
     await waitFor(() => expect(body.getByText('The Ninth Kitchen')).toBeVisible())
+  },
+}
+
+/** One dropped series has one cover to show, so it stands alone, muted, instead of an empty fan. */
+export const SingleDrop: Story = {
+  args: { stats: { ...stats, dropped: stats.dropped.slice(0, 1) } },
+  play: async ({ canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await body.findByRole('dialog')
+    for (let i = 0; i < 8; i++) await userEvent.keyboard('{ArrowRight}')
+    await waitFor(() => expect(body.getByText('1 series dropped', { ignore: 'script, style, [aria-live]' })).toBeVisible())
+    await waitFor(() =>
+      expect(canvasElement.ownerDocument.querySelector('.rewind-poster[data-muted]')).not.toBeNull(),
+    )
   },
 }

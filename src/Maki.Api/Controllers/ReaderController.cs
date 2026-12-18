@@ -230,7 +230,8 @@ public class ReaderController(
         [FromServices] EnhanceAvailability enhanceAvailability,
         [FromServices] CreditStore creditStore,
         [FromServices] ReadingTimeEstimateService estimates,
-        CancellationToken ct)
+        CancellationToken ct,
+        [FromServices] ReaderPageSizes? pageSizes = null)
     {
         var slice = await reader.SliceAsync(id, ct);
         if (slice is null)
@@ -238,6 +239,9 @@ public class ReaderController(
             return this.NotFoundMessage(localizer, "error.reader.chapterNotReadable");
         }
 
+        // Every page's box is held before its image arrives, so the strip does not reflow as pages
+        // decode. Read off the archive while the queries below run.
+        var sizesRead = pageSizes?.ForSliceAsync(slice, ct);
         var (previous, next) = await reader.NeighboursAsync(slice.Chapter, ct);
         var saved = await reader.ProgressAsync(id, ct);
         var userState = await db.UserSeriesStates.AsNoTracking()
@@ -287,6 +291,7 @@ public class ReaderController(
         var credits = resolved.Prefs.HideCredits && ReaderCreditsCache.Applies(slice)
             ? await creditStore.GetAsync(slice, ct)
             : null;
+        var sizes = sizesRead is null ? null : await sizesRead;
 
         return Ok(new
         {
@@ -318,6 +323,7 @@ public class ReaderController(
             pinnedProfileId = resolved.PinnedProfileId,
             autoProfileId = resolved.AutoProfileId,
             pageWidth,
+            pageSizes = sizes,
             pageVersion = PageVersion(slice.ChapterFileId, slice.ArchiveVersion, slice.ArchiveSize),
             credits = credits is null
                 ? null
@@ -1246,6 +1252,33 @@ public class ReaderController(
         return next is null
             ? this.NotFoundMessage(localizer, "error.reader.nothingToRead")
             : Ok(new ContinuePointDto(next.ChapterId, 0));
+    }
+
+    /// <summary>
+    /// The last pages read in a series, newest first, for the series page's and Home's Last pages
+    /// strip. 204 when nothing in it has been read or none of it is on disk any more. Reads no pages:
+    /// the strip fetches each one from <c>chapter/{id}/thumb/{page}</c>, or, for a series read as a
+    /// strip, the full slices from <c>chapter/{id}/page/{page}</c>.
+    /// </summary>
+    [HttpGet("series/{seriesId:int}/last-pages")]
+    public async Task<IActionResult> LastPages(
+        int seriesId, [FromServices] ReadingTrailService trail, [FromQuery] int count = 9, CancellationToken ct = default)
+    {
+        var result = await trail.LastPagesAsync(
+            seriesId,
+            count,
+            async (chapterId, token) => (await reader.PageSliceAsync(chapterId, token))?.PageCount,
+            (await profiles.ResolveAsync(seriesId, ct)).Prefs,
+            ct);
+        return result is null ? NoContent() : Ok(result);
+    }
+
+    /// <summary>The chapters you can read in a series, read or on disk, for Home's reading map.</summary>
+    [HttpGet("series/{seriesId:int}/reading-map")]
+    public async Task<IActionResult> ReadingMap(int seriesId, [FromServices] ReadingTrailService trail, CancellationToken ct)
+    {
+        var result = await trail.ReadingMapAsync(seriesId, ct);
+        return result is null ? NotFound() : Ok(result);
     }
 }
 

@@ -41,7 +41,11 @@ export const RestoreOriginals: Story = {
     const dialog = await dialogOf(canvasElement)
     await expect(dialog.getByText('48 files have their original in the trash (2.5 GB).')).toBeVisible()
     await expect(dialog.getByText('The others were converted on download or their original has been purged.')).toBeVisible()
-    await expect(dialog.getByText('Converted with WebP, High and AVIF, Balanced, PNG lossless.')).toBeVisible()
+    await expect(dialog.getByText('Converted with')).toBeVisible()
+    // Each setting is its own pill, since a label like "WebP, High" carries a comma of its own.
+    for (const setting of ['WebP, High', 'AVIF, Balanced, PNG lossless']) {
+      await expect(dialog.getByText(setting, { exact: true })).toBeVisible()
+    }
     await expect(dialog.getByRole('radio', { name: 'Restore the originals' })).toBeChecked()
     await expect(dialog.getByRole('checkbox', { name: 'Also set this series to Never' })).toBeEnabled()
 
@@ -124,7 +128,7 @@ export const SingleFile: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
     await expect(dialog.getByText('1 file has its original in the trash (50 MB).')).toBeVisible()
-    await expect(dialog.getByText('Converted with Lossless.')).toBeVisible()
+    await expect(dialog.getByText('Lossless', { exact: true })).toBeVisible()
   },
 }
 

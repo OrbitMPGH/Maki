@@ -635,6 +635,127 @@ public class RecommendationFeedbackTests : IDisposable
             payload.GetProperty("capabilities").GetProperty("animeSignals").GetBoolean());
     }
 
+    [Fact]
+    public async Task Lab_steering_marks_status_only_completed_without_fabricating_chapter_count()
+    {
+        var completed = _fixture.SeedSeries("Completed Without Files", configure: s =>
+        {
+            s.MangaBakaId = 555;
+            s.TotalChapters = null;
+        });
+        using var db = _fixture.NewContext(1);
+        db.UserSeriesStates.Add(new Maki.Data.Identity.UserSeriesState
+        {
+            UserId = 1,
+            SeriesId = completed,
+            Status = ReadingStatus.Completed,
+            StatusChangedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow,
+        });
+        await db.SaveChangesAsync();
+
+        var controller = new RecommendationFeedbackController(Service(db, 1), new TestCurrentUser(1), new TestLocalizer(), db,
+            new NotReadyRecommender(),
+            new FakeAppSettings(),
+            new SeedWeightService(
+                new BehavioralTasteService(TasteTuning.Default), TasteTuning.Default, new FakeAppSettings()),
+            Avoidance(), NoAnimeSources());
+
+        var payload = JsonSerializer.SerializeToElement(
+            Assert.IsType<OkObjectResult>(await controller.Lab(default)).Value);
+        var seed = payload.GetProperty("steering").EnumerateArray()
+            .Single(x => x.GetProperty("mangaBakaId").GetInt64() == 555);
+        Assert.Equal("finished", seed.GetProperty("source").GetString());
+        Assert.Equal(JsonValueKind.Null, seed.GetProperty("value").ValueKind);
+        Assert.True(seed.GetProperty("weight").GetDouble() > TasteWeights.Neutral);
+    }
+
+    [Fact]
+    public async Task Lab_steering_does_not_attribute_weight_to_dropped_copy_rating()
+    {
+        var droppedRated = _fixture.SeedSeries("Dropped Rated Copy", configure: s => s.MangaBakaId = 666);
+        var activeCompleted = _fixture.SeedSeries("Active Completed Copy", configure: s => s.MangaBakaId = 666);
+
+        using var db = _fixture.NewContext(1);
+        db.UserSeriesStates.AddRange(
+            new Maki.Data.Identity.UserSeriesState
+            {
+                UserId = 1,
+                SeriesId = droppedRated,
+                Status = ReadingStatus.Dropped,
+                Rating = 10,
+                StatusChangedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow,
+            },
+            new Maki.Data.Identity.UserSeriesState
+            {
+                UserId = 1,
+                SeriesId = activeCompleted,
+                Status = ReadingStatus.Completed,
+                StatusChangedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow,
+            });
+        await db.SaveChangesAsync();
+
+        var controller = new RecommendationFeedbackController(Service(db, 1), new TestCurrentUser(1), new TestLocalizer(), db,
+            new NotReadyRecommender(),
+            new FakeAppSettings(),
+            new SeedWeightService(
+                new BehavioralTasteService(TasteTuning.Default), TasteTuning.Default, new FakeAppSettings()),
+            Avoidance(), NoAnimeSources());
+
+        var payload = JsonSerializer.SerializeToElement(
+            Assert.IsType<OkObjectResult>(await controller.Lab(default)).Value);
+        var seed = payload.GetProperty("steering").EnumerateArray()
+            .Single(x => x.GetProperty("mangaBakaId").GetInt64() == 666);
+        Assert.Equal("finished", seed.GetProperty("source").GetString());
+        Assert.Equal(JsonValueKind.Null, seed.GetProperty("value").ValueKind);
+        Assert.True(seed.GetProperty("weight").GetDouble() > TasteWeights.Neutral);
+        Assert.True(seed.GetProperty("weight").GetDouble() < 2.0);
+    }
+
+    [Fact]
+    public async Task Lab_steering_includes_liked_untouched_shelf_title_on_multi_user_instance()
+    {
+        var secondUser = _fixture.SeedUser("reader2");
+        var sharedSeries = _fixture.SeedSeries("Shared Liked Title", configure: s => s.MangaBakaId = 777);
+
+        using var db = _fixture.NewContext(secondUser);
+        // User 1 added and rated it; reader2 has never touched the local copy, only Liked it.
+        db.UserSeriesStates.Add(new Maki.Data.Identity.UserSeriesState
+        {
+            UserId = 1,
+            SeriesId = sharedSeries,
+            Rating = 10,
+            AddedToLibraryAtUtc = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow,
+        });
+        db.RecommendationFeedback.Add(new RecommendationFeedback
+        {
+            UserId = secondUser,
+            ProviderId = 777,
+            Sentiment = RecommendationSentiment.Liked,
+            Revision = 1,
+        });
+        await db.SaveChangesAsync();
+
+        var controller = new RecommendationFeedbackController(
+            Service(db, secondUser), new TestCurrentUser(secondUser), new TestLocalizer(), db,
+            new NotReadyRecommender(),
+            new FakeAppSettings(),
+            new SeedWeightService(
+                new BehavioralTasteService(TasteTuning.Default), TasteTuning.Default, new FakeAppSettings()),
+            Avoidance(), NoAnimeSources());
+
+        var payload = JsonSerializer.SerializeToElement(
+            Assert.IsType<OkObjectResult>(await controller.Lab(default)).Value);
+        var seed = payload.GetProperty("steering").EnumerateArray()
+            .Single(x => x.GetProperty("mangaBakaId").GetInt64() == 777);
+        Assert.Equal("liked", seed.GetProperty("source").GetString());
+        Assert.Equal(JsonValueKind.Null, seed.GetProperty("value").ValueKind);
+        Assert.Equal(RecommendationFeedbackPolicy.LikedWeight, seed.GetProperty("weight").GetDouble(), 4);
+    }
+
     /// <summary>
     /// The franchise the fallback walks: one anthology whose flat sequel column names two more rows,
     /// plus a fourth the reader's content ceiling puts out of reach.

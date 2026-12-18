@@ -144,7 +144,7 @@ public class EventBroadcaster(IHubContext<EventsHub> hubContext, IServiceScopeFa
     /// scope is unrestricted only by convention. Taking the id as a parameter removes the question.
     /// </para>
     /// </summary>
-    public async Task ChapterImported(int seriesId, int chapterId, int rootFolderId)
+    public virtual async Task ChapterImported(int seriesId, int chapterId, int rootFolderId)
     {
         var groups = await AudienceForAsync(rootFolderId);
         if (groups.Count == 0)

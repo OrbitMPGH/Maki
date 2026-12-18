@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { api, failWith } from '../../../.storybook/mocks/api'
+import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import { qualityFormats, upgradeProfiles } from '../../../.storybook/mocks/settings/data'
 import { QualityFormatsSection, UpgradeProfilesSection } from './UpgradeProfilesSection'
 
@@ -40,9 +40,24 @@ export const Profiles: Story = {
 export const NoProfilesYet: Story = {
   parameters: { msw: settingsMsw(http.get(api('/upgrade-profiles'), () => HttpResponse.json([]))) },
   play: async ({ canvas }) => {
-    await expect(
-      await canvas.findByText('No quality profiles yet. Series without one use whatever the instance default is set to.'),
-    ).toBeVisible()
+    await expect(await canvas.findByText('No quality profiles yet')).toBeVisible()
+    await expect(await canvas.findByText('Series without one use whatever the instance default is set to.')).toBeVisible()
+  },
+}
+
+export const ProfilesLoading: Story = {
+  parameters: { msw: settingsMsw(http.get(api('/upgrade-profiles'), () => neverResolve())) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('button', { name: 'New profile' })).toBeVisible()
+    await expect(canvas.queryByText('No quality profiles yet')).toBeNull()
+  },
+}
+
+export const ProfilesLoadFailed: Story = {
+  parameters: { msw: settingsMsw(http.get(api('/upgrade-profiles'), () => failWith(500))) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load quality profiles")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 
@@ -134,6 +149,24 @@ export const FormatsEmpty: Story = {
   parameters: { msw: settingsMsw(http.get(api('/quality-formats'), () => HttpResponse.json([]))) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('No quality formats yet.')).toBeVisible()
+  },
+}
+
+export const FormatsLoading: Story = {
+  render: () => <QualityFormatsSection />,
+  parameters: { msw: settingsMsw(http.get(api('/quality-formats'), () => neverResolve())) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('button', { name: 'New format' })).toBeVisible()
+    await expect(canvas.queryByText('No quality formats yet.')).toBeNull()
+  },
+}
+
+export const FormatsLoadFailed: Story = {
+  render: () => <QualityFormatsSection />,
+  parameters: { msw: settingsMsw(http.get(api('/quality-formats'), () => failWith(500))) },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Couldn't load quality formats")).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 

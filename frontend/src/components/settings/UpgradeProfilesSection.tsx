@@ -3,6 +3,7 @@ import { SettingsGroupTitle } from './SettingsGroupTitle'
 import {
   ActionIcon,
   Button,
+  Collapse,
   Group,
   MultiSelect,
   NumberInput,
@@ -29,7 +30,7 @@ import { msg, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { EmptyState } from '../ui/EmptyState'
 import { TagChip } from '../ui/TagChip'
-import { SettingsRow, SettingsRows, SettingsRowsBlock } from './SettingsRow'
+import { SettingsRow, SettingsRows, SettingsRowsBlock, SettingsRowsState } from './SettingsRow'
 import {
   FORMAT_CONDITION_TYPE_LABELS,
   FORMAT_CONDITION_TYPES,
@@ -138,7 +139,8 @@ function withScore(formatScores: FormatScoreDto[], formatId: number, score: numb
  */
 export function UpgradeProfilesSection() {
   const { t } = useLingui()
-  const { data: profiles } = useUpgradeProfiles()
+  const profilesQuery = useUpgradeProfiles()
+  const profiles = profilesQuery.data
   const { data: formats } = useQualityFormats()
   const create = useCreateUpgradeProfile()
   const [creating, setCreating] = useState(false)
@@ -153,7 +155,7 @@ export function UpgradeProfilesSection() {
       actions={
         <Button
           size="xs"
-          variant="subtle"
+          variant="light"
           leftSection={<IconPlus size={16} />}
           onClick={() => setCreating((open) => !open)}
         >
@@ -162,7 +164,7 @@ export function UpgradeProfilesSection() {
       }
       panelProps={{ p: 0 }}
     >
-      {creating && (
+      <Collapse expanded={creating} keepMounted={false}>
         <SettingsRowsBlock>
           <ProfileEditor
             key="new"
@@ -181,20 +183,25 @@ export function UpgradeProfilesSection() {
             }
           />
         </SettingsRowsBlock>
-      )}
+      </Collapse>
 
-      <SettingsRows>
-        {(profiles ?? []).map((profile) => (
-          <ProfileRow key={profile.id} profile={profile} formats={formats ?? []} />
-        ))}
-      </SettingsRows>
-      {profiles && profiles.length === 0 && !creating && (
-        <SettingsRowsBlock>
-          <Text size="sm" c="var(--ink-3)">
-            <Trans>No quality profiles yet. Series without one use whatever the instance default is set to.</Trans>
-          </Text>
-        </SettingsRowsBlock>
-      )}
+      <SettingsRowsState query={profilesQuery} errorTitle={t`Couldn't load quality profiles`}>
+        <SettingsRows>
+          {(profiles ?? []).map((profile) => (
+            <ProfileRow key={profile.id} profile={profile} formats={formats ?? []} />
+          ))}
+        </SettingsRows>
+        {profiles && profiles.length === 0 && !creating && (
+          <SettingsRowsBlock>
+            <EmptyState
+              compact
+              mood="asleep"
+              title={t`No quality profiles yet`}
+              description={t`Series without one use whatever the instance default is set to.`}
+            />
+          </SettingsRowsBlock>
+        )}
+      </SettingsRowsState>
     </SettingsSection>
   )
 }
@@ -242,7 +249,17 @@ function ProfileRow({ profile, formats }: { profile: UpgradeProfileDto; formats:
           ? { tone: 'ok', label: t`Upgrades on` }
           : { tone: 'neutral', label: t`Upgrades off` }
       }
-      summary={profile.description ? `${summary}. ${profile.description}` : summary}
+      summary={
+        profile.description ? (
+          <>
+            {summary}
+            <br />
+            {profile.description}
+          </>
+        ) : (
+          summary
+        )
+      }
       opened={open}
       onToggle={() => setOpen((value) => !value)}
       lazy
@@ -632,7 +649,7 @@ function ProfileEditor({
               <Trans>Delete profile</Trans>
             </Button>
             {deleteBlocker && (
-              <Text size="xs" c="var(--ink-4)">
+              <Text size="xs" c="var(--ink-3)">
                 {deleteBlocker}
               </Text>
             )}
@@ -671,7 +688,8 @@ const DEFAULT_FORMAT: QualityFormatInput = {
  */
 export function QualityFormatsSection() {
   const { t } = useLingui()
-  const { data: formats } = useQualityFormats()
+  const formatsQuery = useQualityFormats()
+  const formats = formatsQuery.data
   const create = useCreateQualityFormat()
   const [creating, setCreating] = useState(false)
 
@@ -685,7 +703,7 @@ export function QualityFormatsSection() {
       actions={
         <Button
           size="xs"
-          variant="subtle"
+          variant="light"
           leftSection={<IconPlus size={16} />}
           onClick={() => setCreating((open) => !open)}
         >
@@ -695,7 +713,7 @@ export function QualityFormatsSection() {
       panelProps={{ p: 0 }}
     >
 
-      {creating && (
+      <Collapse expanded={creating} keepMounted={false}>
         <SettingsRowsBlock>
           <FormatEditor
             key="new"
@@ -713,18 +731,20 @@ export function QualityFormatsSection() {
             }
           />
         </SettingsRowsBlock>
-      )}
+      </Collapse>
 
-      <SettingsRows>
-        {(formats ?? []).map((format) => (
-          <FormatRow key={format.id} format={format} />
-        ))}
-      </SettingsRows>
-      {formats && formats.length === 0 && !creating && (
-        <SettingsRowsBlock>
-          <EmptyState compact mood="asleep" title={t`No quality formats yet.`} />
-        </SettingsRowsBlock>
-      )}
+      <SettingsRowsState query={formatsQuery} errorTitle={t`Couldn't load quality formats`}>
+        <SettingsRows>
+          {(formats ?? []).map((format) => (
+            <FormatRow key={format.id} format={format} />
+          ))}
+        </SettingsRows>
+        {formats && formats.length === 0 && !creating && (
+          <SettingsRowsBlock>
+            <EmptyState compact mood="asleep" title={t`No quality formats yet.`} />
+          </SettingsRowsBlock>
+        )}
+      </SettingsRowsState>
     </SettingsSection>
   )
 }

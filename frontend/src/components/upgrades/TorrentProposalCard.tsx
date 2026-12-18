@@ -1,4 +1,4 @@
-import { Button, Group, Stack, Text, Tooltip } from '@mantine/core'
+import { Button, Group, Stack, Text } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { IconDownload, IconX } from '../../lib/icons'
 import { Link } from 'react-router-dom'
@@ -9,6 +9,7 @@ import {
   QUALITY_TIER_LABELS,
   proposalCountsText,
   proposalReasonLabel,
+  proposalSettledElsewhere,
   releaseSpanText,
   useDismissProposal,
   useGrabProposal,
@@ -19,6 +20,7 @@ import { useLabel } from '../../i18n-context'
 import { formatBytes } from '../../format'
 import { Callout } from '../ui/Callout'
 import { Panel } from '../ui/Panel'
+import { StatusDot } from '../ui/StatusDot'
 import { Thumb } from '../ui/Thumb'
 import { LightBadge } from '../series/lightMantine'
 
@@ -47,6 +49,7 @@ export function TorrentProposalCard({
   const countsText = proposalCountsText(proposal)
   const tierLabel = renderLabel(QUALITY_TIER_LABELS[tier])
   const size = formatBytes(sizeBytes)
+  const settled = proposalSettledElsewhere(grab.error) || proposalSettledElsewhere(dismiss.error)
   const running =
     queueItemId != null ||
     (queue?.items ?? []).some((q) => q.seriesId === seriesId && q.releaseTitle === title)
@@ -100,27 +103,29 @@ export function TorrentProposalCard({
       </Stack>
       {canDecide && (
         <Group gap="xs" wrap="nowrap">
-          <Tooltip label={t`Already downloading`} withArrow disabled={!running}>
-            <span>
-              <Button
-                size="xs"
-                variant="light"
-                leftSection={<IconDownload size={16} />}
-                loading={grab.isPending}
-                disabled={running || dismiss.isPending}
-                onClick={onGrab}
-              >
-                <Trans>Grab</Trans>
-              </Button>
-            </span>
-          </Tooltip>
+          {running ? (
+            <StatusDot tone="info" live>
+              <Trans>Already downloading</Trans>
+            </StatusDot>
+          ) : (
+            <Button
+              size="xs"
+              variant="light"
+              leftSection={<IconDownload size={16} />}
+              loading={grab.isPending}
+              disabled={settled || dismiss.isPending || grab.isSuccess}
+              onClick={onGrab}
+            >
+              <Trans>Grab</Trans>
+            </Button>
+          )}
           <Button
             size="xs"
             variant="subtle"
             color="var(--neutral)"
             leftSection={<IconX size={16} />}
             loading={dismiss.isPending}
-            disabled={grab.isPending}
+            disabled={settled || grab.isPending}
             onClick={onDismiss}
           >
             <Trans>Dismiss</Trans>

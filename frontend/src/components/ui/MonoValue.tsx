@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { ActionIcon, Tooltip } from '@mantine/core'
 import { IconCheck, IconCopy } from '../../lib/icons'
 import { useLingui } from '@lingui/react/macro'
@@ -89,12 +89,21 @@ function watchSize(el: Element, onResize: () => void) {
 
 /**
  * A machine string (file name, path, source id) on one line. When its column is too narrow it loses
- * its middle, so the start and the extension stay readable; the full value is in a tooltip and,
- * with `copy`, one click away. With `copy` the button is the single tab stop and shows the tooltip
- * on focus; without it the clipped value itself is focusable. Unless `wrap` is set it never wraps, so a table holding one needs a min width and scrolls
+ * its middle, so the start and the extension stay readable; the full value is in the app-wide
+ * TipLayer tooltip and, with `copy`, one click away. With `copy` the button is the single tab stop
+ * and shows the tooltip on focus; without it the clipped value itself is focusable. Unless `wrap` is set it never wraps, so a table holding one needs a min width and scrolls
  * as a whole. `full` is what the tooltip shows and the button copies when the label is shorter, a
  * file name standing for its path. `minWidth` stops a table column collapsing to the tail.
  */
+/** Width of `text` in `ch` for a tail reserve: East Asian wide and full-width characters take about
+ *  two, so a Japanese tail like "第01巻.cbz" gets the room it needs instead of its string length. */
+const WIDE = /[\u1100-\u115F\u2E80-\u303E\u3041-\u33FF\u3400-\u4DBF\u4E00-\u9FFF\uA960-\uA97F\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6\u{1F300}-\u{1FAFF}\u{20000}-\u{3FFFD}]/u
+export function textWidthCh(text: string): number {
+  let ch = 0
+  for (const c of text) ch += WIDE.test(c) ? 2 : 1
+  return ch
+}
+
 export function MonoValue({
   value,
   full,
@@ -127,7 +136,6 @@ export function MonoValue({
   const { t } = useLingui()
   const { copied, copy: copyValue } = useCopyText()
   const headRef = useRef<HTMLSpanElement>(null)
-  const [opened, setOpened] = useState(false)
   const [clipped, setClipped] = useState(false)
   const [cut, setCut] = useState<string | null>(null)
   const whole = full ?? value
@@ -158,13 +166,9 @@ export function MonoValue({
     })
   }, [value, shared])
 
-  const show = () => setOpened(hidesSome)
-  // A click focuses the copy button too, and the pointer is not on the text to take the tooltip
-  // back down, so only keyboard focus opens it.
-  const showOnKeyboardFocus = (e: FocusEvent<HTMLElement>) => {
-    if (e.currentTarget.matches(':focus-visible')) show()
-  }
-  const hide = () => setOpened(false)
+  // The delegated TipLayer shows `data-tip` on hover and focus; one per value would mount hundreds
+  // of tooltips in a file table. Hidden while "Copied" shows.
+  const tip = hidesSome && !copied ? whole : undefined
 
   const text = (
     <>
@@ -178,7 +182,7 @@ export function MonoValue({
           : head}
       </span>
       {tail && (
-        <span className="mono-value-tail" style={tailCh ? { minWidth: `min(${tailCh}ch, 100% - 6ch)` } : undefined}>
+        <span className="mono-value-tail" style={tailCh ? { width: `${tailCh}ch` } : undefined}>
           {tail}
         </span>
       )}
@@ -187,35 +191,21 @@ export function MonoValue({
 
   return (
     <span className="mono-value" data-wrap={wrap || undefined} style={{ minWidth, fontSize: fz, color: c }}>
-      <Tooltip label={whole} opened={opened && !copied} withArrow multiline maw={520} classNames={{ tooltip: 'mono-value-tip' }}>
-        {href ? (
-          <a
-            href={href}
-            target="_blank"
-            rel="noreferrer"
-            className="mono-value-text"
-            onMouseEnter={show}
-            onMouseLeave={hide}
-            onFocus={showOnKeyboardFocus}
-            onBlur={hide}
-          >
-            {text}
-          </a>
-        ) : (
-          <span
-            className="mono-value-text"
-            data-cut={cut ?? undefined}
-            tabIndex={hidesSome && !copy && focusable ? 0 : undefined}
-            title={hidesSome && !opened ? whole : undefined}
-            onMouseEnter={show}
-            onMouseLeave={hide}
-            onFocus={showOnKeyboardFocus}
-            onBlur={hide}
-          >
-            {text}
-          </span>
-        )}
-      </Tooltip>
+      {href ? (
+        <a href={href} target="_blank" rel="noreferrer" className="mono-value-text" data-tip={tip} data-tip-mono="">
+          {text}
+        </a>
+      ) : (
+        <span
+          className="mono-value-text"
+          data-cut={cut ?? undefined}
+          data-tip={tip}
+          data-tip-mono=""
+          tabIndex={hidesSome && !copy && focusable ? 0 : undefined}
+        >
+          {text}
+        </span>
+      )}
       {copy && (
         <Tooltip
           label={t`Copied`}
@@ -230,13 +220,13 @@ export function MonoValue({
             variant="subtle"
             color={copied ? 'var(--ok)' : 'var(--neutral)'}
             aria-label={copied ? t`Copied` : t`Copy ${whole}`}
+            data-tip={tip}
+            data-tip-mono=""
             onClick={() =>
               void copyValue(whole).then((ok) => {
                 if (ok) announce(t`Copied`)
               })
             }
-            onFocus={showOnKeyboardFocus}
-            onBlur={hide}
           >
             <span className="mono-value-copy-icons" data-copied={copied || undefined} aria-hidden="true">
               <IconCopy size={13} className="mono-value-copy-icon is-copy" />

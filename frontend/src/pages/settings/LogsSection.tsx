@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
-import { Button, Code, Group, Select, Stack, Switch, Text } from '@mantine/core'
+import { Button, Group, Select, Stack, Switch, Text } from '@mantine/core'
 import { IconDownload, IconFileText } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
 import { SettingsSection } from './SettingsSection'
 import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
 import { LogViewerModal } from '../../components/settings/LogViewerModal'
+import { MonoValue } from '../../components/ui/MonoValue'
 import { Note } from '../../components/ui/Note'
 import {
   downloadLogs,
@@ -63,9 +64,9 @@ export function LogsSection() {
       <Stack>
         <Group gap="sm" justify="space-between" wrap="wrap">
           {logDir ? (
-            <Text size="sm" c="var(--ink-3)" miw={0} style={{ overflowWrap: 'anywhere' }}>
+            <Text size="sm" c="var(--ink-3)" miw={0}>
               <Trans>
-                Saved in <Code>{logDir}</Code>
+                Saved in <MonoValue value={logDir} copy />
               </Trans>
             </Text>
           ) : (

@@ -11,15 +11,9 @@ public class CbzPackagerTests : IDisposable
 
     private List<string> Pages(int count)
     {
-        var files = new List<string>();
-        for (var i = 0; i < count; i++)
-        {
-            var file = Path.Combine(_dir, $"src{i}.jpg");
-            File.WriteAllBytes(file, [1]);
-            files.Add(file);
-        }
-
-        return files;
+        var file = Path.Combine(_dir, "src.jpg");
+        File.WriteAllBytes(file, [1]);
+        return Enumerable.Repeat(file, count).ToList();
     }
 
     private static List<string> PageEntries(string cbz)

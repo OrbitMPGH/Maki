@@ -94,6 +94,7 @@ const ICONS = {
   IconDeviceTv: 'television-simple',
   IconDice5: 'dice-five',
   IconDots: 'dots-three',
+  IconDotsNine: 'dots-nine',
   IconDotsVertical: 'dots-three-vertical',
   IconDownload: 'download-simple',
   IconExternalLink: 'arrow-square-out',

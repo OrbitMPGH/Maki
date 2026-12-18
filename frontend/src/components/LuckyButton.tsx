@@ -5,6 +5,7 @@ import type { MantineSize } from '@mantine/core'
 import { IconDice5 } from '../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { pickRandom, prefersReducedMotion, useDiceTumble } from '../lib/lucky'
+import { fadeInImage } from '../lib/useImageReveal'
 
 export interface LuckyCandidate {
   key: string
@@ -83,7 +84,8 @@ export function LuckyButton({
       if (f.coverUrl) new Image().src = f.coverUrl
     }
     void tumble(700)
-    setRevealed(false)
+    // A pool of one has no faces to flip through, so its only face is the winner from the start.
+    setRevealed(faces.length === 1)
     setFace(faces[0])
     let at = 0
     const steps = FLIP_STEPS.slice(FLIP_STEPS.length - (faces.length - 1))
@@ -113,7 +115,11 @@ export function LuckyButton({
   const dropdown = (
     <Popover.Dropdown className="lucky-roll" p="xs">
       <div className="lucky-roll-cover">
-        {face?.coverUrl ? <img src={face.coverUrl} alt="" decoding="async" /> : null}
+        {face?.coverUrl ? (
+          <img {...fadeInImage} src={face.coverUrl} alt="" decoding="async" />
+        ) : face ? (
+          <div className="cover-placeholder" aria-hidden />
+        ) : null}
       </div>
       <Text className="lucky-roll-title" size="xs" fw={600} lineClamp={2} data-shown={revealed || undefined}>
         {revealed && face ? face.title : ' '}
@@ -124,7 +130,7 @@ export function LuckyButton({
   if (variant === 'pill') {
     return (
       <div className="lucky-pill" role="group">
-        <Popover opened={face !== null} position="top" withArrow shadow="md" offset={12} trapFocus={false}>
+        <Popover opened={face !== null} position="top" withArrow offset={12} trapFocus={false}>
           <Popover.Target>
             <UnstyledButton className="lucky-pill-roll" onClick={roll} disabled={empty} aria-label={t`Roll again`}>
               <DiceIcon spinRef={scope} />
@@ -141,7 +147,7 @@ export function LuckyButton({
   }
 
   return (
-    <Popover opened={face !== null} position="bottom" withArrow shadow="md" trapFocus={false}>
+    <Popover opened={face !== null} position="bottom" withArrow trapFocus={false}>
       <Popover.Target>
         <Tooltip label={label} disabled={face !== null}>
           <ActionIcon

@@ -8,23 +8,29 @@ import type { TasteShelfPick } from '../../../api/hooks'
 import { Panel } from '../../../components/ui/Panel'
 import { formatNumber } from '../../../format'
 import { coverSrcSet, smallCoverUrl } from '../../../lib/coverSrcSet'
+import { fadeInImage } from '../../../lib/useImageReveal'
 
-/** The library card's poster, scrim and title, as the theme stage draws its own series. */
-function ShelfCover({ pick }: { pick: TasteShelfPick }) {
+/** The library card's poster, scrim and title, as the theme stage draws its own series. The lead
+ *  drops the title, since its heading sits beside it. */
+function ShelfCover({ pick, titled = true }: { pick: TasteShelfPick; titled?: boolean }) {
   return (
-    <Link to={`/series/${pick.seriesId}`} className="cover-card">
+    <Link to={`/series/${pick.seriesId}`} className="cover-card" aria-label={titled ? undefined : pick.title}>
       <div className="cover-poster">
         {pick.coverUrl ? (
-          <img src={smallCoverUrl(pick.coverUrl)} srcSet={coverSrcSet(pick.coverUrl)} sizes="180px" alt="" loading="lazy" decoding="async" />
+          <img {...fadeInImage} src={smallCoverUrl(pick.coverUrl)} srcSet={coverSrcSet(pick.coverUrl)} sizes="180px" alt="" loading="lazy" decoding="async" />
         ) : (
           <div className="cover-placeholder" aria-hidden>
-            {pick.title}
+            {titled && pick.title}
           </div>
         )}
-        <div className="cover-scrim" />
-        <div className="cover-meta">
-          <span className="cover-title">{pick.title}</span>
-        </div>
+        {titled && (
+          <>
+            <div className="cover-scrim" />
+            <div className="cover-meta">
+              <span className="cover-title">{pick.title}</span>
+            </div>
+          </>
+        )}
       </div>
     </Link>
   )
@@ -95,7 +101,7 @@ export function TasteShelf({ picks }: { picks: TasteShelfPick[] }) {
     <Panel className="taste-shelf">
       <div className="taste-shelf-lead">
         <div className="taste-shelf-lead-cover">
-          <ShelfCover pick={lead} />
+          <ShelfCover pick={lead} titled={false} />
         </div>
         <div className="taste-shelf-lead-text">
           <h3 className="taste-shelf-lead-title">{lead.title}</h3>

@@ -13,7 +13,18 @@ public static class CbzPackager
     /// them as plain text.
     /// </summary>
     public static string EntryName(int index, int count, string sourcePath) =>
-        $"{(index + 1).ToString(new string('0', Math.Max(3, count.ToString().Length)))}{Path.GetExtension(sourcePath)}";
+        EntryName(index, FormatForCount(count), sourcePath);
+
+    private static string EntryName(int index, string format, string sourcePath) =>
+        $"{(index + 1).ToString(format)}{Path.GetExtension(sourcePath)}";
+
+    private static string FormatForCount(int count) => count switch
+    {
+        < 1000 => "D3",
+        < 10000 => "D4",
+        < 100000 => "D5",
+        _ => $"D{count.ToString().Length}"
+    };
 
     /// <summary>
     /// Packages ordered page files plus ComicInfo.xml into a CBZ at <paramref name="targetPath"/>.
@@ -37,12 +48,13 @@ public static class CbzPackager
                     writer.Write(comicInfoXml);
                 }
 
+                var entryFormat = FormatForCount(pageFiles.Count);
                 for (var i = 0; i < pageFiles.Count; i++)
                 {
                     var sourcePath = pageFiles[i];
                     using var input = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read,
                         bufferSize: 0, FileOptions.SequentialScan);
-                    var entry = archive.CreateEntry(EntryName(i, pageFiles.Count, sourcePath), CompressionLevel.NoCompression);
+                    var entry = archive.CreateEntry(EntryName(i, entryFormat, sourcePath), CompressionLevel.NoCompression);
                     var lastWrite = File.GetLastWriteTime(input.SafeFileHandle);
                     entry.LastWriteTime = lastWrite.Year is < 1980 or > 2107
                         ? new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero)

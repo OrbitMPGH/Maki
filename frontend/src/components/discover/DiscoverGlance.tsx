@@ -27,6 +27,20 @@ export function DiscoverGlance({
     (a) => a.title !== detail.nativeTitle && a.title !== detail.romanizedTitle,
   )
   const ongoing = year != null && status === 'Ongoing'
+  // A sparse record would leave the title over an empty list.
+  const hasAny =
+    detail.authors.length > 0 ||
+    detail.artists.length > 0 ||
+    detail.publishers.length > 0 ||
+    !!detail.type ||
+    year != null ||
+    detail.totalChapters != null ||
+    detail.finalVolume != null ||
+    !!detail.nativeTitle ||
+    !!detail.romanizedTitle ||
+    altTitles.length > 0 ||
+    !!detail.contentRating
+  if (!hasAny) return null
 
   return (
     <Panel>

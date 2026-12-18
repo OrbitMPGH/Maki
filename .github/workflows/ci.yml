@@ -90,8 +90,8 @@ jobs:
           MAKI_REQUIRE_LIBJXL: '1'
           MAKI_REQUIRE_7ZIP: '1'
 
-  # Maki.Api.Tests is most of the backend's test time, and the classes that boot a host run one at a
-  # time inside a process (ConfigDirCollection). Four processes on four runners split both.
+  # Maki.Api.Tests is most of the backend's test time; four processes on four runners split it.
+  # Host-booting tests live in Maki.Api.Host.Tests and Maki.Api.Startup.Tests and run in `backend`.
   api-tests:
     name: api-tests (${{ matrix.shard }}/4)
     needs: changes

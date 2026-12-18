@@ -28,10 +28,11 @@ public class BackupServiceTests : IDisposable
         _configDir = Path.Combine(Path.GetTempPath(), "maki-backup-tests", Guid.NewGuid().ToString("N"));
 
         _paths = new AppPaths(_configDir);
+        File.WriteAllBytes(_paths.DatabasePath, TestDb.TemplateBytes);
         _db = new MakiDbContext(new DbContextOptionsBuilder<MakiDbContext>()
-            .UseSqlite($"Data Source={_paths.DatabasePath}")
+            .UseSqlite($"Data Source={_paths.DatabasePath};Pooling=False")
+            .UseMemoryCache(TestDb.TestQueryCache)
             .Options);
-        _db.Database.EnsureCreated();
     }
 
     private BackupService Build() =>
@@ -40,7 +41,6 @@ public class BackupServiceTests : IDisposable
     public void Dispose()
     {
         _db.Dispose();
-        SqliteConnection.ClearAllPools();
         try
         {
             Directory.Delete(_configDir, recursive: true);

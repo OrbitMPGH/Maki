@@ -48,6 +48,8 @@ export const CountIndicator = forwardRef<
       size={16}
       offset={5}
       withBorder
+      // Sized to the icon it decorates, so the count stays on its corner outside a flex row too.
+      inline
       {...rest}
       label={<span aria-hidden="true">{count > 99 ? '99+' : count}</span>}
       disabled={count <= 0}

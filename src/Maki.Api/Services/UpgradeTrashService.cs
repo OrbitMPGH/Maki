@@ -15,7 +15,7 @@ public static class UpgradeTrash
 {
     public const string FolderName = ".maki-trash";
 
-    internal static readonly TimeSpan[] MoveBackoff =
+    internal static TimeSpan[] MoveBackoff { get; set; } =
         [TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(1)];
 
     public static string SeriesFolder(string rootPath, int seriesId) =>

@@ -103,6 +103,7 @@ Small settings panels that open in place share one grammar: the reader settings,
 - Nav active: a flat fill of brand at 14% with a 2px `brand` bar at the left edge.
 - Active chip: `brand` border, brand at 35% fill, `ink-hi` text.
 - Loading uses skeletons where the shape of the content is known. Figure strips keep the labels and blank the numbers. `DelayedLoader` waits before showing a spinner for a pending chunk or setting.
+- Every list checks its query in one order (`ListState`): pending shows a skeleton, a failure shows a danger `Callout` with Retry, and the empty state shows only for a list that resolved with no rows.
 - Text selection highlights in `brand-glow`.
 - Dirty: a Settings section with unsaved edits shows Save and Discard beside an "Unsaved" marker in its heading row; both disappear once it matches what is saved.
 

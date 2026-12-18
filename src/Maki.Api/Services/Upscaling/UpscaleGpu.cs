@@ -1406,7 +1406,19 @@ public sealed partial class UpscaleGpu : IDisposable
         }
 
         var setting = page.Options.Device;
-        Schedule("candidate|" + version, ct => TryCandidateAsync(info, threads, setting, ct));
+        Schedule("candidate|" + version, async ct =>
+        {
+            try
+            {
+                await TryCandidateAsync(info, threads, setting, ct);
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                // Marked as being tried until it ends; left so, the runtime would never be tried again until a restart.
+                Fail(version, UpscaleProbe.TimedOut, "testing it failed");
+                throw;
+            }
+        });
     }
 
     /// <summary>

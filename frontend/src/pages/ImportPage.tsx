@@ -17,8 +17,8 @@ import {
   VisuallyHidden,
 } from '@mantine/core'
 import {
+  IconBan,
   IconEye,
-  IconEyeOff,
   IconFolder,
   IconFolders,
   IconFolderSearch,
@@ -57,6 +57,8 @@ import { RecentImports, UndoBatchButton } from '../components/import/RecentImpor
 import { StepStrip, type Step } from '../components/ui/StepStrip'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
 import { EmptyState } from '../components/ui/EmptyState'
+import { TableSkeleton } from '../components/ui/TableSkeleton'
+import { ListError } from '../components/ui/ListState'
 import { PageHeader } from '../components/ui/PageHeader'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import { Panel } from '../components/ui/Panel'
@@ -323,10 +325,19 @@ function FolderImport() {
     setFinderFor(null)
   }
 
+  // Only the latest scan of the root still selected may fill the table: an older one landing after
+  // the root was switched would pair the new root with the old root's folders.
+  const selectedRootRef = useRef(rootFolderId)
+  selectedRootRef.current = rootFolderId
+  const latestScanRef = useRef(0)
   const scan = useMutation({
     mutationFn: (folderId: number) =>
       api<ScanCandidate[]>(`/libraryimport/scan?rootFolderId=${folderId}`),
-    onSuccess: (data, folderId) => {
+    // A first scan that fails says so in place of the results; a rescan over results keeps the toast.
+    meta: candidates ? undefined : { silent: true },
+    onMutate: () => ++latestScanRef.current,
+    onSuccess: (data, folderId, scanId) => {
+      if (scanId !== latestScanRef.current || String(folderId) !== selectedRootRef.current) return
       setCandidates(data)
       setScannedRootFolderId(String(folderId))
       if (!keepResultsRef.current) setResults(null)
@@ -401,9 +412,17 @@ function FolderImport() {
         scan.mutate(Number(rootFolderId))
       }
     },
-    // Only the local cleanup; results-so-far were already recorded batch by batch above, and the
-    // error toast comes from the global handler in main.tsx.
-    onError: () => setProgress({}),
+    // Results-so-far were already recorded batch by batch above, and the error toast comes from the
+    // global handler in main.tsx. The rescan drops the folders the earlier batches imported, so
+    // trying again does not send them a second time.
+    onError: () => {
+      setProgress({})
+      void queryClient.invalidateQueries({ queryKey: ['libraryimport', 'batches'] })
+      if (rootFolderId) {
+        keepResultsRef.current = true
+        scan.mutate(Number(rootFolderId))
+      }
+    },
   })
 
   const afterUndo = () => {
@@ -526,7 +545,11 @@ function FolderImport() {
                   setConfirmOpen(true)
                 }}
               >
-                <Plural value={selectedCount} one="Import # selected" other="Import # selected" />
+                {restoresOnly ? (
+                  <Plural value={selectedCount} one="Restore # selected" other="Restore # selected" />
+                ) : (
+                  <Plural value={selectedCount} one="Import # selected" other="Import # selected" />
+                )}
               </Button>
             </Group>
           )}
@@ -538,7 +561,13 @@ function FolderImport() {
         onClose={() => setConfirmOpen(false)}
         title={
           <ModalHeading
-            title={<Plural value={selectedCount} one="Import # folder?" other="Import # folders?" />}
+            title={
+              restoresOnly ? (
+                <Plural value={selectedCount} one="Restore # folder?" other="Restore # folders?" />
+              ) : (
+                <Plural value={selectedCount} one="Import # folder?" other="Import # folders?" />
+              )
+            }
             description={<Trans>Folders are renamed to the English title.</Trans>}
           />
         }
@@ -548,11 +577,8 @@ function FolderImport() {
           label={t`Standardize ComicInfo.xml inside the imported files (recommended)`}
           checked={updateComicInfo}
           onChange={(e) => setUpdateComicInfo(e.currentTarget.checked)}
-          mb="xs"
+          description={t`Helps Kavita group these files with later downloads.`}
         />
-        <Text size="xs" c="var(--ink-3)" mb="lg">
-          <Trans>Helps Kavita group these files with later downloads.</Trans>
-        </Text>
         <ModalFooter>
           <Button variant="default" onClick={() => setConfirmOpen(false)}>
             <Trans>Cancel</Trans>
@@ -688,6 +714,16 @@ function FolderImport() {
           description={t`Scanning needs a root folder.`}
           actionLabel={t`Open settings`}
           actionTo="/settings?tab=library&s=root-folders"
+        />
+      ) : !visibleCandidates && scan.isPending ? (
+        <div className="delayed-fallback" aria-busy>
+          <TableSkeleton columns={4} />
+        </div>
+      ) : !visibleCandidates && scan.isError ? (
+        <ListError
+          title={t`Couldn't scan the folder`}
+          error={scan.error}
+          onRetry={() => scan.variables !== undefined && scan.mutate(scan.variables)}
         />
       ) : (
         !visibleCandidates && (
@@ -827,32 +863,30 @@ function FolderImport() {
                           </Text>
                           <Group gap={2} wrap="nowrap">
                             {selected !== '' && (
-                              <Tooltip label={t`Preview the import`}>
-                                <ActionIcon
-                                  variant="subtle"
-                                  size="sm"
-                                  color="var(--ink-3)"
-                                  aria-label={t`Preview the import of ${folderName}`}
-                                  onClick={() => setPreviewItems([itemFor(c, selected)])}
-                                  disabled={doImport.isPending || (local && localTitle.trim() === '')}
-                                >
-                                  <IconEye size={16} />
-                                </ActionIcon>
-                              </Tooltip>
+                              <ActionIcon
+                                variant="subtle"
+                                size="sm"
+                                color="var(--ink-3)"
+                                aria-label={t`Preview the import of ${folderName}`}
+                                data-tip={t`Preview the import`}
+                                onClick={() => setPreviewItems([itemFor(c, selected)])}
+                                disabled={doImport.isPending || (local && localTitle.trim() === '')}
+                              >
+                                <IconEye size={16} />
+                              </ActionIcon>
                             )}
                             {c.existingSeriesId === null && !c.looseFiles && (
-                              <Tooltip label={t`Ignore this folder`}>
-                                <ActionIcon
-                                  variant="subtle"
-                                  size="sm"
-                                  color="var(--ink-3)"
-                                  aria-label={t`Ignore ${folderName}`}
-                                  onClick={() => ignore(c.folderName)}
-                                  disabled={doImport.isPending || !!rowProgress}
-                                >
-                                  <IconEyeOff size={16} />
-                                </ActionIcon>
-                              </Tooltip>
+                              <ActionIcon
+                                variant="subtle"
+                                size="sm"
+                                color="var(--ink-3)"
+                                aria-label={t`Ignore ${folderName}`}
+                                data-tip={t`Ignore this folder`}
+                                onClick={() => ignore(c.folderName)}
+                                disabled={doImport.isPending || !!rowProgress}
+                              >
+                                <IconBan size={16} />
+                              </ActionIcon>
                             )}
                           </Group>
                         </Group>

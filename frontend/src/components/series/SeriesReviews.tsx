@@ -1,22 +1,24 @@
 import { useState, type ReactNode } from 'react'
-import { Anchor, Button, Drawer, Group, Stack, Text } from '@mantine/core'
+import { Anchor, Button, Group, Modal, Stack } from '@mantine/core'
 import { IconExternalLink, IconMessage2 } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useSeriesReviews, type ReviewIds } from '../../api/hooks'
 import { ReviewList } from '../discover/DiscoverReviews'
 import { ModalHeading } from '../ui/ModalShell'
+import { EmptyState } from '../ui/EmptyState'
+import { MODAL_SIZE } from '../ui/modalSizes'
 
 /**
  * A Reviews button beside the series page's metadata links, opening MyAnimeList, AniList and Kitsu
- * reviews in a drawer. Unlike the Discover modal nothing is fetched until the button is pressed:
+ * reviews in a dialog. Unlike the Discover modal nothing is fetched until the button is pressed:
  * every load is three outside requests, and a series already in the library rarely needs them.
  */
 export function SeriesReviews({ ids }: { ids: ReviewIds }) {
   const { t } = useLingui()
   const [opened, setOpened] = useState(false)
-  // Stays set after the drawer closes, so the list doesn't blank out under the close transition.
+  // Stays set after the dialog closes, so the list doesn't blank out under the close transition.
   const [requested, setRequested] = useState(false)
-  const { data, isLoading, isError } = useSeriesReviews(ids, requested)
+  const { data, isLoading, isError, error, refetch } = useSeriesReviews(ids, requested)
   const empty = data && data.reviews.length === 0 && data.quickTakes.length === 0 && data.unavailable.length === 0
 
   return (
@@ -34,11 +36,10 @@ export function SeriesReviews({ ids }: { ids: ReviewIds }) {
         <Trans>Reviews</Trans>
       </Button>
 
-      <Drawer
+      <Modal
         opened={opened}
         onClose={() => setOpened(false)}
-        position="right"
-        size="md"
+        size={MODAL_SIZE.default}
         title={
           <span className="modal-heading-row">
             <IconMessage2 size={16} className="panel-title-icon" aria-hidden />
@@ -47,14 +48,10 @@ export function SeriesReviews({ ids }: { ids: ReviewIds }) {
         }
         closeButtonProps={{ 'aria-label': t`Close` }}
       >
-        <Stack gap="md" pb="xl">
+        <Stack gap="md">
           <div>
-            <ReviewList data={data} isLoading={isLoading} isError={isError} />
-            {empty && (
-              <Text size="sm" c="var(--ink-4)">
-                <Trans>Nobody has reviewed this yet.</Trans>
-              </Text>
-            )}
+            <ReviewList data={data} isLoading={isLoading} isError={isError} error={error} onRetry={refetch} />
+            {empty && <EmptyState compact mood="asleep" title={t`Nobody has reviewed this yet`} />}
           </div>
           <Stack gap={6}>
             {ids.malId != null && (
@@ -69,7 +66,7 @@ export function SeriesReviews({ ids }: { ids: ReviewIds }) {
             )}
           </Stack>
         </Stack>
-      </Drawer>
+      </Modal>
     </>
   )
 }

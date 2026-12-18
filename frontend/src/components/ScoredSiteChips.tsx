@@ -20,13 +20,10 @@ export function ScoredSiteChips({
   extra?: ReactNode
 }) {
   const ratingBySite = new Map(sourceRatings.map((r) => [r.source.toLowerCase(), r.rating]))
-  // Scored sites first: a bare mark leading the row read as a rating that failed to load.
-  const scored = links
-    .map((link) => {
-      const rating = ratingBySite.get(link.site)
-      return rating != null && link.score == null ? { ...link, score: formatFixedDecimal(rating / 10, 1) } : link
-    })
-    .sort((a, b) => Number(b.score != null) - Number(a.score != null))
+  const scored = links.map((link) => {
+    const rating = ratingBySite.get(link.site)
+    return rating != null && link.score == null ? { ...link, score: formatFixedDecimal(rating / 10, 1) } : link
+  })
   const unlinked = sourceRatings.filter((r) => !scored.some((link) => link.site === r.source.toLowerCase()))
 
   if (scored.length === 0 && unlinked.length === 0 && !extra) return null
@@ -35,17 +32,29 @@ export function ScoredSiteChips({
     <MetadataLinks
       links={scored}
       chips
-      extra={
+      extra={extra}
+      scoredExtra={
         <>
           {unlinked.map((r) => (
-            <Tooltip key={r.source} label={r.source} withArrow zIndex={1001}>
-              <span className="site-chip" data-static tabIndex={0}>
+            <Tooltip
+              key={r.source}
+              label={r.source}
+              withArrow
+              zIndex={1001}
+              events={{ hover: true, focus: true, touch: true }}
+            >
+              <span
+                className="tag-chip site-chip"
+                data-static
+                tabIndex={0}
+                role="img"
+                aria-label={`${r.source} ${formatFixedDecimal(r.rating / 10, 1)}`}
+              >
                 <MetadataSiteIcon site={r.source.toLowerCase()} monogram={r.source.slice(0, 2).toUpperCase()} size={15} />
                 <span className="tnum">{formatFixedDecimal(r.rating / 10, 1)}</span>
               </span>
             </Tooltip>
           ))}
-          {extra}
         </>
       }
     />

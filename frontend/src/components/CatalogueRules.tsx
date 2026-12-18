@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
+import { EmptyState } from './ui/EmptyState'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import {
   ActionIcon,
@@ -612,24 +613,22 @@ function RuleBuilder({
   rowKeys.current.length = rules.length
 
   return (
-    <Stack gap="xs">
+    <Stack gap="xs" className="rule-rows">
       {rules.length === 0 && (
-        <Text size="sm" c="var(--ink-3)">
-          <Trans>No rules yet. A series has to pass every rule.</Trans>
-        </Text>
+        <EmptyState compact mood="asleep" title={t`No rules yet`} description={t`A series has to pass every rule.`} />
       )}
       {rules.map((rule, i) => (
-        <Group key={rowKeys.current[i]} gap="xs" align="flex-start" wrap="nowrap" className="rule-row">
+        <div key={rowKeys.current[i]} className="rule-row">
           <Select
+            className="rule-row-mode"
             size="sm"
-            w={140}
             allowDeselect={false}
             value={rule.mode}
             onChange={(v) => update(i, { ...rule, mode: (v as RuleMode) ?? 'all' })}
             data={(['all', 'any', 'none'] as const).map((value) => ({ value, label: modes[value] }))}
             aria-label={t`Rule type`}
           />
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="rule-row-terms">
             <TermPicker
               kinds={['genre', 'tag']}
               tone={rule.mode === 'none' ? 'exclude' : 'include'}
@@ -640,6 +639,7 @@ function RuleBuilder({
             />
           </div>
           <ActionIcon
+            className="rule-row-remove"
             variant="subtle"
             color="var(--danger)"
             size="lg"
@@ -651,7 +651,7 @@ function RuleBuilder({
           >
             <IconTrash size={16} />
           </ActionIcon>
-        </Group>
+        </div>
       ))}
       <Group>
         <Button
@@ -802,7 +802,7 @@ function TermSearch({
   const browseTarget = browse.find((b) => b.tone === browsing) ?? browse[0]
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
-  const { data: tagOptions, isLoading } = useRecommendationTags()
+  const { data: tagOptions, isLoading, isError } = useRecommendationTags()
   const genreOptions = useGenreOptions()
   const canBrowse = kinds.includes('tag')
 
@@ -830,7 +830,7 @@ function TermSearch({
     }
     return out.slice(0, RESULT_LIMIT)
   }, [needle, kinds, genreOptions, tagOptions, picked])
-  const noTags = kinds.includes('tag') && !isLoading && (tagOptions?.length ?? 0) === 0
+  const noTags = kinds.includes('tag') && !isLoading && !isError && (tagOptions?.length ?? 0) === 0
 
   const pick = (result: SearchResult, tone: 'include' | 'exclude') => {
     onPick(result.term, tone)
@@ -961,7 +961,11 @@ function TermSearch({
           ) : (
             <div className="term-results-empty">
               {isLoading && kinds.includes('tag') ? (
-                <Loader size="xs" />
+                <span className="delayed-fallback" style={{ display: 'inline-flex' }}>
+                  <Loader size="xs" />
+                </span>
+              ) : isError && kinds.includes('tag') && !kinds.includes('genre') ? (
+                t`Couldn't load tags`
               ) : noTags && !kinds.includes('genre') ? (
                 t`Tags appear once the recommendation index is built`
               ) : (
@@ -1350,7 +1354,11 @@ export function FilterMatchCount({
   const count = data?.count
 
   if (count == null) {
-    return isFetching ? <Loader size="xs" /> : null
+    return isFetching ? (
+      <span className="delayed-fallback" style={{ display: 'inline-flex' }}>
+        <Loader size="xs" />
+      </span>
+    ) : null
   }
   return (
     <Text size="sm" c="var(--ink-3)" style={{ opacity: isFetching ? 0.6 : 1 }}>

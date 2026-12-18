@@ -1,8 +1,7 @@
 import { Text } from '@mantine/core'
 import { Link } from 'react-router-dom'
-import { Select, Trans } from '@lingui/react/macro'
+import { Plural, Select, Trans } from '@lingui/react/macro'
 import type { CreatorReturnDto } from '../../api/stats'
-import { formatNumber } from '../../format'
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -49,7 +48,9 @@ export function CreatorList({ creators, max = 8 }: { creators: CreatorReturnDto[
                 </Trans>
               </span>
             </div>
-            <span className="stats-row-value">{formatNumber(creator.seriesRead)}</span>
+            <span className="stats-row-value">
+              <Plural value={creator.seriesRead} one="# series" other="# series" />
+            </span>
           </li>
         )
       })}

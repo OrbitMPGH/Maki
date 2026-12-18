@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect } from 'storybook/test'
 import { TableSkeleton } from './TableSkeleton'
 
 const meta = {
@@ -19,4 +20,16 @@ export const FewRows: Story = {
 
 export const WideTable: Story = {
   args: { columns: 8, rows: 10 },
+}
+
+/** A phone stacks table rows into lines, so the outline keeps two columns rather than clipping five. */
+export const Phone: Story = {
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    const shown = [...canvasElement.querySelectorAll('th')].filter((th) => getComputedStyle(th).display !== 'none')
+    await expect(shown).toHaveLength(2)
+    const table = canvasElement.querySelector('table')
+    await expect(table!.scrollWidth).toBeLessThanOrEqual(table!.parentElement!.clientWidth)
+  },
 }

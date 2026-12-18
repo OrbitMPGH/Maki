@@ -13,6 +13,7 @@ import { Panel } from '../../../components/ui/Panel'
 import { PanelTitle } from '../../../components/ui/PanelTitle'
 import { formatFixedDecimal, formatNumber } from '../../../format'
 import { smallCoverUrl } from '../../../lib/coverSrcSet'
+import { fadeInImage } from '../../../lib/useImageReveal'
 
 /** Cover width at the heaviest weight; the rest scale down from it. */
 const MAX_COVER = 112
@@ -40,7 +41,9 @@ function useSourceText() {
       case 'liked':
         return t`Liked`
       case 'finished':
-        return plural(seed.value ?? 0, { one: 'Finished # chapter', other: 'Finished # chapters' })
+        return seed.value === null
+          ? t`Marked completed`
+          : plural(seed.value, { one: 'Finished # chapter', other: 'Finished # chapters' })
       case 'read':
         return plural(seed.value ?? 0, { one: 'Read # chapter', other: 'Read # chapters' })
       default:
@@ -91,7 +94,7 @@ function Steering({ seeds }: { seeds: SteeringSeed[] }) {
       style={{ width: width(seed.weight) }}
     >
       <span className="taste-cover">
-        {seed.coverUrl && <img src={smallCoverUrl(seed.coverUrl)} alt="" loading="lazy" decoding="async" />}
+        {seed.coverUrl && <img {...fadeInImage} src={smallCoverUrl(seed.coverUrl)} alt="" loading="lazy" decoding="async" />}
       </span>
       <span className="taste-steer-weight tnum">{weightText(seed.weight)}</span>
       <span className="taste-steer-source">{sourceText(seed)}</span>
@@ -216,7 +219,7 @@ function TookUp({ adds }: { adds: NonNullable<FeedbackLabData['recommendationAdd
           {adds.waiting.map((series) => (
             <Link key={series.seriesId} to={`/series/${series.seriesId}`} className="taste-tookup-row">
               <span className="taste-cover" aria-hidden>
-                {series.coverUrl && <img src={smallCoverUrl(series.coverUrl)} alt="" loading="lazy" decoding="async" />}
+                {series.coverUrl && <img {...fadeInImage} src={smallCoverUrl(series.coverUrl)} alt="" loading="lazy" decoding="async" />}
               </span>
               <span className="taste-tookup-title">{series.title}</span>
               <span className="taste-tookup-open">

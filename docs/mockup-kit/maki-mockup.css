@@ -1,0 +1,140 @@
+/* Maki mockup stylesheet. Loads the app's real fonts and theme.css, plus the static stand-ins the
+   design system previews use for what Mantine draws at runtime (buttons, badges, tables, modals).
+   Paths are relative to this file, so link it from wherever the mockup lives. Needs
+   frontend/node_modules (run `npm ci` in frontend/ once). See docs/mockup-baseline.md.
+
+   Do not open theme.css to look up values: it is 16k lines (about 120k tokens). Use the tokens
+   through var(); their names are listed in docs/mockup-baseline.md. Only grep -n theme.css for the
+   class names of the surface you are changing. */
+
+@import url('../../frontend/node_modules/@fontsource-variable/onest/index.css');
+@import url('../../frontend/node_modules/@fontsource-variable/bricolage-grotesque/index.css');
+@import url('../../design-system/preview.css');
+@import url('../../frontend/src/theme.css');
+
+/* Variables Mantine writes at runtime from theme.ts. theme.css and preview.css read them; outside
+   the app nothing sets them, so they are pinned here to the same values. */
+:root {
+  --font-sans: 'Onest Variable', Onest, ui-sans-serif, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, 'JetBrains Mono', 'SFMono-Regular', 'Cascadia Code', Menlo, monospace;
+  --spacing-xs: 10px;
+  --spacing-sm: 12px;
+  --spacing-md: 16px;
+  --spacing-lg: 20px;
+  --spacing-xl: 32px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 9px;
+  --radius-lg: 13px;
+  --radius-xl: 20px;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 16px -4px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 12px 40px -8px rgba(0, 0, 0, 0.6);
+  /* The app fills primary controls from the accent palette at its primary shade; --brand is that
+     colour or one shade off. */
+  --primary: var(--brand);
+  --primary-hover: var(--brand-hover);
+  --primary-on: var(--brand-on);
+  --dark-4: #2b303b;
+  --dark-8: #0a0c12;
+
+  --mantine-font-family: var(--font-sans);
+  --mantine-font-family-headings: var(--font-display);
+  --mantine-font-family-monospace: var(--font-mono);
+  --mantine-font-size-xs: 0.8125rem;
+  --mantine-font-size-sm: 0.9375rem;
+  --mantine-font-size-md: 1rem;
+  --mantine-font-size-lg: 1.125rem;
+  --mantine-font-size-xl: 1.25rem;
+  --mantine-line-height: 1.55;
+  --mantine-line-height-xs: 1.4;
+  --mantine-line-height-sm: 1.45;
+  --mantine-line-height-md: 1.55;
+  --mantine-line-height-lg: 1.6;
+  --mantine-line-height-xl: 1.65;
+  --mantine-spacing-xs: var(--spacing-xs);
+  --mantine-spacing-sm: var(--spacing-sm);
+  --mantine-spacing-md: var(--spacing-md);
+  --mantine-spacing-lg: var(--spacing-lg);
+  --mantine-spacing-xl: var(--spacing-xl);
+  --mantine-radius-xs: var(--radius-xs);
+  --mantine-radius-sm: var(--radius-sm);
+  --mantine-radius-md: var(--radius-md);
+  --mantine-radius-lg: var(--radius-lg);
+  --mantine-radius-xl: var(--radius-xl);
+  --mantine-radius-default: var(--radius-md);
+  --mantine-shadow-xs: var(--shadow-xs);
+  --mantine-shadow-sm: var(--shadow-sm);
+  --mantine-primary-color-filled: var(--primary);
+  --mantine-primary-color-contrast: var(--primary-on);
+  --mantine-color-white: #ffffff;
+  --mantine-color-black: #000000;
+  --mantine-color-body: var(--app-bg);
+  --mantine-color-text: var(--ink);
+  --mantine-color-dimmed: var(--ink-3);
+  --mantine-color-placeholder: var(--ink-4);
+  --mantine-color-default: var(--surface-2);
+  --mantine-color-default-hover: var(--surface-hover);
+  --mantine-color-default-border: var(--border);
+}
+
+/* The page column every standard page sits in. */
+.mk-page {
+  max-width: var(--content-wide, 72rem);
+  margin: 0 auto;
+  padding: var(--spacing-xl) var(--spacing-lg);
+  display: flex;
+  flex-direction: column;
+  /* SectionHeader and FigureStrip carry their own vertical spacing, as on the app's pages. */
+}
+.mk-page > .page-header { margin-bottom: var(--spacing-lg); }
+.mk-page > section { display: flex; flex-direction: column; gap: var(--spacing-sm); }
+.mk-grid-covers { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--spacing-md); }
+/* A label for annotations; not part of the look of Maki. */
+.mk-label { font: 600 12px/1 var(--font-mono); color: var(--ink-4); text-transform: uppercase; letter-spacing: 0.06em; }
+.mk-stack { display: flex; flex-direction: column; }
+
+/* The app shell (shell.js, ?shell=1): Mantine's AppShell with the 232px navbar and lg padding. */
+.mk-shell { display: flex; min-height: 100vh; }
+.mk-shell > .mk-navbar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 232px;
+  height: 100vh;
+}
+.mk-shell-main { flex: 1; min-width: 0; }
+.mk-shell .mk-page { padding: var(--spacing-lg); }
+.mk-icon-button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--neutral);
+  cursor: pointer;
+}
+.mk-icon-button:hover { background: var(--surface-hover); }
+.mk-avatar {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--primary-on);
+  font-size: var(--type-label);
+  font-weight: var(--fw-bold);
+}
+
+/* Before and after, side by side (stacked below 1200px). Put .mk-changed on the regions that differ
+   in the After so the owner never hunts for the change. */
+.mk-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(560px, 1fr)); gap: var(--spacing-xl); align-items: start; }
+.mk-compare > figure { margin: 0; display: flex; flex-direction: column; gap: var(--spacing-sm); min-width: 0; }
+.mk-compare > figure > figcaption { font: 600 12px/1.4 var(--font-mono); color: var(--ink-4); text-transform: uppercase; letter-spacing: 0.06em; }
+.mk-changed { outline: 2px dashed var(--warn); outline-offset: 4px; }

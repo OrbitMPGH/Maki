@@ -1003,6 +1003,34 @@ public class ChapterSyncServiceTests : IDisposable
         Assert.Contains("paused", mapping.LastError);
     }
 
+    // The sync listed a source that had just answered 429 for every remaining due series, ignoring the cooldown
+    // every other caller respects (bug hunt L01-02).
+    [Fact]
+    public async Task A_source_cooling_down_after_a_rate_limit_is_not_listed()
+    {
+        var seriesId = _db.SeedSeries(mappings: Mapping("fake"));
+        var queue = new DownloadQueueService(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance);
+        queue.EnterRateLimitCooldown("fake", TimeSpan.FromMinutes(5));
+        var listed = 0;
+        var fake = new FakeSource { Name = "fake" };
+        var source = new FakeSource
+        {
+            Name = "fake",
+            OnListChapters = _ =>
+            {
+                listed++;
+                return [fake.Chapter(1)];
+            },
+        };
+
+        var newIds = await BuildService(queue, source).SyncSeriesAsync(seriesId);
+
+        Assert.Empty(newIds);
+        Assert.Equal(0, listed);
+        using var db = _db.NewContext();
+        Assert.Contains("paused", db.SourceMappings.Single(m => m.SeriesId == seriesId).LastError);
+    }
+
     [Fact]
     public async Task Ordinary_source_failure_is_recorded_without_touching_the_queue()
     {

@@ -115,6 +115,29 @@ export const SyncRunning: Story = {
   },
 }
 
+/** A running sync hides the next one, which is what it is doing. */
+export const SyncRunningHidesNext: Story = {
+  parameters: {
+    msw: [...scrobbleHandlers({ ...scrobbleStatus, running: true, lastSyncAt: minutesAgo(31), nextSyncAt: minutesAgo(1) })],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Syncing now')).toBeVisible()
+    await expect(canvas.queryByText(/^Next /)).toBeNull()
+    await expect(canvas.queryByText('Due now')).toBeNull()
+  },
+}
+
+/** A sync whose time has passed reads "Due now", not "Next in under a minute". */
+export const SyncOverdue: Story = {
+  parameters: {
+    msw: [...scrobbleHandlers({ ...scrobbleStatus, running: false, lastSyncAt: minutesAgo(120), nextSyncAt: minutesAgo(90) })],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Due now')).toBeVisible()
+    await expect(canvas.queryByText(/under a minute/)).toBeNull()
+  },
+}
+
 export const SyncNow: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const sync = await canvas.findByRole('button', { name: 'Sync now' })

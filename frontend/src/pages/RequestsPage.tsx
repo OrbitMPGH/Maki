@@ -2,6 +2,7 @@ import { errorText } from '../api/errorText'
 import { useTabFade } from '../lib/useTabSwitch'
 import { archivedExistsSeriesId } from '../api/client'
 import { useEffect, useState, type FormEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import {
   ActionIcon,
@@ -41,6 +42,7 @@ import {
   useEditSeriesRequest,
   useRejectSeriesRequest,
   useSeriesRequests,
+  seriesRequestsQuery,
   type RequestFilter,
   type SeriesRequest,
 } from '../api/requests'
@@ -48,7 +50,9 @@ import { useAuth } from '../auth/AuthProvider'
 import { RestoreArchivedButton } from '../components/discover/ArchivedRestore'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
+import { MODAL_SIZE } from '../components/ui/modalSizes'
 import { EmptyState } from '../components/ui/EmptyState'
+import { ListError, StaleNote, listState } from '../components/ui/ListState'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
 import { okButtonVars } from '../components/ui/status'
@@ -80,8 +84,21 @@ export default function RequestsPage() {
   const renderLabel = useLabel()
 
   const [filter, setFilter] = useState<RequestFilter>('pending')
-  const { data: requests, isPending, error, refetch, isRefetching } = useSeriesRequests(filter)
+  const requestsQuery = useSeriesRequests(filter)
+  const { data: requests, error, refetch } = requestsQuery
+  const phase = listState(requestsQuery)
+  // The tabs hold different requests, so holding this tab's rows during a switch would show the
+  // wrong ones. Fetching the other two once this one lands makes the switch instant instead.
+  const queryClient = useQueryClient()
+  const landed = phase === 'ready' || phase === 'empty'
+  useEffect(() => {
+    if (!landed) return
+    for (const other of ['pending', 'resolved', 'all'] as const) {
+      if (other !== filter) void queryClient.prefetchQuery({ ...seriesRequestsQuery(other), staleTime: 30_000 })
+    }
+  }, [landed, filter, queryClient])
   const { data: rootFolders } = useRootFolders()
+  const noRootFolders = rootFolders?.length === 0
   const { data: librarySettings } = useLibrarySettings()
 
   const approve = useApproveSeriesRequest()
@@ -91,7 +108,11 @@ export default function RequestsPage() {
 
   /** The request an admin is approving; the root folder is only asked for when one is needed. */
   const [approving, setApproving] = useState<SeriesRequest | null>(null)
+  const approvingTitle = approving?.title ?? ''
+  const approvingRange = chapterRangeLabel(approving?.chapterStart ?? null, approving?.chapterEnd ?? null)
   const [rootFolderId, setRootFolderId] = useState<string | null>(null)
+  // A folder deleted elsewhere while the dialog is open leaves a stale id; it must not be submitted.
+  const rootFolderValid = rootFolderId != null && !!rootFolders?.some((f) => String(f.id) === rootFolderId)
   /** Set once the admin picks a folder, so the rule's answer arriving late can't undo it. */
   const [rootFolderPinned, setRootFolderPinned] = useState(false)
   const [approveNote, setApproveNote] = useState('')
@@ -244,34 +265,67 @@ export default function RequestsPage() {
       )}
 
       <div className="tab-panel-stage" {...tabFade}>
-        {isPending ? (
+        <StaleNote query={requestsQuery} />
+        {phase === 'pending' ? (
           <Stack gap="xs" aria-hidden>
             {[0, 1, 2].map((i) => (
               <Panel key={i} p="sm">
-                <Skeleton h={72} />
+                <div className="requests-row">
+                  <Skeleton w={56} h={84} radius="var(--radius-thumb)" />
+                  <div className="requests-row-main">
+                    <Skeleton h={18} w="45%" />
+                    <Skeleton h={14} w="65%" mt={10} />
+                  </div>
+                </div>
               </Panel>
             ))}
           </Stack>
-        ) : error && !requests ? (
-          <EmptyState
-            title={t`Couldn't load requests`}
-            description={error instanceof Error ? error.message : String(error)}
-            actionLabel={isRefetching ? t`Retrying…` : t`Retry`}
-            onAction={() => void refetch()}
-          />
-        ) : (requests?.length ?? 0) === 0 ? (
+        ) : phase === 'offline' ? (
+          <EmptyState compact framed title={t`Not available offline`} />
+        ) : phase === 'error' ? (
+          <ListError title={t`Couldn't load requests`} error={error} onRetry={refetch} retrying={requestsQuery.isFetching} />
+        ) : phase === 'empty' ? (
           <EmptyState
             compact
             framed
-            mood="asleep"
-            title={filter === 'pending' ? t`No pending requests` : t`Nothing here`}
+            mood={filter === 'pending' && isAdmin ? 'pleased' : 'asleep'}
+            title={
+              filter === 'pending'
+                ? t`No pending requests`
+                : filter === 'resolved'
+                  ? t`No resolved requests`
+                  : t`No requests yet`
+            }
           />
         ) : (
           <Stack gap="xs">
             {requests?.map((r) => {
               // Named locals, because a placeholder Lingui numbers `{0}` tells a translator nothing.
               const askedFor = chapterRangeInline(r.originalChapterStart, r.originalChapterEnd)
-              const { title, editedBy, resolvedBy } = r
+              const { title, editedBy, resolvedBy, requestedBy, resolutionNote } = r
+              const outcome =
+                r.status === 'Processing' ? (
+                  resolutionNote
+                ) : resolvedBy ? (
+                  r.status === 'Approved' ? (
+                    <Trans>Approved by {resolvedBy}</Trans>
+                  ) : (
+                    <Trans>Rejected by {resolvedBy}</Trans>
+                  )
+                ) : (
+                  renderLabel(STATUS_LABEL[r.status])
+                )
+              const queued =
+                r.queuedCount != null && r.status === 'Approved' ? (
+                  <Plural value={r.queuedCount} one="queued # chapter" other="queued # chapters" />
+                ) : null
+              const outcomeLine = queued ? (
+                <Trans context="request outcome">
+                  {outcome}, {queued}
+                </Trans>
+              ) : (
+                outcome
+              )
               return (
                 <Panel key={r.id} p="sm">
                   <div className="requests-row">
@@ -301,7 +355,9 @@ export default function RequestsPage() {
                         </Text>
                         <Divider orientation="vertical" />
                         <Text size="sm" c="var(--ink-3)">
-                          {r.requestedBy}, <TimeAgo value={r.created} />
+                          <Trans context="request byline">
+                            {requestedBy}, <TimeAgo value={r.created} />
+                          </Trans>
                         </Text>
                       </Group>
 
@@ -326,24 +382,15 @@ export default function RequestsPage() {
                         </Text>
                       )}
 
-                      {r.status !== 'Pending' && (
+                      {r.status !== 'Pending' && (r.status !== 'Processing' || r.resolutionNote) && (
                         <Text size="xs" c="var(--ink-3)" mt={4}>
-                          {resolvedBy && r.status !== 'Processing' ? (
-                            r.status === 'Approved' ? (
-                              <Trans>Approved by {resolvedBy}</Trans>
-                            ) : (
-                              <Trans>Rejected by {resolvedBy}</Trans>
-                            )
+                          {resolutionNote && r.status !== 'Processing' ? (
+                            <Trans context="request outcome">
+                              {outcomeLine}. {resolutionNote}
+                            </Trans>
                           ) : (
-                            renderLabel(STATUS_LABEL[r.status])
+                            outcomeLine
                           )}
-                          {r.queuedCount != null && r.status === 'Approved' && (
-                            <>
-                              {', '}
-                              <Plural value={r.queuedCount} one="queued # chapter" other="queued # chapters" />
-                            </>
-                          )}
-                          {r.resolutionNote ? `. ${r.resolutionNote}` : ''}
                         </Text>
                       )}
                     </div>
@@ -424,12 +471,15 @@ export default function RequestsPage() {
       <Modal
         opened={approving !== null}
         onClose={() => setApproving(null)}
+        size={MODAL_SIZE.default}
         title={
           <ModalHeading
             title={t`Approve request`}
             description={
               <>
-                {approving?.title}: {chapterRangeLabel(approving?.chapterStart ?? null, approving?.chapterEnd ?? null)}
+                <Trans context="request and chapter range">
+                  {approvingTitle}: {approvingRange}
+                </Trans>
               </>
             }
           />
@@ -439,7 +489,9 @@ export default function RequestsPage() {
           {needsRootFolder && (
             <Select
               label={t`Root folder`}
-              description={t`The requester doesn't choose this.`}
+              description={noRootFolders ? t`Add a root folder first, in Settings under Library.` : t`The requester doesn't choose this.`}
+              placeholder={noRootFolders ? t`No root folders yet` : t`Choose a root folder`}
+              disabled={noRootFolders}
               data={rootFolders?.map((f) => ({ value: String(f.id), label: f.path })) ?? []}
               value={rootFolderId}
               onChange={(value) => {
@@ -477,7 +529,9 @@ export default function RequestsPage() {
             minRows={2}
           />
 
-          <ModalFooter>
+          <ModalFooter
+            status={needsRootFolder ? <Trans>Adds the series to your library, then queues the chapters.</Trans> : null}
+          >
             <Button variant="default" onClick={() => setApproving(null)}>
               <Trans>Cancel</Trans>
             </Button>
@@ -486,7 +540,7 @@ export default function RequestsPage() {
               vars={okButtonVars}
               onClick={submitApprove}
               loading={approve.isPending}
-              disabled={needsRootFolder && !rootFolderId}
+              disabled={needsRootFolder && !rootFolderValid}
             >
               <Trans>Approve and queue</Trans>
             </Button>
@@ -497,6 +551,7 @@ export default function RequestsPage() {
       <Modal
         opened={editing !== null}
         onClose={() => setEditing(null)}
+        size={MODAL_SIZE.default}
         title={
           <ModalHeading
             title={t`Edit request`}
@@ -538,11 +593,8 @@ export default function RequestsPage() {
               decimalScale={3}
             />
           </Group>
-          <Text size="xs" c="var(--ink-3)">
-            <Trans>Leave a field blank for no bound. Approving queues exactly this range.</Trans>
-          </Text>
 
-          <ModalFooter>
+          <ModalFooter status={<Trans>Leave a field blank for no bound. Approving queues exactly this range.</Trans>}>
             <Button variant="default" onClick={() => setEditing(null)}>
               <Trans>Cancel</Trans>
             </Button>
@@ -556,6 +608,7 @@ export default function RequestsPage() {
       <Modal
         opened={rejecting !== null}
         onClose={() => setRejecting(null)}
+        size={MODAL_SIZE.narrow}
         title={<ModalHeading title={t`Reject request`} description={rejecting?.title} />}
       >
         <Stack gap="sm">

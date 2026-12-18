@@ -23,6 +23,8 @@ export function useStartSeriesPreview() {
   return useMutation({
     mutationFn: (providerId: string) =>
       api<SeriesPreview>(`/preview/${encodeURIComponent(providerId)}`, { method: 'POST' }),
+    // The preview button shows the failure as its caption.
+    meta: { silent: true },
     onSuccess: (snapshot, providerId) => {
       queryClient.setQueryData(key(providerId), snapshot)
     },

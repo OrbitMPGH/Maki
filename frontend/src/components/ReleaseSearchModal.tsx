@@ -161,7 +161,7 @@ export function ReleaseSearchModal({
 
           {isFetching && <TableSkeleton columns={6} rows={5} />}
 
-          {error && !isFetching && <ModalNote>{errorText(error)}</ModalNote>}
+          {error && !isFetching && <ModalNote tone="danger">{errorText(error)}</ModalNote>}
 
           {releases && releases.length === 0 && !isFetching && (
             <EmptyState

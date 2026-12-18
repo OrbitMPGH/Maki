@@ -33,6 +33,7 @@ import { useLabel } from '../i18n-context'
 import { NotificationVisual, RepeatPill, UnreadMark } from '../components/NotificationBell'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EmptyState } from '../components/ui/EmptyState'
+import { ListError, listState } from '../components/ui/ListState'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
 import { relativeTime } from '../components/ui/time'
@@ -110,10 +111,12 @@ export default function NotificationsPage() {
 
   const [unreadOnly, setUnreadOnly] = useState(false)
   const [category, setCategory] = useState<string | null>(null)
+  // The bulk buttons act on every notification, not the filtered view, and say so while a filter is on.
+  const filtered = category !== null || unreadOnly
   const [clearing, setClearing] = useState(false)
 
-  const { data, isLoading, isError, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
-    useInbox({ unreadOnly })
+  const inbox = useInbox({ unreadOnly })
+  const { data, error, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = inbox
   const markRead = useMarkInboxRead()
   const markAll = useMarkAllInboxRead()
   const dismiss = useDismissInbox()
@@ -218,6 +221,7 @@ export default function NotificationsPage() {
   const groups = groupNotifications(items, i18n)
   const unread = data?.pages[0]?.unread ?? 0
   // A category only narrows the pages loaded so far, so an empty result may still have older matches.
+  const phase = listState(inbox, items.length)
   const olderMayMatch = category !== null && hasNextPage
 
   function open(item: InboxItem) {
@@ -251,7 +255,7 @@ export default function NotificationsPage() {
               disabled={unread === 0}
               onClick={() => markAll.mutate()}
             >
-              <Trans>Mark all read</Trans>
+              {category !== null ? <Trans>Mark everything read</Trans> : <Trans>Mark all read</Trans>}
             </Button>
             <Button
               variant="default"
@@ -259,7 +263,7 @@ export default function NotificationsPage() {
               disabled={all.length === 0 && !unreadOnly}
               onClick={() => setClearing(true)}
             >
-              <Trans>Clear all</Trans>
+              {filtered ? <Trans>Clear everything</Trans> : <Trans>Clear all</Trans>}
             </Button>
             {phone && unreadSwitch}
           </>
@@ -289,15 +293,15 @@ export default function NotificationsPage() {
       </div>
 
       <div className="tab-panel-stage" {...tabFade}>
-        {isLoading ? (
+        {phase === 'pending' ? (
           <FeedSkeleton />
-        ) : isError ? (
-          <EmptyState
-            title={t`Couldn't load your notifications`}
-            actionLabel={t`Retry`}
-            onAction={() => void refetch()}
-          />
-        ) : items.length === 0 ? (
+        ) : phase === 'offline' ? (
+          <EmptyState compact framed title={t`Not available offline`} />
+        ) : phase === 'error' ? (
+          <Panel className="notifications-feed" p="md">
+            <ListError title={t`Couldn't load your notifications`} error={error} onRetry={refetch} />
+          </Panel>
+        ) : phase === 'empty' ? (
           <EmptyState
             compact
             framed
@@ -312,7 +316,12 @@ export default function NotificationsPage() {
             description={olderMayMatch ? t`Older ones may match. Load more to look further back.` : undefined}
           />
         ) : (
-          <Panel className="notifications-feed" p={0}>
+          <Panel
+            className="notifications-feed filter-results"
+            p={0}
+            data-stale={inbox.isPlaceholderData || undefined}
+            aria-busy={inbox.isPlaceholderData || undefined}
+          >
             <Stack ref={feedRef} gap={0}>
               {groups.map((group) => (
                 <section
@@ -373,12 +382,12 @@ export default function NotificationsPage() {
 function FeedSkeleton() {
   return (
     <Panel className="notifications-feed" p={0} aria-hidden>
-      <Box px="md" pt="md" pb={4}>
+      <Box px="md" pt="md" pb={10}>
         <Skeleton h={10} w={72} />
       </Box>
       {[64, 48, 72, 56, 44, 60].map((width, i) => (
-        <Group key={i} className="inbox-record" gap="sm" wrap="nowrap" align="flex-start" px="md" py="sm">
-          <Skeleton w={34} h={49} radius="xs" mt={2} style={{ flexShrink: 0 }} />
+        <Group key={i} className="inbox-record" gap="sm" wrap="nowrap" align="flex-start" px="md" py="sm" mih={87}>
+          <Skeleton w={36} h={54} radius="xs" mt={2} style={{ flexShrink: 0 }} />
           <Stack gap={7} style={{ flex: 1 }} pt={3}>
             <Skeleton h={12} w={width * 5} maw="80%" />
             <Skeleton h={10} w={(width - 12) * 5} maw="70%" />
@@ -433,7 +442,7 @@ function Row({
       >
         <Group gap="sm" wrap="nowrap" align="flex-start">
           {/* A fixed slot, so a row with a level icon starts its text where a row with a cover does. */}
-          <Box mt={2} w={34} style={{ flexShrink: 0, display: 'flex', justifyContent: 'center' }}>
+          <Box mt={2} w={36} style={{ flexShrink: 0, display: 'flex', justifyContent: 'center' }}>
             <NotificationVisual item={item} size={34} />
           </Box>
           <Stack gap={2} style={{ minWidth: 0 }}>

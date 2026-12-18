@@ -42,6 +42,9 @@ internal sealed class GpuDeviceGate
     private long _lastPage = Stopwatch.GetTimestamp();
     private int _waiting;
 
+    /// <summary>Foreground probes take turns: setup's test runs off the background loop and used to fail on its probes.</summary>
+    private readonly SemaphoreSlim _foreground = new(1, 1);
+
     /// <summary>How long a page or probe waits for a stopped background probe to let go before it gives up.</summary>
     internal TimeSpan BackgroundYield { get; set; } = TimeSpan.FromSeconds(15);
 
@@ -126,8 +129,25 @@ internal sealed class GpuDeviceGate
         }
     }
 
-    /// <summary>The device for one probe, once no page uses it. One probe at a time; a background one is stopped first.</summary>
+    /// <summary>
+    /// The device for one probe, once no page uses it. One probe at a time: another foreground probe is waited for,
+    /// a background one is stopped first.
+    /// </summary>
     public async Task<IDisposable> ProbeAsync(CancellationToken ct)
+    {
+        await _foreground.WaitAsync(ct);
+        try
+        {
+            return new ForegroundHold(await ProbeTurnAsync(ct), _foreground);
+        }
+        catch
+        {
+            _foreground.Release();
+            throw;
+        }
+    }
+
+    private async Task<IDisposable> ProbeTurnAsync(CancellationToken ct)
     {
         Task idle;
         Wait(+1);
@@ -259,6 +279,22 @@ internal sealed class GpuDeviceGate
         }
 
         return released;
+    }
+
+    private sealed class ForegroundHold(IDisposable hold, SemaphoreSlim turn) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            hold.Dispose();
+            turn.Release();
+        }
     }
 
     internal sealed class BackgroundHold(IDisposable hold, CancellationToken stop) : IDisposable

@@ -31,3 +31,13 @@ export const NoCovers: Story = {
 export const Empty: Story = {
   args: { rails: [] },
 }
+
+export const Loading: Story = {
+  args: { rails: undefined },
+  play: async ({ canvasElement }) => {
+    await waitFor(() =>
+      expect(canvasElement.querySelectorAll('.discover-genre-wall .mantine-Skeleton-root')).toHaveLength(8),
+    )
+    await expect(canvasElement.querySelector('.discover-genre-tile')).toBeNull()
+  },
+}

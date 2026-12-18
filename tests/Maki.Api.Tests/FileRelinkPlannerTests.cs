@@ -474,6 +474,10 @@ public class FileRelinkPlannerTests : IDisposable
         var chapter = check.Chapters.Single(c => c.Id == chapterId);
         Assert.EndsWith("Series v01 (Digital).cbz", check.ChapterFiles.Single(f => f.Id == chapter.ChapterFileId).RelativePath);
         Assert.DoesNotContain(check.ChapterFiles, f => f.RelativePath == singlePath);
+        // Into the recycle bin, never deleted for good: the file can be a chapter's only copy.
+        var entry = Assert.Single(check.RecycleBin.IgnoreQueryFilters());
+        Assert.Equal(singlePath, entry.RelativePath);
+        Assert.True(File.Exists(Path.Combine(_root, entry.BinPath)));
     }
 
     /// <summary>

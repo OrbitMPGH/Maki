@@ -25,6 +25,7 @@ import { fadeInImage } from '../../lib/useImageReveal'
 import { useLabel } from '../../i18n-context'
 import type { ShortlistSource } from '../../api/shortlist'
 import { useShortlistToggle } from '../discover/shortlistActions'
+import { useSeenCard } from '../../api/discoverWeekly'
 import { t as now } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Thumb } from './Thumb'
@@ -188,6 +189,7 @@ export const RecommendationCard = memo(function RecommendationCard({
   onOpen,
   reasonOverride,
   savedFrom,
+  trackSeen = true,
 }: {
   item: RecommendationItem
   /** Library series id if already owned (shows a persistent "in library" check); null otherwise. */
@@ -197,15 +199,18 @@ export const RecommendationCard = memo(function RecommendationCard({
   reasonOverride?: string | null
   /** Where this card is shown, kept with the title when it is shortlisted. Keep it referentially stable. */
   savedFrom?: ShortlistSource
+  /** Records the card as seen once it has been on screen (see `useSeenCard`). Off for Discover Weekly's own picks. */
+  trackSeen?: boolean
 }) {
   const { t } = useLingui()
   const owned = inLibrarySeriesId != null
   const reason = reasonOverride !== undefined ? reasonOverride : reasonFor(item)
   const { title } = item
   const { saved, usable, toggle } = useShortlistToggle(item.providerId, title, savedFrom)
+  const seenRef = useSeenCard<HTMLDivElement>(item.providerId, trackSeen && !owned)
 
   return (
-    <div className="cover-card discover-card">
+    <div ref={seenRef} className="cover-card discover-card">
       {/* One native control owns the poster; the corner glyphs are status/intent cues, not
           duplicate actions. The one exception is the save button after it, so an unowned card is
           two keyboard stops: open, then shortlist. */}
@@ -550,9 +555,10 @@ export const EngineCard = memo(function EngineCard({
   // matchedTags is filtered against this series' spoiler flags by both recommendation paths.
   // Keep using that display-safe list rather than the detail view's full tag collection.
   const chips = [...item.matchedTags, ...item.matchedGenres].slice(0, 3)
+  const seenRef = useSeenCard<HTMLDivElement>(item.providerId, !owned)
 
   return (
-    <div className="cover-card discover-card engine-card">
+    <div ref={seenRef} className="cover-card discover-card engine-card">
       <button
         type="button"
         className="discover-card-action"
@@ -623,7 +629,7 @@ export const EngineCard = memo(function EngineCard({
           {seed ? (
             <span className="engine-why-seed-row" title={text}>
               {seedCoverUrl && (
-                <img className="engine-why-seed" src={smallCoverUrl(seedCoverUrl)} alt="" loading="lazy" decoding="async" />
+                <img {...fadeInImage} className="engine-why-seed" src={smallCoverUrl(seedCoverUrl)} alt="" loading="lazy" decoding="async" />
               )}
               <span className="engine-why-seed-body">
                 <span className="engine-why-kind">
@@ -698,7 +704,7 @@ export function EngineRailRow({
     <>
       {shared && SharedGlyph && (
         <p className="engine-rail-reason">
-          {sharedCover && <img src={smallCoverUrl(sharedCover)} alt="" loading="lazy" decoding="async" />}
+          {sharedCover && <img {...fadeInImage} src={smallCoverUrl(sharedCover)} alt="" loading="lazy" decoding="async" />}
           <SharedGlyph size={13} />
           <span className="engine-rail-reason-text" title={shared.rail}>{shared.rail}</span>
         </p>
@@ -728,6 +734,7 @@ export function DiscoverRailRow({
   onOpen,
   showReason = false,
   savedFrom,
+  reasonOf,
 }: {
   items: RecommendationItem[]
   seriesIdFor: (item: RecommendationItem) => number | null
@@ -740,6 +747,8 @@ export function DiscoverRailRow({
    * whole point is which parts of the seed a candidate picked up, opts in.
    */
   showReason?: boolean
+  /** A reason line of the rail's own, per card, in place of the default one. */
+  reasonOf?: (item: RecommendationItem) => string | null
 }) {
   const visibleItems = useProgressiveItems(items)
   return (
@@ -750,7 +759,7 @@ export function DiscoverRailRow({
             item={item}
             inLibrarySeriesId={seriesIdFor(item)}
             onOpen={onOpen}
-            reasonOverride={showReason ? undefined : null}
+            reasonOverride={reasonOf ? reasonOf(item) : showReason ? undefined : null}
             savedFrom={savedFrom}
           />
         </div>

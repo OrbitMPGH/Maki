@@ -808,6 +808,10 @@ msgstr "Folder no longer exists"
 msgid "error.libraryImport.folderOwnedByOtherSeries"
 msgstr "This folder already belongs to another series in the library"
 
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.folderInOtherRoot"
+msgstr "This folder belongs to another library folder"
+
 #: src/Maki.Api/Services/ManualImportService.cs
 #: src/Maki.Api/Controllers/DropFolderController.cs
 msgid "error.import.holdsRootFolder"
@@ -833,6 +837,10 @@ msgstr "Invalid folder name"
 #: src/Maki.Api/Services/LibraryImportService.cs
 msgid "error.libraryImport.mergeLeftFiles"
 msgstr "{count} files stayed in \"{folder}\" because the series folder already has files with the same names"
+
+#: src/Maki.Api/Services/LibraryImportService.cs
+msgid "error.libraryImport.mergeLockedFiles"
+msgstr "{count, plural, one {# file stayed in \"{folder}\" because it was in use} other {# files stayed in \"{folder}\" because they were in use}}"
 
 #: src/Maki.Api/Services/LibraryImportService.cs
 msgid "error.libraryImport.metadataLookupFailed"
@@ -935,6 +943,10 @@ msgstr "Sources are still being searched for this series. Try again in a minute.
 #: src/Maki.Api/Services/LibraryImportUndoService.cs
 msgid "error.libraryImport.undoNeedsDeleteSeries"
 msgstr "Undoing this import removes a series. That needs the Delete series permission, unless you ran the import yourself."
+
+#: src/Maki.Api/Services/LibraryImportUndoService.cs
+msgid "error.libraryImport.undoNeedsArchiveSeries"
+msgstr "Undoing this import puts the series back in the archive. That needs the Archive series permission."
 
 #: src/Maki.Api/Services/LibraryImportUndoService.cs
 msgid "error.libraryImport.undoSeriesGone"
@@ -1511,6 +1523,10 @@ msgstr "This request was approved earlier and that series has since been deleted
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
 msgid "error.requests.chapterRangeInvalid"
 msgstr "The last chapter can't be lower than the first"
+
+#: src/Maki.Api/Controllers/SeriesRequestsController.cs
+msgid "error.requests.noteTooLong"
+msgstr "A note can be at most {max} characters"
 
 #: src/Maki.Api/Controllers/SeriesRequestsController.cs
 msgid "error.requests.contentRating"
@@ -2380,6 +2396,10 @@ msgstr "The model is busy with a page right now. Try again in a moment."
 #: src/Maki.Api/Controllers/UpscalingController.cs
 msgid "error.upscaling.unknownModel"
 msgstr "Maki does not know that model."
+
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.noModel"
+msgstr "Tick at least one model."
 
 #: src/Maki.Api/Controllers/UsersController.cs
 msgid "error.users.cannotDeleteSelf"
@@ -3433,6 +3453,16 @@ msgstr "Page conversion left a file changed"
 msgid "inbox.conversion.restoreFailedGone.body"
 msgstr "{series}: {file} could not be replaced with its converted copy or put back, and the original is no longer in the trash"
 
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.title"
+msgstr "Page conversion skipped a file"
+
+#. Admins only. {file} is a path inside the root folder, shown as it is. Maki stopped twice while converting
+#. this file, most likely because a page needed more memory than the server has. The file is left as it was.
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.interrupted.body"
+msgstr "{series}: {file} was left as it was because Maki stopped twice while converting it"
+
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
 msgid "inbox.upgrade.batch.title"
 msgstr "Chapters upgraded"
@@ -3555,6 +3585,14 @@ msgstr "New from creators you follow"
 #: src/Maki.Api/Services/FollowedCreatorReleaseService.cs
 msgid "inbox.followedReleases.body"
 msgstr "{count, plural, one {# new title} other {# new titles}} in the catalogue."
+
+#: src/Maki.Api/Services/DiscoverWeeklyService.cs
+msgid "inbox.discoverWeekly.title"
+msgstr "Discover Weekly is ready"
+
+#: src/Maki.Api/Services/DiscoverWeeklyService.cs
+msgid "inbox.discoverWeekly.body"
+msgstr "{count, plural, one {# new series} other {# new series}} picked for this week."
 
 #: src/Maki.Api/Services/RelatedWorkWatchService.cs
 msgid "inbox.relatedWork.title"
@@ -4852,6 +4890,10 @@ msgid "health.job.followedCreatorReleases"
 msgstr "Check followed creators for new series"
 
 #: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.discoverWeekly"
+msgstr "Pick Discover Weekly series"
+
+#: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.readingStatusRules"
 msgstr "Put idle series on hold or drop them"
 
@@ -5166,6 +5208,10 @@ msgstr "Deletion was interrupted before file removal; links retained"
 msgid "health.operation.error.applyInterrupted"
 msgstr "Interrupted application rolled back; rescan before retrying"
 
+#: src/Maki.Api/Services/HealthOperationService.cs
+msgid "health.operation.error.recoveryFailed"
+msgstr "Interrupted operation could not be recovered because its files or records changed; check the folder before retrying"
+
 #: src/Maki.Api/Services/HealthWorker.cs
 msgid "health.operation.error.downloadFailed"
 msgstr "A replacement download failed. Request a new repair after reviewing Activity."
@@ -5423,6 +5469,11 @@ msgstr "Switching…"
 #: src/Maki.Metadata/CoRead/CoReadInstaller.cs
 msgid "install.graph.schemaNewer"
 msgstr "The published graph uses a newer schema than this build reads."
+
+#. Identical wording in CoReadInstaller and RecoGraphInstaller, so one key covers both.
+#: src/Maki.Metadata/CoRead/CoReadInstaller.cs
+msgid "install.graph.evaluationBuild"
+msgstr "The published graph is an evaluation build; ignoring it."
 
 #. Identical wording in CoReadInstaller and RecoGraphInstaller, so one key covers both.
 #: src/Maki.Metadata/CoRead/CoReadInstaller.cs

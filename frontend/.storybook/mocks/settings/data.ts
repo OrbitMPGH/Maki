@@ -882,6 +882,8 @@ export const scrobbleSettings: ScrobbleSettings = {
   kitsuPasswordSet: true,
   mangaUpdatesPasswordSet: false,
   mangaBakaTokenSet: false,
+  aniListClientSecretSet: true,
+  malClientSecretSet: false,
   intervalMinutes: 30,
   planToRead: false,
   libraryIds: '1',
@@ -1073,7 +1075,7 @@ export const updateStatusAvailable: UpdateStatusDto = {
   updateAvailable: true,
   latestVersion: '0.33.0',
   releaseUrl: 'https://example.test/releases/0.33.0',
-  releaseNotes: "## What's new\n\n- Offline reading keeps your place\n- Faster library imports\n\n## Fixes\n\n- The reader no longer jumps on rotate",
+  releaseNotes: "# Release v0.33.0\n\n## What's new\n\n- Offline reading keeps your place\n- **Faster** library imports (#42)\n  - Large archives use half the memory\n\n## Fixes\n\n- The reader no longer jumps on rotate",
 }
 
 export const updateSettings: UpdateSettingsDto = { checkForUpdates: true }

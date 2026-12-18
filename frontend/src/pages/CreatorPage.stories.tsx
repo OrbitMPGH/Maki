@@ -41,6 +41,24 @@ export const FollowThisCreator: Story = {
   },
 }
 
+export const ScopedToOneRole: Story = {
+  parameters: {
+    msw: discoverPage(
+      http.post(api('/recommendations/creator'), () =>
+        HttpResponse.json({ name: 'Aoi Mizuhara', roles: ['author', 'artist'], workCount: 0, items: [] }),
+      ),
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    // Opened for the story credit: that chip is marked, the art chip is not.
+    await waitFor(() => expect(canvasElement.querySelector('.creator-header-meta [aria-current="true"]')).not.toBeNull())
+    const marked = canvasElement.querySelector('.creator-header-meta [aria-current="true"]')
+    await expect(marked).toHaveTextContent('Story')
+    await expect(marked).toHaveAttribute('data-active', 'true')
+    await expect(canvasElement.querySelectorAll('.creator-header-meta [data-active]')).toHaveLength(1)
+  },
+}
+
 export const Studio: Story = {
   parameters: { router: at('/creator/Studio%20Lark?role=studio') },
   play: async ({ canvas }) => {
@@ -121,5 +139,23 @@ export const ReaderView: Story = {
   parameters: { auth: 'reader' },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Aoi Mizuhara' })).toBeVisible()
+  },
+}
+
+/** Density has its own button, so the filter bar's menu is the only "..." at the right. */
+export const DensityHasItsOwnButton: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const density = await canvas.findByRole('button', { name: 'Density' })
+    const more = canvas.getAllByRole('button', { name: /^More (options|filter actions)$/ })
+    await expect(more).toHaveLength(1)
+    // Its own glyph too, not a second "..." that only its name tells apart.
+    const glyph = (button: HTMLElement) => button.querySelector('svg path')?.getAttribute('d')
+    await expect(glyph(density)).toBeTruthy()
+    await expect(glyph(density)).not.toBe(glyph(more[0]))
+    await userEvent.click(density)
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await body.findByRole('menuitem', { name: 'Comfortable' }))
+    await userEvent.click(density)
+    await waitFor(() => expect(body.getByRole('menuitem', { name: 'Comfortable' })).toHaveAttribute('aria-current', 'true'))
   },
 }

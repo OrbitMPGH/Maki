@@ -100,6 +100,15 @@ public class RecommendationPoolPagingTests : IDisposable
 
         public override string DumpStamp() => CurrentDumpStamp;
 
+        /// <summary>Every chosen seed is within the ceiling here; paging is what is under test.</summary>
+        public override Task<IReadOnlyList<MangaBakaRecommendation>> GetByIdsAsync(
+            IReadOnlyList<long> ids, IReadOnlyList<string>? contentRatings = null, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<MangaBakaRecommendation>>(ids
+                .Select(id => new MangaBakaRecommendation(
+                    id.ToString(System.Globalization.CultureInfo.InvariantCulture), "Seed", null, null, null,
+                    SeriesStatus.Completed, 80, null, [], [], false, null, null))
+                .ToList());
+
         public override Task<IReadOnlyList<MangaBakaRecommendation>> GetRelatedAsync(
             IReadOnlyCollection<long> seedIds, IReadOnlyCollection<long> excludeIds,
             IReadOnlyList<string>? contentRatings = null, CancellationToken ct = default) =>

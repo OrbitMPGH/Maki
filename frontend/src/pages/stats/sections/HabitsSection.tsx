@@ -1,11 +1,20 @@
 import type { ReactNode } from 'react'
 import { RingProgress, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core'
 import { Trans, Plural, Select, useLingui } from '@lingui/react/macro'
-import { IconArchive, IconBooks, IconChartHistogram, IconFlame } from '../../../lib/icons'
+import {
+  IconArchive,
+  IconBooks,
+  IconChartHistogram,
+  IconFlame,
+  IconHourglass,
+  IconLightning,
+} from '../../../lib/icons'
 import { useActivityStats, useLibraryComposition } from '../../../api/hooks'
 import type { BehaviourSeries } from '../../../api/hooks'
 import { useStatsStanding } from '../../../api/stats'
 import { EmptyState } from '../../../components/ui/EmptyState'
+import { listState } from '../../../components/ui/ListState'
+import { StatsFailed } from '../StatsFailed'
 import { FigureStrip } from '../../../components/ui/FigureStrip'
 import { Panel } from '../../../components/ui/Panel'
 import { PanelTitle } from '../../../components/ui/PanelTitle'
@@ -64,23 +73,15 @@ function BehaviourRow({
 
 export default function HabitsSection({ userId, range }: StatsSectionProps) {
   const { t } = useLingui()
-  const { data: activity, isError: activityError, refetch: refetchActivity } = useActivityStats(range.from, range.to, userId)
-  const {
-    data: standing,
-    isError: standingError,
-    refetch: refetchStanding,
-  } = useStatsStanding(userId, !!activity?.readTrackingAvailable)
+  const activityQuery = useActivityStats(range.from, range.to, userId)
+  const { data: activity } = activityQuery
+  const standingQuery = useStatsStanding(userId, !!activity?.readTrackingAvailable)
+  const { data: standing } = standingQuery
   const { data: library } = useLibraryComposition(!!activity?.readTrackingAvailable)
 
-  if (activityError || standingError) {
-    return (
-      <EmptyState
-        compact
-        title={t`Could not load your habits. The server logs will say why.`}
-        actionLabel={t`Try again`}
-        onAction={() => void (activityError ? refetchActivity() : refetchStanding())}
-      />
-    )
+  const activityPhase = listState(activityQuery)
+  if (activityPhase === 'error' || activityPhase === 'offline') {
+    return <StatsFailed title={t`Couldn't load your habits`} query={activityQuery} />
   }
 
   if (!activity) {
@@ -93,6 +94,11 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
     )
   }
 
+  const standingPhase = listState(standingQuery)
+  if (standingPhase === 'error' || standingPhase === 'offline') {
+    return <StatsFailed title={t`Couldn't load your habits`} query={standingQuery} />
+  }
+
   if (!standing) {
     return <HabitsSkeleton />
   }
@@ -103,6 +109,7 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
   // The histogram covers every unfinished series, so buckets 1..9 (10%+ in) sum to the same count
   // as "abandoned" elsewhere: unfinished but past the sampling threshold. Bucket 0 is still going.
   const abandonedCount = stopPointHistogram.slice(1).reduce((sum, n) => sum + n, 0)
+  const hasStops = stopPointHistogram.some((n) => n > 0)
   const stillGoing = Math.max(0, seriesStarted - seriesFinished - abandonedCount)
 
   let stopKind: 'early' | 'midway' | 'late' | 'none' = 'none'
@@ -173,9 +180,9 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
             />
           </Panel>
 
-          <Panel p="md">
+          <Panel p="md" className={hasStops ? 'stats-panel-fill' : 'stats-panel-start'}>
             <PanelTitle icon={IconChartHistogram}>{t`Where you stop`}</PanelTitle>
-            {stopPointHistogram.some((n) => n > 0) ? (
+            {hasStops ? (
               <StopHistogram buckets={stopPointHistogram} medianFraction={medianStopPoint} />
             ) : (
               <EmptyState compact mood="pleased" title={t`Nothing unfinished to chart.`} />
@@ -184,9 +191,9 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
         </div>
 
         {!emptyLists && (
-          <SimpleGrid cols={{ base: 1, md: 3 }} spacing="lg">
+          <SimpleGrid cols={{ base: 1, md: 3 }} spacing="lg" className="stats-grid-start">
             <Panel p="md">
-              <PanelTitle>{t`Slowest pace`}</PanelTitle>
+              <PanelTitle icon={IconHourglass}>{t`Slowest pace`}</PanelTitle>
               {behaviour.savoured.length === 0 ? (
                 <EmptyState compact mood="asleep" title={t`Not enough timed reading yet.`} />
               ) : (
@@ -208,7 +215,7 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
             </Panel>
 
             <Panel p="md">
-              <PanelTitle>{t`Fastest pace`}</PanelTitle>
+              <PanelTitle icon={IconLightning}>{t`Fastest pace`}</PanelTitle>
               {behaviour.devoured.length === 0 ? (
                 <EmptyState
                   compact
@@ -236,9 +243,7 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
             <Panel p="md">
               <PanelTitle icon={IconArchive}>{t`Abandoned`}</PanelTitle>
               {behaviour.abandoned.length === 0 ? (
-                <Text c="var(--ink-3)" size="sm">
-                  {t`You haven't dropped any series.`}
-                </Text>
+                <EmptyState compact mood="pleased" title={t`You haven't dropped any series`} />
               ) : (
                 <ul className="stats-rows">
                   {behaviour.abandoned.map((item) => (

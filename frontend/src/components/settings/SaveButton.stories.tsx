@@ -45,3 +45,20 @@ export const UnknownDirtyState: Story = {
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Save' })).toBeEnabled())
   },
 }
+
+export const DirtyWithDiscard: Story = {
+  args: { dirty: true, onDiscard: fn() },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Discard' }))
+    await expect(args.onDiscard).toHaveBeenCalledOnce()
+    await expect(args.onClick).not.toHaveBeenCalled()
+  },
+}
+
+export const CleanHidesDiscard: Story = {
+  args: { dirty: false, onDiscard: fn() },
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Save' })).toBeDisabled())
+    await expect(canvas.queryByRole('button', { name: 'Discard' })).toBeNull()
+  },
+}

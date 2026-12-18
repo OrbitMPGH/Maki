@@ -14,7 +14,7 @@ public class HealthScanService(MakiDbContext db)
     internal static readonly System.Collections.Concurrent.ConcurrentDictionary<int, CancellationTokenSource> Running = new();
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly TimeSpan BusyCacheFor = TimeSpan.FromSeconds(5);
-    private const int ProgressFlushEvery = 25;
+    private const int ProgressFlushEvery = 100;
     /// <summary>
     /// The stored analysis, with every list guaranteed present. Rows written by an older analyzer
     /// deserialize with nulls where its shape differed, and they stay readable until the next scan
@@ -205,7 +205,12 @@ public class HealthScanService(MakiDbContext db)
         // snapshot, and DetectChanges re-walks the whole set on every save. Measured over 4000
         // files it ran 2.5x slower and its memory climbed for the entire run instead of holding
         // flat.
-        var pending = files.Select(f => f.Id).ToList();
+        var pending = files
+            .OrderBy(f => f.SeriesId ?? int.MaxValue)
+            .ThenBy(f => f.Id)
+            .Select(f => new FileStamp(f.Id, f.RootFolderId, f.SeriesId, f.RelativePath, f.Status, f.Size,
+                f.ModifiedAt, f.AnalyzerVersion, f.VerifiedVersion))
+            .ToList();
         var rootPaths = roots.ToDictionary(r => r.Id, r => r.Path);
         var force = scan.Force;
         var verify = scan.Verify;
@@ -233,72 +238,72 @@ public class HealthScanService(MakiDbContext db)
         {
             for (var position = 0; position < pending.Count; position++)
             {
-                var id = pending[position];
-                current = await db.HealthScans.FindAsync([scanId], ct);
-                if (current == null || current.Status == "cancelled") return;
-                // The columns the unchanged check reads, not the row: its analysis is tens of KB of
-                // page fingerprints, and most files of a sweep are unchanged and never need it.
-                var file = await db.HealthFiles.AsNoTracking()
-                    .Where(f => f.Id == id)
-                    .Select(f => new FileStamp(f.Id, f.RootFolderId, f.SeriesId, f.RelativePath, f.Status, f.Size,
-                        f.ModifiedAt, f.AnalyzerVersion, f.VerifiedVersion))
-                    .FirstOrDefaultAsync(ct);
+                var file = pending[position];
+                var id = file.Id;
                 var errored = false;
-                if (file != null)
+                string? fileError = null;
+                var analyzed = false;
+                try
                 {
-                    try
+                    if (DateTime.UtcNow - busyReadAt > BusyCacheFor || file.SeriesId != busySeriesOf)
                     {
-                        if (DateTime.UtcNow - busyReadAt > BusyCacheFor || file.SeriesId != busySeriesOf)
-                        {
-                            busySeries = (await db.DownloadQueue
-                                .Where(q => q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Cancelled && q.Status != QueueStatus.Waiting)
-                                .Select(q => q.SeriesId)
-                                .Distinct()
-                                .ToListAsync(ct)).Select(seriesId => (int?)seriesId).ToHashSet();
-                            busyFiles = (await db.HealthOperations
-                                .Where(o => o.Status != "completed" && o.Status != "cancelled" && o.Status != "failed")
-                                .Select(o => o.FileId)
-                                .Distinct()
-                                .ToListAsync(ct)).ToHashSet();
-                            busyReadAt = DateTime.UtcNow;
-                            busySeriesOf = file.SeriesId;
-                        }
+                        busySeries = (await db.DownloadQueue
+                            .Where(q => q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Cancelled && q.Status != QueueStatus.Waiting)
+                            .Select(q => q.SeriesId)
+                            .Distinct()
+                            .ToListAsync(ct)).Select(seriesId => (int?)seriesId).ToHashSet();
+                        busyFiles = (await db.HealthOperations
+                            .Where(o => o.Status != "completed" && o.Status != "cancelled" && o.Status != "failed")
+                            .Select(o => o.FileId)
+                            .Distinct()
+                            .ToListAsync(ct)).ToHashSet();
+                        busyReadAt = DateTime.UtcNow;
+                        busySeriesOf = file.SeriesId;
+                    }
 
-                        // The sets only say who might be busy; a hit is confirmed against the row before
-                        // a file is skipped, so an operation or download that ended inside the window does
-                        // not cost the file its analysis.
-                        var busy = busySeries.Contains(file.SeriesId) && await db.DownloadQueue.AnyAsync(q => q.SeriesId == file.SeriesId && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Cancelled && q.Status != QueueStatus.Waiting, ct)
-                            || busyFiles.Contains(file.Id) && await db.HealthOperations.AnyAsync(o => o.FileId == file.Id && o.Status != "completed" && o.Status != "cancelled" && o.Status != "failed", ct);
-                        if (busy)
-                            skippedForQueue++;
-                        else if (!force && IsCurrent(file, HealthPaths.Resolve(rootPaths[file.RootFolderId], file.RelativePath), verify))
-                        {
-                            unchangedSince ??= DateTime.UtcNow;
-                            unchanged.Add(file.Id);
-                        }
-                        else if (await db.HealthFiles.FindAsync([id], ct) is { } row)
-                            await AnalyzeAsync(row, rootPaths[row.RootFolderId], force, ct, workers, verify);
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+                    // The sets only say who might be busy; a hit is confirmed against the row before
+                    // a file is skipped, so an operation or download that ended inside the window does
+                    // not cost the file its analysis.
+                    var busy = busySeries.Contains(file.SeriesId) && await db.DownloadQueue.AnyAsync(q => q.SeriesId == file.SeriesId && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Cancelled && q.Status != QueueStatus.Waiting, ct)
+                        || busyFiles.Contains(file.Id) && await db.HealthOperations.AnyAsync(o => o.FileId == file.Id && o.Status != "completed" && o.Status != "cancelled" && o.Status != "failed", ct);
+                    if (busy)
+                        skippedForQueue++;
+                    else if (!force && IsCurrent(file, HealthPaths.Resolve(rootPaths[file.RootFolderId], file.RelativePath), verify))
                     {
-                        current.Error = $"{current.Error} File {file.Id}: {ex.Message}".Trim();
-                        errored = true;
+                        unchangedSince ??= DateTime.UtcNow;
+                        unchanged.Add(file.Id);
                     }
+                    else if (await db.HealthFiles.FindAsync([id], ct) is { } row)
+                    {
+                        await AnalyzeAsync(row, rootPaths[row.RootFolderId], force, ct, workers, verify);
+                        analyzed = true;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+                {
+                    fileError = $"File {file.Id}: {ex.Message}";
+                    errored = true;
                 }
 
                 // A file that was only looked at and skipped changed nothing, so its count rides along
                 // with the next write instead of taking a commit of its own.
                 unwritten++;
-                var touched = errored || db.ChangeTracker.Entries().Any(e => e.Entity is not HealthScan && e.State != EntityState.Unchanged);
+                var touched = errored || analyzed || db.ChangeTracker.Entries().Any(e => e.Entity is not HealthScan && e.State != EntityState.Unchanged);
                 if (touched || unwritten >= ProgressFlushEvery || position == pending.Count - 1)
                 {
+                    current = await db.HealthScans.FindAsync([scanId], ct);
+                    if (current == null || current.Status == "cancelled") return;
+                    if (fileError is not null)
+                    {
+                        current.Error = $"{current.Error} {fileError}".Trim();
+                    }
+
                     current.Completed += unwritten;
                     await FlushAsync(unchanged, unchangedSince, ct);
                     unchangedSince = null;
                     unwritten = 0;
+                    db.ChangeTracker.Clear();
                 }
-
-                db.ChangeTracker.Clear();
             }
 
         }

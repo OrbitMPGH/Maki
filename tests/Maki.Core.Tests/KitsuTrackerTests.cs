@@ -160,6 +160,17 @@ public class KitsuTrackerTests
     private static RecordingHandler HandlerWithProfile() =>
         new RecordingHandler().On("filter[self]=true", ProfileJson);
 
+    // An HttpClient timeout is a TaskCanceledException; it escaped as a cancellation, ended the whole sync
+    // pass for every later user and answered the status page with a 500 (bug hunt L02-03).
+    [Fact]
+    public async Task ALoginThatTimesOutReadsAsNotConnected()
+    {
+        var handler = new RecordingHandler().On("/token", () => throw new TaskCanceledException("timed out"));
+        var kitsu = Build(handler, new TokenStore());
+
+        Assert.False(await kitsu.AuthenticatedAsync(MakiUserId));
+    }
+
     [Fact]
     public async Task LibraryReadsAreFilteredByTheKitsuUserId_NotMakisOwn()
     {

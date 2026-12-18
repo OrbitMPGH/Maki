@@ -55,10 +55,9 @@ msgstr "({action})"
 msgid "(blank when unset)"
 msgstr "(설정되지 않으면 비어 있음)"
 
-#: src/components/RelinkFilesModal.tsx
-#, fuzzy
-msgid "(cannot be undone)"
-msgstr "(되돌릴 수 없음)"
+#: src/pages/CreatorPage.tsx
+msgid "(works listed below)"
+msgstr ""
 
 #. placeholder {0}: history.convertedFiles
 #. placeholder {1}: history.restorableFiles
@@ -79,12 +78,6 @@ msgstr "{0, plural, other {#일 동안 {chapters}챕터}}"
 #, fuzzy
 msgid "{0, plural, one {{chapters} ch. over # day} other {{chapters} ch. over # days}}"
 msgstr "{0, plural, other {#일 동안 {chapters}챕터}}"
-
-#. placeholder {0}: item.total ?? 0
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{0, plural, one {{doneText} of # file searched} other {{doneText} of # files searched}}"
-msgstr "{0, plural, other {#개 파일 중 {doneText}개 검색함}}"
 
 #. placeholder {0}: Number(proposalExpiryDays)
 #: src/pages/settings/DownloadCards.tsx
@@ -259,18 +252,6 @@ msgstr "{0, plural, other {#개 실패}}"
 msgid "{0, plural, one {# field set by hand} other {# fields set by hand}}"
 msgstr "{0, plural, other {직접 설정한 항목 #개}}"
 
-#. placeholder {0}: r.failed
-#: src/components/RelinkFilesModal.tsx
-#, fuzzy
-msgid "{0, plural, one {# file could not be deleted (locked or permission denied)} other {# files could not be deleted (locked or permission denied)}}"
-msgstr "{0, plural, other {잠겨 있거나 권한이 없어 삭제하지 못한 파일 #개}}"
-
-#. placeholder {0}: r.deleted
-#: src/components/RelinkFilesModal.tsx
-#, fuzzy
-msgid "{0, plural, one {# file deleted} other {# files deleted}}"
-msgstr "{0, plural, other {#개 파일 삭제됨}}"
-
 #. placeholder {0}: history.restorableFiles
 #: src/components/series/UndoConversionModal.tsx
 #, fuzzy
@@ -348,6 +329,16 @@ msgstr "{0, plural, other {가져오기 링크를 기다리는 파일 #개}}"
 #, fuzzy
 msgid "{0, plural, one {# file kept on disk because another series still uses it} other {# files kept on disk because another series still uses them}}"
 msgstr "{0, plural, other {다른 시리즈가 아직 사용 중이라 디스크에 남긴 파일 #개}}"
+
+#. placeholder {0}: r.deleted
+#: src/components/RelinkFilesModal.tsx
+msgid "{0, plural, one {# file moved to the recycle bin} other {# files moved to the recycle bin}}"
+msgstr ""
+
+#. placeholder {0}: r.failed
+#: src/components/RelinkFilesModal.tsx
+msgid "{0, plural, one {# file stays on disk: the recycle bin could not take it} other {# files stay on disk: the recycle bin could not take them}}"
+msgstr ""
 
 #. placeholder {0}: passed.alreadyChecked
 #: src/components/pageconversion/PlanEstimate.tsx
@@ -432,6 +423,11 @@ msgstr "{0, plural, other {#개 유지됨}}"
 msgid "{0, plural, one {# line} other {# lines}}"
 msgstr "{0, plural, other {#줄}}"
 
+#. placeholder {0}: review.length
+#: src/components/ImportListsSection.tsx
+msgid "{0, plural, one {# list entry is ignored.} other {# list entries are ignored.}}"
+msgstr ""
+
 #. placeholder {0}: c.looseFiles.length
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -464,6 +460,11 @@ msgstr "{0, plural, other {#분 읽음}}"
 msgid "{0, plural, one {# more chapter is in the same volume file and loses it too.} other {# more chapters are in the same volume files and lose them too.}}"
 msgstr "{0, plural, other {같은 볼륨 파일에 있는 챕터 #개도 함께 잃습니다.}}"
 
+#. placeholder {0}: site.pages.count
+#: src/pages/settings/CustomSourceWizard.tsx
+msgid "{0, plural, one {# page on the sample chapter.} other {# pages on the sample chapter.}}"
+msgstr ""
+
 #. placeholder {0}: moved.targetPages
 #. placeholder {0}: panel.pageCount
 #: src/components/SourceCompareModal.tsx
@@ -472,11 +473,27 @@ msgstr "{0, plural, other {같은 볼륨 파일에 있는 챕터 #개도 함께 
 msgid "{0, plural, one {# page} other {# pages}}"
 msgstr "{0, plural, other {페이지 #개}}"
 
+#. placeholder {0}: picks.length
+#. placeholder {0}: w.count
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "{0, plural, one {# pick} other {# picks}}"
+msgstr ""
+
 #. placeholder {0}: status.recoveryCodesLeft
 #: src/components/settings/AccountSection.tsx
 #, fuzzy
 msgid "{0, plural, one {# recovery code left. A new set replaces the old codes.} other {# recovery codes left. A new set replaces the old codes.}}"
 msgstr "{0, plural, other {복구 코드 #개 남음. 새로 만들면 기존 코드는 대체됩니다.}}"
+
+#. placeholder {0}: rows.length
+#: src/components/settings/DeclinedReleasesModal.tsx
+msgid "{0, plural, one {# release skipped} other {# releases skipped}}"
+msgstr ""
+
+#. placeholder {0}: declined.data.length
+#: src/components/settings/TorrentLifecycleFields.tsx
+msgid "{0, plural, one {# release} other {# releases}}"
+msgstr ""
 
 #. placeholder {0}: repositories.length
 #: src/pages/settings/CustomRepositoriesPanel.tsx
@@ -523,12 +540,13 @@ msgstr "{0, plural, other {시리즈 #개에서 태그 또는 읽음 표시를 �
 msgid "{0, plural, one {# series has its own setting in its menu.} other {# series have their own setting in their menus.}}"
 msgstr "{0, plural, other {자체 설정이 있는 시리즈 #개는 각 메뉴에서 설정합니다.}}"
 
+#. placeholder {0}: creator.seriesRead
 #. placeholder {0}: facet.support
 #. placeholder {0}: group.size
-#. placeholder {0}: point.seriesCount
 #: src/pages/discover/taste/TasteDrift.tsx
 #: src/pages/discover/taste/TasteReach.tsx
 #: src/pages/discover/taste/TasteThemes.tsx
+#: src/pages/stats/CreatorList.tsx
 #, fuzzy
 msgid "{0, plural, one {# series} other {# series}}"
 msgstr "{0, plural, other {시리즈 #개}}"
@@ -545,11 +563,21 @@ msgstr "{0, plural, other {#개 건너뜀}}"
 msgid "{0, plural, one {# source checked} other {# sources checked}}"
 msgstr "{0, plural, other {확인한 소스 #개}}"
 
+#. placeholder {0}: foldCheck.folded
+#: src/components/SourceMeasurePanel.tsx
+msgid "{0, plural, one {# split chapter merged so far} other {# split chapters merged so far}}"
+msgstr ""
+
 #. placeholder {0}: spoilers.length
 #: src/components/TagBuckets.tsx
 #, fuzzy
 msgid "{0, plural, one {# spoiler tag} other {# spoiler tags}}"
 msgstr "{0, plural, other {스포일러 태그 #개}}"
+
+#. placeholder {0}: row.children
+#: src/components/TagBrowserModal.tsx
+msgid "{0, plural, one {# tag} other {# tags}}"
+msgstr ""
 
 #. placeholder {0}: sideInterests.length
 #: src/pages/DiscoverPage.tsx
@@ -569,7 +597,6 @@ msgstr "{0, plural, other {시간이 기록된 챕터 #개}}"
 #: src/components/discover/DiscoverCatalogue.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #: src/components/home/AnimeResumeRail.tsx
-#: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "{0, plural, one {# title} other {# titles}}"
 msgstr "{0, plural, other {제목 #개}}"
@@ -591,6 +618,11 @@ msgstr "{0, plural, other {저장하지 않은 변경 #개}}"
 #, fuzzy
 msgid "{0, plural, one {#× chapter row} other {#× chapter rows}}"
 msgstr "{0, plural, other {#× 챕터 행}}"
+
+#. placeholder {0}: unsettled.length
+#: src/pages/HealthPage.tsx
+msgid "{0, plural, one {Acknowledge all #} other {Acknowledge all #}}"
+msgstr ""
 
 #. placeholder {0}: stats.sittings
 #: src/components/series/SeriesReadingPanel.tsx
@@ -628,6 +660,11 @@ msgstr "{0, plural, other {시리즈 #개의 읽은 파일 정리}}"
 msgid "{0, plural, one {Clear # queued download?} other {Clear # queued downloads?}}"
 msgstr "{0, plural, other {대기 중인 다운로드 #개를 비울까요?}}"
 
+#. placeholder {0}: foldCheck.hashed
+#: src/components/SourceMeasurePanel.tsx
+msgid "{0, plural, one {Comparing pages (# chapter checked)} other {Comparing pages (# chapters checked)}}"
+msgstr ""
+
 #. placeholder {0}: r.failed
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -641,11 +678,10 @@ msgstr "{0, plural, other {파일 #개를 삭제하지 못했습니다. 로그�
 msgid "{0, plural, one {Couldn't finish # file, check the log} other {Couldn't finish # files, check the log}}"
 msgstr "{0, plural, other {파일 #개를 끝내지 못했습니다. 로그를 확인하세요.}}"
 
-#. placeholder {0}: deleting.entries.length
-#: src/components/settings/RecycleBinModal.tsx
-#, fuzzy
-msgid "{0, plural, one {Delete # file permanently?} other {Delete # files permanently?}}"
-msgstr "{0, plural, other {파일 #개를 영구 삭제할까요?}}"
+#. placeholder {0}: foldCheck.counted
+#: src/components/SourceMeasurePanel.tsx
+msgid "{0, plural, one {Counting pages (# chapter checked)} other {Counting pages (# chapters checked)}}"
+msgstr ""
 
 #. placeholder {0}: result.done
 #: src/components/settings/RecycleBinModal.tsx
@@ -659,12 +695,6 @@ msgstr "{0, plural, other {파일 #개를 완전히 삭제함}}"
 msgid "{0, plural, one {Deleted # file} other {Deleted # files}}"
 msgstr "{0, plural, other {파일 #개를 삭제함}}"
 
-#. placeholder {0}: entries.length
-#: src/components/settings/RecycleBinModal.tsx
-#, fuzzy
-msgid "{0, plural, one {Deletes # file for good.} other {Deletes # files for good.}}"
-msgstr "{0, plural, other {파일 #개를 영구 삭제합니다.}}"
-
 #. placeholder {0}: r.rowCount
 #: src/components/RecommendationModelSwitch.tsx
 #, fuzzy
@@ -677,7 +707,7 @@ msgstr "{0, plural, other {내장 시리즈 #개 다운로드함}}"
 msgid "{0, plural, one {Fetch # chapter at {unreadLeft} unread} other {Fetch # chapters at {unreadLeft} unread}}"
 msgstr "{0, plural, other {안 읽은 챕터가 {unreadLeft}개일 때 챕터 #개 가져오기}}"
 
-#. placeholder {0}: seed.value ?? 0
+#. placeholder {0}: seed.value
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #, fuzzy
 msgid "{0, plural, one {Finished # chapter} other {Finished # chapters}}"
@@ -743,7 +773,7 @@ msgstr "{0, plural, other {시청함으로 표시: 챕터 #개}}"
 msgid "{0, plural, one {Moved # file to the recycle bin} other {Moved # files to the recycle bin}}"
 msgstr "{0, plural, other {파일 #개를 휴지통으로 옮김}}"
 
-#. placeholder {0}: deleteFilesPlan?.files ?? 0
+#. placeholder {0}: deleteFilesPlan.files
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "{0, plural, one {Moves # file to the recycle bin.} other {Moves # files to the recycle bin.}}"
@@ -914,6 +944,16 @@ msgstr "{0, plural, other {스포일러 태그입니다. 클릭하면 표시합�
 msgid "{0, plural, one {subtag} other {subtags}}"
 msgstr "{0, plural, other {하위 태그}}"
 
+#. placeholder {0}: result.series
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "{0, plural, one {The series folder is missing. Its files show as missing until the folder is in place.} other {{found} of # series folders are there. The others will show their files as missing until their folders are in place.}}"
+msgstr ""
+
+#. placeholder {0}: result.series
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "{0, plural, one {The series folder is there.} other {All # series folders are there.}}"
+msgstr ""
+
 #. placeholder {0}: parsed.skippedNonLibrary
 #: src/components/import/MihonImport.tsx
 #, fuzzy
@@ -962,6 +1002,12 @@ msgstr "{0, plural, other {#일 후 경고}}"
 msgid "{0, plural, other {# ahead}}"
 msgstr "{0, plural, other {#챕터 앞섬}}"
 
+#. placeholder {0}: sourceLabel(pair.sub)
+#. placeholder {1}: sourceLabel(pair.whole)
+#: src/components/SourceMappingsSection.tsx
+msgid "{0} → {1}"
+msgstr ""
+
 #. placeholder {0}: site.hostTaken.displayName
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -976,7 +1022,6 @@ msgstr "{0} ({deletedBy})"
 
 #. placeholder {0}: item.totalChapters
 #: src/components/discover/DiscoverCohortColumns.tsx
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
 #, fuzzy
 msgid "{0} ch."
@@ -1000,18 +1045,6 @@ msgstr "{0}은(는) 소스 언어에서 꺼져 있어서, 켜기 전까지 자�
 #, fuzzy
 msgid "{0} links, starting with {1}"
 msgstr "링크 {0}개, 첫 번째는 {1}"
-
-#. placeholder {0}: site.pages.count
-#: src/pages/settings/CustomSourceWizard.tsx
-#, fuzzy
-msgid "{0} pages on the sample chapter."
-msgstr "샘플 챕터에 페이지 {0}개가 있습니다."
-
-#. placeholder {0}: item.title
-#: src/components/discover/DiscoverCohortColumns.tsx
-#, fuzzy
-msgid "{0}, in your library"
-msgstr "{0}, 라이브러리에 있음"
 
 #: src/components/discover/discoverBrowse.ts
 #, fuzzy
@@ -1115,6 +1148,10 @@ msgstr "{affected, plural, other {실패한 다운로드 #개를 제거함}}"
 msgid "{affected, plural, one {Retrying # failed download} other {Retrying # failed downloads}}"
 msgstr "{affected, plural, other {실패한 다운로드 #개를 다시 시도하는 중}}"
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{after, plural, one {# more} other {# more}}"
+msgstr ""
+
 #: src/pages/discover/taste/TastePortrait.tsx
 #, fuzzy
 msgid "{allCount, plural, one {Your biggest themes, across all # series you own.} other {Your biggest themes, across all # series you own.}}"
@@ -1160,6 +1197,11 @@ msgstr "{applied, plural, other {#개 업그레이드됨}}"
 msgid "{applied, plural, one {Imported # rating} other {Imported # ratings}}"
 msgstr "{applied, plural, other {평점 #개 가져옴}}"
 
+#: src/pages/RequestsPage.tsx
+msgctxt "request and chapter range"
+msgid "{approvingTitle}: {approvingRange}"
+msgstr ""
+
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "{archiveCount, plural, one {# series} other {# series}}"
@@ -1195,6 +1237,10 @@ msgstr "{backgroundName}, 여백 제거됨"
 #, fuzzy
 msgid "{backupCount, plural, one {# backup, {totalSize}} other {# backups, {totalSize}}}"
 msgstr "{backupCount, plural, other {백업 #개, {totalSize}}}"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{before, plural, one {# earlier} other {# earlier}}"
+msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -1248,6 +1294,10 @@ msgstr "{built, plural, other {CBZ #개 생성됨}}"
 msgid "{busiestChapters, plural, one {# chapter in one month.} other {# chapters in one month.}}"
 msgstr "{busiestChapters, plural, other {한 달에 챕터 #개}}"
 
+#: src/pages/rewind/slides.tsx
+msgid "{busiestMonth} was your busiest month"
+msgstr ""
+
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
 msgid "{busiestShareLabel} of your time"
@@ -1259,15 +1309,49 @@ msgstr "시간 중 {busiestShareLabel}"
 msgid "{cellDate}: nothing read"
 msgstr "{cellDate}: 읽은 내용 없음"
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{chapter} · {share} in"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/LastPagesStrip.tsx
+msgid "{chapter} · p. {pageNumber}"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/LastPagesStrip.tsx
+msgid "{chapter} finished"
+msgstr ""
+
+#: src/components/series/LastPagesStrip.tsx
+msgid "{chapter} finished · {next} is next"
+msgstr ""
+
+#: src/components/series/LastPagesStrip.tsx
+msgid "{chapter}, {share} in"
+msgstr ""
+
 #: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
 msgid "{chapter}, page {page}"
 msgstr "{chapter}, {page} 페이지"
 
+#: src/components/series/LastPagesStrip.tsx
+msgid "{chapter}, page {page} of {pageCount}"
+msgstr ""
+
 #: src/components/LinkChaptersModal.tsx
 #, fuzzy
 msgid "{chapterCount, plural, one {# chapter} other {# chapters}}"
 msgstr "{chapterCount, plural, other {챕터 #개}}"
+
+#: src/components/OfflineRemoval.tsx
+msgid "{chapterCount, plural, one {Its saved chapter, {size}, leaves this device and has to be saved again to read offline. Nothing changes on the server.} other {Its # saved chapters, {size}, leave this device and have to be saved again to read offline. Nothing changes on the server.}}"
+msgstr ""
+
+#: src/components/OfflineRemoval.tsx
+msgid "{chapterCount, plural, one {Remove # chapter} other {Remove # chapters}}"
+msgstr ""
 
 #: src/components/pageconversion/SplitPreview.tsx
 #, fuzzy
@@ -1296,7 +1380,7 @@ msgid "{chapters, plural, one {# chapter in {series} series} other {# chapters i
 msgstr "{chapters, plural, other {{series} 시리즈의 챕터 #개}}"
 
 #: src/components/discover/DiscoverDetailModal.tsx
-#: src/components/discover/DiscoverHero.tsx
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/components/discover/HeroLength.tsx
 #: src/components/ScanlationGroupsModal.tsx
 #: src/components/settings/CreditGroupsModal.tsx
@@ -1304,7 +1388,6 @@ msgstr "{chapters, plural, other {{series} 시리즈의 챕터 #개}}"
 msgid "{chapters, plural, one {# chapter} other {# chapters}}"
 msgstr "{chapters, plural, other {챕터 #개}}"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/HeroLength.tsx
 #, fuzzy
 msgid "{chapters, plural, one {# chapter} other {# chapters}} in {volumes, plural, one {# volume} other {# volumes}}"
@@ -1389,11 +1472,6 @@ msgstr "다운로드된 챕터 {seriesChapterCount}개 중 {chaptersRead}개를 
 #, fuzzy
 msgid "{chaptersRead} of {seriesChapterCount} downloaded chapters read, {seriesWantedCount} in the series"
 msgstr "다운로드된 챕터 {seriesChapterCount}개 중 {chaptersRead}개를 읽음, 시리즈 내 {seriesWantedCount}개"
-
-#: src/pages/reader/ReaderToolbar.tsx
-#, fuzzy
-msgid "{chaptersRead}/{seriesChapterCount}"
-msgstr "{chaptersRead}/{seriesChapterCount}"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
@@ -1642,6 +1720,10 @@ msgid "{count, plural, one {Delete # archive?} other {Delete # archives?}}"
 msgstr "{count, plural, other {보관 파일 #개를 삭제할까요?}}"
 
 #: src/pages/HealthPage.tsx
+msgid "{count, plural, one {Delete # archive} other {Delete # archives}}"
+msgstr ""
+
+#: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{count, plural, one {Delete # spare copy?} other {Delete # spare copies?}}"
 msgstr "{count, plural, other {여분 사본 #개를 삭제할까요?}}"
@@ -1682,9 +1764,8 @@ msgid "{count, plural, one {Median of # measured chapter: {width}px wide, {bpp} 
 msgstr "{count, plural, other {측정한 챕터 #개의 중앙값: 너비 {width}px, 픽셀당 {bpp}비트 (JPG 환산).}}"
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{count, plural, one {No chapter reads from it.} other {No chapter reads from them.}} Deleting frees the space and clears the duplicate findings. Nothing else changes."
-msgstr "{count, plural, other {이를 읽는 챕터가 없습니다.}} 삭제하면 공간이 비워지고 중복 발견 항목이 지워집니다. 다른 것은 바뀌지 않습니다."
+msgid "{count, plural, one {No chapter reads from it} other {No chapter reads from them}}, so deleting frees the space and clears the duplicate findings. This can't be undone."
+msgstr ""
 
 #: src/components/NotificationBell.tsx
 #, fuzzy
@@ -1720,6 +1801,10 @@ msgstr "{count, plural, other {작업 #개 모두 보기}}"
 #, fuzzy
 msgid "{count, plural, one {The next unread chapter} other {The next # unread chapters}}"
 msgstr "{count, plural, other {다음 읽지 않은 챕터 #개}}"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{count, plural, one {The one chapter is read} other {All # read}}"
+msgstr ""
 
 #: src/components/import/RecentImports.tsx
 #, fuzzy
@@ -1771,6 +1856,10 @@ msgstr "{currentStreak, plural, other {#일 연속 기록}}"
 msgid "{currentStreak, plural, one {Current streak: # day} other {Current streak: # days}}"
 msgstr "{currentStreak, plural, other {현재 연속 기록: #일}}"
 
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "{cutsBelow, plural, one {# more cut below} other {# more cuts below}}"
+msgstr ""
+
 #: src/pages/stats/ActivityFeed.tsx
 #, fuzzy
 msgid "{cycles, plural, one {re-added #×} other {re-added #×}}"
@@ -1780,6 +1869,14 @@ msgstr "{cycles, plural, other {#× 다시 추가됨}}"
 #, fuzzy
 msgid "{damagedCount, plural, one {Get a new copy} other {Get # new copies}}"
 msgstr "{damagedCount, plural, other {새 사본 #개 받기}}"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "{day}, day {n} of 7"
+msgstr ""
+
+#: src/components/series/SeriesActionsMenu.tsx
+msgid "{days, plural, one {{defaultChapters} for each reader who read it in the last day.} other {{defaultChapters} for each reader who read it in the last # days.}}"
+msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -1806,15 +1903,14 @@ msgstr "{days, plural, other {보통 #일마다.}}"
 msgid "{daysLeft, plural, one {Removed in # day} other {Removed in # days}}"
 msgstr "{daysLeft, plural, other {#일 후 삭제됨}}"
 
+#: src/pages/stats/ReadingHeatmap.tsx
+msgid "{daysSoFar, plural, one {Nothing read in the last day.} other {Nothing read in the last # days.}}"
+msgstr ""
+
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
 msgid "{decade}s"
 msgstr "{decade}년대"
-
-#: src/components/series/SeriesActionsMenu.tsx
-#, fuzzy
-msgid "{defaultChapters} for each reader who read it in the last {days} days."
-msgstr "최근 {days}일 안에 이 시리즈를 읽은 독자마다 {defaultChapters}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -1836,10 +1932,13 @@ msgstr "{deleted, plural, other {여분 사본 #개 삭제함}}"
 msgid "{deletedCount} deleted, {failedCount} refused:"
 msgstr "{deletedCount}개 삭제됨, {failedCount}개 거부됨:"
 
+#: src/components/settings/RecycleBinModal.tsx
+msgid "{deletingCount, plural, one {Delete # file permanently?} other {Delete # files permanently?}}"
+msgstr ""
+
 #: src/components/TagManagerModal.tsx
-#, fuzzy
-msgid "{deletingSeriesCount, plural, one {It is removed from # series. This cannot be undone.} other {It is removed from # series. This cannot be undone.}}"
-msgstr "{deletingSeriesCount, plural, other {시리즈 #개에서 제거됩니다. 되돌릴 수 없습니다.}}"
+msgid "{deletingSeriesCount, plural, one {It comes off # series. This can't be undone.} other {It comes off # series. This can't be undone.}}"
+msgstr ""
 
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -1870,6 +1969,12 @@ msgstr "{done}/{total}"
 #, fuzzy
 msgid "{done} of {total} matched before this stopped. Retry to carry on, or review what matched so far. The rest will show as not found, and you can match them by hand."
 msgstr "중단되기 전에 {done}/{total}개가 일치했습니다. 다시 시도해 계속하거나, 지금까지 일치한 항목을 검토하세요. 나머지는 찾을 수 없음으로 표시되며, 직접 일치시킬 수 있습니다."
+
+#. placeholder {0}: item.total ?? 0
+#: src/pages/HealthPage.tsx
+#, fuzzy
+msgid "{doneText} of {0, plural, one {# file searched} other {# files searched}}"
+msgstr "{0, plural, other {#개 파일 중 {doneText}개 검색함}}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -1923,18 +2028,33 @@ msgstr "{emptied, plural, other {챕터가 남지 않는 단일 파일 #개}}"
 
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
-msgid "{emptied, plural, one {Delete # file} other {Delete # files}}"
-msgstr "{emptied, plural, other {파일 #개 삭제}}"
-
-#: src/components/RelinkFilesModal.tsx
-#, fuzzy
 msgid "{emptied, plural, one {Keep that file} other {Keep those # files}}"
 msgstr "{emptied, plural, other {파일 #개 유지}}"
+
+#: src/components/RelinkFilesModal.tsx
+msgid "{emptied, plural, one {Move # file to the recycle bin?} other {Move # files to the recycle bin?}}"
+msgstr ""
+
+#: src/components/RelinkFilesModal.tsx
+msgid "{emptied, plural, one {No chapter will read from it. It goes to the recycle bin ({emptiedSize}) and can be restored from Settings until the bin empties.} other {No chapter will read from them. They go to the recycle bin ({emptiedSize}) and can be restored from Settings until the bin empties.}}"
+msgstr ""
+
+#: src/components/RelinkFilesModal.tsx
+msgid "{emptied, plural, one {Relink and remove # file} other {Relink and remove # files}}"
+msgstr ""
+
+#: src/components/RelinkFilesModal.tsx
+msgid "{emptied, plural, one {Remove # file} other {Remove # files}}"
+msgstr ""
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "{enabledCount, plural, one {# enabled} other {# enabled}}"
 msgstr "{enabledCount, plural, other {#개 활성화}}"
+
+#: src/components/settings/RatingCategoriesModal.tsx
+msgid "{enabledCount} of {MAX_ENABLED_CATEGORIES} on"
+msgstr ""
 
 #: src/components/MetadataDumpProgress.tsx
 #, fuzzy
@@ -1955,6 +2075,10 @@ msgstr "{expiringSoon, plural, other {#개가 {SOON_DAYS}일 안에 삭제됩니
 #, fuzzy
 msgid "{exposed} read or watched elsewhere"
 msgstr "다른 곳에서 읽거나 본 항목 {exposed}개"
+
+#: src/components/ActivityButton.tsx
+msgid "{failed, plural, one {# download failed} other {# downloads failed}}"
+msgstr ""
 
 #: src/components/discover/RabbitHoleTrail.tsx
 #, fuzzy
@@ -1980,6 +2104,10 @@ msgstr "{failedNames}이(가) 응답하지 않아 이 시리즈가 아직 해당
 #, fuzzy
 msgid "{feel}, {feelReasons}"
 msgstr "{feel}, {feelReasons}"
+
+#: src/components/SeriesFilesSection.tsx
+msgid "{fileCount, plural, one {{missingCount} of # file listed for this series is missing from disk.} other {{missingCount} of # files listed for this series are missing from disk.}}"
+msgstr ""
 
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
@@ -2026,6 +2154,10 @@ msgstr "{files, plural, other {{used} / {limit}, 페이지 #개}}"
 #, fuzzy
 msgid "{finishedCount, plural, one {# series finished} other {# series finished}}"
 msgstr "{finishedCount, plural, other {완료된 시리즈 #개}}"
+
+#: src/pages/rewind/slides.tsx
+msgid "{finishedTitle}, seen through to the end"
+msgstr ""
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -2082,11 +2214,6 @@ msgstr "{formatName} {stopName}"
 msgid "{forwardKey} or Space opens it, Esc goes back to the series."
 msgstr "{forwardKey} 또는 스페이스로 열고, Esc를 눌러 시리즈로 돌아갑니다."
 
-#: src/components/settings/RootFolderPathModal.tsx
-#, fuzzy
-msgid "{found} of {total} series folders are there. The others will show their files as missing until their folders are in place."
-msgstr "시리즈 폴더 {total}개 중 {found}개가 있습니다. 나머지는 폴더가 제자리에 놓일 때까지 파일이 없는 것으로 표시됩니다."
-
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -2108,6 +2235,10 @@ msgstr "{from}부터 {to}까지"
 #, fuzzy
 msgid "{from} to {upTo}"
 msgstr "{from} ~ {upTo}"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{gapCount, plural, one {# not at any source} other {# not at any source}}"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -2204,6 +2335,10 @@ msgstr "{haveCount} / {totalCount, plural, other {원함 #개}}"
 msgid "{healthIssues, plural, one {Menu, # health problem} other {Menu, # health problems}}"
 msgstr "{healthIssues, plural, other {메뉴, 상태 문제 #개}}"
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{hereTitle} in progress"
+msgstr ""
+
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
 msgid "{hiddenCount, plural, one {# page and the end of the last page hidden in this chapter} other {# pages and the end of the last page hidden in this chapter}}"
@@ -2294,6 +2429,10 @@ msgstr "{intoLevel} / {levelSpan} XP, 레벨 {nextLevel}까지"
 msgid "{inTrash, plural, one {# of them still has its original in the trash. Undo it from the series page.} other {# of them still have their original in the trash. Undo them from the series page.}}"
 msgstr "{inTrash, plural, other {그중 #개는 원본이 아직 휴지통에 있습니다. 시리즈 페이지에서 실행 취소하세요.}}"
 
+#: src/components/SourceMappingsSection.tsx
+msgid "{involvedCount} sources disagree on sub-chapters vs. whole chapters, so unmerged chapters appear as separate rows. Each row's badge below shows its side; disabling the sources you don't need removes the duplicates."
+msgstr ""
+
 #: src/pages/settings/CustomSourceReport.tsx
 #, fuzzy
 msgid "{kb} KB"
@@ -2355,6 +2494,10 @@ msgstr "{label} - 페이지 {pageNumber}"
 #, fuzzy
 msgid "{label} ({key})"
 msgstr "{label} ({key})"
+
+#: src/components/library/LibraryTable.tsx
+msgid "{label} (disabled)"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -2425,6 +2568,23 @@ msgstr "{label}, {source}"
 msgid "{label}, {source}, {time}"
 msgstr "{label}, {source}, {time}"
 
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{label}, not on disk"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{label}, page {page}"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{label}, page {page} of {pageCount}"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{label}, page {page} of {pages}"
+msgstr ""
+
 #: src/components/pageconversion/labels.ts
 #, fuzzy
 msgid "{label}, PNG lossless"
@@ -2475,11 +2635,16 @@ msgstr "{latestVersion} 사용 가능, 건너뜀"
 msgid "{left, plural, one {# chapter file could not be searched yet and is tried again later.} other {# chapter files could not be searched yet and are tried again later.}}"
 msgstr "{left, plural, other {아직 검색하지 못한 챕터 파일 #개는 나중에 다시 시도합니다.}}"
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{left, plural, one {# chapter left} other {# chapters left}}"
+msgstr ""
+
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
 msgid "{left, plural, one {# day left} other {# days left}}"
 msgstr "{left, plural, other {#일 남음}}"
 
+#: src/components/home/ContinueHeroViews.tsx
 #: src/pages/stats/MidwayList.tsx
 #, fuzzy
 msgid "{left, plural, one {# left} other {# left}}"
@@ -2606,6 +2771,14 @@ msgstr "{total}개 중 {matched}개 일치, 긍정 {positive}개, 회피 {avoide
 msgid "{matchingCount, plural, one {# failed download matches} other {# failed downloads match}}"
 msgstr "{matchingCount, plural, other {조건에 맞는 실패한 다운로드 #개}}"
 
+#: src/components/QueueActions.tsx
+msgid "{matchingCount, plural, one {Remove # download} other {Remove # downloads}}"
+msgstr ""
+
+#: src/components/QueueActions.tsx
+msgid "{matchingCount, plural, one {Remove # failed download?} other {Remove # failed downloads?}}"
+msgstr ""
+
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
 msgid "{MAX_KEYS_PER_ACTION, plural, one {# key at most} other {# keys at most}}"
@@ -2692,11 +2865,6 @@ msgstr "{missingCount, plural, other {{name}에서 누락된 챕터 #개 다운�
 msgid "{missingCount, plural, one {The file listed for this series is missing from disk.} other {All # files listed for this series are missing from disk.}}"
 msgstr "{missingCount, plural, other {이 시리즈에 나열된 파일 #개가 모두 디스크에 없습니다.}}"
 
-#: src/components/SeriesFilesSection.tsx
-#, fuzzy
-msgid "{missingCount} of {fileCount} files listed for this series are missing from disk."
-msgstr "이 시리즈에 나열된 파일 {fileCount}개 중 {missingCount}개가 디스크에 없습니다."
-
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "{missingSnapshotNames} must record a chapter snapshot before Maki can safely clean the list. Later source removals use the stored snapshots and make no source requests."
@@ -2707,6 +2875,7 @@ msgstr "{missingSnapshotNames}에 챕터 스냅샷을 저장해야 Maki가 목�
 msgid "{missingWanted, plural, one {# wanted chapter is missing} other {# wanted chapters are missing}}"
 msgstr "{missingWanted, plural, other {원하는 챕터 #개가 없습니다}}"
 
+#: src/components/series/SeriesChapterMap.tsx
 #: src/components/series/SeriesHero.tsx
 #, fuzzy
 msgid "{missingWanted, plural, one {# wanted} other {# wanted}}"
@@ -2721,6 +2890,10 @@ msgstr "{missingWanted, plural, other {챕터 #개 다운로드}}"
 #, fuzzy
 msgid "{missingWanted, plural, one {Download # wanted chapter?} other {Download # wanted chapters?}}"
 msgstr "{missingWanted, plural, other {원하는 챕터 #개를 다운로드할까요?}}"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "{missingWanted} wanted"
+msgstr ""
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
@@ -2888,6 +3061,11 @@ msgstr "{name}: 읽은 작품 {read}, 애니메이션 {anime}"
 msgid "{name}: {reason}"
 msgstr "{name}: {reason}"
 
+#: src/pages/settings/CustomRepositoriesPanel.tsx
+msgctxt "failed install step"
+msgid "{name}: {reason}"
+msgstr ""
+
 #: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{name}: {value}"
@@ -2946,6 +3124,10 @@ msgstr "{noticeTotal, plural, other {고지 #개}}"
 msgid "{notWanted, plural, one {# more listed, not wanted} other {# more listed, not wanted}}"
 msgstr "{notWanted, plural, other {목록에 #개 더, 원하지 않음}}"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{notWanted, plural, one {# not wanted} other {# not wanted}}"
+msgstr ""
+
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
 msgid "{notWantedCount} not wanted"
@@ -2986,10 +3168,28 @@ msgstr "{otherName}도 찾았습니다. Maki는 내장 그래픽을 자동으로
 msgid "{otherReaders, plural, one {# other reader is partway through this series. Archiving stops new chapters for everyone.} other {# other readers are partway through this series. Archiving stops new chapters for everyone.}}"
 msgstr "{otherReaders, plural, other {다른 독자 #명이 이 시리즈를 중간까지 읽고 있습니다. 보관하면 모든 사용자에게 새 챕터가 더 이상 다운로드되지 않습니다.}}"
 
+#: src/pages/RequestsPage.tsx
+msgctxt "request outcome"
+msgid "{outcome}, {queued}"
+msgstr ""
+
+#: src/pages/RequestsPage.tsx
+msgctxt "request outcome"
+msgid "{outcomeLine}. {resolutionNote}"
+msgstr ""
+
 #: src/pages/discover/taste/TasteReach.tsx
 #, fuzzy
 msgid "{owned} owned, {read} read"
 msgstr "보유 {owned}개, 읽음 {read}개"
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "{pageChapter} · p. {pageNumber}"
+msgstr ""
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "{pageChapter}, page {pageNumber}"
+msgstr ""
 
 #: src/components/series/FileQualityBadge.tsx
 #: src/components/series/UpgradeNowResultModal.tsx
@@ -3008,6 +3208,10 @@ msgstr "{pageCount, plural, other {다운로드 중, 페이지 #개 중 {donePag
 #, fuzzy
 msgid "{pageCount, plural, one {Fetching from {source}, {readyPages} of # page} other {Fetching from {source}, {readyPages} of # pages}}"
 msgstr "{pageCount, plural, other {{source}에서 가져오는 중, 페이지 #개 중 {readyPages}개}}"
+
+#: src/components/discover/SeriesPreviewReader.tsx
+msgid "{pageCount, plural, one {Fetching, {readyPages} of # page} other {Fetching, {readyPages} of # pages}}"
+msgstr ""
 
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
@@ -3059,20 +3263,23 @@ msgstr "{pendingFiles, plural, other {아직 확인하지 않은 파일이 #개 
 msgid "{pendingFiles, plural, one {Converting, # file left to check.} other {Converting, # files left to check.}}"
 msgstr "{pendingFiles, plural, other {변환 중, 확인할 파일 #개 남음.}}"
 
+#: src/components/discover/DiscoverTasteStrip.tsx
+msgid "{percent}% of your series carry {tag}"
+msgstr ""
+
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
 msgid "{perSitting} ch. per sitting"
 msgstr "한 번에 {perSitting}화"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "{picksText}, {savedCount} shortlisted"
+msgstr ""
+
 #: src/components/pageconversion/SplitPreview.tsx
 #, fuzzy
 msgid "{pieces, plural, one {Becomes # page.} other {Becomes # pages. Each dashed line is a cut.}}"
 msgstr "{pieces, plural, other {페이지 #개가 됩니다. 점선은 자르는 위치를 나타냅니다.}}"
-
-#: src/components/discover/DiscoverTrendingChart.tsx
-#, fuzzy
-msgid "{places} places this month"
-msgstr "이번 달 {places}계단 올라감"
 
 #: src/components/layout/SectionSettings.tsx
 #, fuzzy
@@ -3166,6 +3373,10 @@ msgstr "내 평점 {rating}/10"
 msgid "{rating}/10, your rating at ch. {chapter}"
 msgstr "내 평점 {rating}/10, 챕터 {chapter} 시점"
 
+#: src/components/series/LastPagesStrip.tsx
+msgid "{ratingName}, pages hidden"
+msgstr ""
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "{ratio} times as fast as ONNX Runtime on this server."
@@ -3186,6 +3397,10 @@ msgstr "{have}개 다운로드된 챕터 중 {readChapterCount}개 읽음"
 #, fuzzy
 msgid "{readCount, plural, one {# chapter read} other {# chapters read}}"
 msgstr "{readCount, plural, other {챕터 #개 읽음}}"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{readCount, plural, one {# read} other {# read}}"
+msgstr ""
 
 #: src/components/series/ChapterCountsInfo.tsx
 #, fuzzy
@@ -3221,6 +3436,10 @@ msgstr "{readerHintReaders, plural, other {내 독서 습관과 비슷한 AniLis
 #, fuzzy
 msgid "{readGenreName} is {readShare} of what you read and {libraryShare} of the library."
 msgstr "읽은 작품 중 {readGenreName}은(는) {readShare}이고 라이브러리 중 {libraryShare}입니다."
+
+#: src/pages/rewind/slides.tsx
+msgid "{readingTime} spent in the reader"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -3258,11 +3477,6 @@ msgstr "{reason}: {detail}"
 #, fuzzy
 msgid "{reasonCount, plural, one {{reason}, like # series you've read.} other {{reason}, like # series you've read.}}"
 msgstr "{reasonCount, plural, other {{reason}, 읽은 시리즈 #개와 비슷함.}}"
-
-#: src/components/series/UpgradeNowResultModal.tsx
-#, fuzzy
-msgid "{reasonText} - {measurement}"
-msgstr "{reasonText} - {measurement}"
 
 #: src/components/EditChaptersModal.tsx
 #, fuzzy
@@ -3330,6 +3544,11 @@ msgstr "{requested, plural, other {승인 요청 #개 전송됨}}"
 msgid "{requested, plural, one {Requested # replacement} other {Requested # replacements}}"
 msgstr "{requested, plural, other {교체 파일 #개 요청함}}"
 
+#: src/pages/RequestsPage.tsx
+msgctxt "request byline"
+msgid "{requestedBy}, <0/>"
+msgstr ""
+
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
 msgid "{requestsOpen} open"
@@ -3395,6 +3614,14 @@ msgstr "{review, plural, other {활동, 가져오기 결정을 기다리는 다�
 msgid "{ruleCount, plural, one {# rule} other {# rules}}"
 msgstr "{ruleCount, plural, other {규칙 #개}}"
 
+#: src/pages/discover/taste/TasteDrift.tsx
+msgid "{same} the same as the quarter before"
+msgstr ""
+
+#: src/pages/discover/taste/TasteDrift.tsx
+msgid "{same} the same as the quarter before, toward {toward}"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "{sampleChapters, plural, one {based on # chapter from this series} other {based on # chapters from this series}}"
@@ -3409,6 +3636,10 @@ msgstr "{sampleChapters, plural, other {비슷하게 읽은 작품 #개를 기�
 #, fuzzy
 msgid "{samples, plural, one {Measured from # chapter across {series} series in your library: {bpp} bits per pixel, JPG equivalent.} other {Measured from # chapters across {series} series in your library: {bpp} bits per pixel, JPG equivalent.}}"
 msgstr "{samples, plural, other {라이브러리의 시리즈 {series}개에 걸친 챕터 #개에서 측정: 픽셀당 {bpp}비트, JPG 환산.}}"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "{saved} shortlisted"
+msgstr ""
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -3481,20 +3712,27 @@ msgstr "{selectedCount, plural, other {시리즈 #개를 읽음 또는 읽지 �
 msgid "{selectedCount, plural, one {Move # series} other {Move # series}}"
 msgstr "{selectedCount, plural, other {시리즈 #개 이동}}"
 
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "{selectedCount, plural, one {Permanently removes # chapter row and everyone's read history for it.} other {Permanently removes # chapter rows and everyone's read history for them.}}"
-msgstr "{selectedCount, plural, other {챕터 #개와 모든 사용자의 읽기 기록을 영구히 삭제합니다.}}"
-
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgid "{selectedCount, plural, one {Preview # selected} other {Preview # selected}}"
 msgstr "{selectedCount, plural, other {선택한 #개 미리 보기}}"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "{selectedCount, plural, one {Remove # chapter?} other {Remove # chapters?}}"
+msgstr ""
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "{selectedCount, plural, one {Remove # chapter} other {Remove # chapters}}"
+msgstr ""
+
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "{selectedCount, plural, one {Remove # series?} other {Remove # series?}}"
 msgstr "{selectedCount, plural, other {시리즈 #개를 제거할까요?}}"
+
+#: src/pages/LibraryPage.tsx
+msgid "{selectedCount, plural, one {Remove # series} other {Remove # series}}"
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -3505,6 +3743,14 @@ msgstr "{selectedCount, plural, other {시리즈 #개의 파일을 제거할까�
 #, fuzzy
 msgid "{selectedCount, plural, one {Rename files of # series} other {Rename files of # series}}"
 msgstr "{selectedCount, plural, other {시리즈 #개의 파일 이름 바꾸기}}"
+
+#: src/pages/ImportPage.tsx
+msgid "{selectedCount, plural, one {Restore # folder?} other {Restore # folders?}}"
+msgstr ""
+
+#: src/pages/ImportPage.tsx
+msgid "{selectedCount, plural, one {Restore # selected} other {Restore # selected}}"
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -3554,9 +3800,8 @@ msgid "{selectedCount} selected"
 msgstr "{selectedCount}개 선택됨"
 
 #: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "{selectedNoteCount, plural, one {# note on the selected chapters will be deleted.} other {# notes on the selected chapters will be deleted.}}"
-msgstr "{selectedNoteCount, plural, other {선택한 챕터의 노트 #개가 삭제됩니다.}}"
+msgid "{selectedNoteCount, plural, one {# note on them is deleted too.} other {# notes on them are deleted too.}}"
+msgstr ""
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -3572,6 +3817,10 @@ msgstr "{seriesAdded, plural, other {시리즈 추가됨}}"
 #, fuzzy
 msgid "{seriesChapterCount, plural, one {{chaptersRead} of # read} other {{chaptersRead} of # read}}"
 msgstr "{seriesChapterCount, plural, other {#개 중 {chaptersRead}개 읽음}}"
+
+#: src/pages/reader/ReaderToolbar.tsx
+msgid "{seriesChapterCount, plural, one {{chaptersRead}/# read} other {{chaptersRead}/# read}}"
+msgstr ""
 
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
@@ -3629,6 +3878,10 @@ msgstr "{shelfCount, plural, other {보유 시리즈 #개 중 {readCount}개에�
 msgid "{shelfPct} of your shelf is in the catalogue's top {top1000}. Of what you read, {readPct}."
 msgstr "보유 목록의 {shelfPct}가 카탈로그 상위 {top1000}에 들어 있습니다. 읽은 작품 중에서는 {readPct}입니다."
 
+#: src/components/discover/RailExpandView.tsx
+msgid "{shown, plural, one {All # title shown} other {All # titles shown}}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{shown, plural, one {Relink it} other {Relink all #}}"
@@ -3638,6 +3891,10 @@ msgstr "{shown, plural, other {#개 모두 다시 연결}}"
 #, fuzzy
 msgid "{shown} +{more} more"
 msgstr "{shown} +{more}개 더"
+
+#: src/pages/rewind/slides.tsx
+msgid "{shown} in the reader"
+msgstr ""
 
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
@@ -3732,19 +3989,24 @@ msgid "{span} still read from this file, so they show as downloaded but cannot b
 msgstr "{span}은(는) 이 파일에서 계속 읽히므로 다운로드됨으로 표시되지만 열 수 없습니다."
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{span} will show as not downloaded. Nothing downloads them again on its own."
-msgstr "{span}은(는) 다운로드 안 됨으로 표시됩니다. 자동으로 다시 다운로드되지는 않습니다."
+msgid "{span} then read from {relinkPath}, so nothing becomes unavailable. This can't be undone."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{span} will show as not downloaded. They are still wanted, so automation may download them again."
-msgstr "{span}은(는) 다운로드 안 됨으로 표시됩니다. 여전히 원함 상태이므로 자동화가 다시 다운로드할 수 있습니다."
+msgid "{span} will show as not downloaded, and nothing downloads them again on its own. This can't be undone."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{spareCount, plural, one {Delete the spare copy from disk? This file stays and no chapter changes.} other {Delete # spare copies from disk? This file stays and no chapter changes.}}"
-msgstr "{spareCount, plural, other {디스크에서 여분 사본 #개를 삭제할까요? 이 파일은 남고 챕터는 바뀌지 않습니다.}}"
+msgid "{span} will show as not downloaded. They are still wanted, so automation may download them again. This can't be undone."
+msgstr ""
+
+#: src/pages/HealthPage.tsx
+msgid "{spareCount, plural, one {Delete spare copy} other {Delete # spare copies}}"
+msgstr ""
+
+#: src/pages/HealthPage.tsx
+msgid "{spareCount, plural, one {Delete the spare copy?} other {Delete # spare copies?}}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -3770,6 +4032,10 @@ msgstr "{sparesTotal, plural, other {여분 사본 #개는 남는 파일과 동�
 #, fuzzy
 msgid "{speed}/s"
 msgstr "{speed}/초"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{spoken}, {spokenState}"
+msgstr ""
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -3841,6 +4107,10 @@ msgstr "{target, plural, other {완료한 시리즈 #개}}"
 msgid "{target} is back to its default keys"
 msgstr "{target}의 키를 기본값으로 되돌림"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "{term}, like {title}"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "{tierLabel} ({score})"
@@ -3881,6 +4151,22 @@ msgstr "{timedChapters, plural, other {속도는 시간 측정된 챕터 {format
 msgid "{timeout, plural, one {# minute} other {# minutes}}"
 msgstr "{timeout, plural, other {#분}}"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{tip} · page {page}"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{tip} · page {page} of {pageCount}"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "{tip} · page {page} of {pages}"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{title} · {spokenState} · not on disk"
+msgstr ""
+
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "{title} is hidden from your recommendations and left your shortlist."
@@ -3890,6 +4176,10 @@ msgstr "{title}은(는) 추천에서 숨겨졌고 찜 목록에서도 빠졌습�
 #, fuzzy
 msgid "{title} is reachable"
 msgstr "{title}에 연결할 수 있음"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{title}, {spokenState}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -3922,9 +4212,17 @@ msgid "{topByTimeSpent} of it on {topByTimeTitle}."
 msgstr "{topByTimeTitle}에서 {topByTimeSpent}"
 
 #: src/pages/rewind/slides.tsx
+msgid "{topGenre} was what you kept coming back to"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
 #, fuzzy
 msgid "{topReadCount, plural, one {# chapter} other {# chapters}}"
 msgstr "{topReadCount, plural, other {챕터 #개}}"
+
+#: src/pages/rewind/slides.tsx
+msgid "{topReadTitle} was your most read series"
+msgstr ""
 
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
@@ -3978,6 +4276,10 @@ msgstr "{total, plural, other {파일 #개, {totalSize}}}"
 msgid "{total, plural, one {All # chapter wanted} other {All # chapters wanted}}"
 msgstr "{total, plural, other {챕터 #개 모두 원함}}"
 
+#: src/components/settings/RecycleBinModal.tsx
+msgid "{total, plural, one {Delete # file} other {Delete # files}}"
+msgstr ""
+
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgid "{total, plural, one {Imported {ok}/# folder} other {Imported {ok}/# folders}}"
@@ -3999,9 +4301,8 @@ msgid "{total, plural, one {None of the # chapter wanted} other {None of the # c
 msgstr "{total, plural, other {챕터 #개 중 원하는 챕터 없음}}"
 
 #: src/components/RelinkFilesModal.tsx
-#, fuzzy
-msgid "{total, plural, one {Relink # chapter and delete} other {Relink # chapters and delete}}"
-msgstr "{total, plural, other {챕터 #개를 다시 연결하고 파일 삭제}}"
+msgid "{total, plural, one {Relink # chapter and remove} other {Relink # chapters and remove}}"
+msgstr ""
 
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -4024,7 +4325,6 @@ msgid "{total, plural, one {Show all # chapter} other {Show all # chapters}}"
 msgstr "{total, plural, other {챕터 #개 모두 보기}}"
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
 msgid "{total, plural, one {Show all # job} other {Show all # jobs}}"
 msgstr "{total, plural, other {작업 #개 모두 보기}}"
 
@@ -4032,6 +4332,10 @@ msgstr "{total, plural, other {작업 #개 모두 보기}}"
 #, fuzzy
 msgid "{total, plural, one {Show all #} other {Show all #}}"
 msgstr "{total, plural, other {전체 #개 보기}}"
+
+#: src/components/settings/RecycleBinModal.tsx
+msgid "{total, plural, one {The one file in the bin, {totalSize}, goes from disk. This can't be undone.} other {Every file in the bin, # files and {totalSize}, goes from disk. This can't be undone.}}"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -4124,6 +4428,10 @@ msgstr "{unmatched, plural, other {챕터와 일치하지 않는 파일 #개입�
 msgid "{unmatched, plural, one {# file Maki could not match to a chapter} other {# files Maki could not match to a chapter}}"
 msgstr "{unmatched, plural, other {Maki가 챕터와 연결하지 못한 파일 #개}}"
 
+#: src/components/ImportListsSection.tsx
+msgid "{unmatched, plural, one {# list entry could not be matched and was not added to the library.} other {# list entries could not be matched and were not added to the library.}}"
+msgstr ""
+
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
 msgid "{unread, plural, one {# chapter} other {# chapters}} you own but have not read."
@@ -4149,12 +4457,15 @@ msgstr "{unread, plural, other {#개 남음}}"
 msgid "{unread, plural, one {# unread} other {# unread}}"
 msgstr "{unread, plural, other {읽지 않음 #개}}"
 
-#: src/components/home/ContinueHero.tsx
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #, fuzzy
 msgid "{unreadChapters, plural, one {# unread} other {# unread}}"
 msgstr "{unreadChapters, plural, other {읽지 않음 #개}}"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "{unreadCount, plural, one {# unread} other {# unread}}"
+msgstr ""
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -4227,6 +4538,35 @@ msgid "{used} of {quota} used"
 msgstr "{used}/{quota} 사용됨"
 
 #: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# chapter downloaded} other {# chapters downloaded}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# chapter read} other {# chapters read}}"
+msgstr ""
+
+#: src/components/discover/DiscoverTrendingChart.tsx
+#, fuzzy
+msgid "{value, plural, one {# place this month} other {# places this month}}"
+msgstr "{value, plural, other {이번 달 #계단 올라감}}"
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# series added} other {# series added}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# series dropped} other {# series dropped}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# series finished} other {# series finished}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
+msgid "{value, plural, one {# volume read} other {# volumes read}}"
+msgstr ""
+
+#: src/pages/rewind/slides.tsx
 #, fuzzy
 msgid "{value, plural, one {chapter downloaded} other {chapters downloaded}}"
 msgstr "{value, plural, other {챕터 다운로드됨}}"
@@ -4266,7 +4606,6 @@ msgstr "{vectorCount, plural, other {시리즈 #개 임베딩됨.}}"
 msgid "{visibleCount} of {totalCount}"
 msgstr "{totalCount}개 중 {visibleCount}개"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/HeroLength.tsx
 #, fuzzy
 msgid "{volumes, plural, one {# volume} other {# volumes}}"
@@ -4388,6 +4727,10 @@ msgstr "{year} – 현재"
 msgid "{zone} (this browser)"
 msgstr "{zone} (이 브라우저)"
 
+#: src/components/SourceCompareModal.tsx
+msgid "{zoomName}, row {zoomRowNumber} of {zoomTotalPages}"
+msgstr ""
+
 #: src/components/series/RatingPanel.tsx
 #, fuzzy
 msgid "/10 so far"
@@ -4439,6 +4782,12 @@ msgstr "+ 선정적 제목"
 msgid "+{abs} pt"
 msgstr "+{abs}점"
 
+#. placeholder {0}: sourceLabel(numberingClashes[0].sub)
+#. placeholder {1}: sourceLabel(numberingClashes[0].whole)
+#: src/components/SourceMappingsSection.tsx
+msgid "<0>{0}</0> lists sub-chapters (1.1, 1.2, …) where <1>{1}</1> lists whole chapters. Maki merges split chapters once their pages match; disabling one of the two sources removes the rest."
+msgstr ""
+
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
 msgid "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {days, plural, one {# reading day} other {# reading days}}. {trend}"
@@ -4448,11 +4797,6 @@ msgstr "<0>{chapters, plural, other {챕터 #개}}</0>, 읽은 날 {days, plural
 #, fuzzy
 msgid "<0>{chapters, plural, one {# chapter} other {# chapters}}</0> across {days, plural, one {# reading day} other {# reading days}}<1>, most of it after <2>{hour}</2></1>. {trend}"
 msgstr "<0>{chapters, plural, other {챕터 #개}}</0>, 읽은 날 {days, plural, other {#일}}<1>, 대부분 <2>{hour}</2> 이후입니다</1>. {trend}"
-
-#: src/pages/settings/SystemCards.tsx
-#, fuzzy
-msgid "<0>{deleting}</0> is removed from disk. This can't be undone."
-msgstr "<0>{deleting}</0>이(가) 디스크에서 삭제됩니다. 되돌릴 수 없습니다."
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -4468,11 +4812,6 @@ msgstr "전체 {total, plural, other {개 소스}} 중 <0>{enabledCount}</0>개 
 #, fuzzy
 msgid "<0>{seriesCount, plural, one {# series} other {# series}}</0> and <1>{diskSize}</1> on disk."
 msgstr "디스크에 <0>{seriesCount, plural, other {시리즈 #개}}</0>, <1>{diskSize}</1> 사용 중."
-
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "<0>{sub}</0> lists sub-chapters (1.1, 1.2, …) where <1>{whole}</1> lists whole chapters for the same content, so both appear as separate rows below."
-msgstr "<0>{sub}</0>은(는) 하위 챕터(1.1, 1.2, …)를 나열하고, <1>{whole}</1>은(는) 같은 콘텐츠의 전체 챕터를 나열하므로 둘 다 아래에 별도의 행으로 표시됩니다."
 
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
@@ -4564,6 +4903,14 @@ msgstr "0이면 재시도를 끕니다."
 msgid "1 (lowest) to 5 (highest)."
 msgstr "1 (최저)부터 5 (최고)까지."
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "1 in progress"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "1 up next"
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
 msgid "1:1"
@@ -4620,6 +4967,7 @@ msgstr "2000년대"
 msgid "25 / page"
 msgstr "페이지당 25개"
 
+#: src/pages/stats/SourceReliability.tsx
 #: src/pages/stats/StatsRange.ts
 #, fuzzy
 msgid "30 days"
@@ -4927,6 +5275,10 @@ msgstr "파일은 두 번 확인했을 때 크기가 같았을 때만 처리합�
 #, fuzzy
 msgid "A file move is blocked for any series with an active download."
 msgstr "활성 다운로드가 있는 시리즈는 파일을 이동할 수 없습니다."
+
+#: src/pages/HealthPage.tsx
+msgid "A file with an identical copy in the same series folder hands its chapters to that copy, and an archive already gone from disk only loses the record that says its chapters are downloaded."
+msgstr ""
 
 #: src/pages/settings/DropFolderSection.tsx
 #, fuzzy
@@ -5270,6 +5622,14 @@ msgstr ""
 msgid "A series added without a chosen folder goes to the first rule it matches. With no match it goes to the first root folder, as before."
 msgstr "폴더를 고르지 않고 추가한 시리즈는 맞는 첫 번째 규칙으로 들어갑니다. 맞는 규칙이 없으면 예전처럼 첫 번째 루트 폴더로 들어갑니다."
 
+#: src/components/import/RecentImports.tsx
+msgid "A series downloaded into or read since is left as it is, and ComicInfo.xml changes Maki wrote inside your own CBZs stay."
+msgstr ""
+
+#: src/components/CatalogueRules.tsx
+msgid "A series has to pass every rule."
+msgstr ""
+
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "a series page"
@@ -5279,11 +5639,6 @@ msgstr "시리즈 페이지"
 #, fuzzy
 msgid "A series shows up here once its chapters come out on a steady enough rhythm, or when its source announces the next one."
 msgstr "시리즈는 챕터가 일정한 간격으로 나오거나, 소스가 다음 챕터를 미리 발표하면 여기에 표시됩니다."
-
-#: src/components/import/RecentImports.tsx
-#, fuzzy
-msgid "A series that has been downloaded into or read since cannot be undone. ComicInfo.xml changes Maki wrote inside your own CBZs are not reverted."
-msgstr "다운로드하거나 읽은 적이 있는 시리즈는 되돌릴 수 없습니다. Maki가 사용자의 CBZ 안에 쓴 ComicInfo.xml 변경 사항은 되돌려지지 않습니다."
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -5318,6 +5673,10 @@ msgstr ""
 #. Glossary: what the manga term "Yuki-onna" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "A snow woman, a pale spirit who appears in winter storms."
+msgstr ""
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "A source that still lists them adds them back on its next refresh, without their history, so fix or remove its mapping first."
 msgstr ""
 
 #. Glossary: what the manga term "Hetare" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
@@ -5463,6 +5822,10 @@ msgstr "시청한 애니메이션은 직접 평가한 만화와 같은 비중으
 #. Glossary: what the manga term "Kappa" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "A water creature with a shell and a water-filled dish on its head."
+msgstr ""
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "A week keeps its picks and their order."
 msgstr ""
 
 #. Glossary: what the manga term "Fujoshi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
@@ -5644,11 +6007,6 @@ msgstr "계정"
 msgid "Account security"
 msgstr "계정 보안"
 
-#: src/pages/settings/SystemCards.tsx
-#, fuzzy
-msgid "Accounts are restored too, exactly as they were in that backup. A password you changed or a single sign-on link you removed since then comes back, so redo those afterwards. API keys you revoked since the backup stay revoked."
-msgstr "계정도 백업 당시 그대로 복원됩니다. 그 뒤에 바꾼 비밀번호나 제거한 싱글 사인온 연결도 돌아오니 나중에 다시 설정하세요. 백업 이후 폐기한 API 키는 계속 폐기된 상태로 남습니다."
-
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -5672,9 +6030,8 @@ msgid "Acknowledge"
 msgstr "확인"
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Acknowledge all"
-msgstr "모두 확인"
+msgid "Acknowledge all issues"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -5715,6 +6072,7 @@ msgstr "규칙 {number}의 동작"
 msgid "Actions"
 msgstr "작업"
 
+#: src/components/library/ArchivedList.tsx
 #: src/components/series/ArchivedSeriesCard.tsx
 #, fuzzy
 msgid "Actions for {displayTitle}"
@@ -5734,6 +6092,10 @@ msgstr "{spanLabel} 작업"
 #, fuzzy
 msgid "Actions for {title}"
 msgstr "{title} 작업"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Actions for rule {position}"
+msgstr ""
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -5761,6 +6123,10 @@ msgstr "활동 로그"
 #, fuzzy
 msgid "Adaptation"
 msgstr "적용"
+
+#: src/components/AnimeCoverageBar.tsx
+msgid "Adaptations by chapter"
+msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -5828,6 +6194,10 @@ msgstr "여기에 레일 추가"
 #, fuzzy
 msgid "Add a root folder first"
 msgstr "먼저 루트 폴더를 추가하세요"
+
+#: src/pages/RequestsPage.tsx
+msgid "Add a root folder first, in Settings under Library."
+msgstr ""
 
 #: src/components/SetupWizard.tsx
 #: src/pages/LibraryPage.tsx
@@ -5914,28 +6284,23 @@ msgstr "먼저 라이브러리에 시리즈를 추가하면 Maki가 비슷한 �
 msgid "Add source"
 msgstr "소스 추가"
 
-#: src/components/discover/SeriesPreviewReader.tsx
-#, fuzzy
-msgid "Add the series to your library, or request it, to keep reading."
-msgstr "계속 읽으려면 시리즈를 라이브러리에 추가하거나 요청하세요."
-
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
 msgid "Add title"
 msgstr "제목 추가"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Add to library"
 msgstr "라이브러리에 추가"
 
-#: src/components/discover/DiscoverHero.tsx
-#, fuzzy
-msgid "Add to library: {title}"
-msgstr "라이브러리에 추가: {title}"
+#. placeholder {0}: item.title
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Add to library: {0}"
+msgstr ""
 
 #: src/pages/SetupAccountPage.tsx
 #, fuzzy
@@ -6016,6 +6381,10 @@ msgstr "파일 추가"
 #, fuzzy
 msgid "Adds chapters you don't have yet"
 msgstr "아직 없는 챕터를 추가합니다"
+
+#: src/pages/RequestsPage.tsx
+msgid "Adds the series to your library, then queues the chapters."
+msgstr ""
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
@@ -6115,7 +6484,9 @@ msgstr "애그리게이터"
 
 #: src/components/CatalogueRules.tsx
 #: src/components/ChapterMapParts.tsx
+#: src/components/discover/RailExpandView.tsx
 #: src/components/import/MihonReview.tsx
+#: src/components/series/SeriesChapterMap.tsx
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
@@ -6164,11 +6535,6 @@ msgstr "모두 ({visibleAllCount})"
 #, fuzzy
 msgid "All {total}"
 msgstr "전체 {total}개"
-
-#: src/components/settings/RootFolderPathModal.tsx
-#, fuzzy
-msgid "All {total} series folders are there."
-msgstr "시리즈 폴더 {total}개가 모두 있습니다."
 
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
@@ -6272,6 +6638,14 @@ msgstr "전체 기간"
 msgid "All time"
 msgstr "전체 기간"
 
+#: src/pages/settings/IntegrationCards.tsx
+msgid "All trackers"
+msgstr ""
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "All wanted"
+msgstr ""
+
 #: src/components/ImportListsSection.tsx
 #, fuzzy
 msgid "All: every chapter. Smart: only the next few ahead of your reading. Main only: skips specials."
@@ -6358,6 +6732,11 @@ msgstr "이미 최신 상태"
 #, fuzzy
 msgid "Already yours"
 msgstr "이미 보유함"
+
+#. Read out on a Rewind slide after the top genre: the other genres and tags read most, as a list
+#: src/pages/rewind/slides.tsx
+msgid "Also {alsoRead}"
+msgstr ""
 
 #: src/components/settings/RatingPromptsSection.tsx
 #, fuzzy
@@ -6687,11 +7066,6 @@ msgstr "이 챕터는 이미 다른 파일로 뒷받침되고 있습니다. 둘 
 msgid "Another reader"
 msgstr "다른 독자"
 
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "Another side of you: {theme}"
-msgstr "당신의 다른 면: {theme}"
-
 #: src/api/hooks.ts
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -7001,7 +7375,6 @@ msgid "Archive series"
 msgstr "시리즈 보관"
 
 #: src/components/CommandPalette.tsx
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/LibraryPage.tsx
@@ -7292,9 +7665,8 @@ msgid "Automatic downloads from sources wait for it until {holdUntil}."
 msgstr "소스의 자동 다운로드는 {holdUntil}까지 이것을 기다립니다."
 
 #: src/pages/settings/PreferenceCards.tsx
-#, fuzzy
-msgid "Automatic is using Bar, since you have read in Maki's reader on 3 days in the last 30."
-msgstr "최근 30일 중 3일 Maki 리더에서 읽었으므로 자동은 막대를 사용합니다."
+msgid "Automatic is using Bar, since you have read in Maki's reader on at least 3 days in the last 30."
+msgstr ""
 
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
@@ -7422,6 +7794,10 @@ msgstr "라이브러리로 돌아가기"
 msgid "Back to the series"
 msgstr "시리즈로 돌아가기"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Back to this week"
+msgstr ""
+
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
 msgid "Back up now"
@@ -7519,10 +7895,6 @@ msgid "Badges"
 msgstr "배지"
 
 #: src/components/discover/RecommenderDials.tsx
-#, fuzzy
-msgid "balanced"
-msgstr "균형"
-
 #: src/components/pageconversion/labels.ts
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/reader/enhanceMethods.ts
@@ -7544,6 +7916,10 @@ msgstr "거의 영향을 주지 않습니다. 좋아한 작품도 평가하지 �
 #, fuzzy
 msgid "Barely touched"
 msgstr "거의 사용하지 않음"
+
+#: src/components/series/SeriesHero.tsx
+msgid "Bars"
+msgstr ""
 
 #. placeholder {0}: formatNumber(group.shared)
 #: src/components/discover/DiscoverCohortColumns.tsx
@@ -7906,6 +8282,7 @@ msgid "Browse tags to include"
 msgstr "포함할 태그 둘러보기"
 
 #: src/api/hooks.ts
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -7956,11 +8333,6 @@ msgstr "상태 기준"
 #, fuzzy
 msgid "By type"
 msgstr "유형 기준"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Byte for byte the same as a file that stays in the library."
-msgstr "라이브러리에 남아 있는 파일과 바이트 단위로 완전히 같습니다."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -8042,8 +8414,8 @@ msgstr "저장된 정보로는 로그인할 수 없습니다."
 #: src/components/LinkChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
 #: src/components/notes/NoteComposer.tsx
-#: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/ComparePicker.tsx
 #: src/components/pageconversion/SaveActions.tsx
 #: src/components/QueueActions.tsx
 #: src/components/rails/CustomRailEditor.tsx
@@ -8354,6 +8726,10 @@ msgstr "변경"
 msgid "Change chapter languages for {sourceName}"
 msgstr "{sourceName}의 챕터 언어 변경"
 
+#: src/components/TagManagerModal.tsx
+msgid "Change colour"
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Change group"
@@ -8368,6 +8744,10 @@ msgstr "키 바꾸기"
 #, fuzzy
 msgid "Change linked chapters"
 msgstr "연결된 챕터 변경"
+
+#: src/components/SeriesFilesSection.tsx
+msgid "Change linked chapters of {fileName}"
+msgstr ""
 
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
@@ -8395,6 +8775,10 @@ msgstr "{label}의 챕터 언어 변경"
 msgid "Change the chapter range"
 msgstr "챕터 범위 변경"
 
+#: src/components/TagManagerModal.tsx
+msgid "Change the colour of {label}"
+msgstr ""
+
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Change the issuer URL?"
@@ -8404,6 +8788,10 @@ msgstr "발급자 URL을 바꿀까요?"
 #, fuzzy
 msgid "Change this title only"
 msgstr "이 작품만 변경"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Change week"
+msgstr ""
 
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
@@ -8469,6 +8857,10 @@ msgstr "챕터"
 msgid "Chapter {0}"
 msgstr "챕터 {0}"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Chapter {chapterId}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Chapter {chapterId}: {pageCount, plural, one {# page} other {# pages}}"
@@ -8483,6 +8875,10 @@ msgstr "챕터 {chapterLabel}"
 #, fuzzy
 msgid "Chapter {chapterLabel} of {title} is ready to read."
 msgstr "{title}의 챕터 {chapterLabel}을(를) 읽을 수 있습니다."
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Chapter {chapterNumber}, {spokenState}"
+msgstr ""
 
 #: src/pages/reader/ChapterEnd.tsx
 #, fuzzy
@@ -8499,10 +8895,15 @@ msgstr "챕터 {n}"
 msgid "chapter {number}"
 msgstr "{number}화"
 
+#: src/components/series/SeriesChapterMap.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Chapter {number}"
 msgstr "{number}화"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Chapter {number}, {state}"
+msgstr ""
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -8565,6 +8966,10 @@ msgstr "챕터 언어"
 msgid "Chapter list"
 msgstr "챕터 목록"
 
+#: src/components/series/SeriesHero.tsx
+msgid "Chapter map"
+msgstr ""
+
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
 msgid "Chapter markers"
@@ -8606,10 +9011,13 @@ msgstr "챕터의 페이지들"
 msgid "Chapter progress"
 msgstr "챕터 진행률"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Chapter range"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Chapter records, Wanted flags and reading history are kept, so anything still wanted can be downloaded again. A file with an identical copy in the same series folder hands its chapters to that copy instead. Archives already missing from disk have nothing to delete: for those this only clears the record that still says their chapters are downloaded."
-msgstr "챕터 기록, 원하는 챕터 표시, 읽기 기록은 유지되므로 여전히 원하는 항목은 다시 다운로드할 수 있습니다. 같은 시리즈 폴더에 똑같은 복사본이 있는 파일은 챕터를 그 복사본에 넘깁니다. 디스크에서 이미 사라진 압축 파일은 지울 것이 없습니다. 이런 파일에서는 챕터가 다운로드되었다고 적힌 기록만 지웁니다."
+msgid "Chapter records, Wanted flags and reading history stay, so anything still wanted can be downloaded again. This can't be undone."
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -8646,6 +9054,7 @@ msgstr "챕터"
 #: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/RequestForm.tsx
+#: src/components/series/SeriesChapterMap.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/RequestsPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -8662,6 +9071,10 @@ msgstr "챕터"
 #, fuzzy
 msgid "Chapters {currentPageLabel} of {visibleAllCount} matching"
 msgstr "일치하는 챕터 {visibleAllCount}개 중 {currentPageLabel}"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Chapters {firstShown} to {lastShown}, of {count}"
+msgstr ""
 
 #: src/pages/reader/ChapterEnd.tsx
 #, fuzzy
@@ -8818,6 +9231,10 @@ msgstr "디스크에 파일이 없는 챕터입니다. 의도적으로 삭제한
 msgid "Chapters with Wanted switched on, downloaded or not."
 msgstr "원함이 켜진 챕터입니다. 다운로드 여부와 관계없습니다."
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Chapters you can read"
+msgstr ""
+
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "Chapters you want that aren't on disk yet."
@@ -8857,6 +9274,10 @@ msgstr "시리즈 검사"
 #, fuzzy
 msgid "Check again"
 msgstr "다시 확인"
+
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "Check again once it has finished."
+msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -8900,6 +9321,14 @@ msgstr "지금 확인"
 #, fuzzy
 msgid "Check quiet series less often"
 msgstr "조용한 시리즈는 덜 자주 확인"
+
+#: src/components/RatingImportModal.tsx
+msgid "Check the connection"
+msgstr ""
+
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "Check the new path before saving."
+msgstr ""
 
 #: src/components/releases/outlookText.ts
 #, fuzzy
@@ -9030,6 +9459,7 @@ msgid "Choose a match"
 msgstr "일치 항목 선택"
 
 #: src/pages/ImportPage.tsx
+#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Choose a root folder"
 msgstr "루트 폴더 선택"
@@ -9130,7 +9560,13 @@ msgstr "캐시 비우기"
 msgid "Clear default"
 msgstr "기본값 지우기"
 
+#: src/pages/NotificationsPage.tsx
+msgid "Clear everything"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
+#: src/pages/discover/ManageSignalsModal.tsx
+#: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Clear filters"
 msgstr "필터 지우기"
@@ -9174,6 +9610,8 @@ msgstr "{chapterLbl}의 읽기 진행 상황 지우기"
 msgid "Clear records"
 msgstr "기록 지우기"
 
+#: src/components/LinkChaptersModal.tsx
+#: src/components/pageconversion/ComparePicker.tsx
 #: src/components/ui/SearchInput.tsx
 #, fuzzy
 msgid "Clear search"
@@ -9183,6 +9621,10 @@ msgstr "검색 지우기"
 #, fuzzy
 msgid "Clear the record"
 msgstr "기록 지우기"
+
+#: src/pages/HealthPage.tsx
+msgid "Clear the record for {span}?"
+msgstr ""
 
 #: src/pages/discover/ManageSignalsModal.tsx
 #, fuzzy
@@ -9238,14 +9680,20 @@ msgstr "클라이언트 시크릿"
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/FollowingRail.tsx
+#: src/components/home/AnimeResumeRail.tsx
+#: src/components/home/ContinueHeroViews.tsx
 #: src/components/import/IgnoredFoldersModal.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/components/ImportReviewModal.tsx
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/LuckyButton.tsx
+#: src/components/pageconversion/PlanEstimate.tsx
+#: src/components/rails/CustomRailSection.tsx
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/RenameSeriesModal.tsx
 #: src/components/ScanlationGroupsModal.tsx
+#: src/components/series/ChapterMap.tsx
+#: src/components/series/LastPagesEnlarged.tsx
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/components/series/SeriesReviews.tsx
 #: src/components/series/UpgradeNowResultModal.tsx
@@ -9286,6 +9734,10 @@ msgstr "Rewind 닫기"
 msgid "Close rule {number}"
 msgstr "규칙 {number} 닫기"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Close to what you read"
+msgstr ""
+
 #: src/pages/discover/taste/TasteShelf.tsx
 #, fuzzy
 msgid "Close to what you read."
@@ -9303,7 +9755,7 @@ msgstr "원본에 더 가깝게"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "closest"
+msgid "Closest"
 msgstr "가장 가까운"
 
 #: src/pages/stats/sections/ProgressSection.tsx
@@ -9459,6 +9911,7 @@ msgid "Comma-separated IPs or CIDR networks. Needed behind a reverse proxy."
 msgstr "쉼표로 구분한 IP 또는 CIDR 네트워크입니다. 리버스 프록시 뒤에서 필요합니다."
 
 #: src/components/library/libraryColumns.ts
+#: src/components/library/LibraryFilterPanel.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "Community score"
@@ -9494,6 +9947,10 @@ msgstr "이 페이지 비교"
 #, fuzzy
 msgid "Compare with other users on this instance"
 msgstr "이 인스턴스의 다른 사용자와 비교"
+
+#: src/components/SourceMeasurePanel.tsx
+msgid "Comparing pages to confirm matches…"
+msgstr ""
 
 #: src/components/pageconversion/CompareView.tsx
 #, fuzzy
@@ -9662,9 +10119,8 @@ msgid "Connect an AniList or MyAnimeList tracker to use this. <0>Open tracker se
 msgstr "사용하려면 AniList 또는 MyAnimeList 트래커를 연결하세요. <0>트래커 설정 열기</0>"
 
 #: src/components/TrackerSyncControls.tsx
-#, fuzzy
-msgid "Connect on the Scrobble page to import."
-msgstr "가져오려면 Scrobble 페이지에서 연결하세요."
+msgid "Connect on the Scrobble page to sync and import."
+msgstr ""
 
 #: src/components/ImportListsSection.tsx
 #, fuzzy
@@ -9876,9 +10332,8 @@ msgid "Converted page"
 msgstr "변환된 페이지"
 
 #: src/components/series/UndoConversionModal.tsx
-#, fuzzy
-msgid "Converted with {list}."
-msgstr "{list} 설정으로 변환했습니다."
+msgid "Converted with"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -10039,12 +10494,6 @@ msgstr "그 로그인을 새 계정에 연결하지 못했습니다"
 msgid "Could not link that single sign-on account"
 msgstr "그 싱글 사인온 계정을 연결하지 못했습니다"
 
-#: src/pages/discover/AnimeSignalsSection.tsx
-#: src/pages/discover/ManageSignalsModal.tsx
-#, fuzzy
-msgid "Could not load anime signals: {reason}"
-msgstr "애니메이션 신호를 불러오지 못했습니다: {reason}"
-
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Could not load indexers from {backendName}: {indexersErrorMessage}"
@@ -10055,30 +10504,19 @@ msgstr "{backendName}에서 인덱서를 불러올 수 없습니다: {indexersEr
 msgid "Could not load libraries from Kavita: {kavitaLibrariesErrorMessage}"
 msgstr "Kavita 라이브러리를 불러오지 못했습니다: {kavitaLibrariesErrorMessage}"
 
-#: src/pages/stats/sections/LibrarySection.tsx
-#, fuzzy
-msgid "Could not load library stats"
-msgstr "라이브러리 통계를 불러오지 못했습니다."
-
+#: src/components/discover/RailExpandView.tsx
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Could not load more recommendations."
 msgstr "추천을 더 불러오지 못했습니다."
 
-#: src/components/notes/NotesPanel.tsx
-#, fuzzy
-msgid "Could not load the notes."
-msgstr "노트를 불러오지 못했습니다."
+#: src/components/discover/RailExpandView.tsx
+msgid "Could not load more titles."
+msgstr ""
 
 #: src/pages/reader/ReaderPage.tsx
-#, fuzzy
-msgid "Could not load this chapter."
-msgstr "이 챕터를 불러오지 못했습니다."
-
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Could not load your habits. The server logs will say why."
-msgstr "습관 데이터를 불러오지 못했습니다. 이유는 서버 로그에 나와 있습니다."
+msgid "Could not load this chapter"
+msgstr ""
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -10089,11 +10527,6 @@ msgstr "진행 상황을 불러오지 못했습니다. 이유는 서버 로그�
 #, fuzzy
 msgid "Could not load your shortlist"
 msgstr "찜 목록을 불러오지 못했습니다"
-
-#: src/pages/discover/FeedbackLab.tsx
-#, fuzzy
-msgid "Could not load your signals"
-msgstr "신호 데이터를 불러오지 못했습니다"
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -10124,11 +10557,6 @@ msgstr "시리즈 {seriesFailed, plural, other {#개}}의 진행 상황을 읽�
 #, fuzzy
 msgid "Could not read the groups on {unreachable} just now. You can still type a name."
 msgstr "지금 {unreachable}의 그룹을 읽지 못했습니다. 그래도 이름은 직접 입력할 수 있습니다."
-
-#: src/pages/discover/TasteTab.tsx
-#, fuzzy
-msgid "Could not read your profile"
-msgstr "프로필을 읽을 수 없습니다"
 
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/home/ReadingCardMenu.tsx
@@ -10183,25 +10611,160 @@ msgstr "규칙을 적용하지 못했습니다"
 msgid "Couldn't be measured"
 msgstr "측정할 수 없었습니다"
 
+#: src/components/SectionErrorBoundary.tsx
+msgid "Couldn't load {label}"
+msgstr ""
+
+#: src/pages/discover/AnimeSignalsSection.tsx
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "Couldn't load anime signals"
+msgstr ""
+
+#: src/pages/settings/SystemCards.tsx
+msgid "Couldn't load backups"
+msgstr ""
+
+#: src/components/settings/DeclinedReleasesModal.tsx
+msgid "Couldn't load declined releases"
+msgstr ""
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Couldn't load earlier weeks. Try again"
+msgstr ""
+
+#: src/components/ImportListsSection.tsx
+msgid "Couldn't load import lists"
+msgstr ""
+
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "Couldn't load library growth"
+msgstr ""
+
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "Couldn't load library stats"
+msgstr ""
+
+#: src/components/discover/FollowingRail.tsx
+msgid "Couldn't load new titles from creators you follow"
+msgstr ""
+
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "Couldn't load notification connections"
 msgstr "알림 연결을 불러오지 못했습니다"
+
+#: src/components/NotificationBell.tsx
+msgid "Couldn't load notifications"
+msgstr ""
+
+#: src/pages/PageConversionWizardPage.tsx
+#: src/pages/settings/PageConversionSection.tsx
+msgid "Couldn't load page conversion"
+msgstr ""
+
+#: src/components/settings/UpgradeProfilesSection.tsx
+msgid "Couldn't load quality formats"
+msgstr ""
+
+#: src/components/settings/UpgradeProfilesSection.tsx
+msgid "Couldn't load quality profiles"
+msgstr ""
+
+#: src/pages/DiscoverPage.tsx
+msgid "Couldn't load recommendations"
+msgstr ""
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Couldn't load requests"
 msgstr "요청을 불러오지 못했습니다"
 
+#: src/components/discover/DiscoverReviews.tsx
+msgid "Couldn't load reviews"
+msgstr ""
+
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "Couldn't load scrobbling"
 msgstr "Scrobble을 불러오지 못했습니다"
 
+#: src/pages/stats/sections/ReadingSection.tsx
+msgid "Couldn't load series read mid-way"
+msgstr ""
+
+#: src/components/CatalogueRules.tsx
+msgid "Couldn't load tags"
+msgstr ""
+
+#: src/components/settings/UsersSection.tsx
+msgid "Couldn't load the accounts"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Couldn't load the chapter map"
+msgstr ""
+
+#: src/components/series/CoverPicker.tsx
+#: src/pages/SeriesDetailPage.tsx
+msgid "Couldn't load the chapters"
+msgstr ""
+
 #: src/components/discover/DiscoverDetailModal.tsx
 #, fuzzy
 msgid "Couldn't load the details for this title."
 msgstr "이 작품의 상세 정보를 불러오지 못했습니다."
+
+#: src/components/import/IgnoredFoldersModal.tsx
+msgid "Couldn't load the ignored folders"
+msgstr ""
+
+#: src/pages/HealthPage.tsx
+msgid "Couldn't load the image cache size"
+msgstr ""
+
+#: src/components/series/CoverPicker.tsx
+msgid "Couldn't load the linked sources"
+msgstr ""
+
+#: src/components/series/MetadataHistoryModal.tsx
+msgid "Couldn't load the metadata history"
+msgstr ""
+
+#: src/components/settings/SecuritySection.tsx
+msgid "Couldn't load the network settings"
+msgstr ""
+
+#: src/components/notes/NotesPanel.tsx
+msgid "Couldn't load the notes"
+msgstr ""
+
+#: src/pages/reader/NotesMargin.tsx
+msgid "Couldn't load the notes on this chapter."
+msgstr ""
+
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "Couldn't load the page image."
+msgstr ""
+
+#: src/components/pageconversion/TargetSheet.tsx
+msgid "Couldn't load the pages for this row. Pick a page from your library instead."
+msgstr ""
+
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "Couldn't load the preview"
+msgstr ""
+
+#: src/pages/settings/ManageSourcesModal.tsx
+msgid "Couldn't load the priority order"
+msgstr ""
+
+#: src/components/ActivityButton.tsx
+msgid "Couldn't load the queue"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Couldn't load the reading map"
+msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -10213,10 +10776,39 @@ msgstr "휴지통을 불러오지 못했습니다"
 msgid "Couldn't load the release groups"
 msgstr "릴리스 그룹을 불러오지 못했습니다"
 
+#: src/components/releases/ReleaseOutlookSummary.tsx
+msgid "Couldn't load the release outlook"
+msgstr ""
+
+#: src/components/LinkChaptersModal.tsx
+#: src/components/SeriesFilesSection.tsx
+msgid "Couldn't load the series folder"
+msgstr ""
+
+#: src/components/settings/SecuritySection.tsx
+msgid "Couldn't load the sign-in page settings"
+msgstr ""
+
+#: src/components/settings/SecuritySection.tsx
+msgid "Couldn't load the sign-in policy"
+msgstr ""
+
+#: src/components/settings/SecuritySection.tsx
+msgid "Couldn't load the single sign-on settings"
+msgstr ""
+
+#: src/pages/settings/UpscalingSection.tsx
+msgid "Couldn't load the upscaling settings"
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Couldn't load these notices"
 msgstr "이 고지를 불러오지 못했습니다"
+
+#: src/components/discover/RailExpandView.tsx
+msgid "Couldn't load these picks"
+msgstr ""
 
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/rails/CustomRailSection.tsx
@@ -10224,8 +10816,8 @@ msgstr "이 고지를 불러오지 못했습니다"
 msgid "Couldn't load this rail"
 msgstr "이 섹션을 불러오지 못했습니다"
 
-#: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
+#: src/components/settings/AccountSection.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -10233,15 +10825,37 @@ msgid "Couldn't load this section"
 msgstr "이 섹션을 불러오지 못했습니다"
 
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
 msgid "Couldn't load this series' chapters"
 msgstr "이 시리즈의 챕터를 불러오지 못했습니다"
+
+#: src/components/SourceCompareModal.tsx
+msgid "Couldn't load this source's pages."
+msgstr ""
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #, fuzzy
 msgid "Couldn't load this title"
 msgstr "이 작품을 불러오지 못했습니다"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Couldn't load this week's picks"
+msgstr ""
+
+#: src/components/releases/UpcomingView.tsx
+msgid "Couldn't load upcoming releases"
+msgstr ""
+
+#: src/pages/stats/sections/HabitsSection.tsx
+msgid "Couldn't load your habits"
+msgstr ""
+
+#: src/pages/HomePage.tsx
+msgid "Couldn't load your Home layout. Showing the default one."
+msgstr ""
+
+#: src/components/rails/CustomRailSection.tsx
 #: src/pages/HomePage.tsx
 #, fuzzy
 msgid "Couldn't load your library"
@@ -10252,15 +10866,81 @@ msgstr "라이브러리를 불러오지 못했습니다"
 msgid "Couldn't load your notifications"
 msgstr "알림을 불러오지 못했습니다"
 
+#: src/components/settings/ProgressSection.tsx
+msgid "Couldn't load your progress settings"
+msgstr ""
+
+#: src/components/settings/RatingPromptsSection.tsx
+msgid "Couldn't load your rating prompt settings"
+msgstr ""
+
+#: src/pages/stats/sections/TasteSection.tsx
+msgid "Couldn't load your ratings"
+msgstr ""
+
+#: src/components/settings/ReadingProfilesSection.tsx
+msgid "Couldn't load your reader profiles"
+msgstr ""
+
+#: src/pages/stats/sections/ReadingSection.tsx
+msgid "Couldn't load your reading"
+msgstr ""
+
+#: src/pages/stats/sections/TasteSection.tsx
+msgid "Couldn't load your reading insights"
+msgstr ""
+
+#: src/pages/MetadataGatePage.tsx
+msgid "Couldn't load your reading list"
+msgstr ""
+
 #: src/pages/HomePage.tsx
 #, fuzzy
 msgid "Couldn't load your reading progress"
 msgstr "읽기 진행 상황을 불러오지 못했습니다"
 
+#: src/pages/stats/sections/RhythmSection.tsx
+msgid "Couldn't load your reading rhythm"
+msgstr ""
+
+#: src/components/settings/ReadingStatusSection.tsx
+msgid "Couldn't load your reading status rules"
+msgstr ""
+
+#: src/pages/settings/CustomRepositoriesPanel.tsx
+msgid "Couldn't load your repositories"
+msgstr ""
+
+#: src/components/settings/AutoTagRulesModal.tsx
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Couldn't load your rules"
+msgstr ""
+
+#: src/components/pageconversion/ComparePicker.tsx
+msgid "Couldn't load your series"
+msgstr ""
+
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
 msgid "Couldn't load your shortcuts."
 msgstr "단축키를 불러오지 못했습니다."
+
+#: src/pages/discover/FeedbackLab.tsx
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "Couldn't load your signals"
+msgstr ""
+
+#: src/components/TagManagerModal.tsx
+msgid "Couldn't load your tags"
+msgstr ""
+
+#: src/pages/stats/sections/TasteSection.tsx
+msgid "Couldn't load your taste"
+msgstr ""
+
+#: src/components/settings/FolderBrowserModal.tsx
+msgid "Couldn't open this folder"
+msgstr ""
 
 #: src/components/QueuePause.tsx
 #: src/components/series/SeriesQueuePause.tsx
@@ -10269,10 +10949,30 @@ msgstr "단축키를 불러오지 못했습니다."
 msgid "Couldn't pause the downloads"
 msgstr "다운로드를 일시 정지하지 못했습니다"
 
+#: src/components/RenameSeriesModal.tsx
+msgid "Couldn't preview the renames"
+msgstr ""
+
+#: src/pages/ActivityPage.tsx
+msgid "Couldn't put {itemName} back in the queue."
+msgstr ""
+
 #: src/components/RatingImportModal.tsx
 #, fuzzy
 msgid "Couldn't reach {label}."
 msgstr "{label}에 연결하지 못했습니다."
+
+#: src/pages/discover/TasteTab.tsx
+msgid "Couldn't read your profile"
+msgstr ""
+
+#: src/components/ui/ListState.tsx
+msgid "Couldn't refresh this list. Showing what was loaded before."
+msgstr ""
+
+#: src/pages/discover/FeedbackLab.tsx
+msgid "Couldn't refresh your signals. Showing what was loaded before."
+msgstr ""
 
 #: src/components/QueueActions.tsx
 #, fuzzy
@@ -10317,6 +11017,18 @@ msgstr "규칙을 저장하지 못했습니다"
 msgid "Couldn't save the shortcuts"
 msgstr "단축키를 저장하지 못했습니다"
 
+#: src/pages/ImportPage.tsx
+msgid "Couldn't scan the folder"
+msgstr ""
+
+#: src/components/import/ImportMatchFinder.tsx
+msgid "Couldn't search for that title"
+msgstr ""
+
+#: src/components/CommandPalette.tsx
+msgid "Couldn't search your library"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/pages/settings/DownloadCards.tsx
@@ -10334,6 +11046,10 @@ msgstr "권 검색을 시작하지 못했습니다"
 #, fuzzy
 msgid "Counting files"
 msgstr "파일 세는 중"
+
+#: src/components/SourceMeasurePanel.tsx
+msgid "Counting pages across split chapters…"
+msgstr ""
 
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
@@ -10526,6 +11242,10 @@ msgstr "다른 사용자"
 #, fuzzy
 msgid "Ctrl"
 msgstr "Ctrl"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "current"
+msgstr ""
 
 #: src/components/settings/AccountSection.tsx
 #, fuzzy
@@ -10742,11 +11462,6 @@ msgid "Decimal chapters like 10.5 stay listed but are never downloaded."
 msgstr "10.5 같은 소수 챕터는 목록에 표시되지만 다운로드하지 않습니다."
 
 #: src/components/settings/DeclinedReleasesModal.tsx
-#, fuzzy
-msgid "Declined"
-msgstr "거부됨"
-
-#: src/components/settings/DeclinedReleasesModal.tsx
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
 msgid "Declined releases"
@@ -10825,9 +11540,7 @@ msgstr "정의"
 
 #: src/components/notes/NoteThread.tsx
 #: src/components/rails/CustomRailSection.tsx
-#: src/components/rails/DeleteRailDialog.tsx
 #: src/components/series/ArchivedSeriesCard.tsx
-#: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
 #: src/lib/shortcutLabels.ts
 #: src/pages/HealthPage.tsx
@@ -10838,16 +11551,16 @@ msgstr "정의"
 msgid "Delete"
 msgstr "삭제"
 
+#: src/components/TagManagerModal.tsx
+msgid "Delete {deletingLabel}?"
+msgstr ""
+
 #: src/components/NotificationsSection.tsx
 #: src/components/settings/UsersSection.tsx
+#: src/pages/settings/SystemCards.tsx
 #, fuzzy
 msgid "Delete {deletingName}?"
 msgstr "{deletingName}을(를) 삭제할까요?"
-
-#: src/components/library/ArchivedList.tsx
-#, fuzzy
-msgid "Delete {displayTitle}"
-msgstr "{displayTitle} 삭제"
 
 #: src/components/SeriesFilesSection.tsx
 #, fuzzy
@@ -10913,11 +11626,6 @@ msgstr "파일 삭제"
 msgid "Delete files"
 msgstr "파일 삭제"
 
-#: src/components/library/ArchivedList.tsx
-#, fuzzy
-msgid "Delete files for {displayTitle}"
-msgstr "{displayTitle}의 파일 삭제"
-
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -10934,9 +11642,12 @@ msgstr "형식 삭제"
 msgid "Delete from disk"
 msgstr "디스크에서 삭제"
 
+#: src/components/notes/NoteThread.tsx
+msgid "Delete note"
+msgstr ""
+
 #: src/components/PermanentDeleteFallback.tsx
 #: src/components/settings/RecycleBinModal.tsx
-#: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Delete permanently"
 msgstr "영구 삭제"
@@ -10964,6 +11675,10 @@ msgstr "모든 시리즈의 읽은 챕터 삭제"
 msgid "delete read, auto delete, cleanup, clean up, disk space, retention, remove read chapters"
 msgstr "읽은 항목 삭제, 자동 삭제, 정리, 디스크 공간, 보관 기간, 읽은 챕터 제거"
 
+#: src/components/notes/NoteThread.tsx
+msgid "Delete reply"
+msgstr ""
+
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Delete request"
@@ -10979,11 +11694,6 @@ msgstr "{title} 요청 삭제"
 #, fuzzy
 msgid "Delete rule"
 msgstr "규칙 삭제"
-
-#: src/components/settings/RootFolderRulesModal.tsx
-#, fuzzy
-msgid "Delete rule {position}"
-msgstr "규칙 {position} 삭제"
 
 #: src/components/DiscoverPresets.tsx
 #, fuzzy
@@ -11012,14 +11722,12 @@ msgid "Delete the first {sparesShown}"
 msgstr "처음 {sparesShown}개 삭제"
 
 #: src/components/rails/DeleteRailDialog.tsx
-#, fuzzy
-msgid "Delete the rail \"{railName}\"? Its filters go with it."
-msgstr "\"{railName}\" 섹션을 삭제할까요? 필터도 함께 삭제됩니다."
+msgid "Delete the rail {railName}?"
+msgstr ""
 
-#: src/components/RelinkFilesModal.tsx
-#, fuzzy
-msgid "Delete them, free {emptiedSize}"
-msgstr "파일을 삭제하고 {emptiedSize} 확보"
+#: src/components/settings/AutoTagRulesModal.tsx
+msgid "Delete the rule that adds {deletingTag}?"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -11027,14 +11735,8 @@ msgid "Delete this copy"
 msgstr "이 사본 삭제"
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Delete this file from disk? {span} then read from {relinkPath}, so nothing becomes unavailable."
-msgstr "이 파일을 디스크에서 삭제할까요? {span}은(는) 대신 {relinkPath}에서 읽으므로 아무것도 사용할 수 없게 되지 않습니다."
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Delete this file from disk? The kept copy stays and no chapter changes."
-msgstr "이 파일을 디스크에서 삭제할까요? 남길 사본은 그대로 있고 챕터는 바뀌지 않습니다."
+msgid "Delete this copy?"
+msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -11046,10 +11748,22 @@ msgstr "이 파일을 영구 삭제할까요?"
 msgid "Delete this note?"
 msgstr "이 노트를 삭제할까요?"
 
+#: src/components/notes/NoteThread.tsx
+msgid "Delete this reply?"
+msgstr ""
+
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Delete this request?"
 msgstr "이 요청을 삭제할까요?"
+
+#: src/components/settings/AutoTagRulesModal.tsx
+msgid "Delete this rule?"
+msgstr ""
+
+#: src/pages/HealthPage.tsx
+msgid "Delete this spare copy?"
+msgstr ""
 
 #: src/components/TagManagerModal.tsx
 #, fuzzy
@@ -11119,9 +11833,8 @@ msgid "Deleting"
 msgstr "삭제 중"
 
 #: src/components/RelinkFilesModal.tsx
-#, fuzzy
-msgid "Deleting files needs the Delete series permission"
-msgstr "파일을 삭제하려면 시리즈 삭제 권한이 필요합니다"
+msgid "Deleting files needs the Delete series permission."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -11175,6 +11888,7 @@ msgstr "분리된 CBZ는 삭제하도록 선택하지 않는 한 파일 섹션�
 msgid "Detailed"
 msgstr "세밀함"
 
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/components/ErrorMessage.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/HealthPage.tsx
@@ -11229,21 +11943,13 @@ msgstr "비활성화"
 
 #: src/components/library/LibraryTable.tsx
 #: src/components/settings/UsersSection.tsx
+#: src/pages/HealthPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Disabled"
 msgstr "비활성화됨"
 
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Disabling one of the two source mappings removes them."
-msgstr "두 소스 매핑 중 하나를 끄면 제거됩니다."
-
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Disabling one source mapping in each pair removes them."
-msgstr "각 쌍에서 소스 매핑 하나를 끄면 제거됩니다."
-
+#: src/components/settings/SaveButton.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/SettingsSection.tsx
 #, fuzzy
@@ -11293,6 +11999,7 @@ msgstr "discord, webhook, telegram, notifiarr, ntfy, gotify, pushover, apprise, 
 
 #: src/api/autoTagRules.ts
 #: src/api/inbox.ts
+#: src/components/discover/RailExpandView.tsx
 #: src/components/rails/CustomRailEditor.tsx
 #: src/components/SetupWizard.tsx
 #: src/nav.ts
@@ -11302,6 +12009,29 @@ msgstr "discord, webhook, telegram, notifiarr, ntfy, gotify, pushover, apprise, 
 #, fuzzy
 msgid "Discover"
 msgstr "탐색"
+
+#: src/api/hooks.ts
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Discover Weekly"
+msgstr ""
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Discover Weekly chooses from series you read or rate. Read or rate a few and picks arrive with the next week."
+msgstr ""
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Discover Weekly chooses from the local MangaBaka database (Settings, then Metadata). Picks arrive once it is installed."
+msgstr ""
+
+#: src/api/inbox.ts
+#: src/pages/settings/registry.ts
+msgid "Discover Weekly is ready"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "discover weekly, weekly picks, new series, recommendations, monday, notification"
+msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -11426,10 +12156,12 @@ msgstr "원하지 않음"
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/NamingTokenModal.tsx
 #: src/components/pageconversion/TargetSheet.tsx
+#: src/components/ReleaseNotesModal.tsx
 #: src/components/SeriesFilesSection.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #: src/components/settings/NotificationPrefsSection.tsx
+#: src/components/settings/RatingCategoriesModal.tsx
 #: src/components/TagBrowserModal.tsx
 #: src/components/ui/DrillControls.tsx
 #: src/pages/LibraryPage.tsx
@@ -11764,6 +12496,10 @@ msgstr "{title}의 다운로드가 {time}까지 일시 정지됨"
 msgid "Downloads for this series are paused. Queued chapters wait until you resume; other series keep downloading."
 msgstr "이 시리즈의 다운로드가 일시 정지되었습니다. 대기 중인 챕터는 다시 시작할 때까지 기다리고, 다른 시리즈는 계속 다운로드합니다."
 
+#: src/components/series/SeriesQueuePause.tsx
+msgid "Downloads for this series are paused. Someone who manages the download queue can resume them."
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Downloads from {sourceName} keep failing, so it is tried after every other source whatever its quality."
@@ -11878,6 +12614,10 @@ msgstr "{maxChapter}화에서 제외됨"
 msgid "Due"
 msgstr "예정"
 
+#: src/pages/ScrobblePage.tsx
+msgid "Due now"
+msgstr ""
+
 #: src/components/rails/CustomRailSection.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -11940,6 +12680,10 @@ msgstr "사람마다 각자 계정과 읽기 기록을 가집니다."
 msgid "Each series is searched at most once a week, even with the daily scan off."
 msgstr "일일 검색을 꺼도 시리즈는 일주일에 한 번 이하로 검색합니다."
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Earlier week"
+msgstr ""
+
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
@@ -11974,6 +12718,7 @@ msgstr "가장자리"
 #: src/components/notes/NoteThread.tsx
 #: src/components/rails/CustomRailSection.tsx
 #: src/components/SeriesTagsEditor.tsx
+#: src/components/settings/RootFolderRulesModal.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Edit"
@@ -12063,6 +12808,7 @@ msgstr "노트 편집"
 
 #: src/components/layout/SectionSettings.tsx
 #: src/components/rails/CustomRailEditor.tsx
+#: src/components/rails/CustomRailSection.tsx
 #, fuzzy
 msgid "Edit rail"
 msgstr "섹션 편집"
@@ -12087,11 +12833,6 @@ msgstr "규칙 편집"
 #, fuzzy
 msgid "Edit rule {number}"
 msgstr "규칙 {number} 편집"
-
-#: src/components/settings/RootFolderRulesModal.tsx
-#, fuzzy
-msgid "Edit rule {position}"
-msgstr "규칙 {position} 편집"
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
@@ -12304,6 +13045,14 @@ msgstr "독자를 위해 페이지 향상 중"
 msgid "Enjoyment"
 msgstr "재미"
 
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Enlarge"
+msgstr ""
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Enlarge last pages"
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Enlarge the image"
@@ -12318,6 +13067,14 @@ msgstr "Enter"
 #, fuzzy
 msgid "Enter a title"
 msgstr "제목을 입력하세요"
+
+#: src/pages/LoginPage.tsx
+msgid "Enter one of the recovery codes you saved when you turned on two-factor."
+msgstr ""
+
+#: src/pages/LoginPage.tsx
+msgid "Enter the 6-digit code from your authenticator app."
+msgstr ""
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -12466,11 +13223,9 @@ msgstr "모든 파일"
 msgid "Every file already meets the cutoff"
 msgstr "모든 파일이 이미 컷오프를 충족합니다"
 
-#. placeholder {0}: deleting?.title
 #: src/components/settings/RecycleBinModal.tsx
-#, fuzzy
-msgid "Every file from {0} in the bin."
-msgstr "휴지통의 {0}에 있는 모든 파일."
+msgid "Every file from {deletingTitle} in the bin goes from disk. This can't be undone."
+msgstr ""
 
 #: src/pages/settings/PageConversionSection.tsx
 #, fuzzy
@@ -12574,6 +13329,10 @@ msgstr "원하는 모든 챕터가 이미 디스크에 있습니다"
 msgid "Every week"
 msgstr "매주"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Every week you have had"
+msgstr ""
+
 #: src/components/settings/ProgressSection.tsx
 #, fuzzy
 msgid "Every year"
@@ -12626,6 +13385,10 @@ msgstr "이 경로의 모든 작품이 이미 찜 목록에 있습니다."
 #, fuzzy
 msgid "Everything saves as you go."
 msgstr "모든 변경은 바로 저장됩니다."
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Everything that fit was already in your library, on your shortlist or picked before. Exploring more titles gives next week more to choose from."
+msgstr ""
 
 #: src/pages/discover/taste/TastePortrait.tsx
 #, fuzzy
@@ -12782,7 +13545,6 @@ msgstr "<0/>(으)로 연결될 것으로 예상됨"
 msgid "Export"
 msgstr "내보내기"
 
-#: src/components/SourceCompareModal.tsx
 #: src/components/ui/status.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/HealthPage.tsx
@@ -12965,6 +13727,10 @@ msgstr "비슷한 느낌"
 #, fuzzy
 msgid "Feels like {becauseOfTitle}"
 msgstr "{becauseOfTitle}와 비슷함"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Feels like {title}"
+msgstr ""
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -13189,11 +13955,6 @@ msgstr "읽을수록 채워집니다."
 #, fuzzy
 msgid "Film / OVA"
 msgstr "영화 / OVA"
-
-#: src/components/LinkFileToChaptersModal.tsx
-#, fuzzy
-msgid "Filter by chapter number or title"
-msgstr "챕터 번호나 제목으로 필터"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -13473,11 +14234,6 @@ msgstr "너비에 맞춤"
 #, fuzzy
 msgid "Fit width"
 msgstr "너비에 맞춤"
-
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Fix or remove the source mapping first, or a refresh will bring them right back."
-msgstr "먼저 소스 매핑을 수정하거나 제거하세요. 그렇지 않으면 새로 고침할 때 다시 나타납니다."
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -13787,11 +14543,6 @@ msgstr "MangaBaka 설정에서 가져옵니다. OAuth는 필요하지 않습니�
 msgid "From your own shelf"
 msgstr "내 보유 목록에서"
 
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "From your recent reading"
-msgstr "최근에 읽은 작품에서"
-
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "From your shelf"
@@ -13847,7 +14598,7 @@ msgstr ""
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "gems"
+msgid "Gems"
 msgstr "보석"
 
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -13874,7 +14625,6 @@ msgstr "통계의 장르 및 태그 수"
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/components/TagBrowserModal.tsx
-#: src/pages/DiscoverPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Genres"
@@ -13973,6 +14723,10 @@ msgstr "그래도 진행"
 #, fuzzy
 msgid "Go back"
 msgstr "뒤로"
+
+#: src/components/discover/SeriesPreviewReader.tsx
+msgid "Go back to the series to add or request it."
+msgstr ""
 
 #: src/components/discover/RabbitHoleTrail.tsx
 #, fuzzy
@@ -14216,7 +14970,7 @@ msgstr "그룹: {groupName}, 직접 설정함"
 msgid "Groups credited: {groupList}"
 msgstr "표기된 그룹: {groupList}"
 
-#: src/pages/DiscoverPage.tsx
+#: src/components/discover/RailExpandView.tsx
 #, fuzzy
 msgid "Groups of readers"
 msgstr "독자 그룹"
@@ -14394,6 +15148,10 @@ msgstr "Kavita 등 리더가 챕터를 묶고 이름을 붙이는 데 도움을 
 msgid "Helps Kavita group these files with later downloads."
 msgstr "Kavita가 이 파일을 나중 다운로드와 묶는 데 도움을 줍니다."
 
+#: src/components/series/LastPagesWindow.tsx
+msgid "Here"
+msgstr ""
+
 #: src/components/layout/LayoutEditSurface.tsx
 #, fuzzy
 msgid "Hero"
@@ -14466,6 +15224,7 @@ msgid "Hidden while progression is switched off."
 msgstr "진행 상황 추적이 꺼져 있으면 숨겨집니다."
 
 #: src/components/layout/LayoutEditSurface.tsx
+#: src/components/series/SeriesLastPages.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #, fuzzy
 msgid "Hide"
@@ -14504,6 +15263,19 @@ msgstr "세부 정보 숨기기"
 #, fuzzy
 msgid "Hide everywhere on Discover"
 msgstr "탐색의 모든 곳에서 숨기기"
+
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/SeriesLastPages.tsx
+msgid "Hide last pages"
+msgstr ""
+
+#: src/components/SourceMappingsSection.tsx
+msgid "Hide pairs"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Hide reading map"
+msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -14636,6 +15408,10 @@ msgstr "길게 눌러 원본 페이지 보기"
 msgid "Home"
 msgstr "홈"
 
+#: src/components/home/OfflineHome.tsx
+msgid "Home comes back once Maki can reach the server. This browser can't save chapters to read offline here; it needs Maki opened over HTTPS, outside a private window."
+msgstr ""
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -14701,6 +15477,10 @@ msgstr "추가된 방식"
 #, fuzzy
 msgid "How many"
 msgstr "개수"
+
+#: src/components/releases/UpcomingView.tsx
+msgid "How many recent chapters came out inside their window"
+msgstr ""
 
 #: src/pages/discover/taste/TasteReach.tsx
 #, fuzzy
@@ -15178,6 +15958,7 @@ msgstr "연속 보기에서 위와 아래는 화면 한 장씩 움직입니다."
 msgid "In Continuous. Drag the bar on the right edge."
 msgstr "연속 보기에서 사용합니다. 오른쪽 가장자리의 막대를 끌어 이동하세요."
 
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/components/import/MihonReview.tsx
 #: src/components/ui/DiscoverRail.tsx
@@ -15197,10 +15978,27 @@ msgstr "Mihon에서 더보기 > 설정 > 데이터 및 저장공간 > 백업 만
 msgid "In minutes. 0 means no limit."
 msgstr "분 단위입니다. 0이면 제한 없음."
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "in progress"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "In progress"
 msgstr "진행 중"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "In progress, page {page}"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "In progress, page {page} of {pageCount}"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "In progress, page {page} of {pages}"
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -15218,9 +16016,14 @@ msgid "in the reader"
 msgstr "리더 안에서"
 
 #: src/pages/HealthPage.tsx
+#: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "in under a minute"
 msgstr "1분 안에"
+
+#: src/components/discover/DiscoverCohortColumns.tsx
+msgid "in your library"
+msgstr ""
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
@@ -15615,10 +16418,19 @@ msgstr "이탈리아어"
 msgid "Items {start}–{end}"
 msgstr "항목 {start}–{end}"
 
+#: src/pages/LibraryPage.tsx
+#: src/pages/SeriesDetailPage.tsx
+msgid "Its chapters go with it, and Maki stops monitoring it."
+msgstr ""
+
 #: src/api/upgrades.ts
 #, fuzzy
 msgid "Its download failed too many times"
 msgstr "다운로드가 너무 많이 실패했습니다"
+
+#: src/components/rails/DeleteRailDialog.tsx
+msgid "Its filters go with it. This can't be undone."
+msgstr ""
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -15780,6 +16592,10 @@ msgstr "각 독자의 마지막으로 읽은 챕터 유지"
 #, fuzzy
 msgid "Keep editing"
 msgstr "계속 편집"
+
+#: src/components/settings/RootFolderMinFreeInput.tsx
+msgid "Keep free"
+msgstr ""
 
 #: src/components/SourceMeasurePanel.tsx
 #, fuzzy
@@ -16067,9 +16883,8 @@ msgid "Larger than the auto-grab size limit"
 msgstr "자동 가져오기 크기 제한보다 큽니다"
 
 #: src/pages/ScrobblePage.tsx
-#, fuzzy
-msgid "Last {lastSync}"
-msgstr "마지막 {lastSync}"
+msgid "Last <0/>"
+msgstr ""
 
 #: src/components/CatalogueFilterBar.tsx
 #, fuzzy
@@ -16148,6 +16963,16 @@ msgstr "마지막 측정: {measured}."
 #, fuzzy
 msgid "Last page"
 msgstr "마지막 페이지"
+
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/LastPagesEnlarged.tsx
+#: src/components/series/SeriesLastPages.tsx
+msgid "Last pages"
+msgstr ""
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Last pages of {chapter}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -16241,6 +17066,10 @@ msgstr "마지막 권 검색: {lastVolumeSearchText}"
 #, fuzzy
 msgid "Later than expected. Maki guessed {range}."
 msgstr "예상보다 늦습니다. Maki는 {range}로 추정했습니다."
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Later week"
+msgstr ""
 
 #: src/components/RequestForm.tsx
 #: src/pages/RequestsPage.tsx
@@ -16645,13 +17474,7 @@ msgstr "URL로 연결"
 msgid "Link chapters"
 msgstr "챕터 연결"
 
-#: src/components/SeriesFilesSection.tsx
-#, fuzzy
-msgid "Link chapters to {fileName}"
-msgstr "{fileName}에 챕터 연결"
-
 #: src/components/LinkFileToChaptersModal.tsx
-#: src/components/SeriesFilesSection.tsx
 #, fuzzy
 msgid "Link chapters to this file"
 msgstr "이 파일에 챕터 연결"
@@ -16797,10 +17620,11 @@ msgstr "챕터 불러오는 중…"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "loading search by meaning, title matches for now"
+msgid "Loading search by meaning, title matches for now"
 msgstr "의미 검색을 불러오는 중, 지금은 제목 일치만 사용"
 
 #: src/components/pageconversion/CompareView.tsx
+#: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
 msgid "Loading the page"
 msgstr "페이지를 불러오는 중"
@@ -16809,6 +17633,10 @@ msgstr "페이지를 불러오는 중"
 #, fuzzy
 msgid "Loading the upscaled page"
 msgstr "업스케일한 페이지를 불러오는 중"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Loading weeks"
+msgstr ""
 
 #: src/components/ActivityButton.tsx
 #: src/components/DiscoverPresets.tsx
@@ -17094,6 +17922,10 @@ msgstr "Main만, 스페셜 없음"
 msgid "Main stories"
 msgstr "메인 스토리"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Main story"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Main story of"
@@ -17158,11 +17990,6 @@ msgstr "Maki 2x는 페이지당 약 {seconds}초가 걸립니다."
 #, fuzzy
 msgid "Maki can only preview pages from CBZ and ZIP files, and could not open this one."
 msgstr "Maki는 CBZ와 ZIP 파일의 페이지만 미리 볼 수 있으며, 이 파일은 열 수 없었습니다."
-
-#: src/components/home/OfflineHome.tsx
-#, fuzzy
-msgid "Maki can't reach the server. Home comes back as soon as it does."
-msgstr "Maki가 서버에 연결할 수 없습니다. 연결되면 홈이 바로 돌아옵니다."
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -17286,11 +18113,6 @@ msgstr "이 기기에서 Maki가 {used}/{quota}를 사용 중입니다. 저장�
 #, fuzzy
 msgid "Maki loaded the first page ({0})."
 msgstr "Maki가 첫 페이지({0})를 불러왔습니다."
-
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Maki merges split chapters into the whole chapter once their pages match, so these are the ones it could not confirm."
-msgstr "페이지가 맞으면 Maki가 나뉜 챕터를 하나로 합칩니다. 아래는 확인하지 못한 챕터입니다."
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
@@ -17509,6 +18331,10 @@ msgstr "수동 매칭 필요"
 msgid "Manual priority"
 msgstr "수동 우선순위"
 
+#: src/components/series/SeriesHero.tsx
+msgid "Map"
+msgstr ""
+
 #: src/components/SeriesFilesSection.tsx
 #, fuzzy
 msgid "Mapped to"
@@ -17531,15 +18357,9 @@ msgstr "모두 읽음으로 표시"
 msgid "Mark ch. 1 to {coveredTo} watched"
 msgstr "1화부터 {coveredTo}화까지 시청 완료로 표시"
 
-#: src/pages/settings/ReadingCards.tsx
-#, fuzzy
-msgid "Mark chapters read here as soon as they're read in Kavita"
-msgstr "Kavita에서 읽는 즉시 여기에서도 챕터를 읽음으로 표시"
-
-#: src/pages/settings/ReadingCards.tsx
-#, fuzzy
-msgid "Mark chapters read in Kavita too"
-msgstr "Kavita에서도 챕터를 읽음으로 표시"
+#: src/components/series/AnimeResumeCallout.tsx
+msgid "Mark ch. 1 to {markTo} watched?"
+msgstr ""
 
 #: src/components/import/MihonReview.tsx
 #, fuzzy
@@ -17547,15 +18367,18 @@ msgid "Mark chapters read in Mihon as read"
 msgstr "Mihon에서 읽은 챕터를 읽음으로 표시"
 
 #: src/components/series/AnimeResumeCallout.tsx
-#, fuzzy
-msgid "Mark chapters watched"
-msgstr "챕터를 시청 완료로 표시"
+msgid "Mark chapters watched?"
+msgstr ""
 
 #: src/components/series/CompleteHint.tsx
 #: src/pages/reader/ChapterEnd.tsx
 #, fuzzy
 msgid "Mark completed"
 msgstr "완료로 표시"
+
+#: src/pages/NotificationsPage.tsx
+msgid "Mark everything read"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #: src/pages/LibraryPage.tsx
@@ -17603,6 +18426,10 @@ msgstr "이미 읽었거나 본 것으로 표시했습니다. 취향 프로필�
 #, fuzzy
 msgid "Marked ch. 1 to {to} watched"
 msgstr "1화부터 {to}화까지 시청 완료로 표시됨"
+
+#: src/pages/discover/taste/TasteSignalsTop.tsx
+msgid "Marked completed"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -17710,6 +18537,7 @@ msgstr "남은 소스 일치 중…"
 msgid "Matching your library to MangaBaka"
 msgstr "라이브러리를 MangaBaka와 일치시키는 중"
 
+#: src/components/series/LastPagesStrip.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -17911,10 +18739,18 @@ msgstr "다른 그룹으로 병합"
 msgid "Merged {from} into {into}"
 msgstr "{from}을(를) {into}(으)로 병합함"
 
+#: src/components/SourceMeasurePanel.tsx
+msgid "Merging confirmed split chapters…"
+msgstr ""
+
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgid "Merging folder"
 msgstr "폴더 병합 중"
+
+#: src/components/SourceMeasurePanel.tsx
+msgid "Merging split chapters…"
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -18170,6 +19006,10 @@ msgstr "월"
 msgid "More"
 msgstr "더 보기"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "More {term}"
+msgstr ""
+
 #: src/components/ui/OverflowButton.tsx
 #, fuzzy
 msgid "More actions"
@@ -18225,7 +19065,6 @@ msgstr "{origin}과(와) 비슷한 작품 더 보기"
 msgid "More like it"
 msgstr "이와 비슷한 작품 더 보기"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/SimilarSeriesSection.tsx
 #: src/pages/discover/taste/TasteThemes.tsx
@@ -18403,6 +19242,14 @@ msgstr "{label} 위로 이동"
 msgid "Move {name} down"
 msgstr "{name}을(를) 아래로 이동"
 
+#: src/components/SourceCompareModal.tsx
+msgid "Move {name} left"
+msgstr ""
+
+#: src/components/SourceCompareModal.tsx
+msgid "Move {name} right"
+msgstr ""
+
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
 msgid "Move {name} up"
@@ -18470,6 +19317,10 @@ msgstr "복사 대신 파일 이동"
 msgid "Move the files on disk to the new root folder"
 msgstr "디스크의 파일을 새 루트 폴더로 이동"
 
+#: src/components/RelinkFilesModal.tsx
+msgid "Move them to the recycle bin ({emptiedSize})"
+msgstr ""
+
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
 msgid "Move to another root folder"
@@ -18525,6 +19376,10 @@ msgstr "시리즈 옮기는 중"
 #, fuzzy
 msgid "Multi-user mode is on because more than one account is enabled. Disable or delete the others to switch back."
 msgstr "계정이 둘 이상 켜져 있어 다중 사용자 모드가 켜져 있습니다. 다른 계정을 끄거나 삭제하면 되돌아갑니다."
+
+#: src/components/RequestForm.tsx
+msgid "Must be at least From"
+msgstr ""
 
 #: src/components/ui/CoverCardMenu.tsx
 #, fuzzy
@@ -18901,6 +19756,10 @@ msgstr "새 형식"
 msgid "New from creators you follow"
 msgstr "팔로우 중인 창작자의 신작"
 
+#: src/components/settings/ProgressSection.tsx
+msgid "New goal"
+msgstr ""
+
 #. On the New tab of Settings: new settings found inside this card's list or editor.
 #: src/pages/SettingsPage.tsx
 #, fuzzy
@@ -18931,6 +19790,10 @@ msgstr "새 경로"
 #, fuzzy
 msgid "New path of a missing file"
 msgstr "누락된 파일의 새 경로"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "New picks every Monday"
+msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
@@ -18981,6 +19844,10 @@ msgstr "새 시리즈는 백그라운드에서 소스를 찾습니다. Mihon에�
 msgid "New series from creators you follow"
 msgstr "팔로우 중인 창작자의 새 시리즈"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "New series need a root folder to go in."
+msgstr ""
+
 #: src/components/TagManagerModal.tsx
 #, fuzzy
 msgid "New tag…"
@@ -19025,9 +19892,8 @@ msgid "Next"
 msgstr "다음"
 
 #: src/pages/ScrobblePage.tsx
-#, fuzzy
-msgid "Next {nextSync}"
-msgstr "다음 {nextSync}"
+msgid "Next {when}"
+msgstr ""
 
 #: src/lib/shortcuts.ts
 #, fuzzy
@@ -19056,16 +19922,30 @@ msgstr "다음 확인 {next}."
 msgid "Next check at {nextAttemptTime}"
 msgstr "다음 검사: {nextAttemptTime}"
 
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Next is {hereTitle}"
+msgstr ""
+
+#: src/components/SourceCompareModal.tsx
 #: src/lib/shortcuts.ts
 #: src/theme-context.tsx
 #, fuzzy
 msgid "Next page"
 msgstr "다음 페이지"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Next range"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Next run"
 msgstr "다음 실행"
+
+#: src/pages/rewind/RewindIntro.tsx
+msgid "Next slide"
+msgstr ""
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -19125,9 +20005,8 @@ msgid "No anime"
 msgstr "애니메이션 없음"
 
 #: src/pages/settings/SystemCards.tsx
-#, fuzzy
-msgid "No backups yet."
-msgstr "아직 백업이 없습니다."
+msgid "No backups yet"
+msgstr ""
 
 #: src/components/series/UpgradeNowResultModal.tsx
 #, fuzzy
@@ -19302,20 +20181,14 @@ msgstr "아직 인구통계 데이터가 없습니다"
 msgid "No difference we could see."
 msgstr "차이를 찾지 못했습니다."
 
-#: src/components/ActivityButton.tsx
-#, fuzzy
-msgid "No downloads in progress"
-msgstr "진행 중인 다운로드가 없습니다"
-
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "No feedback yet"
 msgstr "아직 피드백이 없습니다"
 
 #: src/components/LinkChaptersModal.tsx
-#, fuzzy
-msgid "No file matches that."
-msgstr "일치하는 파일이 없습니다."
+msgid "No file matches \"{query}\""
+msgstr ""
 
 #: src/components/LinkChaptersModal.tsx
 #, fuzzy
@@ -19328,14 +20201,10 @@ msgid "No files in the series folder."
 msgstr "시리즈 폴더에 파일이 없습니다."
 
 #: src/components/pageconversion/RuleEditor.tsx
+#: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "No files match"
 msgstr "일치하는 파일 없음"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "No files match. Run a scan to inventory the library."
-msgstr "일치하는 파일이 없습니다. 검사를 실행해 라이브러리를 목록화하세요."
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
@@ -19409,9 +20278,8 @@ msgid "No indexer set up"
 msgstr "설정된 인덱서가 없습니다"
 
 #: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "No indexers configured in {backendName}."
-msgstr "{backendName}에 설정된 인덱서가 없습니다."
+msgid "No indexers configured in {backendName}"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -19497,8 +20365,10 @@ msgstr "일치하는 항목을 찾지 못했습니다."
 
 #: src/components/CatalogueBrowser.tsx
 #: src/components/CatalogueRules.tsx
+#: src/components/CommandPalette.tsx
 #: src/components/CreditPicker.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
+#: src/components/discover/RailExpandView.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/TagBrowserModal.tsx
 #: src/pages/CreatorPage.tsx
@@ -19507,11 +20377,6 @@ msgstr "일치하는 항목을 찾지 못했습니다."
 #, fuzzy
 msgid "No matches"
 msgstr "일치 항목 없음"
-
-#: src/components/CommandPalette.tsx
-#, fuzzy
-msgid "No matches."
-msgstr "일치 항목 없음."
 
 #: src/components/import/ManualImport.tsx
 #, fuzzy
@@ -19558,6 +20423,7 @@ msgstr "이 페이지에는 노트가 없습니다."
 msgid "No notices yet"
 msgstr "아직 고지가 없습니다"
 
+#: src/components/NotificationBell.tsx
 #: src/pages/NotificationsPage.tsx
 #, fuzzy
 msgid "No notifications yet"
@@ -19609,9 +20475,8 @@ msgid "No outside tools connected. That's fine, sources download on their own."
 msgstr "외부 도구가 연결되지 않았습니다. 괜찮습니다. 소스에서 직접 다운로드합니다."
 
 #: src/components/pageconversion/SplitPreview.tsx
-#, fuzzy
-msgid "No page to preview yet. The preview uses the tallest page in your library."
-msgstr "아직 미리 볼 페이지가 없습니다. 미리보기는 라이브러리에서 가장 키가 큰 페이지를 사용합니다."
+msgid "No page to preview yet."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -19622,6 +20487,10 @@ msgstr "페이지 없음"
 #, fuzzy
 msgid "No pending requests"
 msgstr "대기 중인 요청 없음"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "No picks this week"
+msgstr ""
 
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
@@ -19644,9 +20513,8 @@ msgid "No quality profile assigned yet"
 msgstr "아직 품질 프로필이 지정되지 않았습니다"
 
 #: src/components/settings/UpgradeProfilesSection.tsx
-#, fuzzy
-msgid "No quality profiles yet. Series without one use whatever the instance default is set to."
-msgstr "아직 품질 프로필이 없습니다. 프로필이 없는 시리즈는 인스턴스 기본값을 사용합니다."
+msgid "No quality profiles yet"
+msgstr ""
 
 #: src/pages/stats/sections/ReadingSection.tsx
 #, fuzzy
@@ -19675,9 +20543,8 @@ msgid "No releases found"
 msgstr "릴리스를 찾지 못했습니다"
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "No repairs or deletions requested."
-msgstr "요청한 복구나 삭제가 없습니다."
+msgid "No repairs or deletions requested"
+msgstr ""
 
 #: src/pages/stats/sections/TasteSection.tsx
 #, fuzzy
@@ -19689,12 +20556,21 @@ msgstr "아직 반복해서 찾은 작가가 없습니다"
 msgid "No repositories yet"
 msgstr "아직 저장소가 없습니다"
 
+#: src/pages/RequestsPage.tsx
+msgid "No requests yet"
+msgstr ""
+
+#: src/pages/RequestsPage.tsx
+msgid "No resolved requests"
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "No results."
 msgstr "결과 없음."
 
 #: src/pages/ImportPage.tsx
+#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "No root folders yet"
 msgstr "아직 루트 폴더가 없습니다"
@@ -19704,6 +20580,7 @@ msgstr "아직 루트 폴더가 없습니다"
 msgid "No rule matches {title}, so it would go to <0>{fallback}</0>."
 msgstr "{title}에 맞는 규칙이 없어 <0>{fallback}</0>(으)로 갑니다."
 
+#: src/components/CatalogueRules.tsx
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
@@ -19714,11 +20591,6 @@ msgstr "아직 규칙이 없습니다"
 #, fuzzy
 msgid "No rules yet."
 msgstr "아직 규칙이 없습니다."
-
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "No rules yet. A series has to pass every rule."
-msgstr "아직 규칙이 없습니다. 시리즈는 모든 규칙을 통과해야 합니다."
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -19756,9 +20628,8 @@ msgid "No series found"
 msgstr "시리즈를 찾을 수 없습니다"
 
 #: src/components/pageconversion/ComparePicker.tsx
-#, fuzzy
-msgid "No series match that search."
-msgstr "이 검색과 일치하는 시리즈가 없습니다."
+msgid "No series match that search"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -19770,10 +20641,21 @@ msgstr "이 파일들이 든 폴더를 소유한 시리즈가 없습니다. 가�
 msgid "No series use this root folder yet."
 msgstr "아직 이 루트 폴더를 쓰는 시리즈가 없습니다."
 
+#: src/components/pageconversion/ComparePicker.tsx
+msgid "No series yet"
+msgstr ""
+
 #: src/pages/discover/ManageSignalsModal.tsx
-#, fuzzy
-msgid "No shows match."
-msgstr "일치하는 작품이 없습니다."
+msgid "No shows in this role"
+msgstr ""
+
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "No shows match \"{search}\""
+msgstr ""
+
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "No shows yet"
+msgstr ""
 
 #: src/pages/settings/IntegrationCards.tsx
 #, fuzzy
@@ -19827,14 +20709,17 @@ msgid "No sources linked. Chapters cannot be synced or downloaded."
 msgstr "연결된 소스가 없습니다. 챕터를 동기화하거나 다운로드할 수 없습니다."
 
 #: src/pages/settings/ManageSourcesModal.tsx
-#, fuzzy
-msgid "No sources match."
-msgstr "일치하는 소스가 없습니다."
+msgid "No sources match"
+msgstr ""
 
 #: src/components/series/UpgradeNowResultModal.tsx
 #, fuzzy
 msgid "No sources to compare against."
 msgstr "비교할 소스가 없습니다."
+
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "No status, type or rating data yet."
+msgstr ""
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -19877,9 +20762,16 @@ msgid "No timed reading yet"
 msgstr "아직 시간 측정 독서가 없습니다"
 
 #: src/pages/discover/ManageSignalsModal.tsx
-#, fuzzy
-msgid "No titles match."
-msgstr "일치하는 작품이 없습니다."
+msgid "No titles match \"{search}\""
+msgstr ""
+
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "No titles under {filterLabel}"
+msgstr ""
+
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "No titles yet"
+msgstr ""
 
 #: src/components/SeriesScrobbleSection.tsx
 #, fuzzy
@@ -19922,9 +20814,8 @@ msgid "Nobody by that name is credited in the local MangaBaka database."
 msgstr "로컬 MangaBaka 데이터베이스에 그 이름으로 등록된 사람이 없습니다."
 
 #: src/components/series/SeriesReviews.tsx
-#, fuzzy
-msgid "Nobody has reviewed this yet."
-msgstr "아직 아무도 검토하지 않았습니다."
+msgid "Nobody has reviewed this yet"
+msgstr ""
 
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -19936,6 +20827,7 @@ msgstr "없음"
 #: src/components/ChapterMapParts.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
+#: src/components/settings/TorrentLifecycleFields.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/enhanceMethods.ts
 #: src/pages/reader/ReaderSettings.tsx
@@ -19975,6 +20867,10 @@ msgstr "삭제했던 챕터 중 원함 상태인 것이 없으므로 다운로�
 #, fuzzy
 msgid "None of these chapters has a file on disk."
 msgstr "이 챕터들 중 디스크에 파일이 있는 것은 없습니다."
+
+#: src/components/settings/RatingsSection.tsx
+msgid "None selected"
+msgstr ""
 
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
@@ -20046,6 +20942,14 @@ msgstr "업그레이드가 아님: {reason}"
 msgid "Not analyzed"
 msgstr "분석되지 않음"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "not at any source"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Not at any source"
+msgstr ""
+
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -20053,12 +20957,40 @@ msgid "Not available"
 msgstr "사용할 수 없음"
 
 #: src/api/client.ts
+#: src/components/discover/FollowingRail.tsx
+#: src/components/import/ImportMatchFinder.tsx
 #: src/components/library/LibraryTable.tsx
+#: src/components/LinkChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
+#: src/components/NotificationBell.tsx
+#: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/SplitPreview.tsx
+#: src/components/rails/CustomRailSection.tsx
+#: src/components/releases/ReleaseOutlookSummary.tsx
+#: src/components/RenameSeriesModal.tsx
+#: src/components/series/CoverPicker.tsx
 #: src/components/SeriesFilesSection.tsx
+#: src/components/settings/CreditGroupsModal.tsx
+#: src/components/settings/FolderBrowserModal.tsx
+#: src/components/settings/ProgressSection.tsx
+#: src/components/settings/RatingPromptsSection.tsx
+#: src/components/settings/ReadingStatusSection.tsx
+#: src/components/settings/SecuritySection.tsx
+#: src/components/settings/SettingsRow.tsx
+#: src/components/settings/UsersSection.tsx
 #: src/components/ui/CoverCard.tsx
+#: src/components/ui/ListState.tsx
 #: src/components/ui/SeriesRow.tsx
+#: src/pages/discover/AnimeSignalsSection.tsx
+#: src/pages/discover/FeedbackLab.tsx
+#: src/pages/discover/TasteTab.tsx
+#: src/pages/NotificationsPage.tsx
 #: src/pages/reader/ReaderPage.tsx
+#: src/pages/RequestsPage.tsx
 #: src/pages/SeriesDetailPage.tsx
+#: src/pages/settings/PageConversionSection.tsx
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/stats/StatsFailed.tsx
 #, fuzzy
 msgid "Not available offline"
 msgstr "오프라인에서는 사용할 수 없음"
@@ -20270,6 +21202,10 @@ msgstr "모니터링하지 않음"
 msgid "Not muted"
 msgstr "음소거 아님"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "not on disk"
+msgstr ""
+
 #: src/components/series/RatingPanel.tsx
 #, fuzzy
 msgid "Not rated"
@@ -20367,6 +21303,7 @@ msgid "Not supported on this device"
 msgstr "이 기기에서는 지원되지 않습니다"
 
 #: src/pages/discover/AnimeSignalsSection.tsx
+#: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "Not synced yet"
 msgstr "아직 동기화되지 않음"
@@ -20392,10 +21329,22 @@ msgstr "업데이트되지 않음"
 msgid "Not upscaled"
 msgstr "업스케일링 안 됨"
 
+#: src/components/series/UndoConversionModal.tsx
+msgid "Not used when converting again."
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Not verified yet. Replacing or deleting this file needs a verify first."
 msgstr "아직 확인되지 않았습니다. 이 파일을 교체하거나 삭제하려면 먼저 확인해야 합니다."
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "not wanted"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Not wanted"
+msgstr ""
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -20519,9 +21468,8 @@ msgid "Nothing downloaded yet."
 msgstr "아직 다운로드한 항목이 없습니다."
 
 #: src/pages/settings/ManageSourcesModal.tsx
-#, fuzzy
-msgid "Nothing enabled."
-msgstr "켜진 항목이 없습니다."
+msgid "Nothing enabled"
+msgstr ""
 
 #: src/components/import/ImportMatchFinder.tsx
 #, fuzzy
@@ -20533,8 +21481,11 @@ msgstr "그 작품에 대한 결과가 없습니다."
 msgid "Nothing from this series. Admins still get download failures."
 msgstr "이 시리즈의 항목이 없습니다. 관리자는 여전히 다운로드 실패를 확인할 수 있습니다."
 
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Nothing has changed yet"
+msgstr ""
+
 #: src/components/CatalogueBrowser.tsx
-#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Nothing here"
 msgstr "여기에 아무것도 없습니다"
@@ -20543,11 +21494,6 @@ msgstr "여기에 아무것도 없습니다"
 #, fuzzy
 msgid "Nothing here is downloaded or counted in your taste until you add it."
 msgstr "추가하기 전까지 여기 있는 것은 다운로드되지 않고 취향에도 반영되지 않습니다."
-
-#: src/components/import/ManualImport.tsx
-#, fuzzy
-msgid "Nothing here."
-msgstr "여기에는 아무것도 없습니다."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -20565,9 +21511,8 @@ msgid "Nothing in the file explains these chapters, so the link you have today i
 msgstr "파일에서 이 챕터를 확인할 수 없어 현재 연결을 신뢰합니다."
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Nothing in the history yet."
-msgstr "아직 기록이 없습니다."
+msgid "Nothing in the history yet"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -20583,6 +21528,10 @@ msgstr "라이브러리에 아직 아무것도 없습니다."
 #, fuzzy
 msgid "Nothing in the queue"
 msgstr "대기열에 아무것도 없습니다"
+
+#: src/components/discover/DiscoverCatalogue.tsx
+msgid "Nothing in this feed right now"
+msgstr ""
 
 #: src/pages/HomePage.tsx
 #, fuzzy
@@ -20624,6 +21573,10 @@ msgstr "원하는 항목이 없으므로 다운로드는 나열된 모든 챕터
 msgid "Nothing left to queue. Every wanted chapter is on disk or already queued."
 msgstr "대기열에 추가할 항목이 없습니다. 원하는 모든 챕터가 디스크에 있거나 이미 대기열에 있습니다."
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Nothing left to show this week"
+msgstr ""
+
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/NotificationsPage.tsx
 #, fuzzy
@@ -20635,10 +21588,13 @@ msgstr "일치하는 항목 없음"
 msgid "Nothing matches these filters"
 msgstr "이 필터에 맞는 항목이 없습니다"
 
+#: src/components/import/MihonReview.tsx
+msgid "Nothing matches this filter"
+msgstr ""
+
 #: src/components/rails/CustomRailSection.tsx
-#, fuzzy
-msgid "Nothing matches this rail right now."
-msgstr "현재 이 섹션과 일치하는 항목이 없습니다."
+msgid "Nothing matches this rail right now"
+msgstr ""
 
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -20655,6 +21611,10 @@ msgstr "새 항목 없음"
 msgid "Nothing new from them in the last {FOLLOWING_RAIL_MONTHS} months that you have not seen already."
 msgstr "지난 {FOLLOWING_RAIL_MONTHS}개월 동안 새로 나온 것 중 아직 보지 않은 항목이 없습니다."
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Nothing new matched this week"
+msgstr ""
+
 #: src/pages/CreatorPage.tsx
 #, fuzzy
 msgid "Nothing of theirs is in the searchable part of the catalogue."
@@ -20666,9 +21626,8 @@ msgid "Nothing on your shortlist"
 msgstr "찜 목록이 비어 있음"
 
 #: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "Nothing on your shortlist matches this filter."
-msgstr "이 필터와 맞는 찜 항목이 없습니다."
+msgid "Nothing on your shortlist matches this filter"
+msgstr ""
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -20696,9 +21655,8 @@ msgid "Nothing sits half read right now."
 msgstr "현재 절반 읽은 채로 멈춘 작품이 없습니다."
 
 #: src/pages/discover/taste/TasteReach.tsx
-#, fuzzy
-msgid "Nothing stands out against your shelf or the catalogue yet."
-msgstr "아직 보유 목록이나 카탈로그와 비교해 두드러지는 것이 없습니다."
+msgid "Nothing stands out against your shelf or the catalogue yet"
+msgstr ""
 
 #: src/pages/settings/IntegrationCards.tsx
 #, fuzzy
@@ -20807,6 +21765,10 @@ msgstr "아직 차트로 표시할 미완독 작품이 없습니다."
 msgid "Nothing was installed from it."
 msgstr "이 저장소에서 설치한 것이 없습니다."
 
+#: src/components/RenameSeriesModal.tsx
+msgid "Nothing was renamed"
+msgstr ""
+
 #: src/components/series/UndoConversionModal.tsx
 #, fuzzy
 msgid "Nothing was restored"
@@ -20816,11 +21778,6 @@ msgstr "아무것도 복원되지 않았습니다"
 #, fuzzy
 msgid "Nothing worth grabbing in the results"
 msgstr "결과에 받을 만한 항목이 없습니다"
-
-#: src/components/NotificationBell.tsx
-#, fuzzy
-msgid "Nothing yet"
-msgstr "아직 아무것도 없습니다"
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -20965,7 +21922,7 @@ msgstr "{names}과(와) 번호가 겹침"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "obscure"
+msgid "Obscure"
 msgstr "잘 알려지지 않음"
 
 #: src/components/discover/RecommenderDials.tsx
@@ -21094,6 +22051,10 @@ msgstr "OIDC, OpenID Connect, SSO, Authelia, Authentik, Keycloak, issuer, client
 msgid "OK"
 msgstr "정상"
 
+#: src/pages/ActivityPage.tsx
+msgid "Old copy gone"
+msgstr ""
+
 #: src/pages/settings/LogsSection.tsx
 #, fuzzy
 msgid "Older files are deleted."
@@ -21151,6 +22112,11 @@ msgstr "다른 파일에 연결됨"
 msgid "On demand"
 msgstr "요청할 때"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "on disk"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
 #: src/components/series/SeriesHero.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -21221,6 +22187,10 @@ msgstr "라이브러리에 있음, 순위 산정에 사용되지 않음"
 #, fuzzy
 msgid "On your shortlist"
 msgstr "찜 목록에 있음"
+
+#: src/api/inbox.ts
+msgid "Once a week, when new picks arrive. Never names the titles."
+msgstr ""
 
 #: src/api/inbox.ts
 #, fuzzy
@@ -21390,6 +22360,10 @@ msgstr "파일 이름만 일치함"
 msgid "Only the name matches, so open the file and check it is the same chapter first. Relinking points {span} at {targetPath}."
 msgstr "이름만 일치하므로, 먼저 파일을 열어 같은 챕터인지 확인하세요. 다시 연결하면 {span}을(를) {targetPath}로 향하게 합니다."
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Only the source mapping goes. Chapter rows and files stay exactly as they are and may need cleaning up by hand later. This can't be undone."
+msgstr ""
+
 #: src/pages/settings/IntegrationCards.tsx
 #, fuzzy
 msgid "Only this account can import from Kavita or push reads back."
@@ -21404,6 +22378,10 @@ msgstr "이 소스만 시도합니다. 다른 소스로 대체하지 않으므�
 #, fuzzy
 msgid "Only turn this on once Maki is behind TLS."
 msgstr "Maki 앞에 TLS를 둔 뒤에만 켜세요."
+
+#: src/components/SourceMappingsSection.tsx
+msgid "Only want the mapping gone?"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -21442,16 +22420,29 @@ msgid "OPDS catalogue"
 msgstr "OPDS 카탈로그"
 
 #: src/components/series/ArchivedSeriesCard.tsx
+#: src/components/series/ChapterMap.tsx
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Open"
 msgstr "열기"
 
+#: src/components/series/LastPagesStrip.tsx
+msgid "Open {chapter} at page {pageNumber}"
+msgstr ""
+
+#: src/components/series/LastPagesWindow.tsx
+msgid "Open {chapter} where you stopped"
+msgstr ""
+
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Open {label}"
 msgstr "{label} 열기"
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Open {pageChapter} at page {pageNumber}"
+msgstr ""
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
@@ -21504,11 +22495,19 @@ msgstr "파일 문제 열기"
 msgid "Open health"
 msgstr "상태 열기"
 
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Open in reader"
+msgstr ""
+
 #: src/components/import/MihonSummary.tsx
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Open library"
 msgstr "라이브러리 열기"
+
+#: src/components/discover/DiscoverLibraryRail.tsx
+msgid "Open library settings"
+msgstr ""
 
 #: src/pages/settings/LogsSection.tsx
 #, fuzzy
@@ -21535,6 +22534,10 @@ msgstr "{label}에서 열기"
 msgid "Open on {label}, rated {score}"
 msgstr "{label}에서 열기, 평점 {score}"
 
+#: src/components/ReleaseNotesModal.tsx
+msgid "Open on GitHub"
+msgstr ""
+
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Open on MangaBaka"
@@ -21545,14 +22548,20 @@ msgstr "MangaBaka에서 열기"
 msgid "Open recycle bin"
 msgstr "휴지통 열기"
 
+#: src/components/SourceCompareModal.tsx
+msgid "Open row {rowNumber} from {name} at full size"
+msgstr ""
+
 #: src/lib/shortcuts.ts
 #, fuzzy
 msgid "Open search"
 msgstr "검색 열기"
 
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/components/home/ContinueHero.tsx
 #: src/components/home/ReadingCardMenu.tsx
 #: src/components/series/AnimeResumeCallout.tsx
+#: src/components/series/ChapterMap.tsx
 #: src/components/ui/CoverCardMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/HealthPage.tsx
@@ -21560,6 +22569,11 @@ msgstr "검색 열기"
 #, fuzzy
 msgid "Open series"
 msgstr "시리즈 열기"
+
+#. placeholder {0}: item.title
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Open series: {0}"
+msgstr ""
 
 #: src/components/CatalogueBrowser.tsx
 #: src/pages/ImportPage.tsx
@@ -21695,6 +22709,10 @@ msgstr "순서"
 #, fuzzy
 msgid "Order changed"
 msgstr "순서 변경됨"
+
+#: src/components/SourceCompareModal.tsx
+msgid "Order saved."
+msgstr ""
 
 #: src/components/pageconversion/CompareView.tsx
 #: src/components/pageconversion/TargetSheet.tsx
@@ -21835,6 +22853,15 @@ msgstr "읽은 것보다 더 많이 소유함"
 msgid "Own settings"
 msgstr "자체 설정"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "p. {herePage}"
+msgstr ""
+
+#: src/components/series/LastPagesEnlarged.tsx
+#: src/components/series/LastPagesStrip.tsx
+msgid "p. {pageNumber}"
+msgstr ""
+
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
 msgid "Pace"
@@ -21858,6 +22885,7 @@ msgstr "패키징"
 msgid "Page"
 msgstr "페이지"
 
+#. placeholder {0}: Math.min(Math.max(1, count), Math.max(1, nextPage + 1))
 #. placeholder {0}: page + 1
 #. placeholder {0}: shownPage + 1
 #: src/pages/reader/PageScrubber.tsx
@@ -21883,6 +22911,10 @@ msgstr "{pageNumber}페이지"
 #, fuzzy
 msgid "Page {pageNumber} of {pageCount}"
 msgstr "{pageCount}개 중 {pageNumber}페이지"
+
+#: src/components/SourceCompareModal.tsx
+msgid "Page at full size"
+msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -22347,6 +23379,10 @@ msgstr "휴대폰과 다른 컴퓨터가 이 컴퓨터의 주소, 포트 {port}�
 msgid "Phones and other computers can open Maki at this computer's address, port {port}. Off means only this computer can."
 msgstr "휴대폰과 다른 컴퓨터가 이 컴퓨터의 주소, 포트 {port}로 Maki를 열 수 있습니다. 꺼져 있으면 이 컴퓨터만 열 수 있습니다."
 
+#: src/components/series/CoverPicker.tsx
+msgid "Pick a chapter"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Pick a chapter language first"
@@ -22456,10 +23492,20 @@ msgstr "루트 폴더 규칙으로 고름"
 msgid "Picked by your content rating rule in Settings."
 msgstr "설정의 내용 등급 규칙으로 고름"
 
+#. placeholder {0}: formatDay(issue.week)
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Picked for you on {0}"
+msgstr ""
+
 #: src/components/discover/discoverSectionDefs.ts
 #, fuzzy
 msgid "Picks based on the series you read most recently."
 msgstr "최근에 읽은 시리즈를 바탕으로 추천합니다."
+
+#. placeholder {0}: formatWeekRange(issue.week, true)
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Picks for {0}"
+msgstr ""
 
 #: src/components/rails/CustomRailEditor.tsx
 #, fuzzy
@@ -22470,6 +23516,10 @@ msgstr "이 설정을 기준으로 추천 탭과 같은 방식으로 순위를 �
 #, fuzzy
 msgid "Picks from the recommender, based on your whole library."
 msgstr "라이브러리 전체를 바탕으로 추천 시스템이 고른 작품입니다."
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Picks need the local catalogue"
+msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -22548,13 +23598,8 @@ msgstr "폴란드어"
 
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
-msgid "popular"
+msgid "Popular"
 msgstr "인기"
-
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "Popular in {genre}"
-msgstr "{genre} 인기작"
 
 #: src/api/hooks.ts
 #: src/components/ui/status.tsx
@@ -22664,6 +23709,10 @@ msgstr "챕터 미리 준비 중"
 msgid "Preparing model…"
 msgstr "모델 준비 중…"
 
+#: src/components/RelatedSeriesSection.tsx
+msgid "Prequel"
+msgstr ""
+
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Prequel to"
@@ -22730,16 +23779,29 @@ msgstr "이전 챕터"
 msgid "Previous default"
 msgstr "이전 기본값"
 
+#: src/components/SourceCompareModal.tsx
 #: src/lib/shortcuts.ts
 #: src/theme-context.tsx
 #, fuzzy
 msgid "Previous page"
 msgstr "이전 페이지"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Previous range"
+msgstr ""
+
+#: src/pages/rewind/RewindIntro.tsx
+msgid "Previous slide"
+msgstr ""
+
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
 msgid "Previous source"
 msgstr "이전 소스"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Previous weeks"
+msgstr ""
 
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
@@ -23177,6 +24239,10 @@ msgstr "요청 제한에 걸렸습니다. {time}에 다시 시도합니다."
 msgid "Rate limited. Retrying soon."
 msgstr "요청 제한에 걸렸습니다. 곧 다시 시도합니다."
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Rate series"
+msgstr ""
+
 #: src/components/series/RateHint.tsx
 #: src/components/series/RatingPill.tsx
 #, fuzzy
@@ -23187,6 +24253,10 @@ msgstr "이 시리즈 평가하기"
 #, fuzzy
 msgid "Rate this series so far"
 msgstr "지금까지 이 시리즈를 평가하세요"
+
+#: src/pages/discover/ManageSignalsModal.tsx
+msgid "Rate, thumb or hide a title and it shows here."
+msgstr ""
 
 #: src/pages/discover/taste/TastePortrait.tsx
 #, fuzzy
@@ -23251,7 +24321,6 @@ msgid "Rating"
 msgstr "평점"
 
 #: src/components/library/libraryFilterChips.ts
-#: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgctxt "MangaBaka score filter"
 msgid "Rating"
@@ -23324,6 +24393,7 @@ msgstr "어느 쪽이든 두 위치에서 Kavita 스캔을 다시 트리거합�
 msgid "Reachable"
 msgstr "연결 가능"
 
+#: src/components/series/SeriesChapterMap.tsx
 #: src/pages/discover/taste/TastePortrait.tsx
 #, fuzzy
 msgid "read"
@@ -23334,6 +24404,7 @@ msgstr "읽음"
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/library/LibraryTable.tsx
 #: src/components/series/ChapterTableRows.tsx
+#: src/components/series/SeriesChapterMap.tsx
 #: src/components/series/SeriesHero.tsx
 #: src/components/ui/SeriesRow.tsx
 #: src/pages/discover/FeedbackLab.tsx
@@ -23372,7 +24443,6 @@ msgid "Read {nextChapterLabel}"
 msgstr "{nextChapterLabel} 읽기"
 
 #: src/components/library/ArchivedList.tsx
-#: src/components/series/ArchivedSeriesCard.tsx
 #, fuzzy
 msgid "Read {read} of {total}"
 msgstr "{read} / {total} 읽음"
@@ -23396,6 +24466,10 @@ msgstr "몇 챕터를 읽으면 여기에 내용이 채워집니다."
 #, fuzzy
 msgid "Read backup"
 msgstr "백업 읽기"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Read by people with a shelf like yours"
+msgstr ""
 
 #: src/components/series/AnimeResumeCallout.tsx
 #, fuzzy
@@ -23547,6 +24621,11 @@ msgstr "오늘 읽어서 기록을 이어 가세요"
 msgid "Read within (days)"
 msgstr "읽은 기간 (일)"
 
+#: src/components/home/ContinueHeroViews.tsx
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Read, not on disk"
+msgstr ""
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -23625,11 +24704,6 @@ msgstr "나와 비슷한 독자도 이 항목을 완료함"
 msgid "Readers like you also recommended this"
 msgstr "나와 비슷한 독자도 이 항목을 추천함"
 
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "Readers like you finished this"
-msgstr "나와 비슷한 독자가 완독했습니다"
-
 #: src/components/discover/hopLens.ts
 #, fuzzy
 msgid "Readers of {from} also finished this"
@@ -23639,6 +24713,10 @@ msgstr "{from}을(를) 읽은 독자들도 이 작품을 완독했습니다"
 #, fuzzy
 msgid "Readers of {from} recommend this"
 msgstr "{from}을(를) 읽은 독자들이 이 작품을 추천합니다"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Readers of {title} also read this"
+msgstr ""
 
 #: src/components/discover/hopLens.ts
 #, fuzzy
@@ -23654,6 +24732,10 @@ msgstr "{finished}을(를) 끝낸 독자들은 이 작품도 끝냈습니다."
 #, fuzzy
 msgid "Readers who finished {finished} also finished this"
 msgstr "{finished}을(를) 완독한 독자들이 이 작품도 완독했습니다."
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Readers who finished {title} finished this too"
+msgstr ""
 
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
@@ -23719,6 +24801,10 @@ msgstr "읽기 목표"
 msgid "Reading history stays visible when a source is excluded from recommendations."
 msgstr "소스가 추천에서 제외되어도 독서 기록은 계속 표시됩니다."
 
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Reading map"
+msgstr ""
+
 #: src/components/discover/SeriesPreviewReader.tsx
 #, fuzzy
 msgid "Reading mode"
@@ -23743,9 +24829,8 @@ msgid "Reading progress"
 msgstr "읽기 진행 상황"
 
 #: src/components/SourceMappingsSection.tsx
-#, fuzzy
-msgid "Reading progress and bookmarks for removed chapter rows will also be deleted."
-msgstr "제거된 챕터 행의 읽기 진행 상황과 북마크도 삭제됩니다."
+msgid "Reading progress and bookmarks for the removed chapter rows go with them. This can't be undone."
+msgstr ""
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -23781,6 +24866,10 @@ msgstr "읽기 상태, 읽을 예정, 보류, 일시 정지, 제외, 포기, 읽
 msgid "Reading status: {currentLabel}"
 msgstr "읽기 상태: {currentLabel}"
 
+#: src/components/series/ReadingStatus.tsx
+msgid "Reading status: {currentLabel}, set automatically"
+msgstr ""
+
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
 msgid "Reading the folder and every volume archive…"
@@ -23790,6 +24879,10 @@ msgstr "폴더와 각 권 압축 파일을 읽는 중…"
 #, fuzzy
 msgid "Reading the folders…"
 msgstr "폴더를 읽는 중…"
+
+#: src/pages/stats/charts/HourMatrix.tsx
+msgid "Reading time by weekday and hour"
+msgstr ""
 
 #: src/components/RatingImportModal.tsx
 #, fuzzy
@@ -24331,10 +25424,19 @@ msgstr "닫은 릴리스와 멈추거나 사라진 토렌트가 여기에 나옵
 msgid "Releasing"
 msgstr "출시 중"
 
+#: src/components/RelinkFilesModal.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Relink"
 msgstr "다시 연결"
+
+#: src/pages/HealthPage.tsx
+msgid "Relink {span}"
+msgstr ""
+
+#: src/pages/HealthPage.tsx
+msgid "Relink {span} to this file?"
+msgstr ""
 
 #: src/components/RelinkFilesModal.tsx
 #: src/components/SeriesFilesSection.tsx
@@ -24374,8 +25476,6 @@ msgstr "보통 다시 불러오면 해결됩니다. 계속 발생하면 브라�
 msgid "Removal pending"
 msgstr "삭제 대기 중"
 
-#: src/components/QueueActions.tsx
-#: src/components/series/RemoveSeriesDialog.tsx
 #: src/components/settings/AccountSection.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/LibraryPage.tsx
@@ -24442,6 +25542,15 @@ msgstr "{seedTitle} 제거"
 msgid "Remove {seriesTitle} from this device"
 msgstr "이 기기에서 {seriesTitle} 제거"
 
+#: src/components/OfflineRemoval.tsx
+msgid "Remove {seriesTitle} from this device?"
+msgstr ""
+
+#: src/pages/LibraryPage.tsx
+#: src/pages/SeriesDetailPage.tsx
+msgid "Remove {seriesTitle}?"
+msgstr ""
+
 #: src/components/settings/RatingCategoriesModal.tsx
 #, fuzzy
 msgid "Remove {text}"
@@ -24479,11 +25588,6 @@ msgstr "북마크 제거"
 msgid "Remove chapters"
 msgstr "챕터 제거"
 
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Remove chapters?"
-msgstr "챕터를 제거할까요?"
-
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
 msgid "Remove condition"
@@ -24513,11 +25617,6 @@ msgstr "이 기기에서 모두 제거할까요?"
 #, fuzzy
 msgid "Remove failed"
 msgstr "실패 항목 제거"
-
-#: src/components/QueueActions.tsx
-#, fuzzy
-msgid "Remove failed downloads"
-msgstr "실패한 다운로드 제거"
 
 #: src/components/series/ArchivedBanner.tsx
 #: src/components/series/ArchivedSeriesCard.tsx
@@ -24605,11 +25704,9 @@ msgstr "규칙 삭제"
 msgid "Remove rule {number}"
 msgstr "규칙 {number} 삭제"
 
-#: src/pages/LibraryPage.tsx
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "Remove series?"
-msgstr "시리즈를 제거할까요?"
+#: src/components/series/RemoveSeriesDialog.tsx
+msgid "Remove series"
+msgstr ""
 
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
@@ -24655,6 +25752,18 @@ msgstr "{seriesTitle}의 파일을 삭제할까요?"
 #, fuzzy
 msgid "Remove the record"
 msgstr "기록 제거"
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Remove the saved client secret"
+msgstr ""
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Remove the saved password"
+msgstr ""
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Remove the saved token"
+msgstr ""
 
 #: src/components/settings/RuleConditions.tsx
 #, fuzzy
@@ -24718,6 +25827,14 @@ msgstr "좋아요 취소"
 msgid "Removed"
 msgstr "제거됨"
 
+#: src/pages/ActivityPage.tsx
+msgid "Removed {itemName} from the queue."
+msgstr ""
+
+#: src/components/OfflineRemoval.tsx
+msgid "Removed {label} of {seriesTitle} from this device."
+msgstr ""
+
 #: src/components/home/ReadingCardMenu.tsx
 #, fuzzy
 msgid "Removed {seriesTitle}. It comes back when you read it again."
@@ -24769,9 +25886,12 @@ msgid "Removed series"
 msgstr "제거된 시리즈"
 
 #: src/components/series/RemoveSeriesDialog.tsx
-#, fuzzy
-msgid "Removing the series from Maki cannot be undone."
-msgstr "Maki에서 시리즈를 제거하면 되돌릴 수 없습니다."
+msgid "Removing a series from Maki can't be undone."
+msgstr ""
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "Removing the rows and everyone's read history for them can't be undone."
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -24892,6 +26012,10 @@ msgid "Repairs"
 msgstr "수리"
 
 #: src/pages/HealthPage.tsx
+msgid "Repairs and deletions you start on the Files tab show here."
+msgstr ""
+
+#: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Repeats"
 msgstr "반복"
@@ -24900,6 +26024,10 @@ msgstr "반복"
 #, fuzzy
 msgid "Replace"
 msgstr "교체"
+
+#: src/components/settings/AccountSection.tsx
+msgid "Replace codes"
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -24937,6 +26065,10 @@ msgstr "교체된 파일"
 msgid "Replacement"
 msgstr "교체"
 
+#: src/components/notes/NoteThread.tsx
+msgid "Replies from other people stay under a \"Note deleted\" line. This can't be undone."
+msgstr ""
+
 #: src/api/inbox.ts
 #, fuzzy
 msgid "Replies to your notes"
@@ -24964,6 +26096,7 @@ msgstr "저장소"
 msgid "Repository address"
 msgstr "저장소 주소"
 
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Request"
@@ -25014,6 +26147,11 @@ msgstr "시리즈 요청"
 msgid "Request submitted"
 msgstr "요청 제출됨"
 
+#. placeholder {0}: item.title
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Request: {0}"
+msgstr ""
+
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -25052,6 +26190,14 @@ msgstr "요청됨. 관리자가 요청 페이지에서 확인합니다."
 #, fuzzy
 msgid "Requests"
 msgstr "요청"
+
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "Requests and monitoring"
+msgstr ""
+
+#: src/pages/stats/sections/LibrarySection.tsx
+msgid "Requests resolved in the last 90 days."
+msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -25260,6 +26406,10 @@ msgctxt "series"
 msgid "Restore"
 msgstr "복원"
 
+#: src/pages/settings/SystemCards.tsx
+msgid "Restore {backupName}?"
+msgstr ""
+
 #: src/components/library/ArchivedList.tsx
 #, fuzzy
 msgid "Restore {displayTitle}"
@@ -25270,7 +26420,6 @@ msgstr "{displayTitle} 복원"
 msgid "Restore {fileName}"
 msgstr "{fileName} 복원"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -25308,11 +26457,6 @@ msgstr "복원하고 다운로드"
 #, fuzzy
 msgid "Restore any of them from Manage signals."
 msgstr "신호 관리에서 언제든지 복원할 수 있습니다."
-
-#: src/pages/settings/SystemCards.tsx
-#, fuzzy
-msgid "Restore backup"
-msgstr "백업 복원"
 
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
@@ -25396,6 +26540,10 @@ msgctxt "series"
 msgid "Restored to the library, but the removed chapters were not queued: {queueError}"
 msgstr "라이브러리로 복원했지만 삭제했던 챕터는 대기열에 넣지 못했습니다: {queueError}"
 
+#: src/components/series/RestoreSeriesDialog.tsx
+msgid "Restores the series without downloading anything."
+msgstr ""
+
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgctxt "series"
@@ -25478,28 +26626,27 @@ msgstr "재시도"
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/home/AnimeResumeRail.tsx
+#: src/components/import/ManualImport.tsx
 #: src/components/import/MihonImport.tsx
 #: src/components/import/RecentImports.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/ImportReviewModal.tsx
-#: src/components/LinkFileToChaptersModal.tsx
-#: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/SplitPreview.tsx
 #: src/components/QueueActions.tsx
-#: src/components/rails/CustomRailSection.tsx
 #: src/components/RatingImportModal.tsx
-#: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
-#: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/settings/RecycleBinModal.tsx
+#: src/components/ui/ListState.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/CreatorPage.tsx
+#: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/HomePage.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/NotificationsPage.tsx
-#: src/pages/RequestsPage.tsx
+#: src/pages/PageConversionWizardPage.tsx
+#: src/pages/reader/NotesMargin.tsx
 #: src/pages/ScrobblePage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -25529,7 +26676,6 @@ msgstr "실패한 다운로드 다시 시도"
 #: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/LibraryPage.tsx
-#: src/pages/RequestsPage.tsx
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
 msgid "Retrying…"
@@ -25646,11 +26792,6 @@ msgstr "업데이트 검토"
 #, fuzzy
 msgid "Reviews"
 msgstr "검토"
-
-#: src/components/discover/DiscoverReviews.tsx
-#, fuzzy
-msgid "Reviews couldn't be loaded right now."
-msgstr "지금은 리뷰를 불러올 수 없습니다."
 
 #: src/components/settings/AccountSection.tsx
 #, fuzzy
@@ -25888,6 +27029,10 @@ msgstr "규칙"
 msgid "Rules are checked from the top, and the first one a file matches decides what happens to it. A series set to Never or to a fixed quality in its menu ignores the rules."
 msgstr "규칙은 위에서부터 확인하며, 파일과 처음 맞는 규칙이 그 파일의 처리 방식을 정합니다. 메뉴에서 절대 안 함이나 고정 품질로 설정한 시리즈는 규칙을 무시합니다."
 
+#: src/pages/HealthPage.tsx
+msgid "Run a scan to inventory the library."
+msgstr ""
+
 #: src/components/ImportListsSection.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -26084,6 +27229,7 @@ msgstr "연결된 모든 소스에서 페이지 몇 장을 샘플로 가져옵�
 #: src/components/EditChaptersModal.tsx
 #: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
+#: src/components/pageconversion/SaveActions.tsx
 #: src/components/rails/CustomRailEditor.tsx
 #: src/components/ScanlationGroupsModal.tsx
 #: src/components/series/EditMetadataModal.tsx
@@ -26121,6 +27267,10 @@ msgstr "각 시리즈의 라이브러리 폴더에 cover.jpg 저장"
 #, fuzzy
 msgid "Save and pause"
 msgstr "저장하고 일시 정지"
+
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Save and pause saves the new plan and leaves the pass paused until you resume it in Settings. Restart saves it and runs the pass again under the new plan."
+msgstr ""
 
 #: src/components/pageconversion/SaveActions.tsx
 #, fuzzy
@@ -26310,9 +27460,8 @@ msgid "Saved filters"
 msgstr "저장된 필터"
 
 #: src/pages/settings/LogsSection.tsx
-#, fuzzy
-msgid "Saved in <0>{logDir}</0>"
-msgstr "<0>{logDir}</0>에 저장됨"
+msgid "Saved in <0/>"
+msgstr ""
 
 #: src/components/rails/CustomRailEditor.tsx
 #, fuzzy
@@ -26390,6 +27539,10 @@ msgstr "오프라인용 저장에 실패했습니다. 챕터 메뉴에서 다시
 #, fuzzy
 msgid "Saving on this device for offline reading"
 msgstr "오프라인 읽기를 위해 이 기기에 저장 중"
+
+#: src/components/pageconversion/SaveActions.tsx
+msgid "Saving turns conversion off, so the pass stays paused. Files already converted stay converted."
+msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -26666,6 +27819,14 @@ msgstr "다음 챕터를 보려면 스크롤"
 msgid "Scroll forward"
 msgstr "앞으로 스크롤"
 
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Scroll left"
+msgstr ""
+
+#: src/components/series/LastPagesEnlarged.tsx
+msgid "Scroll right"
+msgstr ""
+
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Scroll slower"
@@ -26710,7 +27871,7 @@ msgstr "챕터 번호 또는 제목으로 검색"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "search by meaning is being set up, title matches for now"
+msgid "Search by meaning is being set up, title matches for now"
 msgstr "의미 검색을 설정하는 중입니다. 지금은 제목 일치만 사용합니다."
 
 #: src/components/CatalogueBrowser.tsx
@@ -26947,6 +28108,10 @@ msgstr "인덱서 검색 중…"
 msgid "Searching sources for a match…"
 msgstr "일치 항목을 찾기 위해 소스 검색 중…"
 
+#: src/components/CreditPicker.tsx
+msgid "Searching…"
+msgstr ""
+
 #: src/components/AnimeCoverageBar.tsx
 #, fuzzy
 msgid "Season"
@@ -27161,6 +28326,10 @@ msgstr "의미 검색 및 추천이 꺼져 있습니다."
 msgid "Send \"so far\" scores to {trackers} too?"
 msgstr "'지금까지' 점수를 {trackers}에도 보낼까요?"
 
+#: src/pages/settings/ReadingCards.tsx
+msgid "Send read marks to Kavita"
+msgstr ""
+
 #: src/components/SetupWizard.tsx
 #, fuzzy
 msgid "Send reading progress to AniList, MyAnimeList, Kitsu, MangaBaka or MangaUpdates."
@@ -27222,6 +28391,10 @@ msgstr "여러 이름은 쉼표로 구분하세요."
 #, fuzzy
 msgid "Sepia"
 msgstr "세피아"
+
+#: src/components/RelatedSeriesSection.tsx
+msgid "Sequel"
+msgstr ""
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
@@ -27327,9 +28500,8 @@ msgid "Series it already placed stay where they are."
 msgstr "이미 배치한 시리즈는 그 자리에 둡니다."
 
 #: src/components/settings/AutoTagRulesModal.tsx
-#, fuzzy
-msgid "Series it already tagged keep the tag."
-msgstr "이미 태그를 붙인 시리즈는 태그를 유지합니다."
+msgid "Series it already tagged keep the tag. This can't be undone."
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -27340,6 +28512,10 @@ msgstr "Maki가 새 챕터를 계속 확인하는 시리즈."
 #, fuzzy
 msgid "Series moved"
 msgstr "시리즈 이동됨"
+
+#: src/components/SetupWizard.tsx
+msgid "Series need a library folder to download into."
+msgstr ""
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -27444,6 +28620,10 @@ msgstr "자체 설정이 있는 시리즈"
 msgid "Series without a year drop out once one is set."
 msgstr "연도가 없는 시리즈는 연도가 설정되면 빠집니다."
 
+#: src/components/settings/UpgradeProfilesSection.tsx
+msgid "Series without one use whatever the instance default is set to."
+msgstr ""
+
 #: src/components/home/homeSectionDefs.ts
 #, fuzzy
 msgid "Series you read most recently."
@@ -27510,6 +28690,14 @@ msgstr "세션"
 msgid "Set"
 msgstr "설정됨"
 
+#: src/pages/stats/sections/ProgressSection.tsx
+msgid "Set a goal"
+msgstr ""
+
+#: src/components/series/ReadingStatus.tsx
+msgid "Set automatically"
+msgstr ""
+
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
 msgid "Set by {user}"
@@ -27524,11 +28712,6 @@ msgstr "다른 사용자 설정"
 #, fuzzy
 msgid "Set by hand"
 msgstr "직접 설정함"
-
-#: src/components/series/EditMetadataModal.tsx
-#, fuzzy
-msgid "Set by hand."
-msgstr "직접 설정함."
 
 #: src/components/series/MetadataLock.tsx
 #, fuzzy
@@ -27823,6 +29006,7 @@ msgstr "{title}을(를) 찜 목록에 추가"
 msgid "Shortlist trail ({count})"
 msgstr "찜 목록 경로 ({count})"
 
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/components/discover/ShortlistButton.tsx
 #, fuzzy
 msgid "Shortlisted"
@@ -27839,6 +29023,7 @@ msgid "Shounen"
 msgstr "소년"
 
 #: src/components/layout/LayoutEditSurface.tsx
+#: src/components/series/LastPagesStrip.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/reader/NotesMargin.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -27867,6 +29052,7 @@ msgid "Show again"
 msgstr "다시 표시"
 
 #: src/components/discover/DiscoverCatalogueWays.tsx
+#: src/pages/discover/ShortlistTab.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Show all"
@@ -27876,6 +29062,10 @@ msgstr "전체 보기"
 #, fuzzy
 msgid "Show all unlinked files"
 msgstr "연결되지 않은 파일 모두 보기"
+
+#: src/components/series/SeriesHero.tsx
+msgid "Show chapter map"
+msgstr ""
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -27901,6 +29091,14 @@ msgstr "더 적게 표시"
 #, fuzzy
 msgid "Show folders"
 msgstr "폴더 보기"
+
+#: src/components/series/ChapterMap.tsx
+msgid "Show in Chapters"
+msgstr ""
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Show last pages"
+msgstr ""
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #: src/components/discover/DiscoverReviews.tsx
@@ -27940,6 +29138,10 @@ msgstr "{count}개 중 최신 {max}개 보기"
 msgid "Show notes beside the page when there is room"
 msgstr "공간이 있으면 페이지 옆에 노트 표시"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Show older weeks"
+msgstr ""
+
 #: src/components/rails/CustomRailEditor.tsx
 #, fuzzy
 msgid "Show on"
@@ -27955,16 +29157,16 @@ msgstr "{label}만 보기"
 msgid "Show or hide keyboard shortcuts"
 msgstr "키보드 단축키 보이기 또는 숨기기"
 
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "Show other picks"
-msgstr "다른 추천 보기"
-
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
 msgid "Show page number"
 msgstr "페이지 번호 표시"
+
+#. placeholder {0}: numberingClashes.length
+#: src/components/SourceMappingsSection.tsx
+msgid "Show pairs ({0})"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -27980,6 +29182,10 @@ msgstr "비밀번호 보기"
 #, fuzzy
 msgid "Show picks from every series"
 msgstr "모든 시리즈의 추천 보기"
+
+#: src/components/home/ContinueHeroViews.tsx
+msgid "Show reading map, {leftText}"
+msgstr ""
 
 #: src/components/settings/ProgressSection.tsx
 #, fuzzy
@@ -28048,7 +29254,7 @@ msgstr "대기열에 추가된 항목 {shownQueueCount}개/{totalQueueCount}개�
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "showing results for <0>{corrected}</0>"
+msgid "Showing results for <0>{corrected}</0>"
 msgstr "<0>{corrected}</0>에 대한 결과 표시 중"
 
 #: src/components/pageconversion/ComparePicker.tsx
@@ -28070,6 +29276,10 @@ msgstr "요청한 사람에게 표시됨"
 #, fuzzy
 msgid "Side stories"
 msgstr "외전"
+
+#: src/components/RelatedSeriesSection.tsx
+msgid "Side story"
+msgstr ""
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
@@ -28312,7 +29522,7 @@ msgstr "파일당 크기 (MB)"
 msgid "Sizes appear here once Maki has sampled your files."
 msgstr "Maki가 파일을 샘플링하면 크기가 여기에 나타납니다."
 
-#: src/components/pageconversion/PlanEstimate.tsx
+#: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
 msgid "Sizes come from encoding a sample of each row's files. Nothing is changed."
 msgstr "크기는 각 행의 파일 샘플을 인코딩해서 얻습니다. 아무것도 바뀌지 않습니다."
@@ -28415,6 +29625,10 @@ msgstr "챕터 앞뒤의 스캔 그룹 크레딧 및 모집 페이지를 건너�
 #, fuzzy
 msgid "Slice of Life"
 msgstr "일상"
+
+#: src/pages/rewind/RewindIntro.tsx
+msgid "Slide {slideNumber} of {slideCount}"
+msgstr ""
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -28698,7 +29912,7 @@ msgstr "출처: {synopsisSource}"
 msgid "Sources"
 msgstr "소스"
 
-#: src/pages/SeriesDetailPage.tsx
+#: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Sources disagree on chapter numbering"
 msgstr "소스 간 챕터 번호가 다름"
@@ -28793,6 +30007,10 @@ msgstr "속도 {0} / {AUTO_SCROLL_MAX}"
 #, fuzzy
 msgid "spent in the reader"
 msgstr "리더에서 보낸 시간"
+
+#: src/components/RelatedSeriesSection.tsx
+msgid "Spin-off"
+msgstr ""
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
@@ -28899,6 +30117,10 @@ msgstr "시작"
 msgid "Start {seriesTitle}, {chapterLabel}"
 msgstr "{seriesTitle} 읽기 시작, {chapterLabel}"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Start at {hereTitle}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Start building"
@@ -28913,12 +30135,6 @@ msgstr "챕터 시작"
 #, fuzzy
 msgid "Start from a template"
 msgstr "템플릿에서 시작"
-
-#: src/api/hooks.ts
-#: src/pages/DiscoverPage.tsx
-#, fuzzy
-msgid "Start here"
-msgstr "여기서 시작"
 
 #: src/components/MetadataDumpProgress.tsx
 #, fuzzy
@@ -28973,9 +30189,8 @@ msgid "Started {label}"
 msgstr "{label} 시작됨"
 
 #: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "Started {time}"
-msgstr "{time}에 시작됨"
+msgid "Started <0/>"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -29018,6 +30233,7 @@ msgstr "통계, Rewind, XP"
 #: src/components/series/MetadataHistoryModal.tsx
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/ActivityPage.tsx
+#: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/pages/settings/UpscalingSection.tsx
@@ -29091,6 +30307,10 @@ msgstr "단계"
 #, fuzzy
 msgid "Still a {soFar}"
 msgstr "아직 {soFar}"
+
+#: src/auth/OfflineStartPage.tsx
+msgid "Still can't reach the server."
+msgstr ""
 
 #. {source} is a site name and is never translated.
 #: src/api/queue.ts
@@ -29234,11 +30454,6 @@ msgstr "약하게"
 #, fuzzy
 msgid "Success"
 msgstr "성공"
-
-#: src/pages/stats/sections/LibrarySection.tsx
-#, fuzzy
-msgid "Success and wait cover the last 30 days."
-msgstr "성공과 대기 시간은 지난 30일을 기준으로 합니다."
 
 #: src/pages/stats/SourceReliability.tsx
 #, fuzzy
@@ -29470,6 +30685,10 @@ msgstr "추천 인덱스를 빌드하면 태그가 표시됩니다"
 #, fuzzy
 msgid "Tags that keep showing up"
 msgstr "자주 나타나는 태그"
+
+#: src/pages/settings/ReadingCards.tsx
+msgid "Take read marks from Kavita as they happen"
+msgstr ""
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -29750,6 +30969,10 @@ msgstr "아카이브 파일이 삭제되었습니다."
 msgid "The automatic search skips these. Allow one again to let the next search take it."
 msgstr "자동 검색은 이것들을 건너뜁니다. 하나를 다시 허용하면 다음 검색이 가져갈 수 있습니다."
 
+#: src/pages/settings/SystemCards.tsx
+msgid "The backup file goes from disk. This can't be undone."
+msgstr ""
+
 #: src/pages/discover/taste/TasteReach.tsx
 #, fuzzy
 msgid "The bar is your shelf. The tick is your reading."
@@ -29886,6 +31109,10 @@ msgstr "Maki가 찾은 크레딧 페이지와 광고를, 이름이 적힌 릴리
 msgid "The crispest line art; flattens screentone"
 msgstr "가장 선명한 선화. 스크린톤을 평탄하게 만듭니다."
 
+#: src/pages/settings/SystemCards.tsx
+msgid "The current database stays in the config folder for 7 days as maki.db.pre-restore, but putting it back is done by hand, so back up first if you want an easy way back. Docker and systemd start Maki again on their own; otherwise start it yourself."
+msgstr ""
+
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
 msgid "The current feed URL stops working immediately. Every app using it needs the new one."
@@ -29971,11 +31198,6 @@ msgstr "추정이 끝나지 않았습니다. 자세히 열어 다시 시도하�
 #, fuzzy
 msgid "The estimate failed"
 msgstr "추정이 실패했습니다"
-
-#: src/components/pageconversion/PlanEstimate.tsx
-#, fuzzy
-msgid "The estimate failed on this server. Try again, or check the log."
-msgstr "이 서버에서 추정이 실패했습니다. 다시 시도하거나 로그를 확인하세요."
 
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
@@ -30107,6 +31329,10 @@ msgstr ""
 #, fuzzy
 msgid "The Kavita path mapping still names the old path. Update it in Settings after saving."
 msgstr "Kavita 경로 매핑이 여전히 이전 경로를 가리킵니다. 저장한 뒤 설정에서 고치세요."
+
+#: src/pages/HealthPage.tsx
+msgid "The kept copy stays and no chapter changes. This can't be undone."
+msgstr ""
 
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
@@ -30318,11 +31544,6 @@ msgstr "설정의 페이지 변환 규칙에 따라 결정됩니다."
 msgid "the page for {detail}"
 msgstr "{detail} 페이지"
 
-#: src/components/pageconversion/TargetSheet.tsx
-#, fuzzy
-msgid "The pages for this row could not be found. Pick a page from your library instead."
-msgstr "이 행의 페이지를 찾지 못했습니다. 대신 라이브러리에서 페이지를 고르세요."
-
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
 msgid "The pages look enlarged from pages about {from}px wide."
@@ -30332,6 +31553,10 @@ msgstr "페이지가 너비 약 {from}px짜리 원본을 확대한 것처럼 보
 #, fuzzy
 msgid "The preview expired. Try again."
 msgstr "미리보기가 만료되었습니다. 다시 시도하세요."
+
+#: src/components/pageconversion/SplitPreview.tsx
+msgid "The preview uses the tallest page in your library."
+msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
@@ -30398,6 +31623,10 @@ msgstr "복구가 더 이상 후보를 받지 않습니다"
 msgid "The replacement was applied."
 msgstr "교체본을 적용했습니다."
 
+#: src/components/notes/NoteThread.tsx
+msgid "The replies under it go with it. This can't be undone."
+msgstr ""
+
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "The request for {removingTitle} is removed. This can't be undone."
@@ -30449,15 +31678,14 @@ msgstr "이 레일이 보여 주던 저장된 라이브러리 필터가 삭제�
 msgid "The saved Library filter this rail used was deleted. Pick another, or use the filters below."
 msgstr "이 레일이 사용하던 저장된 라이브러리 필터가 삭제되었습니다. 다른 필터를 고르거나 아래 필터를 사용하세요."
 
-#: src/pages/LibraryPage.tsx
-#, fuzzy
-msgid "The selected series will be removed from Maki and stop being monitored."
-msgstr "선택한 시리즈는 Maki에서 제거되고 모니터링도 중지됩니다."
-
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "The send failed"
 msgstr "전송에 실패했습니다"
+
+#: src/components/import/RecentImports.tsx
+msgid "The series and files it added go, with the CBZs Maki built from other formats, and each folder gets its old name back. Files you had before the import stay where they were."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -30495,10 +31723,9 @@ msgstr "서버가 지금 다운로드하고 있습니다. 완료되면 이 페�
 msgid "The server keeps working through every page of the open chapter, not only the next few, so fast stretches don't catch up with it. Pages left when you leave the chapter are cancelled."
 msgstr "서버는 열린 챕터의 가까운 몇 장만이 아니라 모든 페이지를 계속 처리하므로, 빠르게 넘긴 구간이 서버를 앞지르지 않습니다. 챕터를 떠나면 남은 페이지는 취소됩니다."
 
-#: src/pages/stats/sections/LibrarySection.tsx
-#, fuzzy
-msgid "The server logs will say why."
-msgstr "이유는 서버 로그에서 확인할 수 있습니다."
+#: src/components/pageconversion/PlanEstimate.tsx
+msgid "The server log says why."
+msgstr ""
 
 #: src/api/client.ts
 #: src/api/reader.ts
@@ -30602,6 +31829,10 @@ msgstr "아래 Suwayomi 소스는 Suwayomi가 지난번에 목록으로 알려�
 msgid "The Taisho era (1912 to 1926), a short period of growing democracy and Western-style city life in Japan."
 msgstr ""
 
+#: src/pages/PageConversionWizardPage.tsx
+msgid "The targets for files no rule covers match none of these places; picking one replaces them."
+msgstr ""
+
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "The test runs against this series and chapter. Replace them if the site took them down."
@@ -30680,11 +31911,6 @@ msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
-msgid "The trashed copy is gone"
-msgstr "휴지통의 사본이 없습니다"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
 msgid "The trashed copy of this file is gone"
 msgstr "이 파일의 휴지통 사본이 없습니다"
 
@@ -30718,6 +31944,10 @@ msgstr ""
 msgid "The world of martial artists, sects and clans in Korean stories."
 msgstr ""
 
+#: src/pages/LibraryPage.tsx
+msgid "Their chapters go with them, and Maki stops monitoring them."
+msgstr ""
+
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgid "Their folders have comics that are not linked yet. Importing links them into the existing series."
@@ -30733,6 +31963,15 @@ msgstr "2단계 인증이 꺼지고 인증 앱이 초기화되어, 다시 설정
 #, fuzzy
 msgid "theme, dark mode, light mode, accent colour, accent color, colour, match system, auto, follow system, motion, animation, transitions, page transitions, moving covers, faster animations, speed, reduce motion"
 msgstr "테마, 다크 모드, 라이트 모드, 강조 색상, accent colour, accent color, 색상, colour, 시스템 설정 따르기, match system, follow system, 자동, auto, 모션, motion, 애니메이션, animation, 전환 효과, transitions, 페이지 전환, page transitions, 표지 이동, moving covers, 빠른 애니메이션, faster animations, 속도, speed, 모션 줄이기, reduce motion"
+
+#. Read out on a Rewind slide after the most read series: the next most read titles, as a list
+#: src/pages/rewind/slides.tsx
+msgid "Then {runnersUp}"
+msgstr ""
+
+#: src/components/discover/DiscoverLibraryRail.tsx
+msgid "There is no root folder to add series to yet. Add one in Settings, Library."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -30784,6 +32023,10 @@ msgstr "이 규칙은 규칙 보기에서만 사용할 수 있습니다. 이전 
 msgid "They are still on this device. Reload the page, or remove and save them again once you're back online."
 msgstr "아직 이 기기에 있습니다. 페이지를 새로 고치거나, 온라인으로 돌아온 뒤 제거하고 다시 저장하세요."
 
+#: src/components/QueueActions.tsx
+msgid "They leave the queue with their failure details. This can't be undone."
+msgstr ""
+
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
 msgid "They will have to link single sign-on again, or use a password, to sign in."
@@ -30814,12 +32057,6 @@ msgstr "이 계정에는 이미 싱글 사인온 로그인이 있습니다. 다�
 #, fuzzy
 msgid "This account has no password login for two-factor to protect."
 msgstr "이 계정에는 2단계 인증으로 보호할 비밀번호 로그인이 없습니다."
-
-#: src/components/settings/RecycleBinModal.tsx
-#: src/components/SourceMappingsSection.tsx
-#, fuzzy
-msgid "This action cannot be undone."
-msgstr "이 작업은 취소할 수 없습니다."
 
 #: src/components/ImportListsSection.tsx
 #, fuzzy
@@ -30861,10 +32098,14 @@ msgstr "이 Maki 빌드에는 GPU 업스케일링에 필요한 OpenVINO가 없�
 msgid "This builds the search index on this server and can keep the processor busy for an hour or more."
 msgstr "이 서버에서 검색 인덱스를 만들며, 한 시간 이상 프로세서를 바쁘게 할 수 있습니다."
 
+#: src/components/notes/NoteThread.tsx
+#: src/components/settings/RecycleBinModal.tsx
+msgid "This can't be undone."
+msgstr ""
+
 #: src/pages/reader/ReaderPage.tsx
-#, fuzzy
-msgid "This chapter has no readable file."
-msgstr "이 챕터에는 읽을 수 있는 파일이 없습니다."
+msgid "This chapter has no readable file"
+msgstr ""
 
 #: src/pages/reader/ReaderPage.tsx
 #, fuzzy
@@ -30891,6 +32132,10 @@ msgstr "이 기기"
 msgid "This device could not subscribe to push notifications."
 msgstr "이 기기는 푸시 알림을 구독할 수 없었습니다."
 
+#: src/pages/settings/PreferenceCards.tsx
+msgid "This device only."
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "This file"
@@ -30911,10 +32156,22 @@ msgstr "이 파일은 이미 디스크에서 없어졌으므로 삭제할 항목
 msgid "This file is byte for byte the same as the copy marked Keep, and no chapter reads from it. Deleting it loses nothing."
 msgstr "이 파일은 \"유지\"로 표시된 사본과 바이트 단위로 같고, 어떤 챕터도 이 파일에서 읽지 않습니다. 삭제해도 잃는 것은 없습니다."
 
+#: src/pages/HealthPage.tsx
+msgid "This file stays and no chapter changes. This can't be undone."
+msgstr ""
+
 #: src/components/ImportListsSection.tsx
 #, fuzzy
 msgid "This files a request for every matching entry from your {label} list, up to the per-run limit."
 msgstr "{label} 목록에서 일치하는 항목마다 요청을 등록합니다. 실행당 제한까지 처리합니다."
+
+#: src/components/import/ManualImport.tsx
+msgid "This folder is empty"
+msgstr ""
+
+#: src/components/settings/RootFolderPathModal.tsx
+msgid "This is already the root folder's path."
+msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -30979,15 +32236,14 @@ msgstr "이 페이지에서 오류가 발생했습니다"
 msgid "This page is kept as it is."
 msgstr "이 페이지는 그대로 유지됩니다."
 
+#: src/components/LazyOverlay.tsx
+msgid "This part of Maki didn't load. Check the connection and open it again."
+msgstr ""
+
 #: src/pages/settings/PageConversionSection.tsx
 #, fuzzy
 msgid "This pass:"
 msgstr "이번 작업:"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "This permanently deletes {count, plural, one {the file} other {these files}} from disk."
-msgstr "이 작업은 {count, plural, other {파일 #개}}를 디스크에서 영구 삭제합니다."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -31014,26 +32270,10 @@ msgstr "이 대기열 항목에는 소스를 찾을 챕터가 없습니다"
 msgid "This rail needs the local MangaBaka database, which is switched off or still downloading."
 msgstr "이 섹션에는 로컬 MangaBaka 데이터베이스가 필요합니다. 데이터베이스가 꺼져 있거나 아직 다운로드 중입니다."
 
-#: src/pages/LibraryPage.tsx
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "This removes \"{seriesTitle}\" and its chapters from Maki."
-msgstr "\"{seriesTitle}\" 및 해당 챕터를 Maki에서 제거합니다."
-
-#: src/components/SourceMappingsSection.tsx
-#, fuzzy
-msgid "This removes only the source mapping. Existing chapter rows and files will stay exactly as they are and may need manual cleanup later."
-msgstr "소스 매핑만 제거합니다. 기존 챕터 행과 파일은 그대로 유지되며 나중에 수동으로 정리해야 할 수 있습니다."
-
 #: src/api/queue.ts
 #, fuzzy
 msgid "This repair needs a source chosen by hand"
 msgstr "이 수리에는 수동으로 선택한 소스가 필요합니다"
-
-#: src/pages/settings/SystemCards.tsx
-#, fuzzy
-msgid "This replaces your current library and settings with <0>{backupName}</0>, then restarts Maki. The current database is kept for 7 days as maki.db.pre-restore in the config folder, but putting it back is done by hand, so take a backup first if you want an easy way back. Docker and systemd bring Maki back up on their own; otherwise start it again yourself."
-msgstr "현재 라이브러리와 설정을 <0>{backupName}</0>(으)로 바꾼 뒤 Maki를 다시 시작합니다. 현재 데이터베이스는 설정 폴더에 maki.db.pre-restore라는 이름으로 7일간 보관됩니다. 되돌리는 작업은 직접 해야 하므로, 쉽게 되돌리고 싶다면 먼저 백업하세요. Docker와 systemd는 Maki를 스스로 다시 띄웁니다. 그 밖의 경우에는 직접 다시 시작하세요."
 
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #, fuzzy
@@ -31041,9 +32281,8 @@ msgid "This repository lists no definitions."
 msgstr "이 저장소에는 정의가 없습니다."
 
 #: src/components/pageconversion/ComparePicker.tsx
-#, fuzzy
-msgid "This series has no chapter files to compare."
-msgstr "비교할 챕터 파일이 이 시리즈에 없습니다."
+msgid "This series has no chapter files to compare"
+msgstr ""
 
 #: src/api/queue.ts
 #, fuzzy
@@ -31145,6 +32384,7 @@ msgstr "이 경로"
 msgid "This upgrade was already reverted"
 msgstr "이 업그레이드는 이미 되돌려졌습니다"
 
+#: src/components/discover/DiscoverWeekly.tsx
 #: src/components/home/ReadingWeeks.tsx
 #: src/components/releases/UpcomingView.tsx
 #: src/lib/readingMetrics.ts
@@ -31156,6 +32396,10 @@ msgstr "이번 주"
 #, fuzzy
 msgid "This week: {currentTime}"
 msgstr "이번 주: {currentTime}"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "This week's picks are hidden or no longer available to you."
+msgstr ""
 
 #: src/lib/readingMetrics.ts
 #, fuzzy
@@ -31176,11 +32420,6 @@ msgstr "페이지당 스레드 수"
 #, fuzzy
 msgid "Threads, the engine and the device can be changed by hand later under Advanced."
 msgstr "스레드, 엔진, 장치는 나중에 고급에서 직접 바꿀 수 있습니다."
-
-#: src/components/discover/discoverSectionDefs.ts
-#, fuzzy
-msgid "Three picks from different sections, each with its synopsis. Without reading history, the popular titles of a genre you pick."
-msgstr "서로 다른 섹션에서 고른 세 개의 추천으로, 각각 줄거리를 함께 보여 줍니다. 읽은 기록 없이 고른 장르의 인기작입니다."
 
 #: src/components/CatalogueFilters.tsx
 #, fuzzy
@@ -31382,17 +32621,17 @@ msgstr "제목 언어"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, an admin can set up search by meaning"
+msgid "Title match only, an admin can set up search by meaning"
 msgstr "제목 일치만 사용, 관리자가 의미 검색을 설정할 수 있습니다"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, search by meaning is off"
+msgid "Title match only, search by meaning is off"
 msgstr "제목 일치만 사용, 의미 검색이 꺼져 있습니다"
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
-msgid "title match only, search by meaning needs its index"
+msgid "Title match only, search by meaning needs its index"
 msgstr "제목 일치만 사용, 의미 검색에 인덱스가 필요합니다"
 
 #: src/components/SourceMappingsSection.tsx
@@ -31716,7 +32955,6 @@ msgid "Trash: {trashSize} across {trashFilesText}"
 msgstr "휴지통: {trashFilesText}, {trashSize}"
 
 #: src/api/hooks.ts
-#: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Trending now"
 msgstr "지금 인기 급상승 중"
@@ -31753,9 +32991,9 @@ msgstr "신뢰할 수 있는 프록시"
 
 #: src/auth/OfflineStartPage.tsx
 #: src/components/discover/PreviewChapterButton.tsx
+#: src/components/discover/RailExpandView.tsx
 #: src/components/home/OfflineHome.tsx
 #: src/components/MetadataDumpProgress.tsx
-#: src/components/notes/NotesPanel.tsx
 #: src/components/pageconversion/PlanEstimate.tsx
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #: src/components/settings/OfflineReadingSection.tsx
@@ -31765,8 +33003,6 @@ msgstr "신뢰할 수 있는 프록시"
 #: src/pages/reader/ReaderPage.tsx
 #: src/pages/settings/UpscalingSection.tsx
 #: src/pages/settings/UpscalingSectionSetup.tsx
-#: src/pages/stats/sections/HabitsSection.tsx
-#: src/pages/stats/sections/LibrarySection.tsx
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
 msgid "Try again"
@@ -31776,11 +33012,6 @@ msgstr "다시 시도"
 #, fuzzy
 msgid "Try again in a moment. If it keeps failing, the details help with a bug report."
 msgstr "잠시 후 다시 시도하세요. 계속 실패하면 세부 정보를 버그 리포트에 포함하면 도움이 됩니다."
-
-#: src/components/settings/RootFolderPathModal.tsx
-#, fuzzy
-msgid "Try again once it has finished."
-msgstr "끝난 뒤에 다시 시도하세요."
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -32018,6 +33249,7 @@ msgstr "밑줄 (_)"
 #: src/components/import/RecentImports.tsx
 #: src/components/series/UndoConversionModal.tsx
 #: src/components/settings/KeyboardShortcutsSection.tsx
+#: src/lib/toast.tsx
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -32049,11 +33281,6 @@ msgstr "되돌리기 실패: {reason}"
 #, fuzzy
 msgid "Undo import"
 msgstr "가져오기 되돌리기"
-
-#: src/components/import/RecentImports.tsx
-#, fuzzy
-msgid "Undo removes the series the import added and the files it registered, deletes the CBZs Maki built from other formats, and moves each folder back to its old name. Every file you had before the import stays where it was."
-msgstr "되돌리기는 가져오기로 추가된 시리즈와 Maki가 등록한 파일을 제거하고, 다른 형식에서 Maki가 만든 CBZ를 삭제하며, 각 폴더를 예전 이름으로 되돌립니다. 가져오기 전에 있던 파일은 모두 그대로 남습니다."
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
@@ -32199,8 +33426,14 @@ msgstr "평가 안 됨"
 msgid "Unreachable"
 msgstr "연결할 수 없음"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "unread"
+msgstr ""
+
 #: src/components/library/libraryColumns.ts
 #: src/components/NotificationBell.tsx
+#: src/components/series/SeriesChapterMap.tsx
+#: src/pages/SeriesDetailPage.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
 msgid "Unread"
@@ -32323,6 +33556,14 @@ msgstr "제목 없음"
 msgid "Up"
 msgstr "위로"
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "up next"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Up next"
+msgstr ""
+
 #: src/components/settings/FolderBrowserModal.tsx
 #, fuzzy
 msgid "Up one folder"
@@ -32368,6 +33609,10 @@ msgstr "챕터 {end}까지"
 msgid "Up to date, last checked {checkedAtLabel}"
 msgstr "최신 상태, 마지막 확인: {checkedAtLabel}"
 
+#: src/components/discover/discoverSectionDefs.ts
+msgid "Up to five new series every Monday."
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Upcoming"
@@ -32392,6 +33637,7 @@ msgstr "업데이트 {latestVersion} 사용 가능"
 #: src/api/inbox.ts
 #: src/components/NotificationsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
+#: src/pages/settings/SystemCards.tsx
 #, fuzzy
 msgid "Update available"
 msgstr "업데이트 가능"
@@ -32905,10 +34151,6 @@ msgid "Values you set here win over the provider until you reset them."
 msgstr "여기서 설정한 값은 초기화하기 전까지 제공자 값보다 우선합니다."
 
 #: src/components/discover/RecommenderDials.tsx
-#, fuzzy
-msgid "varied"
-msgstr "다양함"
-
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Varied"
@@ -33019,14 +34261,11 @@ msgid "View"
 msgstr "보기"
 
 #. placeholder {0}: first.title
-#. placeholder {0}: item.title
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
 #, fuzzy
 msgid "View {0}"
 msgstr "{0} 보기"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/ui/DiscoverRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -33050,28 +34289,16 @@ msgstr "보기 및 추가"
 msgid "View and add {title}"
 msgstr "{title} 보고 추가"
 
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/discover/DiscoverTrendingChart.tsx
 #, fuzzy
 msgid "View in library"
 msgstr "라이브러리에서 보기"
 
-#: src/components/discover/DiscoverHero.tsx
-#, fuzzy
-msgid "View in library: {title}"
-msgstr "라이브러리에서 보기: {title}"
-
-#: src/components/discover/DiscoverHero.tsx
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
 msgid "View series"
 msgstr "시리즈 보기"
-
-#: src/components/discover/DiscoverHero.tsx
-#, fuzzy
-msgid "View series: {title}"
-msgstr "시리즈 보기: {title}"
 
 #. placeholder {0}: segment.volume
 #: src/pages/ActivityPage.tsx
@@ -33320,6 +34547,11 @@ msgstr "보관하기 전에 평가하시겠어요?"
 msgid "Want to rate it before it goes? You had it at {soFar} so far."
 msgstr "보관하기 전에 평가하시겠어요? 지금까지 {soFar}(으)로 두셨어요."
 
+#: src/components/series/SeriesChapterMap.tsx
+msgid "wanted"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Wanted"
@@ -33551,15 +34783,19 @@ msgid "What you've read"
 msgstr "읽은 내용"
 
 #: src/pages/settings/SystemCards.tsx
-#, fuzzy
-msgid "What's new"
-msgstr "새로운 기능"
+msgid "What's new in {version}"
+msgstr ""
+
+#: src/components/ReleaseNotesModal.tsx
+msgid "What's new in Maki {version}"
+msgstr ""
 
 #: src/components/layout/SidebarFooter.tsx
 #, fuzzy
 msgid "What's new in v{version}"
 msgstr "v{version}의 새로운 기능"
 
+#: src/components/settings/DeclinedReleasesModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -33643,6 +34879,10 @@ msgstr "시간이 사용된 곳"
 #, fuzzy
 msgid "Where to go next"
 msgstr "다음 단계"
+
+#: src/components/series/SeriesLastPages.tsx
+msgid "Where you left off"
+msgstr ""
 
 #: src/pages/stats/sections/HabitsSection.tsx
 #, fuzzy
@@ -33946,10 +35186,18 @@ msgstr "어제"
 msgid "You"
 msgstr "나"
 
+#: src/pages/stats/charts/RatingDumbbell.tsx
+msgid "You {yours}, the crowd {crowd}"
+msgstr ""
+
 #: src/pages/discover/taste/TasteShelf.tsx
 #, fuzzy
 msgid "You added it from a recommendation."
 msgstr "추천에서 추가했습니다."
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "You are at {hereTitle}"
+msgstr ""
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -34067,9 +35315,8 @@ msgid "You have read to ch. {readChapter}"
 msgstr "챕터 {readChapter}까지 읽음"
 
 #: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "You haven't dropped any series."
-msgstr "중단한 시리즈가 없습니다."
+msgid "You haven't dropped any series"
+msgstr ""
 
 #: src/api/hooks.ts
 #: src/pages/HomePage.tsx
@@ -34224,10 +35471,18 @@ msgstr "마지막 요청이 거부되었습니다."
 msgid "Your library"
 msgstr "내 라이브러리"
 
+#: src/components/CommandPalette.tsx
+msgid "Your library can't be searched offline."
+msgstr ""
+
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "Your library is empty"
 msgstr "라이브러리가 비어 있습니다"
+
+#: src/pages/settings/SystemCards.tsx
+msgid "Your library, settings and accounts go back to how they were in that backup, then Maki restarts. A password you changed or a single sign-on link you removed since comes back, so redo those afterwards; API keys you revoked stay revoked."
+msgstr ""
 
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -34254,6 +35509,14 @@ msgstr "내가 고른 것"
 #, fuzzy
 msgid "Your priority order"
 msgstr "내 우선순위 순서"
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "your range"
+msgstr ""
+
+#: src/components/series/SeriesChapterMap.tsx
+msgid "Your range"
+msgstr ""
 
 #: src/components/series/RatingPanel.tsx
 #: src/components/series/RatingPanelOpener.tsx

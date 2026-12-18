@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
-import { api } from '../../../.storybook/mocks/api'
+import { api, neverResolve } from '../../../.storybook/mocks/api'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { CreditGroupsModal } from './CreditGroupsModal'
 
@@ -354,6 +354,17 @@ export const LoadFailed: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
     await expect(await dialog.findByText("Couldn't load the release groups")).toBeVisible()
+    await expect(dialog.getByText('Boom')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Retry' })).toBeVisible()
+  },
+}
+
+export const Loading: Story = {
+  parameters: { msw: settingsMsw(http.get(api('/creditgroups'), () => neverResolve())) },
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogOf(canvasElement)
+    await waitFor(() => expect(canvasElement.ownerDocument.querySelector('[role="dialog"] [aria-busy]')).not.toBeNull())
+    await expect(dialog.queryByText('No hidden notices yet')).toBeNull()
   },
 }
 

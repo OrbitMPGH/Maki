@@ -624,6 +624,12 @@ public static class SettingKeys
     /// <summary>JSON totals of the last library pass, for the settings card.</summary>
     public const string PageConversionLastPass = "library.pageconversion.lastpass";
 
+    /// <summary>
+    /// <c>&lt;fileId&gt;:&lt;attempts&gt;</c> while a file's pages are being encoded, unset otherwise. Left set only
+    /// when the process ended mid-encode, so a file that keeps killing it is skipped (<c>PageConversionService</c>).
+    /// </summary>
+    public const string PageConversionEncoding = "library.pageconversion.encoding";
+
     /// <summary>"true" turns on server-side page enhancement (ONNX upscaling). Unset is off.</summary>
     public const string UpscalingEnabled = "library.upscaling.enabled";
 

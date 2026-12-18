@@ -98,6 +98,10 @@ const twins = [
     constant('frontend/src/pages/reader/ContinuousView.tsx', /const ENHANCE_MAX_PAGES = (\d+)/),
     constant('src/Maki.Api/Services/Upscaling/UpscaleQueue.cs', /const int MaxPendingPerUser = (\d+)/),
   ]],
+  ['webtoon tall ratio', [
+    constant('frontend/src/pages/reader/pageShape.ts', /const TALL_RATIO = ([\d.]+)/),
+    constant('src/Maki.Api/Services/ReadingTrailService.cs', /const double TallRatio = ([\d.]+)/),
+  ]],
 ]
 for (const [name, values] of twins) {
   if (values.some((v) => v === undefined) || new Set(values).size !== 1) fail('twins', `${name} differs or was not found: ${values.join(' / ')}`)
@@ -109,6 +113,29 @@ for (const f of present.filter((f) => f.startsWith('src/') && f.endsWith('.cs'))
   for (const m of read(f).matchAll(/"(error\.download\.[\w.-]+)"/g)) {
     if (!clientErrorKeys.has(m[1])) fail('twins', `${m[1]} (${f}) has no label in ERROR_LABELS in frontend/src/api/queue.ts`)
   }
+}
+
+// --- List state grammar (design-system/components/ListState/README.md): a list that waits for a
+// query also handles its failure, so a failed or pending load never reads as an empty list.
+// A `list-state: <why>` comment on the line above a query, or a `list-state-file: <why>` comment
+// anywhere in a file for the file-wide rule, records a deliberate exception (rows from props, a
+// query whose failure a parent shows). Both are heuristics over destructures, not a proof.
+for (const f of present.filter((f) => /^frontend\/src\/.*\.tsx$/.test(f) && !/\.(stories|test)\.tsx$/.test(f))) {
+  const raw = read(f)
+  if (!/<EmptyState\b/.test(raw)) continue
+  const lines = raw.split('\n')
+  for (const m of raw.matchAll(/const\s*\{([^}]*\bdata\b[^}]*)\}\s*=\s*(use[A-Z]\w*)\(/g)) {
+    if (!/\b(isLoading|isPending)\b/.test(m[1]) || /\b(isError|error|status)\b/.test(m[1])) continue
+    const line = raw.slice(0, m.index).split('\n').length
+    if (/list-state(-file)?:/.test(lines[line - 2] ?? '')) continue
+    fail('list-state', `${f}:${line}: ${m[2]}() handles pending but not failure; read isError and show ListError (or use ListState)`)
+  }
+  if (/list-state-file:/.test(raw)) continue
+  const code = stripComments(raw)
+  if (!/<EmptyState\b(?:(?!\/>)[\s\S])*?\bmood=/.test(code) || !/const\s*\{[^}]*\bdata\b[^}]*\}\s*=\s*use[A-Z]\w*\(/.test(code)) continue
+  const failure = /\b(isError|listState|ListState|SettingsRowsState)\b|\berror\s*[:,}]|\.error\b/.test(code)
+  const pending = /\b(isPending|isLoading|listState|ListState|SettingsRowsState)\b|===\s*undefined/.test(code)
+  if (!failure || !pending) fail('list-state', `${f}: renders an empty state but never reads the query's ${!failure ? 'failure' : 'pending state'}; use ListState or listState()`)
 }
 
 // --- Diff-based: what this branch adds.

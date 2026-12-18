@@ -326,7 +326,7 @@ public partial class PageConversionPreviewService(MakiDbContext db, AppPaths pat
     {
         var prefix = string.Create(CultureInfo.InvariantCulture,
             $"{fileId}-{info.Length}-{info.LastWriteTimeUtc.Ticks}-{page}");
-        return (prefix, $"{prefix}-{(settings is null ? "original" : settings.Name().Replace(':', '-').Replace('+', '-'))}");
+        return (prefix, $"{prefix}-{(settings is null ? "original" : settings.Name().Replace(':', '-').Replace('+', '-').Replace('/', '_'))}");
     }
 
     /// <summary>

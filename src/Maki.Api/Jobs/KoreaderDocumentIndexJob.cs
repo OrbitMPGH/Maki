@@ -16,11 +16,14 @@ public class KoreaderDocumentIndexJob(KoreaderDocumentIndexer indexer, KoreaderP
     public static readonly JobKey Key = new("koreader-document-index");
 
     private static readonly TimeSpan TriggerAtMostEvery = TimeSpan.FromMinutes(10);
+    private const string Early = "early";
     private static long _lastTriggerTicks;
 
     public async Task Execute(IJobExecutionContext context)
     {
-        var added = await indexer.RunAsync(context.CancellationToken);
+        // An early run only looks for files no pass has reached; the timer's pass covers the rest.
+        var early = context.MergedJobDataMap.TryGetValue(Early, out var flag) && flag is true;
+        var added = await indexer.RunAsync(context.CancellationToken, onlyNew: early);
         pushes.RetryWaiting(failedOnly: added == 0);
     }
 
@@ -42,7 +45,7 @@ public class KoreaderDocumentIndexJob(KoreaderDocumentIndexer indexer, KoreaderP
             }
 
             var scheduler = await schedulerFactory.GetScheduler();
-            await scheduler.TriggerJob(Key);
+            await scheduler.TriggerJob(Key, new JobDataMap { [Early] = true });
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

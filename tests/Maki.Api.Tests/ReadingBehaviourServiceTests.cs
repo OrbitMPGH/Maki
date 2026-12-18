@@ -51,26 +51,38 @@ public class ReadingBehaviourServiceTests : IDisposable
         bool bulkMarked = false)
     {
         using var db = _db.NewContext();
+        var files = new List<ChapterFile>(downloaded);
         for (var i = 1; i <= downloaded; i++)
         {
-            var file = new ChapterFile { SeriesId = seriesId, RelativePath = $"{seriesId}-{i}.cbz", DateAdded = Now };
-            db.ChapterFiles.Add(file);
+            files.Add(new ChapterFile { SeriesId = seriesId, RelativePath = $"{seriesId}-{i}.cbz", DateAdded = Now });
+        }
+
+        if (files.Count > 0)
+        {
+            db.ChapterFiles.AddRange(files);
             db.SaveChanges();
+        }
 
-            var chapter = new Chapter { SeriesId = seriesId, Number = i, ChapterFileId = file.Id };
-            db.Chapters.Add(chapter);
+        var chapters = new List<Chapter>(downloaded);
+        for (var i = 0; i < files.Count; i++)
+        {
+            chapters.Add(new Chapter { SeriesId = seriesId, Number = i + 1, ChapterFileId = files[i].Id });
+        }
+
+        if (chapters.Count > 0)
+        {
+            db.Chapters.AddRange(chapters);
             db.SaveChanges();
+        }
 
-            if (i > read)
-            {
-                continue;
-            }
-
+        var readCount = Math.Min(read, chapters.Count);
+        for (var i = 0; i < readCount; i++)
+        {
             db.ChapterProgress.Add(new ChapterProgress
             {
                 UserId = userId,
                 SeriesId = seriesId,
-                ChapterId = chapter.Id,
+                ChapterId = chapters[i].Id,
                 PageCount = pageCount,
                 Completed = true,
                 ReadSeconds = readSeconds,
@@ -79,6 +91,10 @@ public class ReadingBehaviourServiceTests : IDisposable
                 CompletedAt = at ?? Now,
                 BulkMarked = bulkMarked
             });
+        }
+
+        if (readCount > 0)
+        {
             db.SaveChanges();
         }
     }

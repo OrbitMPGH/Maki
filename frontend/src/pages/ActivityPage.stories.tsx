@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
+import { expect, fn, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, neverResolve } from '../../.storybook/mocks/api'
 import {
   awaitingImportItem,
+  downloadingItem,
   cutoffUnmetPage,
   failedItems,
   longTitleItem,
@@ -48,6 +49,22 @@ export const Default: Story = {
     await waitFor(() => expect(canvas.getAllByText('Needs review').length).toBeGreaterThan(0))
     await expect(await canvas.findByText('The source returned no pages')).toBeVisible()
     await expect(await canvas.findByText('History')).toBeVisible()
+  },
+}
+
+/** The summary polls apart from the list; a stale one never makes the strip say fewer than the rows. */
+export const StripNeverUndercountsTheRows: Story = {
+  parameters: {
+    msw: [http.get(api('/queue/summary'), () => HttpResponse.json({ active: 0, awaitingImport: 0, failed: 0 }))],
+  },
+  play: async ({ canvasElement }) => {
+    const figure = (label: string) =>
+      [...canvasElement.querySelectorAll('.figure-strip-item')].find((cell) => cell.querySelector('.figure-strip-l')?.textContent === label)
+        ?.querySelector('.figure-strip-n')?.textContent
+    const failed = String(queueItems.filter((q) => q.status === 'Failed').length)
+    const review = String(queueItems.filter((q) => q.status === 'AwaitingImport').length)
+    await waitFor(() => expect(figure('Failed')).toBe(failed))
+    await expect(figure('Needs review')).toBe(review)
   },
 }
 
@@ -158,6 +175,27 @@ export const TimeLeft: Story = {
   },
 }
 
+/** A row's time left sits under the series title, lined up with its text rather than its cover. */
+export const TimeLeftLinesUpWithTheTitle: Story = {
+  play: async ({ canvas }) => {
+    const eta = (await canvas.findAllByText(/^About .+ left$/, { selector: 'td .queue-eta' }))[0]
+    const title = (eta.closest('td') as HTMLElement).querySelector('.series-cell-text') as HTMLElement
+    const text = eta.ownerDocument.createRange()
+    text.selectNodeContents(eta)
+    await expect(Math.abs(text.getBoundingClientRect().left - title.getBoundingClientRect().left)).toBeLessThanOrEqual(2)
+  },
+}
+
+/** On a phone the source column is hidden, and an upgrade keeps its badge under the status. */
+export const UpgradeBadgeOnPhone: Story = {
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(canvas.getAllByText('Upgrade').some((badge) => badge.checkVisibility())).toBe(true))
+    await expect(canvas.getAllByText('Replace').some((badge) => badge.checkVisibility())).toBe(true)
+  },
+}
+
 export const TimeLeftHiddenWithoutHistory: Story = {
   parameters: {
     msw: [http.get(api('/queue/eta'), () => HttpResponse.json({ queueSeconds: null, series: [], held: false }))],
@@ -183,6 +221,26 @@ export const LongTitles: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/The Unabridged Account of the Lamp Keepers/)).toBeVisible()
+  },
+}
+
+/** An applied upgrade in History whose trashed copy is gone says so in its row, not in a tooltip on a disabled button. */
+export const HistoryUpgradeOldCopyGone: Story = {
+  parameters: {
+    msw: [
+      http.get(api('/queue/history/grouped'), () => {
+        const base = queueItems.find((q) => q.upgrade?.outcome === 'rejected')!
+        const gone: typeof base = {
+          ...base,
+          upgrade: { ...base.upgrade!, outcome: 'applied', reason: null, historyId: 77, trashAvailable: false },
+        }
+        return HttpResponse.json({ entries: [{ items: [gone] }], total: 1, itemTotal: 1, page: 1, pageSize: 25 })
+      }),
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Old copy gone')).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Revert this upgrade' })).not.toBeInTheDocument()
   },
 }
 
@@ -215,6 +273,29 @@ export const RemoveTorrentRelease: Story = {
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog')
     await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: "Don't grab this release again" })).toBeChecked())
+  },
+}
+
+const restored = fn()
+
+/** One chapter row goes on one click, and the toast's Undo asks the server to put it back. */
+export const RemoveOneDownloadUndo: Story = {
+  parameters: {
+    msw: [
+      http.post(api('/queue/:id/restore'), ({ params }) => {
+        restored(Number(params.id))
+        return new HttpResponse(null, { status: 204 })
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    restored.mockClear()
+    await userEvent.click(await canvas.findByRole('button', { name: /^Remove .*\b143 from the queue$/ }))
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(body.queryByRole('dialog')).toBeNull()
+    await expect(await body.findByText(/^Removed .*\b143 from the queue\.$/)).toBeVisible()
+    await userEvent.click(await body.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(restored).toHaveBeenCalledWith(downloadingItem.id))
   },
 }
 
@@ -281,6 +362,8 @@ export const UpgradesTab: Story = {
     await expect(await canvas.findByText('Volume releases waiting for you')).toBeVisible()
     await expect(await canvas.findByText('Cutoff unmet')).toBeVisible()
     await expect(await canvas.findByRole('button', { name: 'Scan now' })).toBeVisible()
+    // An upgrade whose trashed copy is gone says so in the row, not in a tooltip on a disabled button.
+    await expect(await canvas.findByText('Old copy gone')).toBeVisible()
   },
 }
 

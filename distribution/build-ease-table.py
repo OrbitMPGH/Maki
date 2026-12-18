@@ -48,6 +48,8 @@ import scipy.linalg.blas as blas
 import scipy.linalg.lapack as lapack
 import scipy.sparse as sp
 
+from user_partition import is_reserved, normalize_reserve_spec, parse_reserve_spec, user_fold
+
 
 def log(*a):
     print(time.strftime("%H:%M:%S"), *a, flush=True)
@@ -160,6 +162,10 @@ def main():
     p.add_argument("--dump", help="mangabaka.db; defaults to $MAKI_CONFIG_DIR/mangabaka.db")
     p.add_argument("--out", required=True)
     p.add_argument("--fold-out", help="k/n: leave reader fold k of n out of training")
+    p.add_argument("--exclude-reserve", default="none",
+                   help="outer test reserve spec '<salt>:<bps>' or 'default' (maki-reserve-v2:1500) to exclude from training")
+    p.add_argument("--bundle-version", default=None,
+                   help="optional release bundle identifier recorded in meta.bundleVersion")
     p.add_argument("--items", type=int, default=20000, help="most-completed items kept")
     p.add_argument("--lam", type=float, default=300.0)
     p.add_argument("--top", type=int, default=100, help="weights kept per seed, by absolute value")
@@ -196,16 +202,28 @@ def main():
         fold_k, fold_n = (int(x) for x in a.fold_out.split("/"))
         if fold_n < 2 or not 0 <= fold_k < fold_n:
             sys.exit(f"error: --fold-out wants k/n with n >= 2 and 0 <= k < n, not '{a.fold_out}'")
+    try:
+        reserve_parsed = parse_reserve_spec(a.exclude_reserve)
+    except ValueError as exc:
+        sys.exit(f"error: {exc}")
+    reserve_spec = normalize_reserve_spec(a.exclude_reserve)
 
     t = time.time()
     xref = cross_reference(dump)
     log(f"xref {len(xref):,} AniList ids")
 
     g = ro(a.work)
+    if g.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND LOWER(name) = 'meta'").fetchone():
+        work_meta = dict(g.execute("SELECT key, value FROM meta").fetchall())
+        if work_meta.get("trainingFold") == "eval-only" or work_meta.get("purpose") == "wave0b-temporal-eval":
+            g.close()
+            sys.exit(f"error: refusing to train EASE from eval-only database {a.work}")
     size = dict(g.execute("SELECT user_id, COUNT(*) FROM user_entry GROUP BY user_id").fetchall())
     keep_user = {u for u, n in size.items()
-                 if n >= a.min_reader_entries and (fold_n == 0 or user_fold(u, fold_n) != fold_k)}
-    log(f"readers {len(size):,}, training on {len(keep_user):,}")
+                 if n >= a.min_reader_entries
+                 and (fold_n == 0 or user_fold(u, fold_n) != fold_k)
+                 and not is_reserved(u, reserve_parsed)}
+    log(f"readers {len(size):,}, training on {len(keep_user):,} (fold={a.fold_out or 'all'}, reserve={reserve_spec})")
 
     floor = {}
     if a.drop_below_mean is not None:
@@ -310,11 +328,13 @@ def main():
     trained_on = "all" if fold_n == 0 else ",".join(str(f) for f in range(fold_n) if f != fold_k)
     meta = {
         "schemaVersion": "1",
+        "formatVersion": "1",
         "generatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "itemCount": str(n),
         "weightCount": str(len(weights)),
         "trainedReaders": str(len(uslot)),
         "trainingFold": trained_on,
+        "reserveSpec": reserve_spec,
         "statuses": ",".join(s if status_weight[s] == 1.0 else f"{s}={status_weight[s]:g}" for s in statuses),
         "lambda": f"{a.lam:g}",
         "popDamp": f"{a.pop_damp:g}",
@@ -322,6 +342,8 @@ def main():
         "minReaderEntries": str(a.min_reader_entries),
         "source": "anilist-lists-ease",
     }
+    if a.bundle_version:
+        meta["bundleVersion"] = a.bundle_version
     if a.drop_below_mean is not None:
         meta["dropBelowMean"] = f"{a.drop_below_mean:g}"
     o.executemany("INSERT INTO meta VALUES (?, ?)", meta.items())

@@ -41,6 +41,8 @@ export const GridToList: Story = {
     await userEvent.click(await canvas.findByRole('radio', { name: 'List view' }))
     await waitFor(() => expect(args.onChange).toHaveBeenCalledWith('list'))
     await waitFor(() => expect(canvas.getByRole('radio', { name: 'List view' })).toBeChecked())
+    // As tall as a small input (36px) less the toggle's padding and border, not collapsed to the icon.
+    await waitFor(() => expect(canvas.getByRole('radio', { name: 'Grid view' }).getBoundingClientRect().height).toBe(30))
   },
 }
 
@@ -112,8 +114,13 @@ export const WithStoredPrefs: Story = {
       </Group>
     )
   },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('radio', { name: 'List view' }))
     await expect(await canvas.findByText(/^list \//)).toBeVisible()
+    // Density sits behind its own named button, never a second "More options".
+    await expect(canvas.queryByRole('button', { name: 'More options' })).toBeNull()
+    await userEvent.click(await canvas.findByRole('button', { name: 'Density' }))
+    await userEvent.click(await within(canvasElement.ownerDocument.body).findByRole('menuitem', { name: 'Compact' }))
+    await expect(await canvas.findByText(/\/ compact$/)).toBeVisible()
   },
 }

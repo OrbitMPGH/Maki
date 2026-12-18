@@ -56,6 +56,43 @@ public class MetadataRefreshRaceTests : IDisposable
         Assert.Equal(SeriesStatus.Completed, stored.Status);
     }
 
+    // The dump merging a series' MangaBaka id into another moved its identity key, splitting its stats in two,
+    // and could give two library series one id (bug hunt L20-01).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_merged_mangabaka_id_rekeys_the_series_stats_unless_another_series_holds_it(bool taken)
+    {
+        var id = _db.SeedSeries("Merged", configure: s => s.MangaBakaId = 42);
+        if (taken)
+        {
+            _db.SeedSeries("Other", configure: s => s.MangaBakaId = 200);
+        }
+
+        await using (var seed = _db.NewContext())
+        {
+            seed.StatsEvents.Add(new StatsEvent
+            {
+                Type = StatsEventType.ChaptersRead, Timestamp = DateTime.UtcNow, SeriesId = id, SeriesKey = "mb:42",
+                SeriesTitle = "Merged", Value = 1,
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        var merged = new SeriesMetadata
+        {
+            ProviderId = "42", Title = "Merged", Status = SeriesStatus.Completed, MangaBakaId = 200,
+        };
+        var job = new MetadataRefreshJob(Scopes(new EditingProvider(merged, null)), NullLogger<MetadataRefreshJob>.Instance);
+
+        Assert.True(await job.RefreshSeriesAsync(id, CancellationToken.None));
+
+        await using var read = _db.NewContext();
+        var expected = taken ? 42 : 200;
+        Assert.Equal(expected, (await read.Series.AsNoTracking().SingleAsync(s => s.Id == id)).MangaBakaId);
+        Assert.Equal($"mb:{expected}", (await read.StatsEvents.IgnoreQueryFilters().AsNoTracking().SingleAsync()).SeriesKey);
+    }
+
     [Fact]
     public async Task A_series_deleted_while_the_job_waits_is_skipped()
     {
