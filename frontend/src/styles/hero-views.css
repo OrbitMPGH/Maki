@@ -5,7 +5,7 @@
    whatever is open. Motion is opacity and height; page tiles and cells may lift, covers never do. */
 
 /* One focus ring for every control in them. */
-:where(.m-chip, .range-pill, .stepper button, .you-btn, .home-pill, .pg, .pg-gate, .run-c, .cpop button, .hero-pages-seg, .lpe-btn, .lpe-nav, .lpe-page-open):focus-visible {
+:where(.m-chip, .range-pill, .stepper button, .you-btn, .home-pill, .pg, .pg-gate, .run-c, .cpop button, .hero-pages-seg, .lpe-btn, .lpe-nav, .lpe-page-open, .lpe-win, .lpe-track):focus-visible {
   outline: 2px solid var(--brand-fg);
   outline-offset: 2px;
 }
@@ -599,7 +599,7 @@
   overflow: visible;
   mask-image: none;
 }
-.lpe-track:focus {
+.lpe-track:focus:not(:focus-visible) {
   outline: none;
 }
 .lpe-track[data-more-l] {
@@ -753,7 +753,7 @@
   box-shadow: 0 22px 48px -18px rgba(0, 0, 0, 0.92);
   mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-t), #000 100%);
 }
-.lpe-win:focus {
+.lpe-win:focus:not(:focus-visible) {
   outline: none;
 }
 .lpe-win[data-more-t] {

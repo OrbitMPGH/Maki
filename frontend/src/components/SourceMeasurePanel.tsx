@@ -77,7 +77,8 @@ export function FoldCheckProgress({ foldCheck }: { foldCheck: FoldCheckSnapshot 
       <Text size="sm" fw={500}>
         <Trans>Merging split chapters…</Trans>
       </Text>
-      <Progress value={100} mt={6} mb={4} animated aria-label={t`Split chapter merge progress`} />
+      {/* Indeterminate: the text above and below says what is happening, so the bar stays out of the tree. */}
+      <Progress value={100} mt={6} mb={4} animated aria-hidden />
       <Text size="xs" c="var(--ink-3)">
         {parts.join(' · ')}
       </Text>

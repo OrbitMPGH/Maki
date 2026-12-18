@@ -30,6 +30,7 @@ export function LastPagesStripScroll({
   ariaHidden,
   ariaLabel,
   role,
+  autoFocusTarget,
   onSliceClick,
   onKeyDown,
 }: {
@@ -40,7 +41,9 @@ export function LastPagesStripScroll({
   tabIndex?: number
   ariaHidden?: boolean
   ariaLabel: string
-  role?: 'link'
+  role?: 'link' | 'region'
+  /** Where a focus trap around the window puts focus first. */
+  autoFocusTarget?: boolean
   onSliceClick?: (chapterId: number, page: number) => void
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void
 }) {
@@ -142,6 +145,7 @@ export function LastPagesStripScroll({
       tabIndex={tabIndex}
       aria-hidden={ariaHidden}
       aria-label={ariaLabel}
+      data-autofocus={autoFocusTarget || undefined}
       onScroll={onScroll}
       onClick={onClick}
       onKeyDown={onKeyDown}

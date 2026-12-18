@@ -561,7 +561,9 @@ function LastPagesEnlargedDialog({
               tail={ENLARGED_TAIL}
               className="lpe-win"
               winRef={winRef}
-              tabIndex={-1}
+              role="region"
+              tabIndex={0}
+              autoFocusTarget
               ariaLabel={t`Last pages of ${chapter}`}
             />
           </div>
@@ -570,7 +572,9 @@ function LastPagesEnlargedDialog({
             <div
               ref={trackRef}
               className="lpe-track"
-              tabIndex={-1}
+              role="region"
+              tabIndex={0}
+              data-autofocus
               aria-label={t`Last pages of ${chapter}`}
               onScroll={syncFades}
             >
