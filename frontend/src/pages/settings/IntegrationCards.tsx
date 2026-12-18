@@ -67,7 +67,10 @@ export function ScrobbleSection() {
   const set = (patch: Partial<ScrobbleSettings>) =>
     setForm((f) => (f ? { ...f, ...patch } : f))
   // Removing a stored secret is part of the card's Save, like any other change, and Discard keeps it.
-  const clearSecret = (secret: ScrobbleSecret, flag: 'mangaBakaTokenSet' | 'kitsuPasswordSet' | 'mangaUpdatesPasswordSet') =>
+  const clearSecret = (
+    secret: ScrobbleSecret,
+    flag: 'mangaBakaTokenSet' | 'kitsuPasswordSet' | 'mangaUpdatesPasswordSet' | 'aniListClientSecretSet' | 'malClientSecretSet',
+  ) =>
     setForm((f) => (f ? { ...f, [secret]: null, [flag]: false, clearSecrets: [...(f.clearSecrets ?? []), secret] } : f))
   const removeSaved = (label: string, onClear: () => void) => (
     <Tooltip label={label} withArrow>
@@ -76,6 +79,9 @@ export function ScrobbleSection() {
       </ActionIcon>
     </Tooltip>
   )
+  // The app secrets' flags come from the server (see withoutLibraries), less one removed in this form.
+  const appSecretSaved = (secret: 'aniListClientSecret' | 'malClientSecret') =>
+    !!data?.[`${secret}Set`] && !form?.clearSecrets?.includes(secret)
   const dirty = form !== null && data !== undefined && withoutLibraries(form) !== withoutLibraries(data)
 
   const origin = window.location.origin
@@ -140,7 +146,13 @@ export function ScrobbleSection() {
                   label={t`Client secret`}
                   type="password"
                   autoComplete="new-password"
-                  placeholder={data?.aniListClientSecretSet ? t`Saved` : undefined}
+                  placeholder={appSecretSaved('aniListClientSecret') ? t`Saved` : undefined}
+                  rightSection={
+                    appSecretSaved('aniListClientSecret')
+                      ? removeSaved(t`Remove the saved client secret`, () => clearSecret('aniListClientSecret', 'aniListClientSecretSet'))
+                      : undefined
+                  }
+                  rightSectionPointerEvents="all"
                   value={form?.aniListClientSecret ?? ''}
                   onChange={(e) => set({ aniListClientSecret: e.currentTarget.value || null })}
                 />
@@ -171,7 +183,13 @@ export function ScrobbleSection() {
                   label={t`Client secret`}
                   type="password"
                   autoComplete="new-password"
-                  placeholder={data?.malClientSecretSet ? t`Saved` : undefined}
+                  placeholder={appSecretSaved('malClientSecret') ? t`Saved` : undefined}
+                  rightSection={
+                    appSecretSaved('malClientSecret')
+                      ? removeSaved(t`Remove the saved client secret`, () => clearSecret('malClientSecret', 'malClientSecretSet'))
+                      : undefined
+                  }
+                  rightSectionPointerEvents="all"
                   value={form?.malClientSecret ?? ''}
                   onChange={(e) => set({ malClientSecret: e.currentTarget.value || null })}
                 />

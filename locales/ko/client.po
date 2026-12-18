@@ -10628,6 +10628,10 @@ msgstr ""
 msgid "Couldn't load declined releases"
 msgstr ""
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Couldn't load earlier weeks. Try again"
+msgstr ""
+
 #: src/components/ImportListsSection.tsx
 msgid "Couldn't load import lists"
 msgstr ""
@@ -10834,6 +10838,10 @@ msgstr ""
 #, fuzzy
 msgid "Couldn't load this title"
 msgstr "이 작품을 불러오지 못했습니다"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Couldn't load this week's picks"
+msgstr ""
 
 #: src/components/releases/UpcomingView.tsx
 msgid "Couldn't load upcoming releases"
@@ -25744,6 +25752,10 @@ msgstr "{seriesTitle}의 파일을 삭제할까요?"
 #, fuzzy
 msgid "Remove the record"
 msgstr "기록 제거"
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Remove the saved client secret"
+msgstr ""
 
 #: src/pages/settings/IntegrationCards.tsx
 msgid "Remove the saved password"

@@ -41,3 +41,24 @@ describe('useReaderProgress', () => {
     expect(flushProgress).toHaveBeenCalledWith(1, 7, 3, undefined, 0, 20, undefined)
   })
 })
+
+describe('useReaderProgress, a write still in flight when the reader leaves', () => {
+  it('is sent again by the closing flush once it fails', async () => {
+    setProgressDebounceForTest(0, 0)
+    let fail: (error: unknown) => void = () => {}
+    vi.mocked(saveProgress).mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+    vi.mocked(flushProgress).mockResolvedValue(undefined)
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    await act(async () => root.render(<Probe page={0} />))
+    await act(async () => root.render(<Probe page={3} />))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(saveProgress).toHaveBeenCalledTimes(1)
+
+    await act(async () => root.unmount())
+    expect(flushProgress).not.toHaveBeenCalled()
+    await act(async () => fail(new TypeError('Failed to fetch')))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(flushProgress).toHaveBeenCalledWith(1, 7, 3, undefined, 0, 20, undefined)
+  })
+})

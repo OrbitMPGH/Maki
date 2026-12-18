@@ -168,13 +168,16 @@ export function useReaderProgress(
   useEffect(() => {
     if (!enabled) return
 
-    const timer = setInterval(() => {
+    const beat = setInterval(() => {
       const { chapterId: id, seriesId: series, page: at, complete: done, offset: within } = latest.current
-      if (!id || series === undefined || clock.pending() === 0 || holding()) return
+      // A failed write is sent again here too, so a reader who stays on one page does not keep it waiting.
+      if (!id || series === undefined || (!pending.current && clock.pending() === 0) || holding()) return
+      clearTimeout(timer.current)
+      pending.current = false
       send(id, series, at, done, within)
     }, HEARTBEAT_MS)
 
-    return () => clearInterval(timer)
+    return () => clearInterval(beat)
   }, [enabled, clock, send, holding])
 
   useEffect(() => {
@@ -185,16 +188,18 @@ export function useReaderProgress(
       const within = liveOffsetRef.current?.() ?? settled
       // Banked seconds are worth a write on their own: this is the last chance to report the
       // stretch since the previous one, and a hidden tab may never come back.
-      if (!id || series === undefined || (!pending.current && clock.pending() === 0) || holding()) return
+      if (!id || series === undefined || holding()) return
       // The flush carries the latest position, so a debounce still armed would only repeat it.
       clearTimeout(timer.current)
-      pending.current = false
-      const seconds = clock.take()
-      if (opened.current?.chapterId === id) opened.current.written = true
-      const record = { chapterId: id, page: at, complete: done }
-      recorded.current = record
-      const run = () =>
-        flushProgress(id, series, at, done, seconds, count, within)
+      const run = () => {
+        // Checked when it runs: on unmount that is after the save in flight, which may have failed.
+        if (!pending.current && clock.pending() === 0) return
+        pending.current = false
+        const seconds = clock.take()
+        if (opened.current?.chapterId === id) opened.current.written = true
+        const record = { chapterId: id, page: at, complete: done }
+        recorded.current = record
+        return flushProgress(id, series, at, done, seconds, count, within)
           .then(() => {
             // Only now has the write committed, so a refetch started any earlier could read the old state.
             flushedHandler.current?.()
@@ -202,6 +207,7 @@ export function useReaderProgress(
           .catch((error: unknown) => {
             if (worthResending(error) && recorded.current === record) pending.current = true
           })
+      }
       // A hidden or closing page may be frozen before anything queued runs, so those send at once
       // (keepalive). Only the unmount flush goes after the save already in flight, so that one
       // cannot land later and put the older position back; a hung save is only waited on briefly.

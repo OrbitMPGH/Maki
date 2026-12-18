@@ -56,8 +56,8 @@ export interface OfflineSnapshot {
 
 let snapshot: OfflineSnapshot = { userId: null, records: new Map(), progress: new Map() }
 const listeners = new Set<() => void>()
-/** Chapters hidden while an Undo toast is up: their records and pages stay until it goes. */
-const held = new Set<number>()
+/** Chapters hidden while an Undo toast is up, with their series: their records and pages stay until it goes. */
+const held = new Map<number, number>()
 
 interface Hold {
   ids: Set<number>
@@ -530,7 +530,7 @@ export function holdChaptersOffline(chapterIds: number[], onLetGo?: () => void):
   }
   const hold: Hold = { ids: new Set(ids), commit, onLetGo }
   holds.add(hold)
-  for (const id of ids) held.add(id)
+  for (const id of ids) held.set(id, snapshot.records.get(id)!.seriesId)
   cancelJobs(new Set(ids))
   hideRecords(ids)
   return {
@@ -551,7 +551,10 @@ export function holdChaptersOffline(chapterIds: number[], onLetGo?: () => void):
 
 export async function removeSeriesOffline(seriesId: number): Promise<void> {
   const ids = [...snapshot.records.values()].filter((r) => r.seriesId === seriesId).map((r) => r.chapterId)
-  await removeChaptersOffline(ids)
+  // A chapter of the series held for Undo goes too, or the Undo would bring it back.
+  const heldHere = [...held].filter(([, series]) => series === seriesId).map(([id]) => id)
+  letGo(heldHere)
+  await removeChaptersOffline([...ids, ...heldHere])
 }
 
 function readChapterIds(progress: ChapterProgressDto[]): Set<number> {
@@ -580,7 +583,7 @@ export async function removeEverythingOffline(): Promise<void> {
   const userId = await signedIn()
   if (userId === null) return
   cancelAll()
-  letGo([...held])
+  letGo([...held.keys()])
   await Promise.all([
     deleteCache(cacheNames.chapters(userId)),
     deleteCache(cacheNames.data(userId)),

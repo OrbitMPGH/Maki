@@ -200,6 +200,8 @@ export function TipLayer() {
     document.addEventListener('pointermove', onMove, { passive: true })
     document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('pointerup', onPointerUp)
+    // A touch the browser takes over for scrolling ends in pointercancel, never pointerup.
+    document.addEventListener('pointercancel', onPointerUp)
     document.addEventListener('click', onClick)
     document.addEventListener('keydown', onKey, { capture: true })
     document.addEventListener('focusin', onFocus)
@@ -219,6 +221,7 @@ export function TipLayer() {
       if (target.current) describe(target.current, false)
       document.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('pointerup', onPointerUp)
+      document.removeEventListener('pointercancel', onPointerUp)
       document.removeEventListener('click', onClick)
       document.removeEventListener('keydown', onKey, { capture: true })
       document.removeEventListener('focusin', onFocus)

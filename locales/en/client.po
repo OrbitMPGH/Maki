@@ -8898,6 +8898,10 @@ msgstr "Couldn't load backups"
 msgid "Couldn't load declined releases"
 msgstr "Couldn't load declined releases"
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Couldn't load earlier weeks. Try again"
+msgstr "Couldn't load earlier weeks. Try again"
+
 #: src/components/ImportListsSection.tsx
 msgid "Couldn't load import lists"
 msgstr "Couldn't load import lists"
@@ -9093,6 +9097,10 @@ msgstr "Couldn't load this source's pages."
 #: src/components/discover/DiscoverDetailModal.tsx
 msgid "Couldn't load this title"
 msgstr "Couldn't load this title"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Couldn't load this week's picks"
+msgstr "Couldn't load this week's picks"
 
 #: src/components/releases/UpcomingView.tsx
 msgid "Couldn't load upcoming releases"
@@ -21384,6 +21392,10 @@ msgstr "Remove the files of {seriesTitle}?"
 #: src/pages/HealthPage.tsx
 msgid "Remove the record"
 msgstr "Remove the record"
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Remove the saved client secret"
+msgstr "Remove the saved client secret"
 
 #: src/pages/settings/IntegrationCards.tsx
 msgid "Remove the saved password"

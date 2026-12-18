@@ -214,6 +214,8 @@ export function useSeenCard<T extends Element>(providerId: string | undefined, e
   useEffect(() => {
     const el = ref.current
     const id = Number(providerId)
+    // Another account on this tab has seen nothing yet, whatever the previous one saw.
+    sameSession()
     if (!enabled || !el || !Number.isSafeInteger(id) || id <= 0 || sent.has(id) || typeof IntersectionObserver === 'undefined') {
       return
     }

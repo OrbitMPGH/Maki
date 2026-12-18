@@ -10761,6 +10761,10 @@ msgstr ""
 msgid "Couldn't load declined releases"
 msgstr ""
 
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Couldn't load earlier weeks. Try again"
+msgstr ""
+
 #: src/components/ImportListsSection.tsx
 msgid "Couldn't load import lists"
 msgstr ""
@@ -10967,6 +10971,10 @@ msgstr ""
 #, fuzzy
 msgid "Couldn't load this title"
 msgstr "Impossible de charger ce titre"
+
+#: src/components/discover/DiscoverWeekly.tsx
+msgid "Couldn't load this week's picks"
+msgstr ""
 
 #: src/components/releases/UpcomingView.tsx
 msgid "Couldn't load upcoming releases"
@@ -25903,6 +25911,10 @@ msgstr "Supprimer les fichiers de {seriesTitle} ?"
 #, fuzzy
 msgid "Remove the record"
 msgstr "Retirer l'enregistrement"
+
+#: src/pages/settings/IntegrationCards.tsx
+msgid "Remove the saved client secret"
+msgstr ""
 
 #: src/pages/settings/IntegrationCards.tsx
 msgid "Remove the saved password"

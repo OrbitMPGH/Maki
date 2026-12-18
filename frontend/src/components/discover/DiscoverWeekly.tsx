@@ -36,6 +36,7 @@ import { formatDay, formatFixedDecimal, formatWeekRange, parseDay, weekdayName }
 import { useLabel } from '../../i18n-context'
 import { TYPE_LABELS } from '../CatalogueFilters'
 import { HeroChips } from '../series/HeroChips'
+import { ListError } from '../ui/ListState'
 import { TagChip } from '../ui/TagChip'
 import type { OpenItem } from '../ui/DiscoverRail'
 import { ShortlistButton } from './ShortlistButton'
@@ -257,7 +258,16 @@ function WeekMenu({
             </Menu.Item>
           )
         })}
-        {history.hasNextPage && (
+        {history.isError && (
+          <Menu.Item
+            color="red"
+            closeMenuOnClick={false}
+            onClick={() => void (history.isFetchNextPageError ? history.fetchNextPage() : history.refetch())}
+          >
+            <Trans>Couldn't load earlier weeks. Try again</Trans>
+          </Menu.Item>
+        )}
+        {history.hasNextPage && !history.isFetchNextPageError && (
           <Menu.Item closeMenuOnClick={false} onClick={() => void history.fetchNextPage()}>
             <Trans>Show older weeks</Trans>
           </Menu.Item>
@@ -604,11 +614,13 @@ export function DiscoverWeeklySection({
   seriesIdFor: (item: RecommendationItem) => number | null
   onOpen: OpenItem
 }) {
-  const { data: issue, isLoading, setWeek } = useSelectedIssue(enabled)
+  const { data: issue, isLoading, isError, error, refetch, isFetching, week, setWeek } = useSelectedIssue(enabled)
   const { data: shortlisted } = useShortlistIds()
   useWeekFromUrl(setWeek)
   if (!enabled) return null
   if (isLoading) return <WeeklyStageSkeleton />
+  // A failed earlier week falls back to this one, so only this week's failure is shown.
+  if (!issue && isError && !week) return <WeeklyFailed error={error} onRetry={refetch} retrying={isFetching} />
   if (!issue) return null
   return (
     <section className="weekly" aria-label={issue.isCurrent ? undefined : formatWeekRange(issue.week, true)}>
@@ -622,22 +634,38 @@ export function DiscoverWeeklySection({
   )
 }
 
+function WeeklyFailed({ error, onRetry, retrying }: { error: unknown; onRetry: () => unknown; retrying: boolean }) {
+  const { t } = useLingui()
+  return (
+    <section className="weekly">
+      <WeeklyPlainHeading />
+      <ListError title={t`Couldn't load this week's picks`} error={error} onRetry={onRetry} retrying={retrying} />
+    </section>
+  )
+}
+
 function WeeklyStageSkeleton() {
   return (
     <section className="weekly" aria-busy>
-      <div className="section-header weekly-heading">
-        <span className="section-header-lead">
-          <span className="section-header-icon" aria-hidden>
-            <IconCalendar size={21} />
-          </span>
-          <h2 className="section-header-title">
-            <Trans>Discover Weekly</Trans>
-          </h2>
-        </span>
-        <span className="section-header-rule" aria-hidden />
-      </div>
+      <WeeklyPlainHeading />
       <div className="weekly-stage weekly-stage-skeleton" aria-hidden />
     </section>
+  )
+}
+
+function WeeklyPlainHeading() {
+  return (
+    <div className="section-header weekly-heading">
+      <span className="section-header-lead">
+        <span className="section-header-icon" aria-hidden>
+          <IconCalendar size={21} />
+        </span>
+        <h2 className="section-header-title">
+          <Trans>Discover Weekly</Trans>
+        </h2>
+      </span>
+      <span className="section-header-rule" aria-hidden />
+    </div>
   )
 }
 
