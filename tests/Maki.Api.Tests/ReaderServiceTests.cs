@@ -1323,6 +1323,37 @@ public sealed class ReaderServiceTests : IDisposable
         Assert.Equal(third, next);
     }
 
+    [Fact]
+    public async Task NeighboursSkipChaptersOnDiskWithWantedOff()
+    {
+        var (seriesId, chapters) = SeedFromCbz("w.cbz", ["001.jpg"], [(50m, null)]);
+        var special = LinkChapters(seriesId, WriteCbz("w501.cbz", "001.jpg"), [(50.1m, null)]).Single().Id;
+        var next = LinkChapters(seriesId, WriteCbz("w51.cbz", "001.jpg"), [(51m, null)]).Single().Id;
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Single(c => c.Id == special).Wanted = false;
+            db.SaveChanges();
+        }
+
+        var reader = Reader();
+        var from50 = await reader.NeighboursAsync((await reader.SliceAsync(chapters[50m], CancellationToken.None))!.Chapter, CancellationToken.None);
+        Assert.Equal(next, from50.Next);
+
+        // Opened on purpose, the unwanted chapter still has both neighbours.
+        var fromSpecial = await reader.NeighboursAsync((await reader.SliceAsync(special, CancellationToken.None))!.Chapter, CancellationToken.None);
+        Assert.Equal((chapters[50m], next), (fromSpecial.Previous, fromSpecial.Next));
+
+        // A None series has every switch off, so there they mean nothing.
+        using (var db = _db.NewContext())
+        {
+            db.Series.Single(s => s.Id == seriesId).MonitorNewItems = NewChapterMonitorMode.None;
+            db.SaveChanges();
+        }
+
+        from50 = await reader.NeighboursAsync((await reader.SliceAsync(chapters[50m], CancellationToken.None))!.Chapter, CancellationToken.None);
+        Assert.Equal(special, from50.Next);
+    }
+
     // ---- watched ----
 
     /// <summary>

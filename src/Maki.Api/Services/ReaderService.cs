@@ -501,10 +501,25 @@ public class ReaderService(
         return (start, Math.Max(0, end - start));
     }
 
-    /// <summary>The previous/next downloaded chapter of the same series and language.</summary>
+    /// <summary>
+    /// The previous/next downloaded chapter of the same series and language, skipping chapters with
+    /// Wanted off (a special that came inside a volume file) the way Continue reading does; on a None
+    /// series every switch is off, so there they all count. The open chapter always keeps its place.
+    /// </summary>
     public async Task<(int? Previous, int? Next)> NeighboursAsync(Chapter chapter, CancellationToken ct)
     {
-        var ordered = await ReadingOrderAsync(chapter, ct);
+        var unmonitored = await db.Series
+            .AsNoTracking()
+            .Where(s => s.Id == chapter.SeriesId)
+            .Select(s => s.MonitorNewItems == NewChapterMonitorMode.None)
+            .FirstOrDefaultAsync(ct);
+        var siblings = await db.Chapters
+            .AsNoTracking()
+            .Where(c => c.SeriesId == chapter.SeriesId && c.Language == chapter.Language && c.ChapterFileId != null
+                && (unmonitored || c.Wanted || c.Id == chapter.Id))
+            .Select(c => new { c.Id, c.Number, c.Volume })
+            .ToListAsync(ct);
+        var ordered = ChapterOrder.Sort(siblings, c => c.Number, c => c.Volume, c => c.Id).Select(c => c.Id).ToList();
         var at = ordered.IndexOf(chapter.Id);
         return at < 0
             ? (null, null)
