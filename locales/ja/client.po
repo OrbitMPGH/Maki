@@ -10510,6 +10510,10 @@ msgstr "Kavitaからライブラリを読み込めませんでした: {kavitaLib
 msgid "Could not load more recommendations."
 msgstr "おすすめを追加で読み込めませんでした。"
 
+#: src/components/discover/RailExpandView.tsx
+msgid "Could not load more titles."
+msgstr ""
+
 #: src/pages/reader/ReaderPage.tsx
 msgid "Could not load this chapter"
 msgstr ""
@@ -30016,10 +30020,6 @@ msgstr "スピンオフ"
 #, fuzzy
 msgid "Split"
 msgstr "分割"
-
-#: src/components/SourceMeasurePanel.tsx
-msgid "Split chapter merge progress"
-msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy

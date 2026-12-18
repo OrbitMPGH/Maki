@@ -8,4 +8,5 @@ Closed several ways one request, image or account could reach further than it sh
 - Readers limited to some library folders no longer see tag names used only in folders they cannot open.
 - "More like this" no longer shows the title and cover of a series above a reader's content rating.
 - Discover searches are cut to 2,000 characters and request notes are limited to 1,000.
+- Updated the .NET packages with published security advisories, including ASP.NET Core Identity's Entity Framework store.
 - Restoring a deleted Library filter can no longer stop everyone from saving filters.

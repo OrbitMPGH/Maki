@@ -10510,6 +10510,10 @@ msgstr "无法从 Kavita 加载图书馆：{kavitaLibrariesErrorMessage}"
 msgid "Could not load more recommendations."
 msgstr "无法加载更多推荐。"
 
+#: src/components/discover/RailExpandView.tsx
+msgid "Could not load more titles."
+msgstr ""
+
 #: src/pages/reader/ReaderPage.tsx
 msgid "Could not load this chapter"
 msgstr ""
@@ -30016,10 +30020,6 @@ msgstr "衍生作品"
 #, fuzzy
 msgid "Split"
 msgstr "拆分"
-
-#: src/components/SourceMeasurePanel.tsx
-msgid "Split chapter merge progress"
-msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy

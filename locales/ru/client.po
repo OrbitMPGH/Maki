@@ -10643,6 +10643,10 @@ msgstr "Не удалось загрузить список библиотек �
 msgid "Could not load more recommendations."
 msgstr "Не удалось загрузить больше рекомендаций."
 
+#: src/components/discover/RailExpandView.tsx
+msgid "Could not load more titles."
+msgstr ""
+
 #: src/pages/reader/ReaderPage.tsx
 msgid "Could not load this chapter"
 msgstr ""
@@ -30196,10 +30200,6 @@ msgstr "Спин-оффы"
 #, fuzzy
 msgid "Split"
 msgstr "Разделить"
-
-#: src/components/SourceMeasurePanel.tsx
-msgid "Split chapter merge progress"
-msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy

@@ -8798,6 +8798,10 @@ msgstr "Could not load libraries from Kavita: {kavitaLibrariesErrorMessage}"
 msgid "Could not load more recommendations."
 msgstr "Could not load more recommendations."
 
+#: src/components/discover/RailExpandView.tsx
+msgid "Could not load more titles."
+msgstr "Could not load more titles."
+
 #: src/pages/reader/ReaderPage.tsx
 msgid "Could not load this chapter"
 msgstr "Could not load this chapter"
@@ -24915,10 +24919,6 @@ msgstr "Spin-offs"
 #: src/pages/reader/ReaderSettings.tsx
 msgid "Split"
 msgstr "Split"
-
-#: src/components/SourceMeasurePanel.tsx
-msgid "Split chapter merge progress"
-msgstr "Split chapter merge progress"
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 msgid "Split from the tier above"

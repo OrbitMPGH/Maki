@@ -10510,6 +10510,10 @@ msgstr "Kavita 라이브러리를 불러오지 못했습니다: {kavitaLibraries
 msgid "Could not load more recommendations."
 msgstr "추천을 더 불러오지 못했습니다."
 
+#: src/components/discover/RailExpandView.tsx
+msgid "Could not load more titles."
+msgstr ""
+
 #: src/pages/reader/ReaderPage.tsx
 msgid "Could not load this chapter"
 msgstr ""
@@ -30016,10 +30020,6 @@ msgstr "스핀오프"
 #, fuzzy
 msgid "Split"
 msgstr "분할"
-
-#: src/components/SourceMeasurePanel.tsx
-msgid "Split chapter merge progress"
-msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy

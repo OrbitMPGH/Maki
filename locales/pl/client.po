@@ -10642,6 +10642,10 @@ msgstr "Nie udało się wczytać bibliotek z Kavita: {kavitaLibrariesErrorMessag
 msgid "Could not load more recommendations."
 msgstr "Nie udało się wczytać kolejnych polecanych tytułów."
 
+#: src/components/discover/RailExpandView.tsx
+msgid "Could not load more titles."
+msgstr ""
+
 #: src/pages/reader/ReaderPage.tsx
 msgid "Could not load this chapter"
 msgstr ""
@@ -30194,10 +30198,6 @@ msgstr "Spin-offy"
 #, fuzzy
 msgid "Split"
 msgstr "Podziel"
-
-#: src/components/SourceMeasurePanel.tsx
-msgid "Split chapter merge progress"
-msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
