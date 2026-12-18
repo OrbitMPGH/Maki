@@ -128,7 +128,8 @@ export const LeavingTheWindowCancelsAPendingTip: Story = {
   },
 }
 
-export const BackOnTheOpenTipDropsAPendingOne: Story = {
+/** With a tip open the bubble moves on at once, so crossing a delayed target and back ends where it began. */
+export const CrossingAndBackEndsOnTheOpenTip: Story = {
   render: delayed,
   play: async ({ canvas, canvasElement, userEvent }) => {
     const tip = await within(canvasElement.ownerDocument.body).findByRole('tooltip', { hidden: true })

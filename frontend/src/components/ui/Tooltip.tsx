@@ -35,8 +35,12 @@ const isEmpty = (label: TooltipProps['label']) => label === null || label === un
  * Handlers and a class a parent target passes through it (Popover.Target, Menu.Target) reach the
  * child, as they did through Mantine's Tooltip.
  */
-export function Tooltip(props: TooltipProps & Record<string, unknown>) {
-  const { label, children, disabled, position, maw, openDelay, events, opened, describedAtRest, ref: outerRef, ...rest } = props
+// Typed without an index signature, so a leftover Mantine prop (`w`, `withArrow`) fails to compile
+// rather than doing nothing; what a parent target injects arrives at runtime all the same.
+export function Tooltip(props: TooltipProps & { ref?: Ref<HTMLElement> }) {
+  const { label, children, disabled, position, maw, openDelay, events, opened, describedAtRest, ref: outerRef, ...rest } = props as TooltipProps &
+    Record<string, unknown>
+
   const key = useId()
   const node = useRef<HTMLElement | null>(null)
   const ref = useMergedRef(node, getRefProp(children) as Ref<HTMLElement> | undefined, outerRef as Ref<HTMLElement> | undefined)

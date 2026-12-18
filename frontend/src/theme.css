@@ -3008,6 +3008,9 @@ img[data-fade] {
 .tip[data-snap] {
   transition: opacity var(--dur-fast) var(--ease);
 }
+.tip[data-snap] .tip-arrow {
+  transition: none;
+}
 [data-mantine-color-scheme='dark'] .tip {
   background: var(--mantine-color-gray-2);
   color: var(--mantine-color-black);
