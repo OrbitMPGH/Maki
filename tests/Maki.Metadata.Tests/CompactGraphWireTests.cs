@@ -1145,6 +1145,215 @@ public class CompactGraphWireTests : IDisposable
         Assert.Equal(20_000, durable.TagsAt(0)[0].Id);
     }
 
+    [Fact]
+    public async Task SemanticRecommender_CompactBaseOnlyAndColdIndexOverlay_MatchesLegacyRecommendations()
+    {
+        var dumpPath = Path.Combine(_dir, "reco-dump.db");
+        var legacyEmbPath = Path.Combine(_dir, "reco-legacy.db");
+        var compactOnlyDir = Path.Combine(_dir, "reco-compact-only");
+        var upgradedDir = Path.Combine(_dir, "reco-upgraded");
+        var stagingDir = Path.Combine(_dir, "reco-staging");
+        Directory.CreateDirectory(compactOnlyDir);
+        Directory.CreateDirectory(upgradedDir);
+        Directory.CreateDirectory(stagingDir);
+
+        SeedMiniDumpDb(dumpPath, count: 1050);
+        SeedEmbeddingsDb(legacyEmbPath, count: 1050, dimensions: 256, modelVersion: EmbeddingModelProfile.Base.Version, sha1Hashes: true, wideTag: false);
+
+        var wirePath = Path.Combine(_dir, "reco-emb.mkbin");
+        CompactGraphWire.EncodeEmbeddingsFromSqlite(legacyEmbPath, wirePath, 256, EmbeddingModelProfile.Base.Version);
+        var compactUrl = "https://example.test/reco-emb.mkbin.zst";
+
+        // Manifest with NO legacy Url verifies compact-only manifests are accepted too.
+        var manifest = new PrebuiltIndexManifest
+        {
+            ModelVersion = EmbeddingModelProfile.Base.Version,
+            Dimensions = 256,
+            RowCount = 1050,
+            GeneratedAt = new DateTime(2026, 12, 19, 0, 0, 0, DateTimeKind.Utc),
+            Url = null,
+            Compact = MakeCompactEntry("reco-emb.mkbin.zst", compactUrl, wirePath),
+        };
+
+        var dumpOptions = new MangaBakaDumpOptions(dumpPath, stagingDir);
+
+        // 1. Fresh compact install (NO embeddings.db on disk at all).
+        var compactOnlyEmbPath = Path.Combine(compactOnlyDir, "embeddings.db");
+        var compactOnlyOptions = new EmbeddingOptions(
+            Path.Combine(_dir, "models"), compactOnlyEmbPath, stagingDir, EmbeddingModelProfile.Base);
+        var compactOnlyStore = new EmbeddingStore(compactOnlyOptions);
+        var compactOnlyCache = new VectorIndexCache(compactOnlyOptions, dumpOptions, NullLogger<VectorIndexCache>.Instance);
+        var compactOnlyInstaller = new PrebuiltIndexInstaller(
+            new StubHttpClientFactory(MakeCompactHandler(manifest, (compactUrl, CompressFile(wirePath)))),
+            compactOnlyOptions, compactOnlyStore, compactOnlyCache, new EmbeddingIndexStatus(), new FakeAppSettings(),
+            NullLogger<PrebuiltIndexInstaller>.Instance);
+        var installRes = await compactOnlyInstaller.InstallAsync(force: true);
+        Assert.True(installRes.Installed, installRes.Reason);
+        Assert.False(File.Exists(compactOnlyEmbPath));
+
+        var compactOnlyRecommender = new SemanticRecommender(
+            compactOnlyOptions, dumpOptions, compactOnlyStore, compactOnlyCache,
+            new RecoGraphCache(new RecoGraphOptions(Path.Combine(compactOnlyDir, "reco.db"), stagingDir), NullLogger<RecoGraphCache>.Instance),
+            RecoGraphTuning.Default,
+            new CoReadCache(new CoReadOptions(Path.Combine(compactOnlyDir, "coread.db"), stagingDir), NullLogger<CoReadCache>.Instance),
+            CoReadTuning.Default,
+            NullLogger<SemanticRecommender>.Instance);
+
+        var freshPicks = await compactOnlyRecommender.GetSimilarAsync(
+            seedIds: [1L, 2L, 3L], excludeIds: [1L, 2L, 3L], limit: 15);
+        Assert.NotEmpty(freshPicks);
+        Assert.False(File.Exists(compactOnlyEmbPath)); // Recommending must not create embeddings.db.
+
+        // 2. Upgraded install (embeddings.mkemb + empty embeddings.db overlay) with COLD VectorIndex
+        // so PrepareSharedSetupAsync runs GetSeedTagBlobsCached(..., index: null).
+        var upgradedEmbPath = Path.Combine(upgradedDir, "embeddings.db");
+        File.Copy(legacyEmbPath, upgradedEmbPath);
+        var upgradedOptions = new EmbeddingOptions(
+            Path.Combine(_dir, "models"), upgradedEmbPath, stagingDir, EmbeddingModelProfile.Base);
+        var upgradedStore = new EmbeddingStore(upgradedOptions);
+        var upgradedCache = new VectorIndexCache(upgradedOptions, dumpOptions, NullLogger<VectorIndexCache>.Instance);
+        var upgradedInstaller = new PrebuiltIndexInstaller(
+            new StubHttpClientFactory(MakeCompactHandler(manifest, (compactUrl, CompressFile(wirePath)))),
+            upgradedOptions, upgradedStore, upgradedCache, new EmbeddingIndexStatus(), new FakeAppSettings(),
+            NullLogger<PrebuiltIndexInstaller>.Instance);
+        var upgradeRes = await upgradedInstaller.InstallAsync(force: true);
+        Assert.True(upgradeRes.Installed, upgradeRes.Reason);
+
+        var upgradedRecommender = new SemanticRecommender(
+            upgradedOptions, dumpOptions, upgradedStore, upgradedCache,
+            new RecoGraphCache(new RecoGraphOptions(Path.Combine(upgradedDir, "reco.db"), stagingDir), NullLogger<RecoGraphCache>.Instance),
+            RecoGraphTuning.Default,
+            new CoReadCache(new CoReadOptions(Path.Combine(upgradedDir, "coread.db"), stagingDir), NullLogger<CoReadCache>.Instance),
+            CoReadTuning.Default,
+            NullLogger<SemanticRecommender>.Instance);
+
+        var coldUpgradedPicks = await upgradedRecommender.GetSimilarAsync(
+            seedIds: [1L, 2L, 3L], excludeIds: [1L, 2L, 3L], limit: 15);
+        Assert.Equal(freshPicks.Select(p => p.ProviderId), coldUpgradedPicks.Select(p => p.ProviderId));
+        Assert.Contains(coldUpgradedPicks, p => p.MatchedTags.Count > 0);
+        Assert.Equal(freshPicks.Select(p => string.Join(',', p.MatchedTags)), coldUpgradedPicks.Select(p => string.Join(',', p.MatchedTags)));
+    }
+
+    [Fact]
+    public async Task SwapDurableBaseAsync_FailureRollsBackAndPreservesLiveData()
+    {
+        var dumpPath = Path.Combine(_dir, "swap-dump.db");
+        var embPath = Path.Combine(_dir, "swap-fail", "embeddings.db");
+        var stagingDir = Path.Combine(_dir, "swap-staging");
+        Directory.CreateDirectory(Path.GetDirectoryName(embPath)!);
+        Directory.CreateDirectory(stagingDir);
+
+        SeedMiniDumpDb(dumpPath, count: 60);
+        SeedEmbeddingsDb(embPath, count: 60, dimensions: 256, modelVersion: EmbeddingModelProfile.Base.Version, sha1Hashes: true, wideTag: false);
+
+        var wirePath = Path.Combine(_dir, "swap-emb.mkbin");
+        var stagedMkemb = Path.Combine(stagingDir, "swap-emb.mkemb.partial");
+        CompactGraphWire.EncodeEmbeddingsFromSqlite(embPath, wirePath, 256, EmbeddingModelProfile.Base.Version);
+        CompactGraphWire.DecodeEmbeddingsToDurable(wirePath, stagedMkemb, EmbeddingModelProfile.Base.Version, 256, minRows: 10, advertisedRows: 60);
+
+        var embOptions = new EmbeddingOptions(
+            Path.Combine(_dir, "models"), embPath, stagingDir, EmbeddingModelProfile.Base);
+        var dumpOptions = new MangaBakaDumpOptions(dumpPath, stagingDir);
+        var store = new EmbeddingStore(embOptions);
+        var cache = new VectorIndexCache(embOptions, dumpOptions, NullLogger<VectorIndexCache>.Instance)
+        {
+            BeforeEmptyOverlayForTest = () => throw new IOException("injected failure before overlay wipe"),
+        };
+
+        await Assert.ThrowsAsync<IOException>(() => cache.SwapDurableBaseAsync(stagedMkemb, store));
+
+        // Legacy embeddings.db must still be untouched and readable, and no half-installed .mkemb left behind.
+        Assert.False(File.Exists(embOptions.DurableBasePath));
+        Assert.Equal(60, store.Count());
+        Assert.NotNull(store.GetVector(1));
+    }
+
+    [Fact]
+    public void EmbeddingStore_ModelMismatch_NotMaskedByEmptyOverlay()
+    {
+        var embDir = Path.Combine(_dir, "model-switch");
+        var stagingDir = Path.Combine(_dir, "model-switch-staging");
+        Directory.CreateDirectory(embDir);
+        Directory.CreateDirectory(stagingDir);
+        var embPath = Path.Combine(embDir, "embeddings.db");
+
+        var oldSrc = Path.Combine(_dir, "old-model.db");
+        SeedEmbeddingsDb(oldSrc, count: 60, dimensions: 256, modelVersion: "old-model-256", sha1Hashes: true, wideTag: false);
+        var wire = Path.Combine(_dir, "old-model.mkbin");
+        CompactGraphWire.EncodeEmbeddingsFromSqlite(oldSrc, wire, 256, "old-model-256");
+
+        var newProfile = EmbeddingModelProfile.Base with { Version = "new-model-256" };
+        var opts = new EmbeddingOptions(Path.Combine(_dir, "models"), embPath, stagingDir, newProfile);
+        CompactGraphWire.DecodeEmbeddingsToDurable(wire, opts.DurableBasePath, "old-model-256", 256, minRows: 10, advertisedRows: 60);
+
+        var store = new EmbeddingStore(opts);
+        // Trigger an overlay write under the new model profile; base model version must stay visible until full SetModelVersion.
+        store.UpsertTagsBatch([(1L, TagMath.Pack([(1, (byte)2)]))]);
+        store.EnsureSchema();
+        Assert.Equal("old-model-256", store.GetModelVersion());
+
+        // Corrupt durable meta returns null without throwing.
+        var corruptPath = Path.Combine(_dir, "corrupt.mkemb");
+        File.WriteAllBytes(corruptPath, [0x4D, 0x4B, 0x45, 0x4D, 0x42, 0x44, 0x30, 0x31, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        Assert.Null(DurableEmbeddingBase.TryReadMeta(corruptPath));
+    }
+
+    [Fact]
+    public async Task CorruptDurableFile_DeletedOnFailedLoadAndRepairedByInstaller_AndNewerLegacyNotShadowed()
+    {
+        var dir = Path.Combine(_dir, "corrupt-and-downgrade");
+        Directory.CreateDirectory(dir);
+        var srcDb = Path.Combine(_dir, "coread-repair-src.db");
+        var wire = Path.Combine(_dir, "coread-repair.mkbin");
+        SeedCoreadDb(srcDb, pairCount: 1200);
+        CompactGraphWire.EncodeCoreadFromSqlite(srcDb, wire);
+
+        var liveDb = Path.Combine(dir, "coread-edges.db");
+        var cache = new CoReadCache(new CoReadOptions(liveDb, dir), NullLogger<CoReadCache>.Instance);
+
+        // Corrupt durable file -> Load deletes it, HasArtifact becomes false, installer repairs even without force.
+        File.WriteAllBytes(cache.DurablePath, Encoding.ASCII.GetBytes("corrupt-durable-bytes"));
+        Assert.Null(await cache.GetAsync());
+        Assert.False(File.Exists(cache.DurablePath));
+        Assert.False(cache.HasArtifact);
+
+        var settings = new FakeAppSettings();
+        await settings.SetAsync("recommendations.coreadgeneratedat", "2026-12-19T00:00:00.0000000Z");
+        var compactUrl = "https://example.test/coread-repair.mkbin.zst";
+        var handler = MakeCompactHandler(
+            new
+            {
+                pairCount = 1200L,
+                seriesCount = 100L,
+                userCount = 1000L,
+                schemaVersion = 1,
+                formatVersion = 1,
+                generatedAt = "2026-12-19T00:00:00Z",
+                compact = MakeCompactEntry("coread-repair.mkbin.zst", compactUrl, wire),
+            },
+            (compactUrl, CompressFile(wire)));
+        var installer = new CoReadInstaller(
+            new StubHttpClientFactory(handler),
+            new CoReadOptions(liveDb, dir),
+            cache,
+            settings,
+            NullLogger<CoReadInstaller>.Instance);
+        var repaired = await installer.InstallAsync(force: false);
+        Assert.True(repaired.Installed, repaired.Reason);
+        Assert.NotNull(await cache.GetAsync());
+
+        // Downgrade/re-upgrade: a newer legacy .db beside an older durable file is NOT shadowed.
+        File.SetLastWriteTimeUtc(cache.DurablePath, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var newerSrc = Path.Combine(_dir, "coread-newer-legacy.db");
+        SeedCoreadDb(newerSrc, pairCount: 1500);
+        File.Copy(newerSrc, liveDb, overwrite: true);
+        File.SetLastWriteTimeUtc(liveDb, new DateTime(2026, 12, 20, 0, 0, 0, DateTimeKind.Utc));
+        var freshCache = new CoReadCache(new CoReadOptions(liveDb, dir), NullLogger<CoReadCache>.Instance);
+        var loaded = await freshCache.GetAsync();
+        Assert.NotNull(loaded);
+        Assert.Equal(1500, loaded!.EdgeCount / 2);
+    }
+
     private static void SeedItemVectorsDb(string path, int itemCount, int dimensions, float scaleOffset)
     {
         using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
@@ -1199,7 +1408,9 @@ public class CompactGraphWireTests : IDisposable
             cmd.Transaction = tx;
             cmd.CommandText = """
                 CREATE TABLE series (
-                    id INTEGER PRIMARY KEY, state TEXT, rating REAL, total_chapters TEXT,
+                    id INTEGER PRIMARY KEY, title TEXT, titles TEXT, native_title TEXT, romanized_title TEXT,
+                    cover_raw_url TEXT, cover_x250_x1 TEXT, cover_x250_x2 TEXT, cover_raw_thumbhash TEXT,
+                    description TEXT, tags_v2 TEXT, state TEXT, rating REAL, total_chapters TEXT,
                     type TEXT, status TEXT, genres TEXT, authors TEXT, artists TEXT,
                     popularity_global_current INTEGER, content_rating TEXT, year INTEGER,
                     published_start_date TEXT);
@@ -1211,14 +1422,17 @@ public class CompactGraphWireTests : IDisposable
         {
             ins.Transaction = tx;
             ins.CommandText = """
-                INSERT INTO series VALUES ($id, 'active', 80.5, '24', 'manga', 'completed',
+                INSERT INTO series VALUES ($id, $title, NULL, $title, $title, NULL, NULL, NULL, NULL,
+                    'A test manga description.', NULL, 'active', 80.5, '24', 'manga', 'completed',
                     '["Action","Drama"]', '["Author A"]', '["Artist B"]', $pop, 'safe', 2020, '2020-05-01')
                 """;
             var pId = ins.Parameters.Add("$id", SqliteType.Integer);
+            var pTitle = ins.Parameters.Add("$title", SqliteType.Text);
             var pPop = ins.Parameters.Add("$pop", SqliteType.Integer);
             for (var id = 1; id <= count; id++)
             {
                 pId.Value = id;
+                pTitle.Value = $"Series {id}";
                 pPop.Value = id;
                 ins.ExecuteNonQuery();
             }

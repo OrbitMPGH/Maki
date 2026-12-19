@@ -78,6 +78,9 @@ public sealed class VectorIndexCache(
 
     /// <summary>Test hook: runs while a build holds a layer file ("behavioural" or "feel") open.</summary>
     internal Action<string>? DuringLayerReadForTest { get; set; }
+
+    /// <summary>Test hook: runs during <see cref="SwapDurableBaseAsync"/> right before emptying the overlay DB.</summary>
+    internal Action? BeforeEmptyOverlayForTest { get; set; }
     private readonly SharedBuild<Loaded> _builds = new();
     private int _warming;
     private volatile bool _scanning;
@@ -156,7 +159,7 @@ public sealed class VectorIndexCache(
     {
         if (DurableEmbeddingBase.TryReadMeta(options.DurableBasePath) is { } baseMeta)
         {
-            var overlay = "-";
+            var overlay = "none";
             if (File.Exists(options.VectorDbPath))
             {
                 try
@@ -393,48 +396,95 @@ public sealed class VectorIndexCache(
                 DeleteSnapshot();
             }
 
-            if (File.Exists(options.VectorDbPath))
-            {
-                SqliteConnection.ClearAllPools();
-                var emptyOverlay = Path.Combine(
-                    options.StagingDirectory, $"embeddings-empty-overlay.{Guid.NewGuid():N}.db");
-                try
-                {
-                    Directory.CreateDirectory(options.StagingDirectory);
-                    CreateEmptyOverlayDb(emptyOverlay);
-                    var copy = CopyInto(emptyOverlay);
-                    if (copy == CopyResult.Busy)
-                    {
-                        logger.LogInformation(
-                            "Did not swap in the new embedding base: {Path} overlay is being written to",
-                            options.VectorDbPath);
-                        return false;
-                    }
+            var baseModelVersion = DurableEmbeddingBase.TryReadMeta(stagedBasePath)?.ModelVersion ?? options.ModelVersion;
+            var baseDir = Path.GetDirectoryName(options.DurableBasePath)!;
+            Directory.CreateDirectory(baseDir);
 
-                    if (copy == CopyResult.Unusable)
+            // Stage onto the target volume before mutating any live file so cross-volume or disk-full
+            // failures leave the previous embeddings intact.
+            var sameDirStaged = $"{options.DurableBasePath}.{Guid.NewGuid():N}.swap";
+            string? previousBackup = null;
+            var installedNewBase = false;
+            try
+            {
+                File.Move(stagedBasePath, sameDirStaged, overwrite: true);
+
+                // Drop any cached mapping in EmbeddingStore before touching DurableBasePath.
+                store?.InvalidateCache();
+
+                if (File.Exists(options.DurableBasePath))
+                {
+                    previousBackup = $"{options.DurableBasePath}.{Guid.NewGuid():N}.prev";
+                    File.Copy(options.DurableBasePath, previousBackup, overwrite: true);
+                }
+
+                SnapshotFile.ReplaceFile(sameDirStaged, options.DurableBasePath);
+                installedNewBase = true;
+
+                BeforeEmptyOverlayForTest?.Invoke();
+
+                if (File.Exists(options.VectorDbPath))
+                {
+                    SqliteConnection.ClearAllPools();
+                    var emptyOverlay = Path.Combine(
+                        options.StagingDirectory, $"embeddings-empty-overlay.{Guid.NewGuid():N}.db");
+                    try
                     {
-                        using var keeperClosed = SqliteKeeper.For(options.VectorDbPath).Suspend();
-                        foreach (var sidecar in new[] { options.VectorDbPath + "-wal", options.VectorDbPath + "-shm" })
+                        Directory.CreateDirectory(options.StagingDirectory);
+                        CreateEmptyOverlayDb(emptyOverlay, baseModelVersion);
+                        var copy = CopyInto(emptyOverlay);
+                        if (copy == CopyResult.Busy)
                         {
-                            SnapshotFile.TryDelete(sidecar);
+                            RollbackDurableBase(previousBackup);
+                            installedNewBase = false;
+                            store?.InvalidateCache();
+                            logger.LogInformation(
+                                "Did not swap in the new embedding base: {Path} overlay is being written to",
+                                options.VectorDbPath);
+                            return false;
                         }
 
-                        SnapshotFile.TryDelete(options.VectorDbPath);
+                        if (copy == CopyResult.Unusable)
+                        {
+                            using var keeperClosed = SqliteKeeper.For(options.VectorDbPath).Suspend();
+                            foreach (var sidecar in new[] { options.VectorDbPath + "-wal", options.VectorDbPath + "-shm" })
+                            {
+                                SnapshotFile.TryDelete(sidecar);
+                            }
+
+                            SnapshotFile.TryDelete(options.VectorDbPath);
+                        }
+                    }
+                    finally
+                    {
+                        SnapshotFile.TryDelete(emptyOverlay);
+                        SnapshotFile.TryDelete(emptyOverlay + "-wal");
+                        SnapshotFile.TryDelete(emptyOverlay + "-shm");
                     }
                 }
-                finally
+
+                store?.InvalidateCache();
+                logger.LogInformation("Swapped in a new durable embedding base at {Path}", options.DurableBasePath);
+                return true;
+            }
+            catch
+            {
+                if (installedNewBase)
                 {
-                    SnapshotFile.TryDelete(emptyOverlay);
-                    SnapshotFile.TryDelete(emptyOverlay + "-wal");
-                    SnapshotFile.TryDelete(emptyOverlay + "-shm");
+                    RollbackDurableBase(previousBackup);
+                    store?.InvalidateCache();
+                }
+
+                throw;
+            }
+            finally
+            {
+                SnapshotFile.TryDelete(sameDirStaged);
+                if (previousBackup is not null)
+                {
+                    SnapshotFile.TryDelete(previousBackup);
                 }
             }
-
-            Directory.CreateDirectory(Path.GetDirectoryName(options.DurableBasePath)!);
-            SnapshotFile.ReplaceFile(stagedBasePath, options.DurableBasePath);
-            store?.InvalidateCache();
-            logger.LogInformation("Swapped in a new durable embedding base at {Path}", options.DurableBasePath);
-            return true;
         }
         finally
         {
@@ -442,7 +492,26 @@ public sealed class VectorIndexCache(
         }
     }
 
-    private static void CreateEmptyOverlayDb(string path)
+    private void RollbackDurableBase(string? previousBackup)
+    {
+        try
+        {
+            if (previousBackup is not null && File.Exists(previousBackup))
+            {
+                SnapshotFile.ReplaceFile(previousBackup, options.DurableBasePath);
+            }
+            else
+            {
+                SnapshotFile.TryDelete(options.DurableBasePath);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Could not roll back durable embedding base at {Path}", options.DurableBasePath);
+        }
+    }
+
+    private static void CreateEmptyOverlayDb(string path, string modelVersion)
     {
         using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
         conn.Open();
@@ -455,8 +524,9 @@ public sealed class VectorIndexCache(
             CREATE TABLE tag_vectors (id INTEGER PRIMARY KEY, scale REAL NOT NULL, vec BLOB NOT NULL);
             CREATE TABLE pruned_ids (id INTEGER PRIMARY KEY);
             CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-            INSERT INTO meta (key, value) VALUES ('vector_count', '0:');
+            INSERT INTO meta (key, value) VALUES ('vector_count', '0:'), ('model_version', $mv);
             """;
+        cmd.Parameters.AddWithValue("$mv", modelVersion);
         cmd.ExecuteNonQuery();
     }
 
@@ -2179,8 +2249,14 @@ public sealed class VectorIndexCache(
 
     private string? TasteDurablePath()
     {
-        var path = tasteOptions?.DurablePath;
-        return !string.IsNullOrWhiteSpace(path) && File.Exists(path) ? path : null;
+        if (tasteOptions is null)
+        {
+            return null;
+        }
+
+        return SnapshotFile.PreferDurable(tasteOptions.DurablePath, tasteOptions.DatabasePath)
+            ? tasteOptions.DurablePath
+            : null;
     }
 
     private string? FeelDurablePath()
@@ -2192,7 +2268,7 @@ public sealed class VectorIndexCache(
         }
 
         var durable = Path.ChangeExtension(db, ".mkvec");
-        return File.Exists(durable) ? durable : null;
+        return SnapshotFile.PreferDurable(durable, db) ? durable : null;
     }
 
     private TasteLayer? AttachDurableLayer(ReadOnlySpan<long> ids, string path, ulong magic, string label)
@@ -2203,7 +2279,8 @@ public sealed class VectorIndexCache(
             var durable = DurableVectorLayer.TryRead(path, magic);
             if (durable is null)
             {
-                logger.LogWarning("Durable {Label} vectors at {Path} could not be read; the layer stays off", label, path);
+                logger.LogWarning("Durable {Label} vectors at {Path} could not be read; removing corrupt file so next install repairs it", label, path);
+                SnapshotFile.TryDelete(path);
                 return null;
             }
 

@@ -222,7 +222,9 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
                     return raced;
                 }
 
-                var sourcePath = File.Exists(DurablePath) ? DurablePath : options.DatabasePath;
+                var sourcePath = SnapshotFile.PreferDurable(DurablePath, options.DatabasePath)
+                    ? DurablePath
+                    : options.DatabasePath;
                 if (!File.Exists(sourcePath) || _failed.ShouldSkip(sourcePath))
                 {
                     return null;
@@ -288,7 +290,7 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
     private PairGraphIndex? Load(int generation, CancellationToken ct)
     {
         var started = DateTime.UtcNow;
-        if (File.Exists(DurablePath))
+        if (SnapshotFile.PreferDurable(DurablePath, options.DatabasePath))
         {
             try
             {
@@ -299,12 +301,15 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
                         durable.Count, durable.EdgeCount / 2, (DateTime.UtcNow - started).TotalMilliseconds);
                     return durable;
                 }
+
+                logger.LogWarning("Durable co-read graph at {Path} is unreadable or incompatible; deleting so next install repairs it", DurablePath);
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Could not read durable co-read graph at {Path}", DurablePath);
+                logger.LogWarning(ex, "Could not read durable co-read graph at {Path}; deleting so next install repairs it", DurablePath);
             }
 
+            SnapshotFile.TryDelete(DurablePath);
             if (!File.Exists(options.DatabasePath))
             {
                 return null;

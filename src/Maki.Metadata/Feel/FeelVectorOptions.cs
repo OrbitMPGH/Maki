@@ -13,6 +13,6 @@ public sealed record FeelVectorOptions(string DatabasePath, string StagingDirect
     /// <summary>True when either the durable binary layer or legacy SQLite database is present.</summary>
     public bool HasArtifact => File.Exists(DurablePath) || File.Exists(DatabasePath);
 
-    /// <summary>The active layer path on disk (preferring the durable binary layer).</summary>
-    public string ActivePath => File.Exists(DurablePath) ? DurablePath : DatabasePath;
+    /// <summary>The active layer path on disk (preferring the durable binary layer when at least as new).</summary>
+    public string ActivePath => SnapshotFile.PreferDurable(DurablePath, DatabasePath) ? DurablePath : DatabasePath;
 }

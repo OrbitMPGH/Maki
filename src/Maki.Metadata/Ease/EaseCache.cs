@@ -200,7 +200,9 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
                     return raced;
                 }
 
-                var sourcePath = File.Exists(DurablePath) ? DurablePath : options.DatabasePath;
+                var sourcePath = SnapshotFile.PreferDurable(DurablePath, options.DatabasePath)
+                    ? DurablePath
+                    : options.DatabasePath;
                 if (!File.Exists(sourcePath) || _failed.ShouldSkip(sourcePath))
                 {
                     return null;
@@ -263,7 +265,7 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
     private EaseTable? Load(int generation)
     {
         var started = DateTime.UtcNow;
-        if (File.Exists(DurablePath))
+        if (SnapshotFile.PreferDurable(DurablePath, options.DatabasePath))
         {
             try
             {
@@ -274,12 +276,15 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
                         durable.Count, durable.WeightCount, (DateTime.UtcNow - started).TotalMilliseconds);
                     return durable;
                 }
+
+                logger.LogWarning("Durable readers-also-finished table at {Path} is unreadable or incompatible; deleting so next install repairs it", DurablePath);
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Could not read durable readers-also-finished table at {Path}", DurablePath);
+                logger.LogWarning(ex, "Could not read durable readers-also-finished table at {Path}; deleting so next install repairs it", DurablePath);
             }
 
+            SnapshotFile.TryDelete(DurablePath);
             if (!File.Exists(options.DatabasePath))
             {
                 return null;

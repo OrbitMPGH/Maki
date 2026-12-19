@@ -201,7 +201,9 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
                     return raced;
                 }
 
-                var sourcePath = File.Exists(DurablePath) ? DurablePath : options.DatabasePath;
+                var sourcePath = SnapshotFile.PreferDurable(DurablePath, options.DatabasePath)
+                    ? DurablePath
+                    : options.DatabasePath;
                 if (!File.Exists(sourcePath) || _failed.ShouldSkip(sourcePath))
                 {
                     return null;
@@ -265,7 +267,7 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
     private ReaderCohortIndex? Load(int generation, CancellationToken ct)
     {
         var started = DateTime.UtcNow;
-        if (File.Exists(DurablePath))
+        if (SnapshotFile.PreferDurable(DurablePath, options.DatabasePath))
         {
             try
             {
@@ -276,12 +278,15 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
                         durable.CohortCount, durable.Count, durable.EntryCount, (DateTime.UtcNow - started).TotalMilliseconds);
                     return durable;
                 }
+
+                logger.LogWarning("Durable reader cohorts at {Path} are unreadable or incompatible; deleting so next install repairs it", DurablePath);
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Could not read durable reader cohorts at {Path}", DurablePath);
+                logger.LogWarning(ex, "Could not read durable reader cohorts at {Path}; deleting so next install repairs it", DurablePath);
             }
 
+            SnapshotFile.TryDelete(DurablePath);
             if (!File.Exists(options.DatabasePath))
             {
                 return null;

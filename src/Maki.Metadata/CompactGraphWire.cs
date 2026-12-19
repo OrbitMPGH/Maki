@@ -1328,7 +1328,7 @@ public static class CompactGraphWire
         using var fs = new FileStream(wirePath, FileMode.Open, FileAccess.Read, FileShare.Read, StreamBufferSize, FileOptions.SequentialScan);
         using var reader = new BinaryReader(fs, Encoding.UTF8, leaveOpen: false);
         var header = ReadAndValidateHeader(reader, CompactArtifactKind.Cohorts, maxSupportedFormatVersion, "reader cohorts");
-        if (IsFoldLimited(header.TrainingFold) || IsFoldLimited(header.Extra1))
+        if (string.IsNullOrWhiteSpace(header.TrainingFold) || IsFoldLimited(header.TrainingFold) || IsFoldLimited(header.Extra1))
         {
             throw new InvalidOperationException("downloaded file is a fold-limited evaluation build, not a full one");
         }
@@ -2262,8 +2262,120 @@ public static class CompactGraphWire
             durable.Finish();
         }
 
-        VerifyDurableRead(outDurablePath, DurableEmbeddingBase.Magic, DurableEmbeddingBase.ReadFrom, "embedding index");
+        VerifyDurableEmbeddingBase(outDurablePath, effectiveModelVersion, dimensions, packedStride, isPacked4Bit, rowCount);
         return rowCount;
+    }
+
+    private static void VerifyDurableEmbeddingBase(
+        string durablePath,
+        string expectedModelVersion,
+        int expectedDimensions,
+        int expectedStride,
+        bool expectedPacked4Bit,
+        int expectedRowCount)
+    {
+        // Verify header, array framing, trailer, and exact EOF without copying the ~25 MiB payload onto the LOH.
+        using var fs = new FileStream(durablePath, FileMode.Open, FileAccess.Read, FileShare.Read, StreamBufferSize, FileOptions.SequentialScan);
+        using var reader = new BinaryReader(fs, Encoding.UTF8, leaveOpen: false);
+        if (fs.Length < 32
+            || reader.ReadUInt64() != DurableEmbeddingBase.Magic
+            || reader.ReadString() != DurableSnapshotKey)
+        {
+            throw new InvalidDataException("decoded durable embedding index failed header verification");
+        }
+
+        var mv = reader.ReadString();
+        _ = reader.ReadString(); // contentVersion
+        var dims = reader.ReadInt32();
+        var stride = reader.ReadInt32();
+        var packed4Bit = reader.ReadBoolean();
+        var sha1Mode = reader.ReadBoolean();
+        if (!string.Equals(mv, expectedModelVersion, StringComparison.OrdinalIgnoreCase)
+            || dims != expectedDimensions
+            || stride != expectedStride
+            || packed4Bit != expectedPacked4Bit)
+        {
+            throw new InvalidDataException("decoded durable embedding index failed metadata verification");
+        }
+
+        if (SkipSnapshotArray(reader, sizeof(long)) != expectedRowCount)
+        {
+            throw new InvalidDataException("decoded durable embedding index row count mismatch");
+        }
+
+        if (sha1Mode)
+        {
+            if (SkipSnapshotArray(reader, sizeof(byte)) != expectedRowCount * DurableEmbeddingBase.Sha1ByteLength)
+            {
+                throw new InvalidDataException("decoded durable embedding index sha1 hash count mismatch");
+            }
+        }
+        else
+        {
+            var hc = SnapshotFile.ReadCount(reader);
+            if (hc != expectedRowCount)
+            {
+                throw new InvalidDataException("decoded durable embedding index string hash count mismatch");
+            }
+
+            for (var i = 0; i < hc; i++)
+            {
+                _ = reader.ReadString();
+            }
+        }
+
+        if (SkipSnapshotArray(reader, sizeof(float)) != expectedRowCount
+            || SkipSnapshotArray(reader, sizeof(byte)) != expectedRowCount * expectedStride)
+        {
+            throw new InvalidDataException("decoded durable embedding index vector array length mismatch");
+        }
+
+        var tagsAreNarrow = reader.ReadBoolean();
+        _ = SkipSnapshotArray(reader, tagsAreNarrow ? sizeof(ushort) : sizeof(byte));
+        if (SkipSnapshotArray(reader, sizeof(int)) != expectedRowCount + 1)
+        {
+            throw new InvalidDataException("decoded durable embedding index tag offset count mismatch");
+        }
+
+        var vocabCount = SnapshotFile.ReadCount(reader);
+        for (var i = 0; i < vocabCount; i++)
+        {
+            _ = reader.ReadInt32();
+            _ = reader.ReadInt64();
+            _ = reader.ReadBoolean();
+            _ = reader.ReadString();
+            _ = reader.ReadString();
+            _ = reader.ReadString();
+        }
+
+        var tvDims = reader.ReadInt32();
+        var tvIdsLen = SkipSnapshotArray(reader, sizeof(int));
+        var tvScalesLen = SkipSnapshotArray(reader, sizeof(float));
+        var tvDataLen = SkipSnapshotArray(reader, sizeof(sbyte));
+        if (tvIdsLen != tvScalesLen || tvDataLen != (long)tvIdsLen * tvDims)
+        {
+            throw new InvalidDataException("decoded durable embedding index tag vector length mismatch");
+        }
+
+        if (fs.Position + sizeof(ulong) != fs.Length || reader.ReadUInt64() != SnapshotFile.Trailer)
+        {
+            throw new InvalidDataException("decoded durable embedding index failed trailer verification");
+        }
+    }
+
+    private static int SkipSnapshotArray(BinaryReader reader, int elementSize)
+    {
+        var length = SnapshotFile.ReadCount(reader);
+        var stream = reader.BaseStream;
+        var padding = (int)((16 - (stream.Position % 16)) % 16);
+        var end = stream.Position + padding + ((long)length * elementSize);
+        if (end > stream.Length)
+        {
+            throw new EndOfStreamException("The durable snapshot is shorter than its array header says");
+        }
+
+        stream.Position = end;
+        return length;
     }
 
     private static bool TableExists(SqliteConnection conn, string name)
@@ -2496,7 +2608,7 @@ public static class CompactGraphWire
         {
             writer.Write(0x2E444E4549584449UL); // SnapshotFile.Trailer ("IDXIEND.")
             writer.Flush();
-            stream.Flush();
+            stream.Flush(flushToDisk: true);
         }
 
         public void Dispose()

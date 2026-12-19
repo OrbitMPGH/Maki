@@ -107,6 +107,10 @@ public class TasteVectorInstaller(
     /// </summary>
     private const long MinItems = 1000;
 
+    public const int MinDimensions = 1;
+
+    public const int MaxDimensions = 2048;
+
     /// <summary>
     /// Tied to the channel's own kill switch: if recommendations may not use the vectors, there is
     /// nothing to be gained by downloading 14 MB of them.
@@ -146,7 +150,8 @@ public class TasteVectorInstaller(
             return new TasteVectorResult(false, "install.tasteVectors.manifestUnavailable");
         }
 
-        if (manifest is null || string.IsNullOrWhiteSpace(manifest.Url))
+        var useCompact = manifest?.Compact is { WireVersion: >= 1 and <= CompactGraphWire.CurrentWireVersion, Url.Length: > 0 };
+        if (manifest is null || (!useCompact && string.IsNullOrWhiteSpace(manifest.Url)))
         {
             return new TasteVectorResult(false, "install.tasteVectors.manifestMalformed");
         }
@@ -181,7 +186,6 @@ public class TasteVectorInstaller(
             return new TasteVectorResult(false, "install.tasteVectors.current");
         }
 
-        var useCompact = manifest.Compact is { WireVersion: >= 1 and <= CompactGraphWire.CurrentWireVersion, Url.Length: > 0 };
         Directory.CreateDirectory(options.StagingDirectory);
         var staging = Path.Combine(
             options.StagingDirectory,
@@ -209,8 +213,8 @@ public class TasteVectorInstaller(
                     SupportedFormatVersion,
                     MinItems,
                     manifest.ItemCount,
-                    minDimensions: 1,
-                    maxDimensions: 2048);
+                    MinDimensions,
+                    MaxDimensions);
                 await index.ReplaceDurableLayerAsync(durableStaging, options.DurablePath, options.DatabasePath, ct);
             }
             else

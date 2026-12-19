@@ -208,7 +208,9 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
                     return raced;
                 }
 
-                var sourcePath = File.Exists(DurablePath) ? DurablePath : options.DatabasePath;
+                var sourcePath = SnapshotFile.PreferDurable(DurablePath, options.DatabasePath)
+                    ? DurablePath
+                    : options.DatabasePath;
                 if (!File.Exists(sourcePath) || _failed.ShouldSkip(sourcePath))
                 {
                     return null;
@@ -272,7 +274,7 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
     private PairGraphIndex? Load(int generation, CancellationToken ct)
     {
         var started = DateTime.UtcNow;
-        if (File.Exists(DurablePath))
+        if (SnapshotFile.PreferDurable(DurablePath, options.DatabasePath))
         {
             try
             {
@@ -283,12 +285,15 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
                         durable.Count, durable.EdgeCount / 2, (DateTime.UtcNow - started).TotalMilliseconds);
                     return durable;
                 }
+
+                logger.LogWarning("Durable co-recommendation graph at {Path} is unreadable or incompatible; deleting so next install repairs it", DurablePath);
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Could not read durable co-recommendation graph at {Path}", DurablePath);
+                logger.LogWarning(ex, "Could not read durable co-recommendation graph at {Path}; deleting so next install repairs it", DurablePath);
             }
 
+            SnapshotFile.TryDelete(DurablePath);
             if (!File.Exists(options.DatabasePath))
             {
                 return null;

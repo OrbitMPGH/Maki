@@ -75,13 +75,19 @@ var queriesPath = Environment.GetEnvironmentVariable("MAKI_EVAL_QUERIES")
 var dumpPath = Path.Combine(configDir, "mangabaka.db");
 var vectorPath = Path.Combine(configDir, "embeddings.db");
 
-foreach (var (label, path) in new[] { ("dump", dumpPath), ("vector index", vectorPath), ("query set", queriesPath) })
+foreach (var (label, path) in new[] { ("dump", dumpPath), ("query set", queriesPath) })
 {
     if (!File.Exists(path))
     {
         Console.WriteLine($"error: no {label} at {path}");
         return 2;
     }
+}
+
+if (!File.Exists(vectorPath) && !File.Exists(Path.ChangeExtension(vectorPath, ".mkemb")))
+{
+    Console.WriteLine($"error: no vector index at {vectorPath}");
+    return 2;
 }
 
 var limit = 50;

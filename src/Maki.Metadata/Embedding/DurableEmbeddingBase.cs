@@ -242,7 +242,8 @@ internal sealed class DurableEmbeddingBase(
 
             return new DurableEmbeddingMeta(mv, cv, dims, stride, packed4Bit, count);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or EndOfStreamException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or EndOfStreamException
+                                   or InvalidDataException or FormatException or OverflowException)
         {
             return null;
         }

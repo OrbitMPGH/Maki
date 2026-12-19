@@ -34,20 +34,58 @@ public class EmbeddingStore(EmbeddingOptions options)
 
     public string DurableBasePath => options.DurableBasePath;
 
-    private bool HasDurableBase => File.Exists(DurableBasePath);
+    internal bool HasDurableBase => File.Exists(DurableBasePath);
 
+    internal bool HasAnySource => HasDurableBase || File.Exists(DbPath);
+
+    private sealed record CachedDurableBase(FileStamp Stamp, DurableEmbeddingBase Base);
+
+    private volatile CachedDurableBase? _durableBase;
     private bool _schemaEnsured;
     private long _vocabVersion;
 
     /// <summary>Monotonic counter incremented whenever <see cref="UpsertVocab"/> commits a change.</summary>
     public long VocabVersion => Volatile.Read(ref _vocabVersion);
 
-    /// <summary>Clears cached counts and schema state after a durable base or database swap.</summary>
+    /// <summary>Clears cached counts, durable base mapping, and schema state after a swap.</summary>
     internal void InvalidateCache()
     {
+        _durableBase = null;
         _count = null;
         _schemaEnsured = false;
         Interlocked.Increment(ref _vocabVersion);
+    }
+
+    /// <summary>
+    /// Returns a validated <see cref="DurableEmbeddingBase"/> cached per file stamp so repeated
+    /// lookups reuse one mapping and one tag vocabulary dictionary instead of remapping per call.
+    /// </summary>
+    internal DurableEmbeddingBase? TryGetDurableBase()
+    {
+        var stamp = BaseStampOf(DurableBasePath);
+        if (stamp is null)
+        {
+            _durableBase = null;
+            return null;
+        }
+
+        if (_durableBase is { } cached && cached.Stamp == stamp)
+        {
+            return cached.Base;
+        }
+
+        var loaded = DurableEmbeddingBase.TryRead(DurableBasePath);
+        if (loaded is null)
+        {
+            return null;
+        }
+
+        if (BaseStampOf(DurableBasePath) == stamp)
+        {
+            _durableBase = new CachedDurableBase(stamp, loaded);
+        }
+
+        return loaded;
     }
 
     public void EnsureSchema()
@@ -113,12 +151,14 @@ public class EmbeddingStore(EmbeddingOptions options)
         Keeper.Attach();
 
         // A file from before the version was recorded is taken to hold the running model's vectors,
-        // which is what every pass and install up to the release that started recording it wrote.
+        // except when a durable prebuilt base is present, in which case its stamped model version
+        // stays authoritative so a model switch is never masked by a default overlay stamp.
+        var adoptModelVersion = DurableEmbeddingBase.TryReadMeta(DurableBasePath)?.ModelVersion ?? options.ModelVersion;
         using (var adopt = conn.CreateCommand())
         {
             adopt.CommandText = "INSERT OR IGNORE INTO meta (key, value) VALUES ($key, $value)";
             adopt.Parameters.AddWithValue("$key", ModelVersionKey);
-            adopt.Parameters.AddWithValue("$value", options.ModelVersion);
+            adopt.Parameters.AddWithValue("$value", adoptModelVersion);
             adopt.ExecuteNonQuery();
         }
 
@@ -322,7 +362,11 @@ public class EmbeddingStore(EmbeddingOptions options)
                 }
 
                 var overlayCount = ReadOverlayMergedCount(baseMeta.RowCount);
-                _count = new CachedCount(new CombinedStamp(BaseStampOf(DurableBasePath), StampOf(DbPath)), overlayCount);
+                if (BaseStampOf(DurableBasePath) == baseStamp && StampOf(DbPath) == overlayStamp)
+                {
+                    _count = new CachedCount(combined, overlayCount);
+                }
+
                 return overlayCount;
             }
         }
@@ -349,8 +393,9 @@ public class EmbeddingStore(EmbeddingOptions options)
     private int ReadOverlayMergedCount(int baseRowCount)
     {
         using var conn = OpenReadOnly();
-        var stored = StoredVectorCount(conn);
-        var pruned = ReadPrunedIds(conn);
+        using var tx = conn.BeginTransaction();
+        var stored = StoredVectorCount(conn, tx);
+        var pruned = ReadPrunedIds(conn, tx);
         if (stored == 0 && pruned.Count == 0)
         {
             return baseRowCount;
@@ -359,6 +404,7 @@ public class EmbeddingStore(EmbeddingOptions options)
         var overlayIds = new List<long>();
         using (var cmd = conn.CreateCommand())
         {
+            cmd.Transaction = tx;
             cmd.CommandText = "SELECT id FROM series_vectors";
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
@@ -372,7 +418,7 @@ public class EmbeddingStore(EmbeddingOptions options)
             return baseRowCount;
         }
 
-        var durable = DurableEmbeddingBase.TryRead(DurableBasePath);
+        var durable = TryGetDurableBase();
         if (durable is null)
         {
             return overlayIds.Count;
@@ -466,7 +512,7 @@ public class EmbeddingStore(EmbeddingOptions options)
     public Dictionary<long, string> GetHashes()
     {
         var map = new Dictionary<long, string>();
-        if (DurableEmbeddingBase.TryRead(DurableBasePath) is { } durable)
+        if (TryGetDurableBase() is { } durable)
         {
             map.EnsureCapacity(durable.Count);
             var ids = durable.Ids.Span;
@@ -566,7 +612,7 @@ public class EmbeddingStore(EmbeddingOptions options)
     public HashSet<long> GetTaggedIds()
     {
         var ids = new HashSet<long>();
-        if (DurableEmbeddingBase.TryRead(DurableBasePath) is { } durable)
+        if (TryGetDurableBase() is { } durable)
         {
             var baseIds = durable.Ids.Span;
             for (var i = 0; i < baseIds.Length; i++)
@@ -633,7 +679,7 @@ public class EmbeddingStore(EmbeddingOptions options)
         }
 
         var existing = new Dictionary<int, TagInfo>();
-        if (DurableEmbeddingBase.TryRead(DurableBasePath) is { } durable)
+        if (TryGetDurableBase() is { } durable)
         {
             foreach (var (id, info) in durable.TagVocab)
             {
@@ -745,7 +791,7 @@ public class EmbeddingStore(EmbeddingOptions options)
             }
         }
 
-        if (map.Count < ids.Count && DurableEmbeddingBase.TryRead(DurableBasePath) is { } durable)
+        if (map.Count < ids.Count && TryGetDurableBase() is { } durable)
         {
             foreach (var id in ids)
             {
@@ -817,7 +863,7 @@ public class EmbeddingStore(EmbeddingOptions options)
             baseCleared = IsBaseTagVectorsCleared(conn);
         }
 
-        if (!baseCleared && DurableEmbeddingBase.TryRead(DurableBasePath) is { } durable && durable.TagVecIds.Length > 0)
+        if (!baseCleared && TryGetDurableBase() is { } durable && durable.TagVecIds.Length > 0)
         {
             var dim = durable.TagVecDimensions;
             var tvIds = durable.TagVecIds.Span;
@@ -883,7 +929,7 @@ public class EmbeddingStore(EmbeddingOptions options)
             }
         }
 
-        var durable = !baseCleared ? DurableEmbeddingBase.TryRead(DurableBasePath) : null;
+        var durable = !baseCleared ? TryGetDurableBase() : null;
         if (durable is null && overlayMap.Count == 0)
         {
             return CompactTagVectors.Empty;
@@ -970,7 +1016,7 @@ public class EmbeddingStore(EmbeddingOptions options)
     internal TagSeriesCounts GetTagSeriesCounts()
     {
         var merged = new SortedDictionary<int, long>();
-        if (DurableEmbeddingBase.TryRead(DurableBasePath) is { } durable)
+        if (TryGetDurableBase() is { } durable)
         {
             foreach (var (id, info) in durable.TagVocab)
             {
@@ -1030,7 +1076,7 @@ public class EmbeddingStore(EmbeddingOptions options)
             }
         }
 
-        if (map.Count < idList.Count && DurableEmbeddingBase.TryRead(DurableBasePath) is { } durable)
+        if (map.Count < idList.Count && TryGetDurableBase() is { } durable)
         {
             foreach (var id in idList)
             {
@@ -1052,16 +1098,18 @@ public class EmbeddingStore(EmbeddingOptions options)
     /// </summary>
     public string? GetModelVersion()
     {
+        if (DurableEmbeddingBase.TryReadMeta(DurableBasePath) is { ModelVersion.Length: > 0 } baseMeta)
+        {
+            return baseMeta.ModelVersion;
+        }
+
         if (File.Exists(DbPath))
         {
             Keeper.Attach();
-            if (ReadModelVersion(DbPath) is { Length: > 0 } overlayVersion)
-            {
-                return overlayVersion;
-            }
+            return ReadModelVersion(DbPath);
         }
 
-        return DurableEmbeddingBase.TryReadMeta(DurableBasePath)?.ModelVersion;
+        return null;
     }
 
     /// <summary>Records <paramref name="version"/> as the model the whole file now holds.</summary>
@@ -1070,6 +1118,7 @@ public class EmbeddingStore(EmbeddingOptions options)
         if (DurableEmbeddingBase.TryReadMeta(DurableBasePath) is { } baseMeta
             && !string.Equals(baseMeta.ModelVersion, version, StringComparison.OrdinalIgnoreCase))
         {
+            _durableBase = null;
             SnapshotFile.TryDelete(DurableBasePath);
         }
 
@@ -1299,7 +1348,7 @@ public class EmbeddingStore(EmbeddingOptions options)
             }
         }
 
-        if (!baseCleared && DurableEmbeddingBase.TryRead(DurableBasePath) is { } durable)
+        if (!baseCleared && TryGetDurableBase() is { } durable)
         {
             var tvIds = durable.TagVecIds.Span;
             for (var i = 0; i < tvIds.Length; i++)
@@ -1315,7 +1364,7 @@ public class EmbeddingStore(EmbeddingOptions options)
     public Dictionary<int, TagInfo> GetVocab()
     {
         var map = new Dictionary<int, TagInfo>();
-        if (DurableEmbeddingBase.TryRead(DurableBasePath) is { } durable)
+        if (TryGetDurableBase() is { } durable)
         {
             foreach (var (id, info) in durable.TagVocab)
             {
@@ -1358,7 +1407,7 @@ public class EmbeddingStore(EmbeddingOptions options)
             }
         }
 
-        if (!pruned && DurableEmbeddingBase.TryRead(DurableBasePath) is { } durable && durable.TryGetRow(id, out var row))
+        if (!pruned && TryGetDurableBase() is { } durable && durable.TryGetRow(id, out var row))
         {
             return durable.DequantizeVectorAt(row);
         }
@@ -1392,7 +1441,7 @@ public class EmbeddingStore(EmbeddingOptions options)
             }
         }
 
-        if (map.Count < ids.Count && DurableEmbeddingBase.TryRead(DurableBasePath) is { } durable)
+        if (map.Count < ids.Count && TryGetDurableBase() is { } durable)
         {
             foreach (var id in ids)
             {
@@ -1492,7 +1541,7 @@ public class EmbeddingStore(EmbeddingOptions options)
             return 0;
         }
 
-        var durable = DurableEmbeddingBase.TryRead(DurableBasePath);
+        var durable = TryGetDurableBase();
         List<long>? newlyPrunedBase = null;
         if (durable is not null)
         {
@@ -1574,12 +1623,13 @@ public class EmbeddingStore(EmbeddingOptions options)
         return removed + prunedBaseAdded;
     }
 
-    internal static HashSet<long> ReadPrunedIds(SqliteConnection conn)
+    internal static HashSet<long> ReadPrunedIds(SqliteConnection conn, SqliteTransaction? tx = null)
     {
         var set = new HashSet<long>();
         try
         {
             using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
             cmd.CommandText = "SELECT id FROM pruned_ids";
             using var reader = cmd.ExecuteReader();
             while (reader.Read())

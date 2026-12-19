@@ -120,7 +120,8 @@ public class FeelVectorInstaller(
             return new FeelVectorResult(false, "install.feelVectors.manifestUnavailable");
         }
 
-        if (manifest is null || string.IsNullOrWhiteSpace(manifest.Url))
+        var useCompact = manifest?.Compact is { WireVersion: >= 1 and <= CompactGraphWire.CurrentWireVersion, Url.Length: > 0 };
+        if (manifest is null || (!useCompact && string.IsNullOrWhiteSpace(manifest.Url)))
         {
             return new FeelVectorResult(false, "install.feelVectors.manifestMalformed");
         }
@@ -152,7 +153,6 @@ public class FeelVectorInstaller(
             return new FeelVectorResult(false, "install.feelVectors.current");
         }
 
-        var useCompact = manifest.Compact is { WireVersion: >= 1 and <= CompactGraphWire.CurrentWireVersion, Url.Length: > 0 };
         Directory.CreateDirectory(options.StagingDirectory);
         var staging = Path.Combine(
             options.StagingDirectory,

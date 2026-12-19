@@ -149,7 +149,8 @@ public class PrebuiltIndexInstaller(
             return new PrebuiltIndexResult(false, "install.prebuiltIndex.manifestUnavailable");
         }
 
-        if (manifest is null || string.IsNullOrWhiteSpace(manifest.Url))
+        var useCompact = manifest?.Compact is { WireVersion: >= 1 and <= CompactGraphWire.CurrentWireVersion, Url.Length: > 0 };
+        if (manifest is null || (!useCompact && string.IsNullOrWhiteSpace(manifest.Url)))
         {
             return new PrebuiltIndexResult(false, "install.prebuiltIndex.manifestMalformed");
         }
@@ -181,7 +182,6 @@ public class PrebuiltIndexInstaller(
             return new PrebuiltIndexResult(false, CurrentReason);
         }
 
-        var useCompact = manifest.Compact is { WireVersion: >= 1 and <= CompactGraphWire.CurrentWireVersion, Url.Length: > 0 };
         Directory.CreateDirectory(options.StagingDirectory);
         var staging = Path.Combine(
             options.StagingDirectory,
