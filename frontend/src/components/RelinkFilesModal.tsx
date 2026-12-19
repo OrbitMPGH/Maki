@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Badge, Button, Checkbox, Group, Loader, Modal, Radio, ScrollArea, Stack, Text, Tooltip } from '@mantine/core'
+import { Badge, Button, Checkbox, Group, Loader, Modal, Radio, ScrollArea, Stack, Text } from '@mantine/core'
 import { IconTrash } from '../lib/icons'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 import { EmptyState } from './ui/EmptyState'
@@ -20,6 +20,7 @@ import { formatBytes } from '../format'
 import { useLabel } from '../i18n-context'
 import { AllNone, MapLegend, useRangeText } from './ChapterMapParts'
 import { MODAL_SIZE } from './ui/modalSizes'
+import { Tooltip } from './ui/Tooltip'
 
 const BASIS_LABELS: Record<string, MessageDescriptor> = {
   pageMarkers: msg`From its pages`,
@@ -607,7 +608,7 @@ function PlanRow({
         </Text>
       </Text>
       {basisLabel ? (
-        <Tooltip label={hint ? renderLabel(hint) : undefined} withArrow disabled={!hint} multiline w={280}>
+        <Tooltip label={hint ? renderLabel(hint) : undefined} disabled={!hint} maw={280}>
           <Badge size="sm" variant="light" color={row.basis === 'estimated' || row.basis === 'existing' ? 'var(--neutral)' : 'var(--ok)'}>
             {basisLabel}
           </Badge>

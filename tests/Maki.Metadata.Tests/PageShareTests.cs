@@ -91,7 +91,8 @@ public class PageShareTests : IDisposable
 
         Assert.True(result.Installed, result.Reason);
         Assert.Equal(PageShareInstaller.FeelReleaseTag, installer.Tag);
-        Assert.Contains(_handler.Urls, url => url.Contains("/page-share-feel-latest/manifest.json", StringComparison.Ordinal));
+        Assert.Contains(_handler.Urls, url => url.Contains("/page-share-feel-v2-latest/manifest.json", StringComparison.Ordinal));
+        Assert.DoesNotContain(_handler.Urls, url => url.Contains("/page-share-v2-latest/", StringComparison.Ordinal));
         Assert.DoesNotContain(_handler.Urls, url => url.Contains("/page-share-latest/", StringComparison.Ordinal));
         Assert.NotNull(_settings.Values.GetValueOrDefault(SettingKeys.RecommendationsPageShareFeelGeneratedAt));
         Assert.Null(_settings.Values.GetValueOrDefault(SettingKeys.RecommendationsPageShareGeneratedAt));

@@ -9,8 +9,11 @@ in two steps: the eval harness writes pages for many readers, and this turns the
      the dump, once per shelf kind:
        dotnet run distribution/eval-reco-labels.cs -- library --work .artifacts/coread-graph.db \\
          --ease <published ease-table.db> --shelf-status CURRENT --split all --requests 3000 \\
-         --build-pages --dump-picks .artifacts/page-share-pages/current "pages:commonweight=0"
+         --app-parity --build-pages --dump-picks .artifacts/page-share-pages/current "pages:commonweight=0"
      and the same with --shelf-status COMPLETED into .artifacts/page-share-pages/completed.
+     In library mode `pages` automatically uses the shipped Wave 2 `PersonalShelf` weights and
+     eligible-only normalization (`--app-parity` matches `RecommendationService` compact paging).
+     For the text-engine fallback table (`page-share-v2-latest`), pass `pages:commonweight=0,feelvectors=false`.
      No --fold-users: a published table comes from every reader, and --build-pages keeps co-read,
      the taste vectors and EASE on, which library mode otherwise forces off without a fold (the
      numbers that run prints are not results). --build-pages also holds nothing out: each reader's
@@ -29,10 +32,12 @@ in two steps: the eval harness writes pages for many readers, and this turns the
        python distribution/build-page-share.py \\
          --picks .artifacts/page-share-pages/current/picks-pages-library.tsv \\
          --picks .artifacts/page-share-pages/completed/picks-pages-library.tsv \\
-         --combine max --out .artifacts/page-share.db
+         --combine max --out .artifacts/page-share-feel.db
      `--combine pool` (one share over every page) halves the CURRENT hubs and failed the CURRENT
      gates; it is kept for measurement.
-  3. Pack and publish with `graph-artifact.cs pageshare` (publish-graph.ps1 -Kind pageshare).
+  3. Pack and publish with `graph-artifact.cs pagesharefeel` / `pageshare`
+     (`publish-graph.ps1 -Graph pagesharefeel` -> `page-share-feel-v2-latest`,
+      `publish-graph.ps1 -Graph pageshare` -> `page-share-v2-latest`).
 
 The share is conditional, as in `eval-overlap.py table`: of the readers who had not already read the
 title, the share whose page held it, kept only where at least --min-open readers had not. A dump from

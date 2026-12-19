@@ -107,6 +107,12 @@ public static class CompactGraphWire
 
         var reserveSpec = meta.GetValueOrDefault("reserveSpec", "none");
         var bundleVersion = meta.GetValueOrDefault("bundleVersion", "");
+        var statuses = meta.GetValueOrDefault("statuses", "");
+        if (!ArtifactChecks.IsCompletionOnlyStatuses(statuses))
+        {
+            throw new InvalidOperationException(
+                $"Refusing co-read graph built from non-completion statuses ('{statuses}').");
+        }
 
         var handle = conn.Handle ?? throw new InvalidOperationException("SQLite connection is not open.");
         using var nodeMap = new NativeLongIntMap(16_384);
@@ -257,7 +263,7 @@ public static class CompactGraphWire
         using var writer = new BinaryWriter(fs, Encoding.UTF8, leaveOpen: false);
         WriteHeader(writer, new WireHeader(
             CompactArtifactKind.Coread, CurrentWireVersion, formatVersion, generatedAt,
-            trainingFold, reserveSpec, bundleVersion, "", ""));
+            trainingFold, reserveSpec, bundleVersion, statuses, ""));
         writer.Write(nodeCount);
         writer.Write(uniqueCount);
         writer.Write(isNarrow);
@@ -485,6 +491,7 @@ public static class CompactGraphWire
 
         var reserveSpec = meta.GetValueOrDefault("reserveSpec", "none");
         var bundleVersion = meta.GetValueOrDefault("bundleVersion", "");
+        var statuses = meta.GetValueOrDefault("statuses", "");
 
         var handle = conn.Handle ?? throw new InvalidOperationException("SQLite connection is not open.");
         using var itemMap = new NativeLongIntMap(16_384);
@@ -602,7 +609,7 @@ public static class CompactGraphWire
         using var writer = new BinaryWriter(fs, Encoding.UTF8, leaveOpen: false);
         WriteHeader(writer, new WireHeader(
             CompactArtifactKind.Ease, CurrentWireVersion, formatVersion, generatedAt,
-            trainingFold, reserveSpec, bundleVersion, "", ""));
+            trainingFold, reserveSpec, bundleVersion, statuses, ""));
         writer.Write(seedCount);
         writer.Write(itemCount);
         writer.Write(weightCount);
@@ -930,6 +937,12 @@ public static class CompactGraphWire
         {
             throw new InvalidOperationException(
                 $"downloaded graph is a fold-limited evaluation build (trained on folds '{header.TrainingFold}')");
+        }
+
+        if (!ArtifactChecks.IsCompletionOnlyStatuses(header.Extra1))
+        {
+            throw new InvalidOperationException(
+                $"downloaded co-read graph was built from non-completion statuses ('{header.Extra1}')");
         }
 
         var nodeCount = ReadBoundedInt(reader, 2, MaxNodes, "nodeCount");
@@ -1306,6 +1319,7 @@ public static class CompactGraphWire
             SnapshotFile.WriteArray(writer, (ReadOnlySpan<float>)weights);
             writer.Write(header.GeneratedAt?.ToBinary() ?? 0L);
             writer.Write(header.GeneratedAt.HasValue);
+            writer.Write(ArtifactChecks.IsCompletionOnlyStatuses(header.Extra1));
             durable.Finish();
         }
 
@@ -1514,6 +1528,17 @@ public static class CompactGraphWire
         var bundleVersion = meta.GetValueOrDefault("bundleVersion", "");
         var schemaVersion = meta.GetValueOrDefault("schemaVersion", "1");
         var trainedReaders = meta.GetValueOrDefault("trainedReaders", "");
+        if (isFeel)
+        {
+            var coreadStatuses = meta.GetValueOrDefault("coreadStatuses", "");
+            if (!string.IsNullOrWhiteSpace(coreadStatuses)
+                && !coreadStatuses.Equals("none", StringComparison.OrdinalIgnoreCase)
+                && !ArtifactChecks.IsCompletionOnlyStatuses(coreadStatuses))
+            {
+                throw new InvalidOperationException(
+                    $"Refusing feel vectors built from non-completion co-read statuses ('{coreadStatuses}').");
+            }
+        }
 
         if (!meta.TryGetValue("dimensions", out var dimRaw)
             || !int.TryParse(dimRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var dimensions)

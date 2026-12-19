@@ -831,35 +831,6 @@ public class SemanticRecommender(
             return (RankedRecommendationPool.Empty, index, false);
         }
 
-        using var graphScores = coGraph && graphCoefficient > 0
-            ? await BuildGraphScoresAsync(index, seedIds, seedWeights, ct)
-            : GraphChannelScores.Empty;
-
-        using var coReadScores = coRead && coReadTuning.Weight > 0
-            ? await BuildCoReadScoresAsync(index, seedIds, seedWeights, ct)
-            : GraphChannelScores.Empty;
-
-        // Each weight is set only when its graph actually returned something. A channel whose
-        // artifact is absent must not shift the score of every candidate by a constant zero term
-        // it would otherwise be carrying.
-        if (graphScores.HasScores)
-        {
-            w = w with { Graph = graphCoefficient };
-        }
-
-        if (coReadScores.HasScores)
-        {
-            w = w with { CoRead = coReadTuning.Weight };
-        }
-
-        using var easeScores = easeLive
-            ? await BuildEaseScoresAsync(index, seedIds, seedWeights, ct)
-            : EaseChannelScores.Empty;
-        if (easeScores.HasScores)
-        {
-            w = w with { Ease = _easeTuning.Weight };
-        }
-
         if (setupTask is not null)
         {
             try
@@ -926,17 +897,60 @@ public class SemanticRecommender(
             return (RankedRecommendationPool.Empty, index, useFeel);
         }
 
-        // Live only when an artifact is actually loaded and the weight is positive, exactly like the
-        // two crowd channels: a missing file leaves every result byte-identical to before this
-        // channel existed.
+        // Live only when an artifact is actually loaded and the tuning weight is positive, exactly
+        // like the two crowd channels: a missing file or a zeroed TasteVectorTuning.Weight leaves
+        // every result byte-identical to having the channel off (even when a surface preset carries
+        // its own Taste weight).
         var tasteLive = taste && index.Taste is not null && _tasteTuning.Weight > 0;
-        if (tasteLive)
+        if (tasteLive && w.Taste <= 0)
         {
             w = w with { Taste = _tasteTuning.Weight };
+        }
+        else if (!tasteLive && w.Taste != 0)
+        {
+            w = w with { Taste = 0 };
         }
 
         var exclude = new HashSet<long>(seedIds.Concat(excludeIds));
         exclude.UnionWith(await GetDuplicateIdsCachedAsync(conn, browseTable, shared, seedTitles, exclude, ct));
+
+        var useEligibleNorm = w.NormalizeEligible ?? _tuning.NormalizeEligibleChannels;
+        Func<long, bool>? channelEligible = useEligibleNorm
+            ? id => !exclude.Contains(id) && index.TryGetRow(id, out var r) && index.Matches(r, plan)
+            : null;
+
+        var graphRawMax = normAudit is not null ? new ChannelNormAudit.RawMax() : null;
+        var coReadRawMax = normAudit is not null ? new ChannelNormAudit.RawMax() : null;
+        var easeRawMax = normAudit is not null ? new ChannelNormAudit.RawMax() : null;
+
+        using var graphScores = coGraph && graphCoefficient > 0
+            ? await BuildGraphScoresAsync(index, seedIds, seedWeights, channelEligible, graphRawMax, ct)
+            : GraphChannelScores.Empty;
+
+        using var coReadScores = coRead && coReadTuning.Weight > 0
+            ? await BuildCoReadScoresAsync(index, seedIds, seedWeights, channelEligible, coReadRawMax, ct)
+            : GraphChannelScores.Empty;
+
+        // Each weight is set only when its graph actually returned something. A channel whose
+        // artifact is absent must not shift the score of every candidate by a constant zero term
+        // it would otherwise be carrying.
+        if (graphScores.HasScores)
+        {
+            w = w with { Graph = graphCoefficient };
+        }
+
+        if (coReadScores.HasScores)
+        {
+            w = w with { CoRead = coReadTuning.Weight };
+        }
+
+        using var easeScores = easeLive
+            ? await BuildEaseScoresAsync(index, seedIds, seedWeights, channelEligible, easeRawMax, ct)
+            : EaseChannelScores.Empty;
+        if (easeScores.HasScores)
+        {
+            w = w with { Ease = _easeTuning.Weight };
+        }
         // popularity_global_current is a global rank (1 = most popular). Normalize to a percentile
         // for the obscurity term; only needed when the dial is off-centre.
         // Also needed when features are being collected: the percentile is pinned to 0.5 while the
@@ -1021,7 +1035,7 @@ public class SemanticRecommender(
         {
             AuditGraphNorm(
                 normAudit.Graph, index, exclude, scan.KeptBits, inPoolBits, graphScores,
-                graphTuning.MinInjectedScore, graphTuning.MaxInjected, injected);
+                graphTuning.MinInjectedScore, graphTuning.MaxInjected, injected, graphRawMax);
         }
 
         MarkBits(inPoolBits, injected);
@@ -1031,7 +1045,7 @@ public class SemanticRecommender(
         {
             AuditGraphNorm(
                 normAudit.CoRead, index, exclude, scan.KeptBits, inPoolBits, coReadScores,
-                coReadTuning.MinInjectedScore, coReadTuning.MaxInjected, coReadInjected);
+                coReadTuning.MinInjectedScore, coReadTuning.MaxInjected, coReadInjected, coReadRawMax);
         }
 
         MarkBits(inPoolBits, coReadInjected);
@@ -1047,7 +1061,7 @@ public class SemanticRecommender(
         {
             AuditEaseNorm(
                 normAudit.Ease, index, exclude, scan.KeptBits, inPoolBits, easeScores,
-                _easeTuning.MinInjectedScore, _easeTuning.MaxInjected, easeInjected);
+                _easeTuning.MinInjectedScore, _easeTuning.MaxInjected, easeInjected, easeRawMax);
         }
 
         // Which rows got here on crowd evidence rather than on cosine. Only used to decide whether
@@ -1362,7 +1376,7 @@ public class SemanticRecommender(
                 coReadSeedByRow.Remove(row);
             }
         }
-        if (easeScores.HasScores)
+        if (easeScores.HasScores && easeScores.Table is { CompletionOnly: true })
         {
             winners = AttributeEase(
                 index, winners, easeScores, coReadSeedByRow, coReadSeedsByRow, seedIds, seedWeights);
@@ -4124,6 +4138,8 @@ public class SemanticRecommender(
         VectorIndex index,
         IReadOnlyCollection<long> seedIds,
         IReadOnlyDictionary<long, double>? seedWeights,
+        Func<long, bool>? isEligible,
+        ChannelNormAudit.RawMax? rawMax,
         CancellationToken ct)
     {
         var graph = await graphCache.GetAsync(ct);
@@ -4132,7 +4148,7 @@ public class SemanticRecommender(
             return GraphChannelScores.Empty;
         }
 
-        var scores = RecoGraphScorer.ScorePaged(graph, seedIds, seedWeights, graphTuning);
+        var scores = RecoGraphScorer.ScorePaged(graph, seedIds, seedWeights, graphTuning, isEligible, rawMax);
         if (scores.TouchedCount == 0 || !AnyIndexed(index, scores, graph.IdAt))
         {
             scores.Dispose();
@@ -4147,6 +4163,8 @@ public class SemanticRecommender(
         VectorIndex index,
         IReadOnlyCollection<long> seedIds,
         IReadOnlyDictionary<long, double>? seedWeights,
+        Func<long, bool>? isEligible,
+        ChannelNormAudit.RawMax? rawMax,
         CancellationToken ct)
     {
         var graph = await coReadCache.GetAsync(ct);
@@ -4155,7 +4173,7 @@ public class SemanticRecommender(
             return GraphChannelScores.Empty;
         }
 
-        var scores = CoReadScorer.ScorePaged(graph, seedIds, seedWeights, coReadTuning);
+        var scores = CoReadScorer.ScorePaged(graph, seedIds, seedWeights, coReadTuning, isEligible, rawMax);
         if (scores.TouchedCount == 0 || !AnyIndexed(index, scores, graph.IdAt))
         {
             scores.Dispose();
@@ -4170,6 +4188,8 @@ public class SemanticRecommender(
         VectorIndex index,
         IReadOnlyCollection<long> seedIds,
         IReadOnlyDictionary<long, double>? seedWeights,
+        Func<long, bool>? isEligible,
+        ChannelNormAudit.RawMax? rawMax,
         CancellationToken ct)
     {
         var table = await easeCache!.GetAsync(ct);
@@ -4178,7 +4198,7 @@ public class SemanticRecommender(
             return EaseChannelScores.Empty;
         }
 
-        var scores = EaseScorer.ScorePaged(table, seedIds, seedWeights, _easeTuning);
+        var scores = EaseScorer.ScorePaged(table, seedIds, seedWeights, _easeTuning, isEligible, rawMax);
         if (scores.TouchedCount == 0 || !AnyIndexed(index, scores, table.ItemIdAt))
         {
             scores.Dispose();
@@ -4499,10 +4519,12 @@ public class SemanticRecommender(
         GraphChannelScores channelScores,
         double minInjectedScore,
         int maxInjected,
-        List<int> baselineInjected)
+        List<int> baselineInjected,
+        ChannelNormAudit.RawMax? rawMax)
     {
         if (!channelScores.HasScores)
         {
+            RecordZeroEligibleRawMax(stats, index, exclude, rawMax);
             return;
         }
 
@@ -4510,7 +4532,7 @@ public class SemanticRecommender(
         var scores = channelScores.Scores;
         AuditChannelNormCore(
             stats, index, exclude, keptBits, preInjectInPoolBits, scores,
-            graph.IdAt, minInjectedScore, maxInjected, baselineInjected);
+            graph.IdAt, minInjectedScore, maxInjected, baselineInjected, rawMax);
     }
 
     private static void AuditEaseNorm(
@@ -4522,10 +4544,12 @@ public class SemanticRecommender(
         EaseChannelScores channelScores,
         double minInjectedScore,
         int maxInjected,
-        List<int> baselineInjected)
+        List<int> baselineInjected,
+        ChannelNormAudit.RawMax? rawMax)
     {
         if (!channelScores.HasScores)
         {
+            RecordZeroEligibleRawMax(stats, index, exclude, rawMax);
             return;
         }
 
@@ -4533,7 +4557,36 @@ public class SemanticRecommender(
         var scores = channelScores.Scores;
         AuditChannelNormCore(
             stats, index, exclude, keptBits, preInjectInPoolBits, scores,
-            table.ItemIdAt, minInjectedScore, maxInjected, baselineInjected);
+            table.ItemIdAt, minInjectedScore, maxInjected, baselineInjected, rawMax);
+    }
+
+    private static void RecordZeroEligibleRawMax(
+        ChannelNormAudit.ChannelStats stats,
+        VectorIndex index,
+        IReadOnlySet<long> exclude,
+        ChannelNormAudit.RawMax? rawMax)
+    {
+        if (rawMax is not { GlobalMax: > 0 })
+        {
+            return;
+        }
+
+        stats.ActiveRequests++;
+        stats.RawPositiveZeroEligibleRequests++;
+        stats.RawMaxIneligibleRequests++;
+        stats.RawIneligibleMaxRatios.Add(0.0);
+        if (!index.TryGetRow(rawMax.GlobalMaxId, out _))
+        {
+            stats.RawMaxUnindexedRequests++;
+        }
+        else if (exclude.Contains(rawMax.GlobalMaxId))
+        {
+            stats.RawMaxExcludedRequests++;
+        }
+        else
+        {
+            stats.RawMaxFilteredRequests++;
+        }
     }
 
     private static void AuditChannelNormCore(
@@ -4546,7 +4599,8 @@ public class SemanticRecommender(
         Func<int, long> idOfNode,
         double minInjectedScore,
         int maxInjected,
-        List<int> baselineInjected)
+        List<int> baselineInjected,
+        ChannelNormAudit.RawMax? rawMax)
     {
         stats.ActiveRequests++;
         var eligibleMax = 0.0;
@@ -4596,6 +4650,33 @@ public class SemanticRecommender(
             else
             {
                 stats.MaxFilteredRequests++;
+            }
+        }
+
+        // Pre-clamp raw maximum audit: independent of eligible-only clamping, so post-fix runs
+        // still report how often the raw denominator was ineligible and by what raw scale factor.
+        var rawGlobalMax = rawMax is { GlobalMax: > 0 } ? rawMax.GlobalMax : globalMax;
+        var rawGlobalMaxId = rawMax is { GlobalMax: > 0 } ? rawMax.GlobalMaxId : globalMaxId;
+        var rawEligibleMax = rawMax is { GlobalMax: > 0 }
+            ? (rawMax.EligibleMax > 0 && rawMax.EligibleMax < rawGlobalMax - Tol
+                ? rawMax.EligibleMax
+                : eligibleMax * rawMax.Divisor)
+            : eligibleMax;
+        if (rawGlobalMax > 0 && rawEligibleMax < rawGlobalMax - Tol)
+        {
+            stats.RawMaxIneligibleRequests++;
+            stats.RawIneligibleMaxRatios.Add(rawEligibleMax / rawGlobalMax);
+            if (!index.TryGetRow(rawGlobalMaxId, out _))
+            {
+                stats.RawMaxUnindexedRequests++;
+            }
+            else if (exclude.Contains(rawGlobalMaxId))
+            {
+                stats.RawMaxExcludedRequests++;
+            }
+            else
+            {
+                stats.RawMaxFilteredRequests++;
             }
         }
 

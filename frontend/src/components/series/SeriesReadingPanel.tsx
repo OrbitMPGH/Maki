@@ -1,4 +1,4 @@
-import { Tooltip, VisuallyHidden } from '@mantine/core'
+import { VisuallyHidden } from '@mantine/core'
 import { t } from '@lingui/core/macro'
 import { plural } from '@lingui/core/macro'
 import type { SeriesReadingStats } from '../../api/seriesReadingStats'
@@ -8,6 +8,7 @@ import { FigureStrip, type Figure } from '../ui/FigureStrip'
 import { Panel } from '../ui/Panel'
 import { PanelTitle } from '../ui/PanelTitle'
 import { relativeTime } from '../ui/time'
+import { Tooltip } from '../ui/Tooltip'
 
 export interface ReadTimeEstimate {
   seconds: number
@@ -112,7 +113,7 @@ function ReadingTimeline({ stats }: { stats: SeriesReadingStats }) {
           const time = formatTimeSpent(b.seconds)
           const tip = weekly ? t`Week of ${label}: ${time}` : `${label}: ${time}`
           return (
-            <Tooltip key={b.bucket} label={tip} withArrow events={{ hover: true, focus: true, touch: true }}>
+            <Tooltip key={b.bucket} label={tip} events={{ hover: true, focus: true, touch: true }}>
               <div className="series-reading-bar-slot" role="listitem">
                 <VisuallyHidden>{tip}</VisuallyHidden>
                 <div

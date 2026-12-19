@@ -1,22 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  ActionIcon,
-  Badge,
-  Box,
-  Button,
-  Group,
-  Image,
-  Modal,
-  ScrollArea,
-  Select,
-  Skeleton,
-  Stack,
-  Switch,
-  Text,
-  Tooltip,
-  UnstyledButton,
-  VisuallyHidden,
-} from '@mantine/core'
+import { ActionIcon, Badge, Box, Button, Group, Image, Modal, ScrollArea, Select, Skeleton, Stack, Switch, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import {
   IconChevronDown,
   IconChevronLeft,
@@ -52,6 +35,7 @@ import { MetaList } from './ui/MetaList'
 import { Note } from './ui/Note'
 import { Callout } from './ui/Callout'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
+import { Tooltip } from './ui/Tooltip'
 
 const COLUMN_WIDTH = 300
 
@@ -495,9 +479,7 @@ export function SourceCompareModal({
                 currentQuality.currentUpscaledFromWidth,
               )}
               disabled={currentQuality.currentScore == null}
-              withArrow
-              multiline
-              w={260}
+              maw={260}
             >
               <Text size="xs" c="var(--ink-3)" fw={500}>
                 {currentQualityLine}
@@ -527,9 +509,7 @@ export function SourceCompareModal({
               {snapshot?.pagesAligned && (
                 <Tooltip
                   label={t`Pages are matched by image content, so each row is the same drawing in every column.`}
-                  withArrow
-                  multiline
-                  w={300}
+                  maw={300}
                 >
                   <Badge size="sm" variant="light" color="var(--ok)" leftSection={<IconPhotoCheck size={12} />}>
                     <Trans>Pages matched</Trans>
@@ -565,9 +545,7 @@ export function SourceCompareModal({
                         one: '# downloaded chapter came from another source.',
                         other: '# downloaded chapters came from another source.',
                       })} ${t`Chapters ${winnerDisplayName} doesn't carry are left alone, as are files imported from disk.`}`}
-                      withArrow
-                      multiline
-                      w={280}
+                      maw={280}
                     >
                       <Button
                         size="xs"
@@ -585,9 +563,7 @@ export function SourceCompareModal({
                   {isAdmin && (
                     <Tooltip
                       label={t`Puts these sources, in this order, at the front of the global priority list used when new series auto-match.`}
-                      withArrow
-                      multiline
-                      w={260}
+                      maw={260}
                     >
                       <Button
                         size="xs"
@@ -683,9 +659,7 @@ export function SourceCompareModal({
                         {snapshot?.pagesAligned && panel.status === 'ready' && !panel.aligned && (
                           <Tooltip
                             label={t`This source's images don't match the others, usually a different edition or scanlation. Its pages are shown as served, so the rows don't line up with the other columns.`}
-                            withArrow
-                            multiline
-                            w={280}
+                            maw={280}
                           >
                             <Badge size="sm" variant="light" color="var(--warn)">
                               <Trans>Unmatched</Trans>
@@ -726,13 +700,13 @@ export function SourceCompareModal({
                             {tierWidthLabel(renderLabel, quality.tier, quality.medianWidth)}
                           </Badge>
                           {quality.upscaledFromWidth != null && (
-                            <Tooltip label={upscaledNote(quality.upscaledFromWidth)} withArrow multiline w={260}>
+                            <Tooltip label={upscaledNote(quality.upscaledFromWidth)} maw={260}>
                               <Badge size="sm" variant="light" color="var(--warn)">
                                 <Trans>Upscaled</Trans>
                               </Badge>
                             </Tooltip>
                           )}
-                          <Tooltip label={scoreBreakdown(quality)} withArrow multiline w={260}>
+                          <Tooltip label={scoreBreakdown(quality)} maw={260}>
                             <Text size="xs" c="var(--ink-3)">
                               <Trans>Score {score}</Trans>
                             </Text>
@@ -760,9 +734,7 @@ export function SourceCompareModal({
                       {panel.status === 'ready' && panel.pages.some((x) => x !== null) && (
                         <Tooltip
                           label={t`Total bytes across the pages shown. Bigger is not always better.`}
-                          withArrow
-                          multiline
-                          w={280}
+                          maw={280}
                         >
                           <Text size="xs" c="var(--ink-3)" mb={6}>
                             <Trans>{weight} total</Trans>
@@ -779,9 +751,7 @@ export function SourceCompareModal({
                           )}
                           <Tooltip
                             label={t`The current file moves to trash rather than being deleted outright, so this can be undone from Activity if the new copy turns out worse.`}
-                            withArrow
-                            multiline
-                            w={260}
+                            maw={260}
                           >
                             <Button
                               size="xs"

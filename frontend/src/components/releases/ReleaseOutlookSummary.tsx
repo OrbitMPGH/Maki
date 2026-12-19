@@ -80,9 +80,7 @@ export function ReleaseOutlookView({ outlook, idleReason }: { outlook: ReleaseOu
         </PanelTitle>
         {showsWindow && (
           <HoverTooltip
-            withArrow
-            multiline
-            w={260}
+            maw={260}
             label={t`${hits} of the last ${checked} chapters came out inside the window drawn for them.`}
           >
             <LightBadge color={level === 'medium' ? 'var(--neutral)' : 'var(--brand)'} tabIndex={0}>

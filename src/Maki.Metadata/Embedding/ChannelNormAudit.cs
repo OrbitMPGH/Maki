@@ -13,6 +13,19 @@ public sealed class ChannelNormAudit
     public ChannelStats CoRead { get; } = new("coread");
     public ChannelStats Ease { get; } = new("ease");
 
+    /// <summary>
+    /// Pre-scaling, pre-clamp channel maxima captured inside <c>ScorePaged</c> so the audit can
+    /// independently report how often the raw global maximum was ineligible even when eligible
+    /// normalization clamps ineligible scores to 1.0 afterwards.
+    /// </summary>
+    public sealed class RawMax
+    {
+        public double GlobalMax { get; set; }
+        public long GlobalMaxId { get; set; } = -1;
+        public double EligibleMax { get; set; }
+        public double Divisor { get; set; }
+    }
+
     public sealed class ChannelStats(string name)
     {
         public string Name { get; } = name;
@@ -22,11 +35,17 @@ public sealed class ChannelNormAudit
         public int MaxExcludedRequests { get; set; }
         public int MaxFilteredRequests { get; set; }
         public int MaxUnindexedRequests { get; set; }
+        public int RawMaxIneligibleRequests { get; set; }
+        public int RawPositiveZeroEligibleRequests { get; set; }
+        public int RawMaxExcludedRequests { get; set; }
+        public int RawMaxFilteredRequests { get; set; }
+        public int RawMaxUnindexedRequests { get; set; }
         public int InjectedChangedRequests { get; set; }
         public long BaselineInjectedTotal { get; set; }
         public long EligibleNormInjectedTotal { get; set; }
         public long InjectedAddedTotal { get; set; }
         public long InjectedRemovedTotal { get; set; }
         public List<double> IneligibleMaxRatios { get; } = [];
+        public List<double> RawIneligibleMaxRatios { get; } = [];
     }
 }

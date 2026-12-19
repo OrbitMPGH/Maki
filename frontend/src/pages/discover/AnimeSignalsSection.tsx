@@ -2,9 +2,7 @@ import { errorText } from '../../api/errorText'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { randomUUID } from '../../lib/uuid'
-import {
-  Button, Group, SegmentedControl, Stack, Switch, Text, Tooltip, VisuallyHidden,
-} from '@mantine/core'
+import { Button, Group, SegmentedControl, Stack, Switch, Text, VisuallyHidden } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type {
@@ -26,6 +24,7 @@ import { PanelTitle } from '../../components/ui/PanelTitle'
 import { IconBan, IconBooks, IconDeviceTv, IconMinus, IconQuestionMark, IconThumbDown, IconThumbUp } from '../../lib/icons'
 import { SignalStatus, type SignalStatusInfo } from './SignalStatus'
 import { ScoreInlineMark } from '../../components/ui/ScoreInline'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 export type RoleFilter = AnimeSignalRole | 'all'
 
@@ -339,7 +338,7 @@ function AnimeSignalStrengthControl({
     <Group gap="sm" wrap="wrap" align="center">
       <Text size="xs" fw={500}><Trans>How much they count</Trans></Text>
       {/* A tap on a level also opens the tip, so a phone learns what the level does. */}
-      <Tooltip label={tooltipLabel} multiline w={300} events={{ hover: true, focus: true, touch: true }}>
+      <Tooltip label={tooltipLabel} maw={300} events={{ hover: true, focus: true, touch: true }}>
         <SegmentedControl
           aria-label={t`How much they count`}
           aria-describedby={hintId}

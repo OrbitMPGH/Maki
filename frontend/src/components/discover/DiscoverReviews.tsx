@@ -1,4 +1,4 @@
-import { Anchor, Group, Skeleton, Spoiler, Stack, Text, Tooltip } from '@mantine/core'
+import { Anchor, Group, Skeleton, Spoiler, Stack, Text } from '@mantine/core'
 import { IconExternalLink, IconMessage2, IconThumbUp } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -18,9 +18,7 @@ import { Note } from '../ui/Note'
 import { ScoreInline } from '../ui/ScoreInline'
 import { PanelTitle } from '../ui/PanelTitle'
 import { TagChip } from '../ui/TagChip'
-
-// The detail modal sits at 1000; its tooltips have to clear it.
-const TOOLTIP_Z = 1001
+import { Tooltip } from '../ui/Tooltip'
 
 /**
  * What readers made of a series: full reviews from MyAnimeList and AniList, then a couple of
@@ -167,7 +165,7 @@ function ReviewByline({ review }: { review: MangaReview }) {
           </TagChip>
         ))}
         {likes > 0 && (
-          <Tooltip label={helpful} withArrow zIndex={TOOLTIP_Z}>
+          <Tooltip label={helpful}>
             <span className="review-likes tnum" role="img" aria-label={helpful}>
               <IconThumbUp size={12} aria-hidden />
               {formatNumber(likes)}
@@ -200,7 +198,7 @@ function SourceMark({ site }: { site: string }) {
   const { label, short } = siteInfo(site)
 
   return (
-    <Tooltip label={t`From ${label}`} withArrow zIndex={TOOLTIP_Z}>
+    <Tooltip label={t`From ${label}`}>
       <span style={{ display: 'inline-flex', flex: 'none' }} role="img" aria-label={t`From ${label}`}>
         <MetadataSiteIcon site={site} monogram={short} size={20} />
       </span>

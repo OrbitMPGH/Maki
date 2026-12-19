@@ -1,21 +1,7 @@
 import { errorText } from '../api/errorText'
 import { scrobbleOAuthErrorLabel, scrobbleOAuthTrackerName } from '../api/scrobbleOAuth'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import {
-  Box,
-  Button,
-  Collapse,
-  Group,
-  Popover,
-  ScrollArea,
-  Skeleton,
-  Stack,
-  Table,
-  Text,
-  TextInput,
-  Tooltip,
-  VisuallyHidden,
-} from '@mantine/core'
+import { Box, Button, Collapse, Group, Popover, ScrollArea, Skeleton, Stack, Table, Text, TextInput, VisuallyHidden } from '@mantine/core'
 import { IconAlertTriangle, IconHistory, IconListDetails, IconRefresh, IconSettings, IconUserQuestion } from '../lib/icons'
 import { notifications } from '../lib/toast'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -52,6 +38,7 @@ import { Thumb } from '../components/ui/Thumb'
 import { MetadataSiteIcon } from '../components/MetadataSiteIcon'
 import { TimeAgo } from '../components/ui/TimeAgo'
 import { Callout } from '../components/ui/Callout'
+import { Tooltip } from '../components/ui/Tooltip'
 
 const TRACKER_SETTINGS = '/settings?tab=integrations&s=scrobbling'
 const KAVITA_SETTINGS = '/settings?tab=integrations&s=kavita'
@@ -170,7 +157,7 @@ function TrackerMarks({ services, connections }: { services: string[]; connectio
       {services.map((service) => {
         const label = serviceLabel(connections, service)
         return (
-          <Tooltip key={service} label={label} withArrow openDelay={150}>
+          <Tooltip key={service} label={label} openDelay={150}>
             <span className="scrobble-mark" role="img" aria-label={label}>
               <TrackerIcon service={service} size={13} />
             </span>

@@ -36,6 +36,7 @@ public class RecommendationPoolPagingTests : IDisposable
         public int Builds { get; private set; }
         public int LastLimit { get; private set; }
         public int LastDepth { get; private set; }
+        public EmbeddingMath.Weights? LastChannelWeights { get; private set; }
 
         public override bool IsReady() => true;
 
@@ -61,6 +62,7 @@ public class RecommendationPoolPagingTests : IDisposable
             Builds++;
             LastLimit = limit;
             LastDepth = depth;
+            LastChannelWeights = weights;
             var take = Math.Min(totalPicks, depth);
             var picks = Enumerable.Range(1, take)
                 .Select(i => new RankedRecommendationPick(
@@ -414,5 +416,34 @@ public class RecommendationPoolPagingTests : IDisposable
             user);
         Assert.Single(store.EditionCheckBatchSizes);
         Assert.Equal(118, page1.TotalSimilar);
+    }
+
+    [Fact]
+    public async Task Compact_pool_build_passes_PersonalShelf_on_whole_shelf_and_null_on_explicit_seeds()
+    {
+        var (service, recommender, _) = Create(60);
+        var seriesId = _db.SeedSeries("Seed One", configure: s => s.MangaBakaId = 1);
+        using (var db = _db.NewContext())
+        {
+            var file = new ChapterFile { SeriesId = seriesId, RelativePath = "1.cbz", DateAdded = DateTime.UtcNow };
+            db.ChapterFiles.Add(file);
+            db.SaveChanges();
+            var chapter = new Chapter { SeriesId = seriesId, Number = 1, ChapterFileId = file.Id };
+            db.Chapters.Add(chapter);
+            db.SaveChanges();
+            db.ChapterProgress.Add(new ChapterProgress
+            {
+                UserId = 1, SeriesId = seriesId, ChapterId = chapter.Id, PageCount = 20, Completed = true,
+                ReadSeconds = 600, StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+            });
+            db.SaveChanges();
+        }
+
+        await service.GetAsync(new RecommendationRequest(Page: 0), new TestCurrentUser(1));
+        Assert.Equal(EmbeddingMath.Weights.PersonalShelf, recommender.LastChannelWeights);
+        Assert.Equal(true, recommender.LastChannelWeights!.NormalizeEligible);
+
+        await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0), new TestCurrentUser(1));
+        Assert.Null(recommender.LastChannelWeights);
     }
 }

@@ -1,5 +1,5 @@
 import '../../styles/reader.css'
-import { ActionIcon, Divider, Group, Progress, Text, Tooltip, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Divider, Group, Progress, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconArrowLeft,
   IconBookmark,
@@ -33,7 +33,6 @@ import type { PrefsSelection, ReaderPrefs } from './prefs'
 import { setCompareHeld, useCompareHeld } from './compareHold'
 import { useEnhanceEngine } from './enhanceRuntime'
 import PageScrubber from './PageScrubber'
-import { OVERLAY_Z } from './overlayZ'
 import { retryableLazy } from '../../lib/retryableLazy'
 import { LazyBoundary } from '../../components/LazyOverlay'
 
@@ -45,6 +44,7 @@ import { AUTO_SCROLL_MAX, AUTO_SCROLL_MIN } from './useAutoScroll'
 import { useReaderBack } from './useReaderBack'
 import { useShortcutBindings, type ShortcutActionId } from '../../lib/shortcuts'
 import { useFormatCombo } from '../../lib/shortcutLabels'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 /**
  * Props for a control that can't act right now. A native `disabled` button gets no hover or focus,
@@ -332,7 +332,7 @@ function ReaderToolbar({
                 {serverChapterLabel(manifest.label)}
               </Text>
               {manifest.seriesChapterCount > 0 && (
-                <Tooltip label={seriesProgressTooltip} withArrow zIndex={OVERLAY_Z}>
+                <Tooltip label={seriesProgressTooltip}>
                   {/* The series meter, not the page one: the bottom bar's slider is this chapter. */}
                   <Group gap={6} wrap="nowrap" align="center" className="reader-series-readout" style={{ minWidth: 0 }}>
                     <Divider orientation="vertical" mr={2} />
@@ -407,8 +407,6 @@ function ReaderToolbar({
                     withKey(t`Hold to compare with the original`, 'reader.compare')
                   )
                 }
-                withArrow
-                zIndex={OVERLAY_Z}
               >
                 <ActionIcon
                   className="reader-compare-button"
@@ -444,11 +442,11 @@ function ReaderToolbar({
             </Group>
           )}
           {incognito && (
-            <Tooltip label={t`Incognito, this session isn't being recorded`} withArrow zIndex={OVERLAY_Z}>
+            <Tooltip label={t`Incognito, this session isn't being recorded`}>
               <IconEyeOff size={20} opacity={0.7} />
             </Tooltip>
           )}
-          <Tooltip label={t`Notes`} withArrow zIndex={OVERLAY_Z}>
+          <Tooltip label={t`Notes`}>
             <ActionIcon
               variant={notesOpen ? 'light' : 'subtle'}
               color="gray"
@@ -475,8 +473,6 @@ function ReaderToolbar({
                   ? t`Remove bookmark`
                   : t`Bookmark this page`
             }
-            withArrow
-            zIndex={OVERLAY_Z}
           >
             <ActionIcon
               variant="subtle"
@@ -501,7 +497,7 @@ function ReaderToolbar({
       >
         <Group className="reader-bar-row" gap="var(--reader-bar-gap)" wrap="nowrap" px="md" h="100%">
           {stacked && scrubber}
-          <Tooltip label={backChapterLabel} withArrow zIndex={OVERLAY_Z}>
+          <Tooltip label={backChapterLabel}>
             <ActionIcon
               variant="subtle"
               color="gray"
@@ -529,8 +525,6 @@ function ReaderToolbar({
               )
             }
             disabled={!left}
-            withArrow
-            zIndex={OVERLAY_Z}
           >
             <Text
               visibleFrom={prefs.mode !== 'vertical' ? 'xs' : undefined}
@@ -542,7 +536,7 @@ function ReaderToolbar({
             </Text>
           </Tooltip>
 
-          <Tooltip label={forwardChapterLabel} withArrow zIndex={OVERLAY_Z}>
+          <Tooltip label={forwardChapterLabel}>
             <ActionIcon
               variant="subtle"
               color="gray"
@@ -556,7 +550,7 @@ function ReaderToolbar({
             </ActionIcon>
           </Tooltip>
 
-          <Tooltip label={withKey(t`Page thumbnails`, 'reader.thumbnails')} withArrow zIndex={OVERLAY_Z}>
+          <Tooltip label={withKey(t`Page thumbnails`, 'reader.thumbnails')}>
             <ActionIcon
               variant={stripOpen ? 'light' : 'subtle'}
               color="gray"
@@ -613,7 +607,7 @@ function ReaderToolbar({
           )}
 
           {/* No keyboard on a touch screen, so nothing for this to list there. */}
-          <Tooltip label={withKey(t`Keyboard shortcuts`, 'reader.shortcuts')} withArrow zIndex={OVERLAY_Z}>
+          <Tooltip label={withKey(t`Keyboard shortcuts`, 'reader.shortcuts')}>
             <ActionIcon
               variant="subtle"
               color="gray"
@@ -628,7 +622,7 @@ function ReaderToolbar({
           {prefs.mode === 'vertical' && autoScroll && (
             <Group gap={2} wrap="nowrap">
               {autoScroll.on && (
-                <Tooltip label={withKey(t`Slower`, 'reader.autoScrollSlower')} withArrow zIndex={OVERLAY_Z}>
+                <Tooltip label={withKey(t`Slower`, 'reader.autoScrollSlower')}>
                   <ActionIcon
                     variant="subtle"
                     color="gray"
@@ -639,7 +633,7 @@ function ReaderToolbar({
                   </ActionIcon>
                 </Tooltip>
               )}
-              <Tooltip label={withKey(autoScroll.on ? t`Stop auto-scroll` : t`Auto-scroll`, 'reader.autoScroll')} withArrow zIndex={OVERLAY_Z}>
+              <Tooltip label={withKey(autoScroll.on ? t`Stop auto-scroll` : t`Auto-scroll`, 'reader.autoScroll')}>
                 <ActionIcon
                   variant={autoScroll.on ? 'light' : 'subtle'}
                   color="gray"
@@ -662,7 +656,7 @@ function ReaderToolbar({
                     <span aria-hidden>{autoScroll.level}</span>
                     <VisuallyHidden>{t`Speed ${autoScroll.level} of ${AUTO_SCROLL_MAX}`}</VisuallyHidden>
                   </Text>
-                  <Tooltip label={withKey(t`Faster`, 'reader.autoScrollFaster')} withArrow zIndex={OVERLAY_Z}>
+                  <Tooltip label={withKey(t`Faster`, 'reader.autoScrollFaster')}>
                     <ActionIcon
                       variant="subtle"
                       color="gray"
@@ -679,7 +673,7 @@ function ReaderToolbar({
 
           {/* Continuous has no zoom buttons, only a way back from a pinch. */}
           {zoom !== 1 && (
-            <Tooltip label={withKey(t`Reset zoom`, 'reader.zoomReset')} withArrow zIndex={OVERLAY_Z}>
+            <Tooltip label={withKey(t`Reset zoom`, 'reader.zoomReset')}>
               <ActionIcon variant="light" color="gray" onClick={onZoomReset} aria-label={t`Reset zoom`}>
                 <IconZoomReset size={20} />
               </ActionIcon>
@@ -687,7 +681,7 @@ function ReaderToolbar({
           )}
           {prefs.mode !== 'vertical' && (
             <>
-              <Tooltip label={withKey(t`Zoom out`, 'reader.zoomOut')} withArrow zIndex={OVERLAY_Z}>
+              <Tooltip label={withKey(t`Zoom out`, 'reader.zoomOut')}>
                 <ActionIcon
                   variant="subtle"
                   color="gray"
@@ -697,7 +691,7 @@ function ReaderToolbar({
                   <IconZoomOut size={20} />
                 </ActionIcon>
               </Tooltip>
-              <Tooltip label={withKey(t`Zoom in`, 'reader.zoomIn')} withArrow zIndex={OVERLAY_Z}>
+              <Tooltip label={withKey(t`Zoom in`, 'reader.zoomIn')}>
                 <ActionIcon
                   variant="subtle"
                   color="gray"
@@ -711,7 +705,7 @@ function ReaderToolbar({
           )}
 
           {document.fullscreenEnabled && (
-            <Tooltip label={withKey(fullscreen ? t`Exit full screen` : t`Full screen`, 'reader.fullscreen')} withArrow zIndex={OVERLAY_Z}>
+            <Tooltip label={withKey(fullscreen ? t`Exit full screen` : t`Full screen`, 'reader.fullscreen')}>
               <ActionIcon
                 variant="subtle"
                 color="gray"

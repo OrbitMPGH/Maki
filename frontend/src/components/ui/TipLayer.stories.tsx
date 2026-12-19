@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { TipLayer } from './TipLayer'
+import { Tooltip } from './Tooltip'
 
 const meta = {
   component: TipLayer,
@@ -8,7 +9,6 @@ const meta = {
   parameters: { layout: 'padded' },
   render: () => (
     <>
-      <TipLayer />
       <div style={{ display: 'flex', gap: 16, paddingTop: 80 }}>
         <button type="button" data-tip="Mark as read">
           Mark
@@ -73,7 +73,6 @@ export const RepeatedTitleNotDescribed: Story = {
 
 const delayed = () => (
   <>
-    <TipLayer />
     <div style={{ display: 'flex', gap: 16, paddingTop: 80 }}>
       <button type="button" data-tip="Mark as read">
         Mark
@@ -129,7 +128,8 @@ export const LeavingTheWindowCancelsAPendingTip: Story = {
   },
 }
 
-export const BackOnTheOpenTipDropsAPendingOne: Story = {
+/** With a tip open the bubble moves on at once, so crossing a delayed target and back ends where it began. */
+export const CrossingAndBackEndsOnTheOpenTip: Story = {
   render: delayed,
   play: async ({ canvas, canvasElement, userEvent }) => {
     const tip = await within(canvasElement.ownerDocument.body).findByRole('tooltip', { hidden: true })
@@ -142,5 +142,64 @@ export const BackOnTheOpenTipDropsAPendingOne: Story = {
     await pastTheDelay()
     await expect(tip).toHaveTextContent('Mark as read')
     await expect(tip).toHaveAttribute('data-open')
+  },
+}
+
+/** Moving on from an open tip skips the next one's delay: the bubble travels straight there. */
+export const MovingOnSkipsTheDelay: Story = {
+  render: delayed,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const tip = await within(canvasElement.ownerDocument.body).findByRole('tooltip', { hidden: true })
+    await userEvent.hover(await canvas.findByRole('button', { name: 'Mark' }))
+    await waitFor(() => expect(tip).toHaveTextContent('Mark as read'))
+    await userEvent.hover(await canvas.findByRole('button', { name: '4m ago' }))
+    await waitFor(() => expect(tip).toHaveTextContent('Tuesday 9 December 2026, 14:02'), { timeout: 200 })
+  },
+}
+
+const mixed = () => (
+  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 12, paddingTop: 80 }}>
+    <Tooltip label="Switch on for chapters you want. They count toward the series total and can be downloaded.">
+      <button type="button">Wanted</button>
+    </Tooltip>
+    <button type="button" data-tip="All 17 chapters wanted">
+      Volume 1
+    </button>
+    <Tooltip label="Contained in a volume file" position="right">
+      <span tabIndex={0}>Vol. 1</span>
+    </Tooltip>
+  </div>
+)
+
+/** A Tooltip and a `data-tip` share the one bubble: going from one to the next moves it, never adds a second. */
+export const OneBubbleForEveryKindOfTip: Story = {
+  render: mixed,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const tip = await body.findByRole('tooltip', { hidden: true })
+    await userEvent.hover(canvas.getByRole('button', { name: 'Wanted' }))
+    await waitFor(() => expect(tip).toHaveTextContent('Switch on for chapters you want.'))
+    await userEvent.hover(canvas.getByRole('button', { name: 'Volume 1' }))
+    await waitFor(() => expect(tip).toHaveTextContent('All 17 chapters wanted'))
+    await userEvent.hover(canvas.getByText('Vol. 1'))
+    await waitFor(() => expect(tip).toHaveAttribute('data-side', 'right'))
+    await expect(tip).toHaveTextContent('Contained in a volume file')
+    await expect(body.getAllByRole('tooltip', { hidden: true })).toHaveLength(1)
+  },
+}
+
+/** A controlled Tooltip shows with no pointer on it, and goes when its owner lets go. */
+export const ControlledTipShowsWithoutHover: Story = {
+  render: () => (
+    <div style={{ paddingTop: 80 }}>
+      <Tooltip label="Copied" opened events={{ hover: false, focus: false, touch: false }}>
+        <button type="button">Copy</button>
+      </Tooltip>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const tip = await within(canvasElement.ownerDocument.body).findByRole('tooltip', { hidden: true })
+    await waitFor(() => expect(tip).toHaveAttribute('data-open'))
+    await expect(tip).toHaveTextContent('Copied')
   },
 }

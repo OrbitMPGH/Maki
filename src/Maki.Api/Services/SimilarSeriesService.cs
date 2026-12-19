@@ -176,6 +176,7 @@ public class SimilarSeriesService(
                     obscurity: 0,
                     seedWeights: null,
                     diversity: Diversity,
+                    weights: EmbeddingMath.Weights.SeriesRail,
                     coGraph: votes,
                     coRead: false,
                     taste: taste,

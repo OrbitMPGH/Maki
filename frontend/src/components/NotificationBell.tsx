@@ -1,17 +1,4 @@
-import {
-  ActionIcon,
-  Badge,
-  Button,
-  Box,
-  Group,
-  Popover,
-  ScrollArea,
-  Stack,
-  Text,
-  Tooltip,
-  UnstyledButton,
-  VisuallyHidden,
-} from '@mantine/core'
+import { ActionIcon, Badge, Button, Box, Group, Popover, ScrollArea, Stack, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import {
   IconAffiliate,
@@ -63,6 +50,7 @@ import { AchievementBadge } from '../pages/stats/AchievementBadge'
 import { relativeTime } from './ui/time'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
+import { Tooltip } from './ui/Tooltip'
 
 /**
  * Bell over the in-app notification inbox.
@@ -109,7 +97,6 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
       <Popover.Target>
         <Tooltip
           label={count > 0 ? plural(count, { one: '# unread', other: '# unread' }) : t`Notifications`}
-          withArrow
           disabled={opened}
         >
           <CountIndicator count={count}>

@@ -1,16 +1,4 @@
-import {
-  ActionIcon,
-  Box,
-  Button,
-  Group,
-  Stack,
-  Skeleton,
-  Switch,
-  Tabs,
-  Text,
-  Tooltip,
-  UnstyledButton,
-} from '@mantine/core'
+import { ActionIcon, Box, Button, Group, Stack, Skeleton, Switch, Tabs, Text, UnstyledButton } from '@mantine/core'
 import { IconChecks, IconSettings, IconTrash, IconX } from '../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { msg } from '@lingui/core/macro'
@@ -42,6 +30,7 @@ import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { reduceMotion } from '../lib/a11yPrefs'
 import { DUR, pacedMs } from '../lib/motion'
 import { useTabFade } from '../lib/useTabSwitch'
+import { Tooltip } from '../components/ui/Tooltip'
 
 type NotificationDateGroup = {
   key: string
@@ -238,7 +227,7 @@ export default function NotificationsPage() {
         title={t`Notifications`}
         actions={
           <>
-            <Tooltip label={t`Notification settings`} withArrow>
+            <Tooltip label={t`Notification settings`}>
               <ActionIcon
                 component={Link}
                 to="/settings?tab=preferences&s=notification-prefs"
@@ -467,7 +456,7 @@ function Row({
           </Stack>
         </Group>
       </UnstyledButton>
-      <Tooltip label={t`Dismiss`} withArrow>
+      <Tooltip label={t`Dismiss`}>
         <ActionIcon
           variant="subtle"
           color="var(--neutral)"

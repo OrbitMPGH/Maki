@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react'
 import type { CSSProperties } from 'react'
-import { Button, Loader, Stack, Text, Tooltip } from '@mantine/core'
+import { Button, Loader, Stack, Text } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { IconBook, IconCircleCheckFilled, IconRefresh } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { releaseSeriesPreview, useSeriesPreview, useStartSeriesPreview } from '../../api/preview'
 import { useShownInline } from '../../lib/inlineErrors'
+import { Tooltip } from '../ui/Tooltip'
 
 /**
  * Starts fetching chapter 1 on click and leaves the user on the card while it runs, so they can read
@@ -156,7 +157,7 @@ export function PreviewChapterButton({
     )
     return (
       <>
-        <Tooltip label={label} withArrow zIndex={1001}>
+        <Tooltip label={label}>
           <Button
             className="preview-chapter-button"
             data-compact

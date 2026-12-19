@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Menu, Text, Tooltip } from '@mantine/core'
+import { Menu, Text } from '@mantine/core'
 import {
   IconArrowUpRight,
   IconBook,
@@ -16,6 +16,7 @@ import { useAppVersion, useUpdateStatus } from '../../api/hooks'
 import { getSkippedVersion, setSkippedVersion, subscribeSkippedVersion } from '../../lib/updateSkip'
 import { useAuth } from '../../auth/AuthProvider'
 import { UserMenu } from '../UserMenu'
+import { Tooltip } from '../ui/Tooltip'
 
 const REPO_URL = 'https://github.com/OrbitMPGH/Maki'
 const STAR_DISMISSED_KEY = 'star-nudge-dismissed'
@@ -228,7 +229,7 @@ function VersionLabel({
         : t`Maki ${version}`
 
   return (
-    <Tooltip label={tooltip} withArrow>
+    <Tooltip label={tooltip}>
       {latestVersion ? (
         <button
           type="button"

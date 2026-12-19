@@ -5,18 +5,7 @@ import { heroCoverUrl, recommendationCoverProps } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
 import { fadeInImage } from '../../lib/useImageReveal'
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  ActionIcon,
-  Button,
-  Group,
-  Menu,
-  Skeleton,
-  Stack,
-  Text,
-  TextInput,
-  Tooltip,
-  VisuallyHidden,
-} from '@mantine/core'
+import { ActionIcon, Button, Group, Menu, Skeleton, Stack, Text, TextInput, VisuallyHidden } from '@mantine/core'
 import {
   IconAlertCircle,
   IconBookmark,
@@ -70,6 +59,7 @@ import { usePageState } from '../../lib/pageState'
 import { notifications } from '../../lib/toast'
 import { randomUUID } from '../../lib/uuid'
 import { Callout } from '../../components/ui/Callout'
+import { Tooltip } from '../../components/ui/Tooltip'
 
 type Filter = 'all' | 'changed' | 'completed' | 'anime'
 type Sort = 'recent' | 'oldest' | 'score' | 'title'
@@ -362,7 +352,7 @@ function ShortlistRow({
         )}
 
         <Group gap="xs" wrap="nowrap" justify="flex-end">
-          <Tooltip label={t`Remove from shortlist`} withArrow>
+          <Tooltip label={t`Remove from shortlist`}>
             <ActionIcon
               className="shortlist-ribbon"
               size="lg"

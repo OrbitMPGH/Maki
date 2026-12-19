@@ -1,20 +1,6 @@
 import { useState } from 'react'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
-import {
-  ActionIcon,
-  Button,
-  Collapse,
-  Group,
-  MultiSelect,
-  NumberInput,
-  Select,
-  Stack,
-  Switch,
-  Text,
-  TextInput,
-  Textarea,
-  Tooltip,
-} from '@mantine/core'
+import { ActionIcon, Button, Collapse, Group, MultiSelect, NumberInput, Select, Stack, Switch, Text, TextInput, Textarea } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { SettingsNumberInput } from './SettingsNumberInput'
 import {
@@ -65,6 +51,7 @@ import { useReportUnsaved } from './SaveButton'
 import { useLabel } from '../../i18n-context'
 import { announce } from '../../lib/announce'
 import { useReorderFocus } from '../../lib/reorder'
+import { Tooltip } from '../ui/Tooltip'
 
 /** Highest priority first, matches `UpgradeProfileDefaults.DefaultOrder` on the server. */
 const DEFAULT_TIER_ORDER: QualityTierName[] = ['volume', 'official', 'scanlator', 'aggregator', 'unknown']
