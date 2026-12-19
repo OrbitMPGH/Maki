@@ -35,10 +35,11 @@ public sealed class EaseTable
     private readonly Column<int> _wide;
     private readonly Column<float> _weights;
     private readonly DateTime? _generatedAt;
+    private readonly bool _completionOnly;
 
     private EaseTable(
         Column<long> seeds, Column<int> offsets, Column<long> items, bool isNarrow, Column<ushort> narrow,
-        Column<int> wide, Column<float> weights, DateTime? generatedAt)
+        Column<int> wide, Column<float> weights, DateTime? generatedAt, bool completionOnly = true)
     {
         _seeds = seeds;
         _offsets = offsets;
@@ -48,6 +49,7 @@ public sealed class EaseTable
         _wide = wide;
         _weights = weights;
         _generatedAt = generatedAt;
+        _completionOnly = completionOnly;
     }
 
     /// <summary>Seeds that carry at least one weight.</summary>
@@ -61,6 +63,30 @@ public sealed class EaseTable
 
     /// <summary>When the artifact was generated, if its meta table says.</summary>
     public DateTime? GeneratedAt => _generatedAt;
+
+    /// <summary>
+    /// True when the table was fitted strictly on completed lists (or predates <c>meta.statuses</c>).
+    /// Tables that include active reading (<c>CURRENT</c>) must not claim completion-only captions.
+    /// </summary>
+    public bool CompletionOnly => _completionOnly;
+
+    /// <summary>Returns true when <c>meta.statuses</c> is absent, blank, or strictly <c>COMPLETED</c>.</summary>
+    public static bool IsCompletionOnlyStatuses(string? statuses)
+    {
+        if (string.IsNullOrWhiteSpace(statuses))
+        {
+            return true;
+        }
+
+        var parts = statuses.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length != 1)
+        {
+            return false;
+        }
+
+        var name = parts[0].Split('=', 2)[0].Trim();
+        return name.Equals("COMPLETED", StringComparison.OrdinalIgnoreCase);
+    }
 
     internal bool IsMapped => _weights.IsMapped;
 
@@ -142,7 +168,10 @@ public sealed class EaseTable
     /// (seed, target) order are stored as they arrive, anything else is sorted first.
     /// </summary>
     public static EaseTable Build(
-        IEnumerable<(long Seed, long Target, float Weight)> rows, DateTime? generatedAt = null, int expectedRows = 0)
+        IEnumerable<(long Seed, long Target, float Weight)> rows,
+        DateTime? generatedAt = null,
+        int expectedRows = 0,
+        bool completionOnly = true)
     {
         var builder = new Builder(expectedRows);
         using var rest = rows.GetEnumerator();
@@ -156,11 +185,11 @@ public sealed class EaseTable
 
             if (!builder.TryAdd(seed, target, weight))
             {
-                return Build(Sorted(builder.Rows().Append((seed, target, weight)), rest), generatedAt);
+                return Build(Sorted(builder.Rows().Append((seed, target, weight)), rest), generatedAt, 0, completionOnly);
             }
         }
 
-        return builder.ToTable(generatedAt);
+        return builder.ToTable(generatedAt, completionOnly);
     }
 
     /// <summary>
@@ -311,7 +340,7 @@ public sealed class EaseTable
             }
         }
 
-        public EaseTable ToTable(DateTime? generatedAt)
+        public EaseTable ToTable(DateTime? generatedAt, bool completionOnly = true)
         {
             if (_seeds.Count > 0)
             {
@@ -344,7 +373,7 @@ public sealed class EaseTable
                     _narrow[i] = (ushort)rank[_narrow[i]];
                 }
 
-                return new EaseTable([.. _seeds], [.. _offsets], items, true, _narrow, default, _weights, generatedAt);
+                return new EaseTable([.. _seeds], [.. _offsets], items, true, _narrow, default, _weights, generatedAt, completionOnly);
             }
 
             if (_wide!.Length != _count)
@@ -357,7 +386,7 @@ public sealed class EaseTable
                 _wide[i] = rank[_wide[i]];
             }
 
-            return new EaseTable([.. _seeds], [.. _offsets], items, false, default, _wide, _weights, generatedAt);
+            return new EaseTable([.. _seeds], [.. _offsets], items, false, default, _wide, _weights, generatedAt, completionOnly);
         }
     }
 
@@ -380,7 +409,8 @@ public sealed class EaseTable
         DateTime? generatedAt,
         int expectedRows,
         int expectedItems,
-        long fileLength = 0)
+        long fileLength = 0,
+        bool completionOnly = true)
     {
         var initialCapacity = NativeLongIntMap.ClampInitialHint(expectedRows, 16_384, 1 << 23, fileLength);
         var itemCapacity = NativeLongIntMap.ClampInitialHint(expectedItems, 1024, 1 << 21, fileLength);
@@ -483,7 +513,7 @@ public sealed class EaseTable
 
             offsets.Add(count);
             slots.Dispose();
-            WriteStreamedBuffers(writer, seeds, offsets, items, narrow, wide, weights, generatedAt);
+            WriteStreamedBuffers(writer, seeds, offsets, items, narrow, wide, weights, generatedAt, completionOnly);
             return StreamSnapshotResult.Written;
         }
         finally
@@ -501,7 +531,8 @@ public sealed class EaseTable
         NativeList<ushort>? narrow,
         NativeList<int>? wide,
         NativeList<float> weights,
-        DateTime? generatedAt)
+        DateTime? generatedAt,
+        bool completionOnly)
     {
         var itemCount = items.Count;
         using var bySlotBuf = NativeBuffer.Alloc((long)itemCount * sizeof(int));
@@ -549,6 +580,7 @@ public sealed class EaseTable
         SnapshotFile.WriteArray(writer, (ReadOnlySpan<float>)weights.AsSpan());
         writer.Write(generatedAt?.ToBinary() ?? 0L);
         writer.Write(generatedAt.HasValue);
+        writer.Write(completionOnly);
     }
 
     internal void WriteTo(BinaryWriter writer)
@@ -569,6 +601,7 @@ public sealed class EaseTable
         SnapshotFile.WriteArray(writer, _weights.AsSpan());
         writer.Write(_generatedAt?.ToBinary() ?? 0L);
         writer.Write(_generatedAt.HasValue);
+        writer.Write(_completionOnly);
     }
 
     internal static EaseTable? ReadFrom(BinaryReader reader)
@@ -582,6 +615,7 @@ public sealed class EaseTable
         var weights = SnapshotFile.ReadArray<float>(reader);
         var generatedAt = reader.ReadInt64();
         var hasGeneratedAt = reader.ReadBoolean();
+        var completionOnly = reader.ReadBoolean();
         var targets = isNarrow ? narrow.Length : wide.Length;
         var consistent = targets == weights.Length
             && (!isNarrow || items.Length <= NarrowLimit)
@@ -595,7 +629,8 @@ public sealed class EaseTable
         return consistent
             ? new EaseTable(
                 seeds, offsets, items, isNarrow, narrow, wide, weights,
-                hasGeneratedAt ? DateTime.FromBinary(generatedAt) : null)
+                hasGeneratedAt ? DateTime.FromBinary(generatedAt) : null,
+                completionOnly)
             : null;
     }
 

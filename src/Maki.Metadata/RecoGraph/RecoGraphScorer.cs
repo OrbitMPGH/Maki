@@ -143,7 +143,9 @@ public static class RecoGraphScorer
         PairGraphIndex graph,
         IReadOnlyCollection<long> seedIds,
         IReadOnlyDictionary<long, double>? seedWeights,
-        RecoGraphTuning tuning)
+        RecoGraphTuning tuning,
+        Func<long, bool>? isEligible = null,
+        Embedding.ChannelNormAudit.RawMax? rawMax = null)
     {
         if (seedIds.Count == 0 || graph.Count == 0)
         {
@@ -211,13 +213,36 @@ public static class RecoGraphScorer
             }
 
             var max = 0.0;
+            var globalMax = 0.0;
+            var globalMaxId = -1L;
             for (var i = 0; i < scores.TouchedCount; i++)
             {
-                var value = scores.Get(scores.TouchedAt(i));
+                var node = scores.TouchedAt(i);
+                var value = scores.Get(node);
+                var id = graph.IdAt(node);
+                if (rawMax is not null && value > globalMax)
+                {
+                    globalMax = value;
+                    globalMaxId = id;
+                }
+
+                if (isEligible is not null && !isEligible(id))
+                {
+                    continue;
+                }
+
                 if (value > max)
                 {
                     max = value;
                 }
+            }
+
+            if (rawMax is not null)
+            {
+                rawMax.GlobalMax = globalMax;
+                rawMax.GlobalMaxId = globalMaxId;
+                rawMax.EligibleMax = max;
+                rawMax.Divisor = max;
             }
 
             if (max <= 0)
@@ -229,7 +254,8 @@ public static class RecoGraphScorer
             for (var i = 0; i < scores.TouchedCount; i++)
             {
                 var node = scores.TouchedAt(i);
-                scores.Set(node, scores.Get(node) / max);
+                var scaled = scores.Get(node) / max;
+                scores.Set(node, isEligible is not null ? Math.Min(1.0, scaled) : scaled);
             }
 
             return scores;

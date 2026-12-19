@@ -40,6 +40,7 @@ public class RecommendationServiceEaseTests : IDisposable
         public readonly List<bool> SeenLanes = [];
         public readonly List<bool?> SeenFeel = [];
         public readonly List<IReadOnlyDictionary<long, double>?> SeenWeights = [];
+        public readonly List<EmbeddingMath.Weights?> SeenChannelWeights = [];
 
         public long Generation;
 
@@ -66,6 +67,7 @@ public class RecommendationServiceEaseTests : IDisposable
             SeenLanes.Add(lanes);
             SeenFeel.Add(feel);
             SeenWeights.Add(seedWeights);
+            SeenChannelWeights.Add(weights);
             return Task.FromResult(picks);
         }
     }
@@ -312,5 +314,19 @@ public class RecommendationServiceEaseTests : IDisposable
 
         var order = result.Similar.Select(p => p.ProviderId).ToList();
         Assert.True(order.IndexOf("2") - order.IndexOf("1") >= 8);
+    }
+
+    [Fact]
+    public async Task Personal_recommendations_pass_PersonalShelf_channel_weights_on_the_fallback_path()
+    {
+        SeedLibrary(101, 202);
+        var recommender = new CapturingRecommender([Pick(77)]);
+
+        await Service(recommender, new FakeAppSettings())
+            .GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+
+        var weights = Assert.Single(recommender.SeenChannelWeights);
+        Assert.Equal(EmbeddingMath.Weights.PersonalShelf, weights);
+        Assert.Equal(true, weights!.NormalizeEligible);
     }
 }

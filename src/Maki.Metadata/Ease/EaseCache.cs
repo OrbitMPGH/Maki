@@ -44,7 +44,7 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
     /// <summary>Moves on every swap or invalidation, so a recommendation pool built on the old table is not served.</summary>
     public int Generation => Volatile.Read(ref _generation);
 
-    private const ulong SnapshotMagic = 0x3245534145434B4D; // "MKCEASE2"
+    private const ulong SnapshotMagic = 0x3345534145434B4D; // "MKCEASE3"
 
     public string DatabasePath => options.DatabasePath;
 
@@ -299,10 +299,10 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
             using var conn = new SqliteConnection($"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False");
             conn.Open();
             var fileLength = new FileInfo(options.DatabasePath).Length;
-            var (generatedAt, expectedWeights, expectedItems) = ReadMeta(conn);
+            var (generatedAt, expectedWeights, expectedItems, completionOnly) = ReadMeta(conn);
             using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
             var streamed = EaseTable.TryWriteStreamedSnapshotFromSqlite(
-                temp.Writer, conn, generatedAt, expectedWeights, expectedItems, fileLength);
+                temp.Writer, conn, generatedAt, expectedWeights, expectedItems, fileLength, completionOnly);
             if (streamed == EaseTable.StreamSnapshotResult.Empty)
             {
                 return (true, null);
@@ -344,7 +344,8 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
         {
             using var conn = new SqliteConnection($"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False");
             conn.Open();
-            var table = EaseTable.Build(ReadWeights(conn), ReadGeneratedAt(conn), CountWeights(conn));
+            var (generatedAt, _, _, completionOnly) = ReadMeta(conn);
+            var table = EaseTable.Build(ReadWeights(conn), generatedAt, CountWeights(conn), completionOnly);
             if (table.Count == 0)
             {
                 return null;
@@ -388,15 +389,17 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
         return (int)Math.Min(int.MaxValue, Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture));
     }
 
-    private static (DateTime? GeneratedAt, int WeightCount, int ItemCount) ReadMeta(SqliteConnection conn)
+    private static (DateTime? GeneratedAt, int WeightCount, int ItemCount, bool CompletionOnly) ReadMeta(SqliteConnection conn)
     {
         DateTime? generatedAt = null;
         var weightCount = 0;
         var itemCount = 0;
+        string? statuses = null;
+        string? targetStatuses = null;
         try
         {
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT key, value FROM meta WHERE key IN ('generatedAt', 'weightCount', 'itemCount')";
+            cmd.CommandText = "SELECT key, value FROM meta WHERE key IN ('generatedAt', 'weightCount', 'itemCount', 'statuses', 'targetStatuses')";
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
@@ -419,29 +422,22 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
                 {
                     itemCount = items;
                 }
+                else if (k == "statuses")
+                {
+                    statuses = v;
+                }
+                else if (k == "targetStatuses")
+                {
+                    targetStatuses = v;
+                }
             }
         }
         catch (SqliteException)
         {
         }
 
-        return (generatedAt, weightCount, itemCount);
-    }
-
-    private static DateTime? ReadGeneratedAt(SqliteConnection conn)
-    {
-        try
-        {
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT value FROM meta WHERE key = 'generatedAt'";
-            return DateTime.TryParse(
-                cmd.ExecuteScalar() as string, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
-                ? parsed.ToUniversalTime()
-                : null;
-        }
-        catch (SqliteException)
-        {
-            return null;
-        }
+        var completionOnly = EaseTable.IsCompletionOnlyStatuses(statuses)
+            && EaseTable.IsCompletionOnlyStatuses(targetStatuses);
+        return (generatedAt, weightCount, itemCount, completionOnly);
     }
 }

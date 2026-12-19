@@ -761,6 +761,7 @@ public class RecommendationService(
                         seeds, exclude, CalibrationLimit, poolSize, filters, request.Obscurity,
                         seedWeight.Count > 0 ? seedWeight : null,
                         avoided.Count > 0 ? avoided : null, request.Diversity,
+                        weights: EmbeddingMath.Weights.PersonalShelf,
                         coGraph: coGraph, coRead: coRead, taste: tasteVectors, ease: ease,
                         demote: demote.Count > 0 ? demote : null, common: pageShare, lanes: lanes,
                         stampFranchises: true, feel: feelVectors ? null : false, ct: CancellationToken.None);
@@ -772,6 +773,7 @@ public class RecommendationService(
                         ? await semantic.GetSimilarAsync(seeds, exclude, CalibrationLimit, filters, request.Obscurity,
                             seedWeight.Count > 0 ? seedWeight : null,
                             avoided.Count > 0 ? avoided : null, request.Diversity,
+                            weights: EmbeddingMath.Weights.PersonalShelf,
                             coGraph: coGraph, coRead: coRead, taste: tasteVectors, ease: ease,
                             demote: demote.Count > 0 ? demote : null, common: pageShare, lanes: lanes,
                             feel: feelVectors ? null : false, ct: CancellationToken.None)

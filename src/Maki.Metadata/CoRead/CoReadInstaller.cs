@@ -307,6 +307,28 @@ public class CoReadInstaller(
             }
         }
 
+        // The shipped co-read graph backs completion-only captions ("Readers who finished X also
+        // finished this"), so a mixed-status experimental export must never replace it. Exports
+        // built before meta.statuses existed are completion-only.
+        using (var statusesCmd = conn.CreateCommand())
+        {
+            statusesCmd.CommandText = "SELECT value FROM meta WHERE key = 'statuses'";
+            string? statuses = null;
+            try
+            {
+                statuses = statusesCmd.ExecuteScalar()?.ToString();
+            }
+            catch (SqliteException)
+            {
+            }
+
+            if (statuses is { Length: > 0 } && !statuses.Equals("COMPLETED", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    $"downloaded co-read graph was built from non-completion statuses ('{statuses}')");
+            }
+        }
+
         using var stats = conn.CreateCommand();
         stats.CommandText = """
             SELECT COUNT(*),

@@ -180,10 +180,10 @@ var shipped = new Dictionary<string, double>
     ["quality"] = 0.5,
     ["graph"] = 0.6,
     ["coread"] = 0.15,
-    ["taste"] = 1.5,
+    ["taste"] = 2.5,
     ["distinct"] = 0.0,
-    ["avoid"] = 0.0,
-    ["ease"] = 4.0,
+    ["avoid"] = 12.0,
+    ["ease"] = 1.0,
 };
 
 var baseline = names.Select(n => shipped[n]).ToArray();
@@ -227,7 +227,7 @@ for (var f = 0; f < featureCount; f++)
         value = -value;
     }
 
-    var key = names[f] is "taste" or "ease" ? $"{names[f]}weight" : $"w{names[f]}";
+    var key = names[f] is "taste" or "ease" or "graph" or "coread" ? $"{names[f]}weight" : $"w{names[f]}";
     overrides.Add($"{key}={value.ToString("0.##", CultureInfo.InvariantCulture)}");
     Console.WriteLine(
         $"  {names[f],-9} {shipped[names[f]],6:F2} -> {value,6:F2}"

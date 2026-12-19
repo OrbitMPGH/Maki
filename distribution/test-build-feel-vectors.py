@@ -230,6 +230,8 @@ def main() -> int:
                 or meta.get("contentWeight") != "0.3"
                 or meta.get("coneShift") != "0.25"
                 or meta.get("modalities") != "qwen_text,cover_siglip,cover_vl,profiles_emb"
+                or meta.get("maskInbatchNeighbors") != "false"
+                or meta.get("weightBySupport") != "false"
                 or len(meta.get("inputs", "").split(",")) != 4
             ):
                 failures.append(f"multimodal-full: unexpected meta {meta}")

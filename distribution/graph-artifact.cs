@@ -689,6 +689,13 @@ else
             + "(fetch-coread-graph.cs build --fold-out). Rebuild without --fold-out before publishing");
     }
 
+    var graphStatuses = metaPresent ? Scalar("SELECT value FROM meta WHERE key = 'statuses'") : "";
+    if (!string.IsNullOrWhiteSpace(graphStatuses) && !graphStatuses.Equals("COMPLETED", StringComparison.OrdinalIgnoreCase))
+    {
+        problems.Add(
+            $"meta.statuses is '{graphStatuses}', not 'COMPLETED': shipped co-read backs completion-only captions");
+    }
+
     manifest["userCount"] = users;
 }
 

@@ -1145,7 +1145,26 @@ public static class EmbeddingMath
         double Avoid = 12.0,
         // The EASE item-item channel (Maki.Metadata.Ease). Set from EaseTuning.Weight only when its
         // table returned evidence, like Graph and CoRead, so it is 0 here and 4 on a request that has it.
-        double Ease = 0.0);
+        double Ease = 0.0,
+        // Per-surface override for RecommenderTuning.NormalizeEligibleChannels (null = use tuning).
+        bool? NormalizeEligible = null)
+    {
+        /// <summary>Explicit weights for the single-seed series rail, isolated from personal-shelf tuning.</summary>
+        public static Weights SeriesRail { get; } = new(NormalizeEligible: false);
+
+        /// <summary>
+        /// Wave 2 breadth-balanced personal-shelf blend (Genre 0.45, Tag 1.45, Author 0.60, Quality 0,
+        /// Taste 2.30, eligible-only channel normalization). Explicit so the personal Recommended tab
+        /// and series rail stay decoupled.
+        /// </summary>
+        public static Weights PersonalShelf { get; } = new(
+            Genre: 0.45,
+            Tag: 1.45,
+            Author: 0.60,
+            Quality: 0.0,
+            Taste: 2.30,
+            NormalizeEligible: true);
+    }
 
     /// <summary>
     /// Combines the semantic cosine with the structured signals into a single rank score.

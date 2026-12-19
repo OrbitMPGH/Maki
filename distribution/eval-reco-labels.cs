@@ -2612,10 +2612,15 @@ async Task<ResultRow> Score(Variant variant)
             var ratios = ch.IneligibleMaxRatios.Order().ToList();
             double Pct(double q) => ratios.Count == 0 ? 1.0 : ratios[Math.Clamp((int)((ratios.Count - 1) * q), 0, ratios.Count - 1)];
             var meanRatio = ratios.Count == 0 ? 1.0 : ratios.Average();
+            var rawRatios = ch.RawIneligibleMaxRatios.OrderBy(x => x).ToList();
+            double RawPct(double q) => rawRatios.Count == 0 ? 1.0 : rawRatios[Math.Clamp((int)((rawRatios.Count - 1) * q), 0, rawRatios.Count - 1)];
+            var rawMeanRatio = rawRatios.Count == 0 ? 1.0 : rawRatios.Average();
             Console.WriteLine(
                 $"    {ch.Name,-6} : active={ch.ActiveRequests,4}  maxInelig={ch.MaxIneligibleRequests,4} ({100.0 * ch.MaxIneligibleRequests / act,5:F1}%; " +
+                $"raw={ch.RawMaxIneligibleRequests,4}/{100.0 * ch.RawMaxIneligibleRequests / act,5:F1}%; " +
                 $"excl={ch.MaxExcludedRequests}, filt={ch.MaxFilteredRequests}, unidx={ch.MaxUnindexedRequests})  " +
                 $"ratio[p10/p50/mean]={Pct(0.10):F2}/{Pct(0.50):F2}/{meanRatio:F2}  " +
+                $"rawRatio[p50/mean]={RawPct(0.50):F2}/{rawMeanRatio:F2}  " +
                 $"injChanged={ch.InjectedChangedRequests}/{ch.ActiveRequests} ({100.0 * ch.InjectedChangedRequests / act:F1}%)  " +
                 $"baseInj={ch.BaselineInjectedTotal / (double)act:F2}/req  eligInj={ch.EligibleNormInjectedTotal / (double)act:F2}/req  " +
                 $"+{ch.InjectedAddedTotal / (double)act:F2}/-{ch.InjectedRemovedTotal / (double)act:F2}");
@@ -2628,10 +2633,19 @@ async Task<ResultRow> Score(Variant variant)
                 ["maxExcludedRequests"] = ch.MaxExcludedRequests,
                 ["maxFilteredRequests"] = ch.MaxFilteredRequests,
                 ["maxUnindexedRequests"] = ch.MaxUnindexedRequests,
+                ["rawMaxIneligibleRequests"] = ch.RawMaxIneligibleRequests,
+                ["rawMaxIneligiblePct"] = Math.Round(100.0 * ch.RawMaxIneligibleRequests / act, 2),
+                ["rawMaxExcludedRequests"] = ch.RawMaxExcludedRequests,
+                ["rawMaxFilteredRequests"] = ch.RawMaxFilteredRequests,
+                ["rawMaxUnindexedRequests"] = ch.RawMaxUnindexedRequests,
                 ["ineligibleRatioP10"] = Math.Round(Pct(0.10), 4),
                 ["ineligibleRatioP25"] = Math.Round(Pct(0.25), 4),
                 ["ineligibleRatioP50"] = Math.Round(Pct(0.50), 4),
                 ["ineligibleRatioMean"] = Math.Round(meanRatio, 4),
+                ["rawIneligibleRatioP10"] = Math.Round(RawPct(0.10), 4),
+                ["rawIneligibleRatioP25"] = Math.Round(RawPct(0.25), 4),
+                ["rawIneligibleRatioP50"] = Math.Round(RawPct(0.50), 4),
+                ["rawIneligibleRatioMean"] = Math.Round(rawMeanRatio, 4),
                 ["injectedChangedRequests"] = ch.InjectedChangedRequests,
                 ["injectedChangedPct"] = Math.Round(100.0 * ch.InjectedChangedRequests / act, 2),
                 ["baselineInjectedTotal"] = ch.BaselineInjectedTotal,
@@ -4547,10 +4561,13 @@ void ReportNext()
             $"{Pct(MeanOf(c["onshelf"])),9}");
     }
 
-    var own = NextScorer.OwnLists(next!, index, requests, pageSize);
-    Console.WriteLine(
-        $"{"(readers' own lists)",-24}{Pct(own.Known),8}{Pct(own.House),8}{"-",8}{"-",8}{Pct(own.Above),8}" +
-        $"{Pct(own.Anime),8}{"-",9}{Pct(own.Top1k),8}{Pct(own.Overlap),9}{"-",9}");
+    if (!buildPages && requests.All(r => r.Positives.Count > 0))
+    {
+        var own = NextScorer.OwnLists(next!, index, requests, pageSize);
+        Console.WriteLine(
+            $"{"(readers' own lists)",-24}{Pct(own.Known),8}{Pct(own.House),8}{"-",8}{"-",8}{Pct(own.Above),8}" +
+            $"{Pct(own.Anime),8}{"-",9}{Pct(own.Top1k),8}{Pct(own.Overlap),9}{"-",9}");
+    }
 
     Console.WriteLine();
     Console.WriteLine("  Both tables are taken on the list as the app would show it: titles the reader is reading,");
@@ -7029,6 +7046,10 @@ file static class Variants
             else if (key == "easemininjected")
             {
                 ease = ease with { MinInjectedScore = double.Parse(value, CultureInfo.InvariantCulture) };
+            }
+            else if (key == "normeligible")
+            {
+                recommender = recommender with { NormalizeEligibleChannels = bool.Parse(value) };
             }
             else if (key.StartsWith("coread", StringComparison.Ordinal) && key.Length > 6)
             {
