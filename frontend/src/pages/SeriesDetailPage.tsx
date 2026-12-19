@@ -2435,7 +2435,7 @@ function SeriesDetailBody() {
         </button>
     )
     return chapterFilterTips[o.value] ? (
-        <HoverTooltip key={o.value} label={chapterFilterTips[o.value]} withArrow multiline maw={260}>
+        <HoverTooltip key={o.value} label={chapterFilterTips[o.value]} maw={260}>
           {chip}
         </HoverTooltip>
     ) : chip
@@ -2991,7 +2991,7 @@ function SeriesDetailBody() {
                         <Button.Group>
                         {/* data-disabled rather than disabled: a disabled button gets no hover, so the
                             tooltip saying why an archived series cannot download would never show. */}
-                        <HoverTooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                        <HoverTooltip label={archivedReason} disabled={!archived} events={TOOLTIP_EVENTS}>
                         <Button
                             variant="default"
                             size="md"
@@ -3020,7 +3020,7 @@ function SeriesDetailBody() {
                         </Button>
                         </HoverTooltip>
                         {archived ? (
-                        <HoverTooltip label={archivedReason} withArrow events={TOOLTIP_EVENTS}>
+                        <HoverTooltip label={archivedReason} events={TOOLTIP_EVENTS}>
                           <Button
                               variant="default"
                               size="md"
@@ -3061,7 +3061,7 @@ function SeriesDetailBody() {
                         )}
                         </Button.Group>
                       )}
-                      <HoverTooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                      <HoverTooltip label={archivedReason} disabled={!archived} events={TOOLTIP_EVENTS}>
                       <Button
                           variant="default"
                           size="md"
@@ -3083,7 +3083,7 @@ function SeriesDetailBody() {
                       </HoverTooltip>
                     </>
                 ) : (
-                    <HoverTooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                    <HoverTooltip label={archivedReason} disabled={!archived} events={TOOLTIP_EVENTS}>
                     <Button
                         variant="default"
                         size="md"
@@ -3547,7 +3547,7 @@ function SeriesDetailBody() {
                       {/* The inner div is inert rather than every control inside getting a disabled
                           prop: the section is shared, and the outer one stays hoverable so the reason
                           can show. */}
-                      <HoverTooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                      <HoverTooltip label={archivedReason} disabled={!archived} events={TOOLTIP_EVENTS}>
                         <div style={archived ? { cursor: 'not-allowed' } : undefined}>
                           <div inert={archived} style={archived ? { opacity: 0.55 } : undefined}>
                             <SourceMappingsSection
@@ -4075,7 +4075,6 @@ function SeriesDetailBody() {
                                 ? chapterSortDescending ? t`Newest release first` : t`Oldest release first`
                                 : chapterSortDescending ? t`Newest first` : t`Oldest first`
                           }
-                          withArrow
                       >
                         <ActionIcon
                             size="input-xs"
@@ -4205,7 +4204,7 @@ function SeriesDetailBody() {
                               </Button>
                             )
                             return a.key === 'download' ? (
-                                <HoverTooltip key={a.key} label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                                <HoverTooltip key={a.key} label={archivedReason} disabled={!archived} events={TOOLTIP_EVENTS}>
                                   {button}
                                 </HoverTooltip>
                             ) : (

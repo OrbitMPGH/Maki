@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ActionIcon, Button, Group, Modal, Stack, Text, Tooltip, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Button, Group, Modal, Stack, Text, VisuallyHidden } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
@@ -32,6 +32,7 @@ import { SettingsSection } from '../../pages/settings/SettingsSection'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { SettingsGroupTitle } from './SettingsGroupTitle'
+import { Tooltip } from '../ui/Tooltip'
 
 const sameKeys = (a: string[], b: string[]) => a.length === b.length && a.every((key, i) => key === b[i])
 
@@ -242,7 +243,7 @@ export function KeyboardShortcutsSection() {
                     action={name}
                   />
                 ) : (
-                  <Tooltip label={full ? atMost : t`Add a key`} withArrow position="left">
+                  <Tooltip label={full ? atMost : t`Add a key`} position="left">
                     <ActionIcon
                       variant="subtle"
                       color="var(--neutral)"
@@ -262,7 +263,7 @@ export function KeyboardShortcutsSection() {
                 )}
                 <span className="shortcut-reset">
                   {!isDefault && (
-                    <Tooltip label={t`Back to the default`} withArrow position="left">
+                    <Tooltip label={t`Back to the default`} position="left">
                       <ActionIcon
                         variant="subtle"
                         color="var(--neutral)"

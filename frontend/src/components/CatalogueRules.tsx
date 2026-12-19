@@ -11,20 +11,7 @@ import {
 } from 'react'
 import { EmptyState } from './ui/EmptyState'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import {
-  ActionIcon,
-  Button,
-  Group,
-  Loader,
-  Menu,
-  SegmentedControl,
-  Select,
-  Stack,
-  Text,
-  TextInput,
-  Tooltip,
-  UnstyledButton,
-} from '@mantine/core'
+import { ActionIcon, Button, Group, Loader, Menu, SegmentedControl, Select, Stack, Text, TextInput, UnstyledButton } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import {
   IconChevronRight,
@@ -60,6 +47,7 @@ import { formatNumber } from '../format'
 import { GlossaryCard } from './glossary/Glossary'
 import { glossName } from './glossary/glossName'
 import { useGlossaryOptions } from '../lib/glossary/useGlossary'
+import { Tooltip } from './ui/Tooltip'
 
 type GenreState = 'include' | 'exclude'
 
@@ -393,7 +381,6 @@ export function TermFilters({ controls, heading = true }: { controls: TermFilter
         <Tooltip
           label={t`These rules need the rules view. Remove some to switch back.`}
           disabled={canSimplify}
-          withArrow
         >
           <SegmentedControl
             aria-label={t`Rule editor view`}
@@ -879,7 +866,7 @@ function TermSearch({
               </Menu.Dropdown>
             </Menu>
           ) : (
-            <Tooltip label={t`Browse tags`} withArrow openDelay={300}>
+            <Tooltip label={t`Browse tags`} openDelay={300}>
               <ActionIcon
                 variant="subtle"
                 color="var(--neutral)"
@@ -1117,7 +1104,7 @@ function TermRow({
             {labels[level]}
           </span>
           {canSubtag ? (
-            <Tooltip label={t`Include subtags`} withArrow openDelay={300}>
+            <Tooltip label={t`Include subtags`} openDelay={300}>
               <ActionIcon
                 className="term-row-subtags"
                 variant={term.subtags ? 'light' : 'subtle'}

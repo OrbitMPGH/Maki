@@ -1,4 +1,4 @@
-import { Tooltip, VisuallyHidden } from '@mantine/core'
+import { VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -6,6 +6,7 @@ import type { ScoreStanding } from '../../api/hooks'
 import { formatFixedDecimal } from '../../format'
 import { useLabel } from '../../i18n-context'
 import { IconStarFilled } from '../../lib/icons'
+import { Tooltip } from '../ui/Tooltip'
 
 /**
  * A word for a score, on fixed bands so the same score always gets the same word whatever the
@@ -46,7 +47,7 @@ export function ScoreFigure({ score, standing }: { score: number; standing: Scor
     : t`MangaBaka score, ${value} out of 10.`
 
   return (
-    <Tooltip label={tooltip} withArrow multiline w={280} zIndex={1001}>
+    <Tooltip label={tooltip} maw={280}>
       <div className="score-figure" tabIndex={0}>
         <span className="score-figure-n">
           <IconStarFilled size={18} aria-hidden />

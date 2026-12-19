@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { MonoValue, splitForTruncation } from './MonoValue'
-import { TipLayer } from './TipLayer'
 
 const meta = {
   component: MonoValue,
@@ -57,14 +56,6 @@ export const ShortValue: Story = {
 /** A clipped value shows the whole of itself in the app-wide tip, in the monospace face. */
 export const ClippedShowsWholeInTip: Story = {
   args: { value: FILE },
-  decorators: [
-    (Story) => (
-      <>
-        <Story />
-        <TipLayer />
-      </>
-    ),
-  ],
   play: async ({ canvas, canvasElement, userEvent }) => {
     const text = await waitFor(() => {
       const el = canvasElement.querySelector<HTMLElement>('.mono-value-text[data-tip]')
@@ -80,17 +71,9 @@ export const ClippedShowsWholeInTip: Story = {
   },
 }
 
-/** Copying from the keyboard closes the path tip, so it does not sit over "Copied". */
+/** Copying from the keyboard takes the path tip away, so it does not sit over or beside "Copied". */
 export const KeyboardCopyClosesTip: Story = {
   args: { value: FILE, copy: true },
-  decorators: [
-    (Story) => (
-      <>
-        <Story />
-        <TipLayer />
-      </>
-    ),
-  ],
   play: async ({ canvasElement, userEvent }) => {
     const button = await waitFor(() => {
       const el = canvasElement.querySelector<HTMLElement>('button[data-tip]')
@@ -101,7 +84,8 @@ export const KeyboardCopyClosesTip: Story = {
     const tip = await within(canvasElement.ownerDocument.body).findByRole('tooltip', { hidden: true })
     await waitFor(() => expect(tip).toHaveAttribute('data-open'))
     await userEvent.keyboard('{Enter}')
-    await waitFor(() => expect(tip).not.toHaveAttribute('data-open'))
+    // The one bubble either closes or turns into "Copied", depending on whether the copy went through.
+    await waitFor(() => expect(tip.hasAttribute('data-open') && tip.textContent?.includes(FILE)).toBe(false))
   },
 }
 

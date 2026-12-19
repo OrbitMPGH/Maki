@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { errorText } from '../../api/errorText'
-import { ActionIcon, Button, Group, Menu, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, Button, Group, Menu, Text } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { randomUUID } from '../../lib/uuid'
 import { ApiError } from '../../api/client'
@@ -18,6 +18,7 @@ import {
   useFeedbackState, useMutateFeedback, useMutateFranchiseFeedback, useUndoFeedback,
   type FeedbackState,
 } from '../../api/recommendationFeedback'
+import { Tooltip } from '../ui/Tooltip'
 
 type Command = {
   id: number
@@ -225,7 +226,7 @@ export function RecommendationFeedbackMenu({
 
   return (
     <Group gap={compact ? 2 : 'xs'} wrap="nowrap" justify="center" className={compact ? 'feedback-actions' : undefined}>
-      <Tooltip label={sentiment === 'liked' ? t`Remove your thumbs up` : t`More like this`} withArrow zIndex={2001}>
+      <Tooltip label={sentiment === 'liked' ? t`Remove your thumbs up` : t`More like this`}>
         <ActionIcon
           size={iconSize} variant={sentiment === 'liked' ? 'filled' : idle} color="var(--ok)"
           c={sentiment === 'liked' ? 'var(--ok-on)' : undefined}
@@ -235,7 +236,7 @@ export function RecommendationFeedbackMenu({
           <IconThumbUp size={18} />
         </ActionIcon>
       </Tooltip>
-      <Tooltip label={sentiment === 'disliked' ? t`Remove your thumbs down` : t`Not for me`} withArrow zIndex={2001}>
+      <Tooltip label={sentiment === 'disliked' ? t`Remove your thumbs down` : t`Not for me`}>
         <ActionIcon
           size={iconSize} variant={sentiment === 'disliked' ? 'filled' : idle} color="var(--danger)"
           c={sentiment === 'disliked' ? 'var(--danger-on)' : undefined}
@@ -248,7 +249,7 @@ export function RecommendationFeedbackMenu({
 
       <Menu withinPortal position="bottom-end" width={260} zIndex={2000} shadow="md">
         <Menu.Target>
-          <Tooltip label={t`More feedback options`} withArrow zIndex={2001}>
+          <Tooltip label={t`More feedback options`}>
             <ActionIcon size={iconSize} variant={idle} aria-label={t`More recommendation feedback actions`}>
               <IconDots size={18} />
             </ActionIcon>

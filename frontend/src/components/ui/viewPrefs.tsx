@@ -1,11 +1,12 @@
 import { type ComponentPropsWithRef, type CSSProperties, type ReactNode, useMemo, useState } from 'react'
-import { ActionIcon, Menu, SegmentedControl, Tooltip } from '@mantine/core'
+import { ActionIcon, Menu, SegmentedControl } from '@mantine/core'
 import { IconCheck, IconDots, IconDotsNine, IconLayoutGrid, IconLayoutList, IconTable } from '../../lib/icons'
 import { onRovingKeyDown } from '../../lib/rovingFocus'
 import { msg } from '@lingui/core/macro'
 import { useLingui as useLinguiMacro } from '@lingui/react/macro'
 import { useLingui } from '@lingui/react'
 import type { MessageDescriptor } from '@lingui/core'
+import { Tooltip } from './Tooltip'
 
 /**
  * The grid/list and density controls shared by Library, Discover, Add series and the creator page.
@@ -218,7 +219,7 @@ export function ToolbarMenuButton({
 }: { size?: string | number } & ComponentPropsWithRef<'button'>) {
   const { t } = useLinguiMacro()
   return (
-    <Tooltip label={t`More options`} withArrow>
+    <Tooltip label={t`More options`}>
       <ActionIcon {...rest} variant="default" size={size} aria-label={t`More options`}>
         <IconDots size={16} />
       </ActionIcon>
@@ -230,7 +231,7 @@ export function ToolbarMenuButton({
 function DensityMenuButton({ size, ...rest }: { size: string } & ComponentPropsWithRef<'button'>) {
   const { t } = useLinguiMacro()
   return (
-    <Tooltip label={t`Density`} withArrow>
+    <Tooltip label={t`Density`}>
       <ActionIcon {...rest} variant="default" size={size} aria-label={t`Density`}>
         <IconDotsNine size={16} />
       </ActionIcon>

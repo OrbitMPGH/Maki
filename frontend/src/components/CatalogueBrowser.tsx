@@ -4,19 +4,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import { usePageState, useUnchangedSinceMount } from '../lib/pageState'
-import {
-  
-  Anchor,
-  Button,
-  Group,
-  Loader,
-  SegmentedControl,
-  SimpleGrid,
-  Stack,
-  Text,
-  
-  Tooltip,
-} from '@mantine/core'
+import { Anchor, Button, Group, Loader, SegmentedControl, SimpleGrid, Stack, Text } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { notifications } from '../lib/toast'
 import { useQueryClient } from '@tanstack/react-query'
@@ -69,6 +57,7 @@ import {
 import { ErrorMessage } from './ErrorMessage'
 import { Callout } from './ui/Callout'
 import { pageScroller } from '../lib/pageScroll'
+import { Tooltip } from './ui/Tooltip'
 
 /**
  * Smart matches on meaning and falls back to the title index; Title is the plain FTS5 title search.
@@ -334,7 +323,6 @@ export function CatalogueBrowser({
               size="md"
               style={{ flex: 1, minWidth: 260 }}
             />
-            <Tooltip.Group openDelay={200}>
               <SegmentedControl
                 size="xs"
                 className="catalogue-search-mode"
@@ -349,9 +337,8 @@ export function CatalogueBrowser({
                     label: (
                       <Tooltip
                         label={t`Matches by synopsis and themes. Falls back to title search without a recommendation index.`}
-                        withArrow
-                        multiline
-                        w={240}
+                        maw={240}
+                        openDelay={200}
                       >
                         <span><Trans>Smart</Trans></span>
                       </Tooltip>
@@ -362,9 +349,8 @@ export function CatalogueBrowser({
                     label: (
                       <Tooltip
                         label={t`Plain title search. Matches from just two characters.`}
-                        withArrow
-                        multiline
-                        w={240}
+                        maw={240}
+                        openDelay={200}
                       >
                         <span><Trans>Title</Trans></span>
                       </Tooltip>
@@ -372,7 +358,6 @@ export function CatalogueBrowser({
                   },
                 ]}
               />
-            </Tooltip.Group>
           </Group>
 
           <CatalogueFilterBar

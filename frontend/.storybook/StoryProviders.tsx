@@ -13,6 +13,7 @@ import { AppI18nProvider } from '../src/i18n-context'
 import { AuthProvider } from '../src/auth/AuthProvider'
 import { NavHistoryProvider } from '../src/lib/navHistory'
 import { DocumentTitleProvider } from '../src/lib/documentTitle'
+import { TipLayer } from '../src/components/ui/TipLayer'
 
 let persistedStyleKey: string | undefined
 
@@ -100,6 +101,7 @@ export function StoryProviders({
             <AuthProvider>
               <NavHistoryProvider>
                 <DocumentTitleProvider>{content}</DocumentTitleProvider>
+                <TipLayer />
               </NavHistoryProvider>
             </AuthProvider>
           </MemoryRouter>

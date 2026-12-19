@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { ActionIcon, Tooltip } from '@mantine/core'
+import { ActionIcon } from '@mantine/core'
 import { IconCheck, IconCopy } from '../../lib/icons'
 import { useLingui } from '@lingui/react/macro'
 import { announce } from '../../lib/announce'
 import { useCopyText } from './useCopyText'
+import { Tooltip } from './Tooltip'
 
 const NUMBER_TOKEN = /(?<=^|[\s_\-[(./\\])(?:vol(?:ume)?\.?|ch(?:apter)?\.?|v|c)\s?\d/gi
 const MAX_TAIL = 32
@@ -211,7 +212,6 @@ export function MonoValue({
           label={t`Copied`}
           opened={copied}
           events={{ hover: false, focus: false, touch: false }}
-          withArrow
         >
           <ActionIcon
             className="mono-value-copy"

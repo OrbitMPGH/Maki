@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ReactElement, type ReactNode } from 'react'
-import { ActionIcon, Button, Drawer, Group, Popover, Text, Tooltip, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Button, Drawer, Group, Popover, Text, UnstyledButton } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -20,6 +20,7 @@ import { LENS_GLYPH } from './hopLens'
 import { thumbHashStyle } from '../../lib/thumbhash'
 import { fadeInImage } from '../../lib/useImageReveal'
 import { PanelTitle } from '../ui/PanelTitle'
+import { Tooltip } from '../ui/Tooltip'
 
 const PHONE = '(max-width: 47.9375em)'
 
@@ -349,8 +350,6 @@ function GrowStop({
     >
       <Tooltip
         label={stop.origin ? t`Back to ${title} in your library` : title}
-        withArrow
-        zIndex={1002}
         disabled={open}
       >
         <UnstyledButton
@@ -542,7 +541,7 @@ export function TrailBar({
   return (
     <nav className="trail-bar" aria-label={t`Trail`}>
       <div className="trail-pill">
-        <Tooltip label={backLabel} withArrow zIndex={1002} disabled={!previous}>
+        <Tooltip label={backLabel} disabled={!previous}>
           <UnstyledButton className="trail-back" onClick={onBack} disabled={!previous} aria-label={backLabel}>
             <IconArrowLeft size={16} />
             <span className="trail-back-label">{t`Back`}</span>
@@ -583,7 +582,7 @@ export function TrailBarBack({ trail, onBack }: { trail: Trail; onBack: () => vo
   const previousTitle = previous?.item.title ?? ''
   const backLabel = previous ? t`Back to ${previousTitle}` : t`Back`
   return (
-    <Tooltip label={backLabel} withArrow zIndex={1002} disabled={!previous}>
+    <Tooltip label={backLabel} disabled={!previous}>
       <ActionIcon
         className="discover-bar-back"
         size="lg"

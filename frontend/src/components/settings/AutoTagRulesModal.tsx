@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react'
-import { ActionIcon, Button, Group, Modal, Stack, Switch, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, Button, Group, Modal, Stack, Switch, Text } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
 import { IconPencil, IconPlus, IconTag, IconTrash, IconWand } from '../../lib/icons'
@@ -24,6 +24,7 @@ import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { ConditionFieldPage, ConditionGroupRows } from './RuleConditions'
 import { conditionParents, groupsOf, savedGroups, useGroupsSummary } from './conditionGroups'
 import { MODAL_SIZE } from '../ui/modalSizes'
+import { Tooltip } from '../ui/Tooltip'
 
 /** Library-wide auto-tag rules: a list, and an editor for one rule in the drill panel grammar. */
 export function AutoTagRulesModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
@@ -130,7 +131,7 @@ function RuleList({ onAdd, onEdit }: { onAdd: () => void; onEdit: (rule: AutoTag
                 </Text>
               </Stack>
               <Group gap={4} wrap="nowrap">
-                <Tooltip label={t`Apply to existing series`} withArrow>
+                <Tooltip label={t`Apply to existing series`}>
                   <ActionIcon
                     variant="subtle"
                     aria-label={t`Apply to existing series`}

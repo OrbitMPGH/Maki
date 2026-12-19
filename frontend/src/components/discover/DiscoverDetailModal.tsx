@@ -1,18 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import {
-  ActionIcon,
-  Box,
-  Button,
-  CloseButton, Divider,
-  Group,
-  Modal,
-  Skeleton,
-  Spoiler,
-  Stack,
-  Text,
-  Title,
-  Tooltip,
-} from '@mantine/core'
+import { ActionIcon, Box, Button, CloseButton, Divider, Group, Modal, Skeleton, Spoiler, Stack, Text, Title } from '@mantine/core'
 import {
   IconArrowDown,
   IconClock,
@@ -86,6 +73,7 @@ import { GENRE_LABELS, TYPE_LABELS } from '../CatalogueFilters'
 import { MetaList } from '../ui/MetaList'
 import { TagChip, TagChips } from '../ui/TagChip'
 import { useModalHistory } from '../../lib/useModalHistory'
+import { Tooltip } from '../ui/Tooltip'
 
 /** The collapsed bar's height; also how far above the top edge the add card must go to bring it in. */
 const BAR_HEIGHT = 64
@@ -543,7 +531,7 @@ export function DiscoverDetailModal({
             onClick={onClose}
           />
           {onReroll && !hopped && (
-            <Tooltip label={t`Roll again`} withArrow zIndex={1001}>
+            <Tooltip label={t`Roll again`}>
               <ActionIcon
                 className="discover-modal-reroll"
                 size="lg"
@@ -687,7 +675,6 @@ export function DiscoverDetailModal({
                       typeLabel={typeLabel}
                       year={year}
                       hasAnime={detail?.hasAnime}
-                      tooltipZIndex={1001}
                     >
                       {/* Only ever rendered when the server decided there is something to say, which
                           is about one series in nine: the cohorts have to disagree with the wider
@@ -696,10 +683,7 @@ export function DiscoverDetailModal({
                           same digits as the aggregate beside it nine times out of ten. */}
                       {readerHint && (
                         <Tooltip
-                          withArrow
-                          multiline
-                          w={260}
-                          zIndex={1001}
+                          maw={260}
                           label={
                             readerHintHigher
                               ? plural(readerHintReaders, {
@@ -738,10 +722,7 @@ export function DiscoverDetailModal({
                       extra={
                         catchUpMinutes != null && (
                           <Tooltip
-                            withArrow
-                            multiline
-                            w={260}
-                            zIndex={1001}
+                            maw={260}
                             label={plural(chapters ?? 0, {
                               one: `# chapter at your usual ${paceMinutes} min a chapter.`,
                               other: `# chapters at your usual ${paceMinutes} min a chapter.`,
@@ -914,7 +895,6 @@ export function DiscoverDetailModal({
                               start={detail.animeStart}
                               end={detail.animeEnd}
                               totalChapters={detail.totalChapters}
-                              tooltipZIndex={1001}
                               hideResumeHint={Boolean(detail?.animeResume)}
                           />
                         </>

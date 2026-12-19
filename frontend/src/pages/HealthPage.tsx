@@ -3,33 +3,7 @@ import { SearchInput } from '../components/ui/SearchInput'
 import { TagChip, TagChips } from '../components/ui/TagChip'
 import { FilterMenuButton } from '../components/ListControls'
 import { useTabSwitched } from '../lib/useTabSwitch'
-import {
-  ActionIcon,
-  Anchor,
-  Badge,
-  Box,
-  Button,
-  Checkbox,
-  Collapse,
-  Divider,
-  Group,
-  Image,
-  Menu,
-  Modal,
-  Pagination,
-  Popover,
-  Progress,
-  Select,
-  SimpleGrid,
-  Skeleton,
-  Stack,
-  Switch,
-  Table,
-  Tabs,
-  Text,
-  Tooltip,
-  VisuallyHidden,
-} from '@mantine/core'
+import { ActionIcon, Anchor, Badge, Box, Button, Checkbox, Collapse, Divider, Group, Image, Menu, Modal, Pagination, Popover, Progress, Select, SimpleGrid, Skeleton, Stack, Switch, Table, Tabs, Text, VisuallyHidden } from '@mantine/core'
 import {
   IconActivity,
   IconAlertOctagon,
@@ -127,6 +101,7 @@ import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { relativeTime } from '../components/ui/time'
 import { TimeAgo } from '../components/ui/TimeAgo'
 import { MODAL_SIZE } from '../components/ui/modalSizes'
+import { Tooltip } from '../components/ui/Tooltip'
 
 /** Select value standing for "no pinned source": let the series' priority order decide. */
 const AUTOMATIC = 'automatic'
@@ -509,7 +484,7 @@ export default function HealthPage() {
             >
               <Trans>Check now</Trans>
             </Button>
-            <Tooltip label={t`Health settings`} withArrow>
+            <Tooltip label={t`Health settings`}>
               <ActionIcon
                 component={Link}
                 to="/settings?tab=system&s=health"
@@ -3976,7 +3951,7 @@ function NextRun({ at }: { at: string }) {
   const { t } = useLingui()
   const soon = new Date(at).getTime() - Date.now() < 60_000
   return (
-    <Tooltip label={formatDateTime(at)} withArrow>
+    <Tooltip label={formatDateTime(at)}>
       <span>{soon ? t`in under a minute` : relativeTime(at, 'narrow')}</span>
     </Tooltip>
   )

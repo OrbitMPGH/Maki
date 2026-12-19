@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef } from 'react'
 import { Thumb } from './ui/Thumb'
-import { ActionIcon, Box, Button, Group, Popover, Progress, ScrollArea, Stack, Text, Tooltip, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Box, Button, Group, Popover, Progress, ScrollArea, Stack, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { IconAlertOctagon, IconCircleCheck, IconDownload } from '../lib/icons'
 import { Link, useNavigate } from 'react-router-dom'
@@ -15,6 +15,7 @@ import { CountIndicator } from './ui/CountIndicator'
 import { isQueueActive, needsImportReview, queueStatusVisual } from './ui/status'
 import { MetaList } from './ui/MetaList'
 import { ListError, SkeletonRows } from './ui/ListState'
+import { Tooltip } from './ui/Tooltip'
 
 const WORKING = new Set(['FetchingPages', 'Downloading', 'Validating', 'Packaging', 'Importing'])
 const MAX_ROWS = 8
@@ -74,7 +75,6 @@ export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom
           <Trans>Activity</Trans>
         )
       }
-      withArrow
       disabled={opened}
     >
       <CountIndicator ref={triggerRef} count={count} tone={review > 0 ? 'warn' : 'brand'}>

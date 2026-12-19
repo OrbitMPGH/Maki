@@ -1,10 +1,11 @@
-import { Tooltip } from '@mantine/core'
+
 import type { ReactNode } from 'react'
 import type { MangaBakaSourceRating } from '../api/hooks'
 import type { MetadataLink } from '../api/types'
 import { formatFixedDecimal } from '../format'
 import { MetadataLinks } from './MetadataLinks'
 import { MetadataSiteIcon } from './MetadataSiteIcon'
+import { Tooltip } from './ui/Tooltip'
 
 /**
  * The site chips with each site's MangaBaka-normalised score on its own link, so the ratings and the
@@ -39,8 +40,6 @@ export function ScoredSiteChips({
             <Tooltip
               key={r.source}
               label={r.source}
-              withArrow
-              zIndex={1001}
               events={{ hover: true, focus: true, touch: true }}
             >
               <span

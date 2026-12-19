@@ -4,18 +4,7 @@ import { smallCoverUrl } from '../lib/coverSrcSet'
 import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import {
-  ActionIcon,
-  Button,
-  Group,
-  Menu,
-  SimpleGrid,
-  Skeleton,
-  Stack,
-  Tabs,
-  Text,
-  Tooltip,
-} from '@mantine/core'
+import { ActionIcon, Button, Group, Menu, SimpleGrid, Skeleton, Stack, Tabs, Text } from '@mantine/core'
 import {
   IconAdjustmentsHorizontal,
   IconAffiliate,
@@ -145,6 +134,7 @@ import { ListError } from '../components/ui/ListState'
 import { useShownInline } from '../lib/inlineErrors'
 import { whenIdle } from '../lib/routePreload'
 import { retryableLazy } from '../lib/retryableLazy'
+import { Tooltip } from '../components/ui/Tooltip'
 
 const DENSITY_VALUES: readonly Density[] = ['compact', 'default', 'comfortable']
 
@@ -1624,7 +1614,7 @@ export default function DiscoverPage() {
                   </Button>
                 )}
                 {active === 'browse' && (
-                  <Tooltip label={t`Refresh picks`} withArrow>
+                  <Tooltip label={t`Refresh picks`}>
                     <ActionIcon
                       hiddenFrom="sm"
                       variant="default"

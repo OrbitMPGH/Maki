@@ -468,7 +468,6 @@ export function SourceMappingsSection({
           )}
           <HoverTooltip
             label={t`Auto-matching is still running. It'll be free in a moment.`}
-            withArrow
             disabled={!matching}
           >
             <Box component="span" display="inline-flex">
@@ -495,9 +494,7 @@ export function SourceMappingsSection({
                   ? t`Every enabled source is already linked.`
                   : t`Search the remaining sources for this title again. Sources already linked are left alone.`
             }
-            withArrow
-            multiline
-            w={240}
+            maw={240}
           >
             <Box component="span" display="inline-flex">
               <Button
@@ -698,7 +695,7 @@ export function SourceMappingsSection({
               <Table.Th w={120}><Trans>Languages</Trans></Table.Th>
               <Table.Th w={112}><Trans>Quality</Trans></Table.Th>
               <Table.Th w={48} ta="center">
-                <HoverTooltip label={t`Enabled for this series`} withArrow events={HEADER_TIP_EVENTS}>
+                <HoverTooltip label={t`Enabled for this series`} events={HEADER_TIP_EVENTS}>
                   <span className="sources-table-icon-head" tabIndex={0}>
                     <VisuallyHidden><Trans>Enabled</Trans></VisuallyHidden>
                     <IconPower size={16} aria-hidden />
@@ -726,9 +723,7 @@ export function SourceMappingsSection({
                     tryOrder.has(m.id) && (
                       <HoverTooltip
                         label={t`Downloads try the best-scoring source first. Switch to Manual priority to set the order yourself.`}
-                        withArrow
-                        multiline
-                        w={260}
+                        maw={260}
                       >
                         <Text size="sm" fw={600} tabIndex={0} pl={20} w="fit-content">
                           {i18n.number(tryOrder.get(m.id)!)}
@@ -792,9 +787,7 @@ export function SourceMappingsSection({
                                 ? t`Downloads from ${sourceName} keep failing, so it is tried after every other source whatever its quality.`
                                 : t`The chapters sampled from ${sourceName} are much shorter than other sources' copies, so they look like previews. It is tried after every other source whatever its quality.`
                             }
-                            withArrow
-                            multiline
-                            w={280}
+                            maw={280}
                           >
                             <LightBadge color="var(--warn)" style={{ flexShrink: 0 }}>
                               <Trans>Tried last</Trans>
@@ -816,7 +809,7 @@ export function SourceMappingsSection({
                           </HoverTooltip>
                         )}
                         {m.lastError && (
-                          <HoverTooltip label={m.lastError} withArrow multiline w={280}>
+                          <HoverTooltip label={m.lastError} maw={280}>
                             <LightBadge color="var(--danger)" tabIndex={0} style={{ flexShrink: 0 }}>
                               <Trans>Error</Trans>
                             </LightBadge>
@@ -853,9 +846,7 @@ export function SourceMappingsSection({
                 <Table.Td ta="center" data-stack="end">
                   <HoverTooltip
                     label={t`${sourceName} is switched off in Settings → Downloads → Sources. This series' setting is kept and applies again once it's back on.`}
-                    withArrow
-                    multiline
-                    w={260}
+                    maw={260}
                     disabled={!sourceDisabled(m.sourceName)}
                   >
                     {/* A disabled input fires no pointer events, so the tooltip has to hang off
@@ -885,7 +876,7 @@ export function SourceMappingsSection({
                       </ActionIcon>
                     </span>
                   )}
-                  <HoverTooltip label={open ? t`Hide details` : t`Details`} withArrow>
+                  <HoverTooltip label={open ? t`Hide details` : t`Details`}>
                     <ActionIcon
                       variant="subtle"
                       color="var(--neutral)"
@@ -898,7 +889,7 @@ export function SourceMappingsSection({
                       {open ? <IconChevronUp size={19} /> : <IconChevronDown size={19} />}
                     </ActionIcon>
                   </HoverTooltip>
-                  <HoverTooltip label={t`Remove mapping`} withArrow>
+                  <HoverTooltip label={t`Remove mapping`}>
                     <ActionIcon
                       variant="subtle"
                       color="var(--danger)"
@@ -1351,7 +1342,7 @@ export function SourceMappingsSection({
                     )}
                   </div>
                   {r.url && (
-                    <HoverTooltip label={t`Open the page to check it's the right series`} withArrow>
+                    <HoverTooltip label={t`Open the page to check it's the right series`}>
                       <ActionIcon
                         component="a"
                         href={r.url}
@@ -1448,9 +1439,7 @@ function MappingQuality({ quality, tier }: { quality: SourceQualityDto | undefin
       {tier && (
         <HoverTooltip
           label={t`Best quality first compares a source's tier before its measured quality, in the order the series' upgrade profile ranks tiers.`}
-          withArrow
-          multiline
-          w={260}
+          maw={260}
         >
           <LightBadge color={QUALITY_TIER_COLOR[tier]} style={{ flexShrink: 0 }}>
             {renderLabel(QUALITY_TIER_LABELS[tier])}
@@ -1467,7 +1456,7 @@ function MappingMeasurement({ quality }: { quality: SourceQualityDto | undefined
   const { t, i18n } = useLingui()
   if (!quality) {
     return (
-      <HoverTooltip label={t`Nothing downloaded or sampled from this source yet.`} withArrow>
+      <HoverTooltip label={t`Nothing downloaded or sampled from this source yet.`}>
         <Text size="xs" c="var(--ink-3)">
           –
         </Text>
@@ -1496,7 +1485,7 @@ function MappingMeasurement({ quality }: { quality: SourceQualityDto | undefined
   }
 
   return (
-    <HoverTooltip label={lines.join(' ')} withArrow multiline w={280}>
+    <HoverTooltip label={lines.join(' ')} maw={280}>
       <Text size="xs" c={quality.reliable ? undefined : 'var(--ink-3)'} style={{ whiteSpace: 'nowrap' }}>
         <Trans>
           {width}px, {bpp} bpp
@@ -1624,9 +1613,7 @@ function MappingLanguages({
     return (
       <HoverTooltip
         label={t`${sourceName} publishes one language per series, so there is nothing to filter.`}
-        withArrow
-        multiline
-        w={240}
+        maw={240}
       >
         <Text size="xs" c="var(--ink-3)">
           {selected.join(', ') || 'en'}
@@ -1642,7 +1629,6 @@ function MappingLanguages({
       <Group gap={4} wrap="nowrap">
         <HoverTooltip
           label={plural(selected.length, { one: '#× chapter row', other: '#× chapter rows' })}
-          withArrow
           disabled={selected.length < 2}
         >
           <Text size="xs" truncate title={selected.join(', ')}>
