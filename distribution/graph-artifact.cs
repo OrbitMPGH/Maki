@@ -1,6 +1,4 @@
-#:package Microsoft.Data.Sqlite@10.0.9
-#:package SQLitePCLRaw.bundle_e_sqlite3@3.0.3
-#:package ZstdSharp.Port@0.8.8
+#:project ../src/Maki.Metadata/Maki.Metadata.csproj
 
 // Validates an exported artifact and packs it into a publishable one.
 // Driven by publish-graph.ps1; run directly with:
@@ -36,6 +34,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Maki.Metadata;
 using Microsoft.Data.Sqlite;
 using ZstdSharp;
 
@@ -786,6 +785,57 @@ manifest["sizeBytes"] = new FileInfo(archivePath).Length;
 manifest["uncompressedBytes"] = new FileInfo(dbPath).Length;
 manifest["sha256"] = Sha256(archivePath);
 manifest["uncompressedSha256"] = Sha256(dbPath);
+
+if (kind is "reco" or "coread" or "ease" or "cohorts" or "taste" or "feel")
+{
+    var wirePath = Path.Combine(outDir, $".{kind}-packing.mkbin");
+    var compactArchiveName = $"{baseName}-{stamp}.mkbin.zst";
+    var compactArchivePath = Path.Combine(outDir, compactArchiveName);
+    File.Delete(wirePath);
+    File.Delete(compactArchivePath);
+
+    switch (kind)
+    {
+        case "coread":
+            CompactGraphWire.EncodeCoreadFromSqlite(dbPath, wirePath);
+            break;
+        case "reco":
+            CompactGraphWire.EncodeRecoFromSqlite(dbPath, wirePath);
+            break;
+        case "ease":
+            CompactGraphWire.EncodeEaseFromSqlite(dbPath, wirePath);
+            break;
+        case "cohorts":
+            CompactGraphWire.EncodeCohortsFromSqlite(dbPath, wirePath);
+            break;
+        case "taste":
+            CompactGraphWire.EncodeItemVectorsFromSqlite(dbPath, wirePath, CompactArtifactKind.TasteVectors);
+            break;
+        case "feel":
+            CompactGraphWire.EncodeItemVectorsFromSqlite(dbPath, wirePath, CompactArtifactKind.FeelVectors);
+            break;
+    }
+
+    Console.WriteLine($"compressing compact wire {new FileInfo(wirePath).Length / 1_000_000.0:F1} MB -> {compactArchiveName} …");
+    using (var source = File.OpenRead(wirePath))
+    using (var destination = File.Create(compactArchivePath))
+    using (var compressor = new CompressionStream(destination, level: 19))
+    {
+        source.CopyTo(compressor);
+    }
+
+    manifest["compact"] = new JsonObject
+    {
+        ["wireVersion"] = CompactGraphWire.CurrentWireVersion,
+        ["fileName"] = compactArchiveName,
+        ["sizeBytes"] = new FileInfo(compactArchivePath).Length,
+        ["uncompressedBytes"] = new FileInfo(wirePath).Length,
+        ["sha256"] = Sha256(compactArchivePath),
+        ["uncompressedSha256"] = Sha256(wirePath),
+    };
+    File.Delete(wirePath);
+}
+
 File.Delete(dbPath);
 
 var manifestPath = Path.Combine(outDir, "manifest.json");

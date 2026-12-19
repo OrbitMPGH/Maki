@@ -1081,7 +1081,7 @@ public class RecommendationService(
     /// </summary>
     private string FeelArtifactStamp()
     {
-        var path = feelOptions?.DatabasePath;
+        var path = feelOptions?.ActivePath;
         if (string.IsNullOrWhiteSpace(path))
         {
             return "none";

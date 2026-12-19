@@ -2695,7 +2695,7 @@ public class SettingsController(
         var table = enabled ? await easeCache.GetAsync(ct) : null;
         return Ok(new EaseStatus(
             enabled,
-            table is not null || (!enabled && System.IO.File.Exists(easeCache.DatabasePath)),
+            table is not null || (!enabled && easeCache.HasArtifact),
             table?.Count ?? 0,
             table?.WeightCount ?? 0,
             table?.GeneratedAt));

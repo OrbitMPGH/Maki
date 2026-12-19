@@ -28,22 +28,87 @@ public sealed record TagInfo(
 /// </summary>
 public class EmbeddingStore(EmbeddingOptions options)
 {
+    internal const string BaseTagVectorsClearedKey = "base_tag_vectors_cleared";
+
     public string DbPath => options.VectorDbPath;
 
+    public string DurableBasePath => options.DurableBasePath;
+
+    internal bool HasDurableBase => File.Exists(DurableBasePath);
+
+    internal bool HasAnySource => HasDurableBase || File.Exists(DbPath);
+
+    private sealed record CachedDurableBase(FileStamp Stamp, DurableEmbeddingBase Base);
+
+    private volatile CachedDurableBase? _durableBase;
     private bool _schemaEnsured;
     private long _vocabVersion;
 
     /// <summary>Monotonic counter incremented whenever <see cref="UpsertVocab"/> commits a change.</summary>
     public long VocabVersion => Volatile.Read(ref _vocabVersion);
 
+    /// <summary>Clears cached counts, durable base mapping, and schema state after a swap.</summary>
+    internal void InvalidateCache()
+    {
+        _durableBase = null;
+        _count = null;
+        _schemaEnsured = false;
+        Interlocked.Increment(ref _vocabVersion);
+    }
+
+    /// <summary>
+    /// Returns a validated <see cref="DurableEmbeddingBase"/> cached per file stamp so repeated
+    /// lookups reuse one mapping and one tag vocabulary dictionary instead of remapping per call.
+    /// </summary>
+    internal DurableEmbeddingBase? TryGetDurableBase()
+    {
+        var stamp = BaseStampOf(DurableBasePath);
+        if (stamp is null)
+        {
+            _durableBase = null;
+            return null;
+        }
+
+        if (_durableBase is { } cached && cached.Stamp == stamp)
+        {
+            return cached.Base;
+        }
+
+        var loaded = DurableEmbeddingBase.TryRead(DurableBasePath);
+        if (loaded is null)
+        {
+            return null;
+        }
+
+        if (BaseStampOf(DurableBasePath) == stamp)
+        {
+            _durableBase = new CachedDurableBase(stamp, loaded);
+        }
+
+        return loaded;
+    }
+
     public void EnsureSchema()
     {
-        if (_schemaEnsured)
+        if (_schemaEnsured && File.Exists(DbPath))
         {
             return;
         }
 
-        using var conn = OpenWritable();
+        // When a durable prebuilt base is present and no local overlay file exists yet, avoid
+        // creating an empty embeddings.db on disk until an actual local write lands.
+        if (HasDurableBase && !File.Exists(DbPath))
+        {
+            return;
+        }
+
+        using var conn = OpenWritableRaw();
+        EnsureSchemaCore(conn);
+        _schemaEnsured = true;
+    }
+
+    private void EnsureSchemaCore(SqliteConnection conn)
+    {
         using (var cmd = conn.CreateCommand())
         {
             cmd.CommandText = """
@@ -71,6 +136,9 @@ public class EmbeddingStore(EmbeddingOptions options)
                     scale REAL NOT NULL,
                     vec   BLOB NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS pruned_ids (
+                    id INTEGER PRIMARY KEY
+                );
                 CREATE TABLE IF NOT EXISTS meta (
                     key   TEXT PRIMARY KEY,
                     value TEXT NOT NULL
@@ -83,12 +151,14 @@ public class EmbeddingStore(EmbeddingOptions options)
         Keeper.Attach();
 
         // A file from before the version was recorded is taken to hold the running model's vectors,
-        // which is what every pass and install up to the release that started recording it wrote.
+        // except when a durable prebuilt base is present, in which case its stamped model version
+        // stays authoritative so a model switch is never masked by a default overlay stamp.
+        var adoptModelVersion = DurableEmbeddingBase.TryReadMeta(DurableBasePath)?.ModelVersion ?? options.ModelVersion;
         using (var adopt = conn.CreateCommand())
         {
             adopt.CommandText = "INSERT OR IGNORE INTO meta (key, value) VALUES ($key, $value)";
             adopt.Parameters.AddWithValue("$key", ModelVersionKey);
-            adopt.Parameters.AddWithValue("$value", options.ModelVersion);
+            adopt.Parameters.AddWithValue("$value", adoptModelVersion);
             adopt.ExecuteNonQuery();
         }
 
@@ -109,7 +179,6 @@ public class EmbeddingStore(EmbeddingOptions options)
         AddTagVocabColumn(conn, "category");
         AddTagVocabColumn(conn, "name_path");
         TruncateWal(conn);
-        _schemaEnsured = true;
     }
 
     /// <summary>
@@ -255,33 +324,56 @@ public class EmbeddingStore(EmbeddingOptions options)
 
     private sealed record FileStamp(string Path, long Ticks, long Length, long WalTicks, long WalLength);
 
-    private sealed record CachedCount(FileStamp Stamp, int Value);
+    private sealed record CombinedStamp(FileStamp? Base, FileStamp? Overlay);
+
+    private sealed record CachedCount(CombinedStamp Stamp, int Value);
 
     private volatile CachedCount? _count;
 
     /// <summary>
-    /// Rows in <c>series_vectors</c>. Every search and recommendation asks through <c>IsReady</c>,
-    /// so the answer is kept until the file or its WAL changes, or this store writes.
-    ///
-    /// <para>
-    /// Read from <c>meta</c> (<see cref="VectorCountKey"/>), never counted: the vectors are stored
-    /// inline, so <c>COUNT(*)</c> walks every leaf page of the table, 42 MB read into the page cache
-    /// on the first search of every process and left there for the dashboard to count. A file with no
-    /// valid stored count (an older version wrote it, or nothing has stamped it yet) is counted once
-    /// and the result stored.
-    /// </para>
+    /// Rows in <c>series_vectors</c> (merged across the durable prebuilt base and local overlay).
+    /// Every search and recommendation asks through <c>IsReady</c>, so the answer is kept until
+    /// either file changes, or this store writes.
     /// </summary>
     public int Count()
     {
-        var stamp = StampOf(DbPath);
-        if (stamp is null)
+        var baseStamp = BaseStampOf(DurableBasePath);
+        var overlayStamp = StampOf(DbPath);
+        if (baseStamp is null && overlayStamp is null)
         {
             return 0;
         }
 
-        if (_count is { } cached && cached.Stamp == stamp)
+        var combined = new CombinedStamp(baseStamp, overlayStamp);
+        if (_count is { } cached && cached.Stamp == combined)
         {
             return cached.Value;
+        }
+
+        if (baseStamp is not null)
+        {
+            var baseMeta = DurableEmbeddingBase.TryReadMeta(DurableBasePath);
+            if (baseMeta is not null)
+            {
+                if (overlayStamp is null)
+                {
+                    _count = new CachedCount(combined, baseMeta.RowCount);
+                    return baseMeta.RowCount;
+                }
+
+                var overlayCount = ReadOverlayMergedCount(baseMeta.RowCount);
+                if (BaseStampOf(DurableBasePath) == baseStamp && StampOf(DbPath) == overlayStamp)
+                {
+                    _count = new CachedCount(combined, overlayCount);
+                }
+
+                return overlayCount;
+            }
+        }
+
+        if (overlayStamp is null)
+        {
+            return 0;
         }
 
         int? stored;
@@ -293,8 +385,74 @@ public class EmbeddingStore(EmbeddingOptions options)
         var value = stored ?? CountAndStore();
         // A stored count is cached under the stamp read before it, so a write landing in between
         // reads as stale next time. CountAndStore wrote, which moved the stamp.
-        _count = new CachedCount(stored is null ? StampOf(DbPath) ?? stamp : stamp, value);
+        var finalOverlay = stored is null ? StampOf(DbPath) ?? overlayStamp : overlayStamp;
+        _count = new CachedCount(new CombinedStamp(baseStamp, finalOverlay), value);
         return value;
+    }
+
+    private int ReadOverlayMergedCount(int baseRowCount)
+    {
+        using var conn = OpenReadOnly();
+        using var tx = conn.BeginTransaction();
+        var stored = StoredVectorCount(conn, tx);
+        var pruned = ReadPrunedIds(conn, tx);
+        if (stored == 0 && pruned.Count == 0)
+        {
+            return baseRowCount;
+        }
+
+        var overlayIds = new List<long>();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = "SELECT id FROM series_vectors";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                overlayIds.Add(reader.GetInt64(0));
+            }
+        }
+
+        if (overlayIds.Count == 0 && pruned.Count == 0)
+        {
+            return baseRowCount;
+        }
+
+        var durable = TryGetDurableBase();
+        if (durable is null)
+        {
+            return overlayIds.Count;
+        }
+
+        var total = durable.Count;
+        foreach (var id in pruned)
+        {
+            if (durable.TryGetRow(id, out _))
+            {
+                total--;
+            }
+        }
+
+        foreach (var id in overlayIds)
+        {
+            if (!durable.TryGetRow(id, out _) || pruned.Contains(id))
+            {
+                total++;
+            }
+        }
+
+        return Math.Max(0, total);
+    }
+
+    private static FileStamp? BaseStampOf(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        var info = new FileInfo(path);
+        return info.Exists ? new FileStamp(path, info.LastWriteTimeUtc.Ticks, info.Length, 0, 0) : null;
     }
 
     /// <summary>
@@ -354,12 +512,27 @@ public class EmbeddingStore(EmbeddingOptions options)
     public Dictionary<long, string> GetHashes()
     {
         var map = new Dictionary<long, string>();
+        if (TryGetDurableBase() is { } durable)
+        {
+            map.EnsureCapacity(durable.Count);
+            var ids = durable.Ids.Span;
+            for (var i = 0; i < ids.Length; i++)
+            {
+                map[ids[i]] = durable.HashAt(i);
+            }
+        }
+
         if (!File.Exists(DbPath))
         {
             return map;
         }
 
         using var conn = OpenReadOnly();
+        foreach (var prunedId in ReadPrunedIds(conn))
+        {
+            map.Remove(prunedId);
+        }
+
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT id, hash FROM series_vectors";
         using var reader = cmd.ExecuteReader();
@@ -389,6 +562,11 @@ public class EmbeddingStore(EmbeddingOptions options)
         var pScale = cmd.Parameters.Add("$scale", SqliteType.Real);
         var pVec = cmd.Parameters.Add("$vec", SqliteType.Blob);
 
+        using var unprune = conn.CreateCommand();
+        unprune.Transaction = tx;
+        unprune.CommandText = "DELETE FROM pruned_ids WHERE id = $id";
+        var pUnpruneId = unprune.Parameters.Add("$id", SqliteType.Integer);
+
         // INSERT OR REPLACE reports a change either way, so new rows are told apart by a primary
         // key lookup first, and only while there is a stored count to keep right.
         using var exists = conn.CreateCommand();
@@ -399,6 +577,7 @@ public class EmbeddingStore(EmbeddingOptions options)
         var added = 0;
 
         var packed = Array.Empty<sbyte>();
+        var clearPruned = HasDurableBase;
         foreach (var (id, hash, vector) in rows)
         {
             if (packed.Length != vector.Length)
@@ -417,6 +596,12 @@ public class EmbeddingStore(EmbeddingOptions options)
             pScale.Value = EmbeddingMath.Quantize(vector, packed);
             pVec.Value = ToBytes(packed);
             cmd.ExecuteNonQuery();
+
+            if (clearPruned)
+            {
+                pUnpruneId.Value = id;
+                unprune.ExecuteNonQuery();
+            }
         }
 
         BumpContentVersion(conn, tx, added);
@@ -427,12 +612,29 @@ public class EmbeddingStore(EmbeddingOptions options)
     public HashSet<long> GetTaggedIds()
     {
         var ids = new HashSet<long>();
+        if (TryGetDurableBase() is { } durable)
+        {
+            var baseIds = durable.Ids.Span;
+            for (var i = 0; i < baseIds.Length; i++)
+            {
+                if (durable.HasTagsAt(i))
+                {
+                    ids.Add(baseIds[i]);
+                }
+            }
+        }
+
         if (!File.Exists(DbPath))
         {
             return ids;
         }
 
         using var conn = OpenReadOnly();
+        foreach (var prunedId in ReadPrunedIds(conn))
+        {
+            ids.Remove(prunedId);
+        }
+
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT id FROM series_tags";
         using var reader = cmd.ExecuteReader();
@@ -476,9 +678,35 @@ public class EmbeddingStore(EmbeddingOptions options)
             return;
         }
 
+        var existing = new Dictionary<int, TagInfo>();
+        if (TryGetDurableBase() is { } durable)
+        {
+            foreach (var (id, info) in durable.TagVocab)
+            {
+                existing[id] = info;
+            }
+        }
+
+        if (!File.Exists(DbPath) && existing.Count > 0)
+        {
+            var anyChanged = false;
+            foreach (var (id, info) in vocab)
+            {
+                if (!existing.TryGetValue(id, out var current) || current != info)
+                {
+                    anyChanged = true;
+                    break;
+                }
+            }
+
+            if (!anyChanged)
+            {
+                return;
+            }
+        }
+
         using var conn = OpenWritable();
         using var tx = conn.BeginTransaction();
-        var existing = new Dictionary<int, TagInfo>();
         using (var readCmd = conn.CreateCommand())
         {
             readCmd.Transaction = tx;
@@ -541,20 +769,45 @@ public class EmbeddingStore(EmbeddingOptions options)
     public Dictionary<long, byte[]> GetTagBlobs(IReadOnlyCollection<long> ids)
     {
         var map = new Dictionary<long, byte[]>();
-        if (ids.Count == 0 || !File.Exists(DbPath))
+        if (ids.Count == 0)
         {
             return map;
         }
 
-        using var conn = OpenReadOnly();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = $"SELECT id, tags FROM series_tags WHERE id IN ({string.Join(",", ids)})";
-        using var reader = cmd.ExecuteReader();
-        while (reader.Read())
+        HashSet<long>? pruned = null;
+        if (File.Exists(DbPath))
         {
-            if (reader.GetValue(1) is byte[] blob)
+            using var conn = OpenReadOnly();
+            pruned = ReadPrunedIds(conn);
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"SELECT id, tags FROM series_tags WHERE id IN ({string.Join(",", ids)})";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
             {
-                map[reader.GetInt64(0)] = blob;
+                if (reader.GetValue(1) is byte[] blob)
+                {
+                    map[reader.GetInt64(0)] = blob;
+                }
+            }
+        }
+
+        if (map.Count < ids.Count && TryGetDurableBase() is { } durable)
+        {
+            foreach (var id in ids)
+            {
+                if (map.ContainsKey(id) || (pruned is not null && pruned.Contains(id)))
+                {
+                    continue;
+                }
+
+                if (durable.TryGetRow(id, out var row))
+                {
+                    var slice = durable.TagsAt(row);
+                    if (slice.Count > 0)
+                    {
+                        map[id] = slice.ToWideBlob();
+                    }
+                }
             }
         }
 
@@ -603,20 +856,45 @@ public class EmbeddingStore(EmbeddingOptions options)
     public Dictionary<int, float[]> GetTagVectors()
     {
         var map = new Dictionary<int, float[]>();
-        if (!File.Exists(DbPath))
+        var baseCleared = false;
+        if (File.Exists(DbPath))
         {
-            return map;
+            using var conn = OpenReadOnly();
+            baseCleared = IsBaseTagVectorsCleared(conn);
         }
 
-        using var conn = OpenReadOnly();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT id, scale, vec FROM tag_vectors";
-        using var reader = cmd.ExecuteReader();
-        while (reader.Read())
+        if (!baseCleared && TryGetDurableBase() is { } durable && durable.TagVecIds.Length > 0)
         {
-            if (Dequantize(reader, scaleOrdinal: 1, vecOrdinal: 2) is { } vec)
+            var dim = durable.TagVecDimensions;
+            var tvIds = durable.TagVecIds.Span;
+            var tvScales = durable.TagVecScales.Span;
+            var tvData = durable.TagVecData.Span;
+            for (var i = 0; i < tvIds.Length; i++)
             {
-                map[reader.GetInt32(0)] = vec;
+                var vec = new float[dim];
+                var scale = tvScales[i];
+                var row = tvData.Slice(i * dim, dim);
+                for (var d = 0; d < dim; d++)
+                {
+                    vec[d] = row[d] * scale;
+                }
+
+                map[tvIds[i]] = vec;
+            }
+        }
+
+        if (File.Exists(DbPath))
+        {
+            using var conn = OpenReadOnly();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT id, scale, vec FROM tag_vectors";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                if (Dequantize(reader, scaleOrdinal: 1, vecOrdinal: 2) is { } vec)
+                {
+                    map[reader.GetInt32(0)] = vec;
+                }
             }
         }
 
@@ -631,15 +909,31 @@ public class EmbeddingStore(EmbeddingOptions options)
     /// </summary>
     internal CompactTagVectors GetTagVectorsCompact(int expectedDimensions = 0)
     {
-        if (!File.Exists(DbPath))
+        var overlayMap = new Dictionary<int, (float Scale, byte[] Blob)>();
+        var baseCleared = false;
+        if (File.Exists(DbPath))
+        {
+            using var conn = OpenReadOnly();
+            baseCleared = IsBaseTagVectorsCleared(conn);
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT id, scale, vec FROM tag_vectors";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                if (reader.IsDBNull(1) || reader.GetValue(2) is not byte[] blob)
+                {
+                    continue;
+                }
+
+                overlayMap[reader.GetInt32(0)] = ((float)reader.GetDouble(1), blob);
+            }
+        }
+
+        var durable = !baseCleared ? TryGetDurableBase() : null;
+        if (durable is null && overlayMap.Count == 0)
         {
             return CompactTagVectors.Empty;
         }
-
-        using var conn = OpenReadOnly();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT id, scale, vec FROM tag_vectors";
-        using var reader = cmd.ExecuteReader();
 
         var ids = new List<int>();
         var scales = new List<float>();
@@ -650,32 +944,19 @@ public class EmbeddingStore(EmbeddingOptions options)
         var chunkRow = 0;
         sbyte[]? currentChunk = null;
 
-        while (reader.Read())
+        void AppendRow(int id, float scale, ReadOnlySpan<sbyte> vec)
         {
-            if (reader.IsDBNull(1) || reader.GetValue(2) is not byte[] blob)
+            if (dimensions == 0 && vec.Length > 0)
             {
-                continue;
-            }
-
-            var id = reader.GetInt32(0);
-            var scale = (float)reader.GetDouble(1);
-
-            if (dimensions == 0 && blob.Length > 0)
-            {
-                dimensions = blob.Length;
+                dimensions = vec.Length;
                 rowsPerChunk = Math.Max(1, (64 * 1024) / dimensions);
             }
 
-            if (blob.Length == 0 || blob.Length != dimensions)
+            if (vec.Length == 0 || vec.Length != dimensions)
             {
-                var copy = new sbyte[blob.Length];
-                if (blob.Length > 0)
-                {
-                    Buffer.BlockCopy(blob, 0, copy, 0, blob.Length);
-                }
-
+                var copy = vec.ToArray();
                 (other ??= []).Add((id, scale, copy));
-                continue;
+                return;
             }
 
             if (currentChunk is null || chunkRow == rowsPerChunk)
@@ -685,10 +966,33 @@ public class EmbeddingStore(EmbeddingOptions options)
                 chunkRow = 0;
             }
 
-            Buffer.BlockCopy(blob, 0, currentChunk, chunkRow * dimensions, dimensions);
+            vec.CopyTo(currentChunk.AsSpan(chunkRow * dimensions, dimensions));
             ids.Add(id);
             scales.Add(scale);
             chunkRow++;
+        }
+
+        if (durable is not null && durable.TagVecIds.Length > 0)
+        {
+            var dim = durable.TagVecDimensions;
+            var tvIds = durable.TagVecIds.Span;
+            var tvScales = durable.TagVecScales.Span;
+            var tvData = durable.TagVecData.Span;
+            for (var i = 0; i < tvIds.Length; i++)
+            {
+                var tid = tvIds[i];
+                if (overlayMap.ContainsKey(tid))
+                {
+                    continue;
+                }
+
+                AppendRow(tid, tvScales[i], tvData.Slice(i * dim, dim));
+            }
+        }
+
+        foreach (var (tid, (scale, blob)) in overlayMap)
+        {
+            AppendRow(tid, scale, MemoryMarshal.Cast<byte, sbyte>(blob.AsSpan()));
         }
 
         if (ids.Count == 0 && other is null)
@@ -711,48 +1015,76 @@ public class EmbeddingStore(EmbeddingOptions options)
     /// <summary>Sorted tag id -> series count for IDF lookup without loading TagInfo strings.</summary>
     internal TagSeriesCounts GetTagSeriesCounts()
     {
-        if (!File.Exists(DbPath))
+        var merged = new SortedDictionary<int, long>();
+        if (TryGetDurableBase() is { } durable)
+        {
+            foreach (var (id, info) in durable.TagVocab)
+            {
+                merged[id] = info.SeriesCount;
+            }
+        }
+
+        if (File.Exists(DbPath))
+        {
+            using var conn = OpenReadOnly();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT id, series_count FROM tag_vocab ORDER BY id";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                merged[reader.GetInt32(0)] = reader.GetInt64(1);
+            }
+        }
+
+        if (merged.Count == 0)
         {
             return TagSeriesCounts.Empty;
         }
 
-        using var conn = OpenReadOnly();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT id, series_count FROM tag_vocab ORDER BY id";
-        using var reader = cmd.ExecuteReader();
-        var ids = new List<int>();
-        var counts = new List<long>();
-        while (reader.Read())
+        var ids = new int[merged.Count];
+        var counts = new long[merged.Count];
+        var idx = 0;
+        foreach (var (id, count) in merged)
         {
-            ids.Add(reader.GetInt32(0));
-            counts.Add(reader.GetInt64(1));
+            ids[idx] = id;
+            counts[idx] = count;
+            idx++;
         }
 
-        return ids.Count == 0 ? TagSeriesCounts.Empty : new TagSeriesCounts([.. ids], [.. counts]);
+        return new TagSeriesCounts(ids, counts);
     }
 
     /// <summary>Looks up display names for a small set of tag ids (debug logging only).</summary>
     internal Dictionary<int, string> GetTagNames(IEnumerable<int> ids)
     {
         var map = new Dictionary<int, string>();
-        if (!File.Exists(DbPath))
-        {
-            return map;
-        }
-
         var idList = ids.Distinct().ToList();
         if (idList.Count == 0)
         {
             return map;
         }
 
-        using var conn = OpenReadOnly();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = $"SELECT id, name FROM tag_vocab WHERE id IN ({string.Join(",", idList)})";
-        using var reader = cmd.ExecuteReader();
-        while (reader.Read())
+        if (File.Exists(DbPath))
         {
-            map[reader.GetInt32(0)] = reader.GetString(1);
+            using var conn = OpenReadOnly();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"SELECT id, name FROM tag_vocab WHERE id IN ({string.Join(",", idList)})";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                map[reader.GetInt32(0)] = reader.GetString(1);
+            }
+        }
+
+        if (map.Count < idList.Count && TryGetDurableBase() is { } durable)
+        {
+            foreach (var id in idList)
+            {
+                if (!map.ContainsKey(id) && durable.TagVocab.TryGetValue(id, out var info))
+                {
+                    map[id] = info.Name;
+                }
+            }
         }
 
         return map;
@@ -766,19 +1098,30 @@ public class EmbeddingStore(EmbeddingOptions options)
     /// </summary>
     public string? GetModelVersion()
     {
-        if (!File.Exists(DbPath))
+        if (DurableEmbeddingBase.TryReadMeta(DurableBasePath) is { ModelVersion.Length: > 0 } baseMeta)
         {
-            return null;
+            return baseMeta.ModelVersion;
         }
 
-        Keeper.Attach();
-        return ReadModelVersion(DbPath);
+        if (File.Exists(DbPath))
+        {
+            Keeper.Attach();
+            return ReadModelVersion(DbPath);
+        }
+
+        return null;
     }
 
     /// <summary>Records <paramref name="version"/> as the model the whole file now holds.</summary>
     public void SetModelVersion(string version)
     {
-        EnsureSchema();
+        if (DurableEmbeddingBase.TryReadMeta(DurableBasePath) is { } baseMeta
+            && !string.Equals(baseMeta.ModelVersion, version, StringComparison.OrdinalIgnoreCase))
+        {
+            _durableBase = null;
+            SnapshotFile.TryDelete(DurableBasePath);
+        }
+
         using var conn = OpenWritable();
         WriteModelVersion(conn, version);
     }
@@ -969,29 +1312,49 @@ public class EmbeddingStore(EmbeddingOptions options)
     /// <summary>Drops every tag-name vector, so the next pass embeds the vocabulary afresh.</summary>
     public void ClearTagVectors()
     {
-        EnsureSchema();
         using var conn = OpenWritable();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = "DELETE FROM tag_vectors";
-        cmd.ExecuteNonQuery();
+        using var tx = conn.BeginTransaction();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = "DELETE FROM tag_vectors";
+            cmd.ExecuteNonQuery();
+        }
+
+        if (HasDurableBase)
+        {
+            WriteMeta(conn, tx, BaseTagVectorsClearedKey, "1");
+            BumpContentVersion(conn, tx);
+        }
+
+        tx.Commit();
     }
 
     /// <summary>Tag ids that already have a name embedding, so a pass only embeds new ones.</summary>
     public HashSet<int> GetTagVectorIds()
     {
         var ids = new HashSet<int>();
-        if (!File.Exists(DbPath))
+        var baseCleared = false;
+        if (File.Exists(DbPath))
         {
-            return ids;
+            using var conn = OpenReadOnly();
+            baseCleared = IsBaseTagVectorsCleared(conn);
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT id FROM tag_vectors";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                ids.Add(reader.GetInt32(0));
+            }
         }
 
-        using var conn = OpenReadOnly();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT id FROM tag_vectors";
-        using var reader = cmd.ExecuteReader();
-        while (reader.Read())
+        if (!baseCleared && TryGetDurableBase() is { } durable)
         {
-            ids.Add(reader.GetInt32(0));
+            var tvIds = durable.TagVecIds.Span;
+            for (var i = 0; i < tvIds.Length; i++)
+            {
+                ids.Add(tvIds[i]);
+            }
         }
 
         return ids;
@@ -1001,21 +1364,27 @@ public class EmbeddingStore(EmbeddingOptions options)
     public Dictionary<int, TagInfo> GetVocab()
     {
         var map = new Dictionary<int, TagInfo>();
-        if (!File.Exists(DbPath))
+        if (TryGetDurableBase() is { } durable)
         {
-            return map;
+            foreach (var (id, info) in durable.TagVocab)
+            {
+                map[id] = info;
+            }
         }
 
-        using var conn = OpenReadOnly();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT id, name, series_count, is_spoiler, category, name_path FROM tag_vocab";
-        using var reader = cmd.ExecuteReader();
-        while (reader.Read())
+        if (File.Exists(DbPath))
         {
-            map[reader.GetInt32(0)] = new TagInfo(
-                reader.GetString(1), reader.GetInt64(2), reader.GetInt64(3) != 0,
-                reader.IsDBNull(4) ? string.Empty : reader.GetString(4),
-                reader.IsDBNull(5) ? string.Empty : reader.GetString(5));
+            using var conn = OpenReadOnly();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT id, name, series_count, is_spoiler, category, name_path FROM tag_vocab";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                map[reader.GetInt32(0)] = new TagInfo(
+                    reader.GetString(1), reader.GetInt64(2), reader.GetInt64(3) != 0,
+                    reader.IsDBNull(4) ? string.Empty : reader.GetString(4),
+                    reader.IsDBNull(5) ? string.Empty : reader.GetString(5));
+            }
         }
 
         return map;
@@ -1023,37 +1392,68 @@ public class EmbeddingStore(EmbeddingOptions options)
 
     public float[]? GetVector(long id)
     {
-        if (!File.Exists(DbPath))
+        var pruned = false;
+        if (File.Exists(DbPath))
         {
-            return null;
+            using var conn = OpenReadOnly();
+            pruned = IsIdPruned(conn, id);
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT scale, vec FROM series_vectors WHERE id = $id";
+            cmd.Parameters.AddWithValue("$id", id);
+            using var single = cmd.ExecuteReader();
+            if (single.Read())
+            {
+                return Dequantize(single, scaleOrdinal: 0, vecOrdinal: 1);
+            }
         }
 
-        using var conn = OpenReadOnly();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT scale, vec FROM series_vectors WHERE id = $id";
-        cmd.Parameters.AddWithValue("$id", id);
-        using var single = cmd.ExecuteReader();
-        return single.Read() ? Dequantize(single, scaleOrdinal: 0, vecOrdinal: 1) : null;
+        if (!pruned && TryGetDurableBase() is { } durable && durable.TryGetRow(id, out var row))
+        {
+            return durable.DequantizeVectorAt(row);
+        }
+
+        return null;
     }
 
     /// <summary>id → vector for the given ids (skips ids without a stored vector).</summary>
     public Dictionary<long, float[]> GetVectors(IReadOnlyCollection<long> ids)
     {
         var map = new Dictionary<long, float[]>();
-        if (ids.Count == 0 || !File.Exists(DbPath))
+        if (ids.Count == 0)
         {
             return map;
         }
 
-        using var conn = OpenReadOnly();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = $"SELECT id, scale, vec FROM series_vectors WHERE id IN ({string.Join(",", ids)})";
-        using var reader = cmd.ExecuteReader();
-        while (reader.Read())
+        HashSet<long>? pruned = null;
+        if (File.Exists(DbPath))
         {
-            if (Dequantize(reader, scaleOrdinal: 1, vecOrdinal: 2) is { } vec)
+            using var conn = OpenReadOnly();
+            pruned = ReadPrunedIds(conn);
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"SELECT id, scale, vec FROM series_vectors WHERE id IN ({string.Join(",", ids)})";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
             {
-                map[reader.GetInt64(0)] = vec;
+                if (Dequantize(reader, scaleOrdinal: 1, vecOrdinal: 2) is { } vec)
+                {
+                    map[reader.GetInt64(0)] = vec;
+                }
+            }
+        }
+
+        if (map.Count < ids.Count && TryGetDurableBase() is { } durable)
+        {
+            foreach (var id in ids)
+            {
+                if (map.ContainsKey(id) || (pruned is not null && pruned.Contains(id)))
+                {
+                    continue;
+                }
+
+                if (durable.TryGetRow(id, out var row))
+                {
+                    map[id] = durable.DequantizeVectorAt(row);
+                }
             }
         }
 
@@ -1063,25 +1463,36 @@ public class EmbeddingStore(EmbeddingOptions options)
     /// <summary>Unit-mean of the vectors for the given ids (skips ids without a vector); null if none found.</summary>
     public float[]? GetMeanVector(IReadOnlyCollection<long> ids)
     {
-        if (ids.Count == 0 || !File.Exists(DbPath))
+        if (ids.Count == 0)
         {
             return null;
         }
 
-        using var conn = OpenReadOnly();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = $"SELECT scale, vec FROM series_vectors WHERE id IN ({string.Join(",", ids)})";
-        var vectors = new List<float[]>();
-        using var reader = cmd.ExecuteReader();
-        while (reader.Read())
+        if (!HasDurableBase)
         {
-            if (Dequantize(reader, scaleOrdinal: 0, vecOrdinal: 1) is { } vec)
+            if (!File.Exists(DbPath))
             {
-                vectors.Add(vec);
+                return null;
             }
+
+            using var conn = OpenReadOnly();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"SELECT scale, vec FROM series_vectors WHERE id IN ({string.Join(",", ids)})";
+            var vectors = new List<float[]>();
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                if (Dequantize(reader, scaleOrdinal: 0, vecOrdinal: 1) is { } vec)
+                {
+                    vectors.Add(vec);
+                }
+            }
+
+            return EmbeddingMath.Mean(vectors);
         }
 
-        return EmbeddingMath.Mean(vectors);
+        var map = GetVectors(ids);
+        return EmbeddingMath.Mean(map.Values.ToList());
     }
 
     /// <summary>
@@ -1096,22 +1507,21 @@ public class EmbeddingStore(EmbeddingOptions options)
             return GetMeanVector(ids);
         }
 
-        if (ids.Count == 0 || !File.Exists(DbPath))
+        if (ids.Count == 0)
         {
             return null;
         }
 
-        using var conn = OpenReadOnly();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = $"SELECT id, scale, vec FROM series_vectors WHERE id IN ({string.Join(",", ids)})";
-        var weighted = new List<(float[] Vec, double Weight)>();
-        using var reader = cmd.ExecuteReader();
-        while (reader.Read())
+        var map = GetVectors(ids);
+        if (map.Count == 0)
         {
-            if (Dequantize(reader, scaleOrdinal: 1, vecOrdinal: 2) is { } vec)
-            {
-                weighted.Add((vec, weights.GetValueOrDefault(reader.GetInt64(0), 1.0)));
-            }
+            return null;
+        }
+
+        var weighted = new List<(float[] Vec, double Weight)>(map.Count);
+        foreach (var (id, vec) in map)
+        {
+            weighted.Add((vec, weights.GetValueOrDefault(id, 1.0)));
         }
 
         return EmbeddingMath.WeightedMean(weighted);
@@ -1126,7 +1536,27 @@ public class EmbeddingStore(EmbeddingOptions options)
     /// </summary>
     public int PruneExcept(IReadOnlyCollection<long> keepIds)
     {
-        if (keepIds.Count == 0 || !File.Exists(DbPath))
+        if (keepIds.Count == 0 || (!File.Exists(DbPath) && !HasDurableBase))
+        {
+            return 0;
+        }
+
+        var durable = TryGetDurableBase();
+        List<long>? newlyPrunedBase = null;
+        if (durable is not null)
+        {
+            var keepSet = keepIds as HashSet<long> ?? new HashSet<long>(keepIds);
+            var baseIds = durable.Ids.Span;
+            for (var i = 0; i < baseIds.Length; i++)
+            {
+                if (!keepSet.Contains(baseIds[i]))
+                {
+                    (newlyPrunedBase ??= []).Add(baseIds[i]);
+                }
+            }
+        }
+
+        if (!File.Exists(DbPath) && newlyPrunedBase is null)
         {
             return 0;
         }
@@ -1162,6 +1592,23 @@ public class EmbeddingStore(EmbeddingOptions options)
 
             delete.CommandText = "DELETE FROM series_tags WHERE id NOT IN (SELECT id FROM keep_ids)";
             delete.ExecuteNonQuery();
+
+            delete.CommandText = "DELETE FROM pruned_ids WHERE id IN (SELECT id FROM keep_ids)";
+            delete.ExecuteNonQuery();
+        }
+
+        var prunedBaseAdded = 0;
+        if (newlyPrunedBase is { Count: > 0 })
+        {
+            using var insPruned = conn.CreateCommand();
+            insPruned.Transaction = tx;
+            insPruned.CommandText = "INSERT OR IGNORE INTO pruned_ids (id) VALUES ($id)";
+            var pPruned = insPruned.Parameters.Add("$id", SqliteType.Integer);
+            foreach (var id in newlyPrunedBase)
+            {
+                pPruned.Value = id;
+                prunedBaseAdded += insPruned.ExecuteNonQuery();
+            }
         }
 
         using (var drop = conn.CreateCommand())
@@ -1173,7 +1620,55 @@ public class EmbeddingStore(EmbeddingOptions options)
 
         BumpContentVersion(conn, tx, -removed);
         tx.Commit();
-        return removed;
+        return removed + prunedBaseAdded;
+    }
+
+    internal static HashSet<long> ReadPrunedIds(SqliteConnection conn, SqliteTransaction? tx = null)
+    {
+        var set = new HashSet<long>();
+        try
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = "SELECT id FROM pruned_ids";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                set.Add(reader.GetInt64(0));
+            }
+        }
+        catch (SqliteException)
+        {
+        }
+
+        return set;
+    }
+
+    private static bool IsIdPruned(SqliteConnection conn, long id)
+    {
+        try
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT 1 FROM pruned_ids WHERE id = $id";
+            cmd.Parameters.AddWithValue("$id", id);
+            return cmd.ExecuteScalar() is not null;
+        }
+        catch (SqliteException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsBaseTagVectorsCleared(SqliteConnection conn)
+    {
+        try
+        {
+            return string.Equals(ReadMeta(conn, null, BaseTagVectorsClearedKey), "1", StringComparison.Ordinal);
+        }
+        catch (SqliteException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -1207,6 +1702,18 @@ public class EmbeddingStore(EmbeddingOptions options)
     internal static bool DisableSynchronousForTests { get; set; }
 
     private SqliteConnection OpenWritable()
+    {
+        var conn = OpenWritableRaw();
+        if (!_schemaEnsured)
+        {
+            EnsureSchemaCore(conn);
+            _schemaEnsured = true;
+        }
+
+        return conn;
+    }
+
+    private SqliteConnection OpenWritableRaw()
     {
         _count = null;
         SqliteFiles.CreateIfMissing(DbPath);

@@ -663,13 +663,16 @@ if (feelPathOverride is not null && !File.Exists(feelPathOverride))
 // `easepath` read it, so `default` stays the engine as shipped.
 var easePath = easePathOverride ?? Path.Combine(configDir, "ease-table.db");
 
-foreach (var (name, path) in new[] { ("dump", dumpPath), ("vector index", vectorPath) })
+if (!File.Exists(dumpPath))
 {
-    if (!File.Exists(path))
-    {
-        Console.WriteLine($"error: no {name} at {path}");
-        return 2;
-    }
+    Console.WriteLine($"error: no dump at {dumpPath}");
+    return 2;
+}
+
+if (!File.Exists(vectorPath) && !File.Exists(Path.ChangeExtension(vectorPath, ".mkemb")))
+{
+    Console.WriteLine($"error: no vector index at {vectorPath}");
+    return 2;
 }
 
 var labelPath = labelKind switch
@@ -788,9 +791,20 @@ var dumpStore = new MangaBakaLocalStore(dumpOptions, new Quiet<MangaBakaLocalSto
 // unless a ranking variant asks for it, in which case the fold guard below refuses the run.
 bool KeepLayer(string path, bool ranked)
 {
-    if (mode != "library" || buildPages || syntheticPath is not null || !File.Exists(path))
+    var durablePath = Path.ChangeExtension(path, ".mkvec");
+    var hasDb = File.Exists(path);
+    var hasDurable = File.Exists(durablePath);
+    if (mode != "library" || buildPages || syntheticPath is not null || (!hasDb && !hasDurable))
     {
         return true;
+    }
+
+    // Compact durable layers (.mkvec) are always full-population (trainingFold=all, reserveSpec=none),
+    // so they cannot be kept in a held-out library eval unless a variant explicitly asked for them
+    // (in which case the fold/reserve guard below refuses the run).
+    if (hasDurable && (!hasDb || File.GetLastWriteTimeUtc(durablePath) >= File.GetLastWriteTimeUtc(path)))
+    {
+        return ranked;
     }
 
     if (reserveMode)
@@ -932,6 +946,16 @@ if (foldCount > 0)
         .Select(v => v.EasePath!).Distinct().Select(p => ("ease", p)));
     foreach (var (name, path) in readerTrained)
     {
+        var durableExt = name == "ease" ? ".mkweights" : ".mkvec";
+        var durablePath = Path.ChangeExtension(path, durableExt);
+        if (File.Exists(durablePath)
+            && (!File.Exists(path) || File.GetLastWriteTimeUtc(durablePath) >= File.GetLastWriteTimeUtc(path)))
+        {
+            Console.WriteLine($"error: {name} durable binary artifact at {durablePath} is a full-population build and cannot be used in a fold-out evaluation.");
+            Console.WriteLine($"       Build a fold-out SQLite artifact with --fold-out {foldIndex}/{foldCount} and pass it explicitly.");
+            return 2;
+        }
+
         if (!File.Exists(path))
         {
             continue;
@@ -991,6 +1015,21 @@ if (mode == "library" && syntheticPath is null && activeReserveParsed is not nul
 
         foreach (var (name, path) in reserveChecked)
         {
+            var durableExt = name switch
+            {
+                "coread" => ".mkpairs",
+                "ease" => ".mkweights",
+                _ => ".mkvec",
+            };
+            var durablePath = Path.ChangeExtension(path, durableExt);
+            if (File.Exists(durablePath)
+                && (!File.Exists(path) || File.GetLastWriteTimeUtc(durablePath) >= File.GetLastWriteTimeUtc(path)))
+            {
+                Console.WriteLine($"error: {name} durable binary artifact at {durablePath} is a full-population build (reserveSpec='none'), expected '{activeReserveSpec}'.");
+                Console.WriteLine($"       Rebuild it with --exclude-reserve {activeReserveSpec} and pass the SQLite artifact explicitly.");
+                return 2;
+            }
+
             if (!File.Exists(path))
             {
                 continue;

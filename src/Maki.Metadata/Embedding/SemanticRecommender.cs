@@ -761,7 +761,7 @@ public class SemanticRecommender(
         var indexTask = pinned is null ? cache.GetAsync(ct) : null;
         Task? setupTask = null;
         if (indexTask is not null && !indexTask.IsCompleted && shared.Conn is null
-            && File.Exists(store.DbPath) && File.Exists(dumpOptions.DatabasePath))
+            && store.HasAnySource && File.Exists(dumpOptions.DatabasePath))
         {
             setupTask = Task.Run(() => PrepareSharedSetupAsync(shared, seedIds, ct), ct);
         }
@@ -1413,8 +1413,17 @@ public class SemanticRecommender(
     private void OpenSharedConnection(RankSharedContext shared)
     {
         var before = CurrentDumpStamp();
-        SqliteKeeper.For(store.DbPath).Attach();
-        var opened = new SqliteConnection($"Data Source={store.DbPath};Mode=ReadOnly;Pooling=False");
+        SqliteConnection opened;
+        if (File.Exists(store.DbPath))
+        {
+            SqliteKeeper.For(store.DbPath).Attach();
+            opened = new SqliteConnection($"Data Source={store.DbPath};Mode=ReadOnly;Pooling=False");
+        }
+        else
+        {
+            opened = new SqliteConnection("Data Source=:memory:;Pooling=False");
+        }
+
         try
         {
             opened.Open();
@@ -1491,7 +1500,7 @@ public class SemanticRecommender(
     /// <see cref="RecommenderTuning.GenreChannelIsRawSum"/> asks for and nothing in the app does.
     /// </param>
     private static double GenreScore(
-        ReadOnlySpan<int> candidateGenres, Dictionary<int, double> profile, double profileNorm)
+        GenreSlice candidateGenres, Dictionary<int, double> profile, double profileNorm)
     {
         if (candidateGenres.Length == 0)
         {
@@ -5234,7 +5243,7 @@ public class SemanticRecommender(
         return map;
     }
 
-    private static Dictionary<long, byte[]> ReadTagBlobsWithIndex(
+    private Dictionary<long, byte[]> ReadTagBlobsWithIndex(
         SqliteConnection conn, IReadOnlyCollection<long> ids, VectorIndex? index)
     {
         var map = new Dictionary<long, byte[]>(ids.Count);
@@ -5253,7 +5262,7 @@ public class SemanticRecommender(
                     var span = index.TagsAt(row);
                     if (!span.IsEmpty)
                     {
-                        map[id] = span.ToArray();
+                        map[id] = span.ToWideBlob();
                     }
                 }
                 else
@@ -5269,7 +5278,10 @@ public class SemanticRecommender(
 
         if (missing is { Count: > 0 })
         {
-            foreach (var (id, blob) in ReadTagBlobsFromConn(conn, missing))
+            var fetched = store.HasDurableBase || !File.Exists(store.DbPath)
+                ? store.GetTagBlobs(missing)
+                : ReadTagBlobsFromConn(conn, missing);
+            foreach (var (id, blob) in fetched)
             {
                 map[id] = blob;
             }
@@ -5278,7 +5290,7 @@ public class SemanticRecommender(
         return map;
     }
 
-    private static Dictionary<long, byte[]> GetSeedTagBlobsCached(
+    private Dictionary<long, byte[]> GetSeedTagBlobsCached(
         SqliteConnection conn, RankSharedContext shared, IReadOnlyCollection<long> seedIds, VectorIndex? index)
     {
         shared.SeedTagBlobs ??= new Dictionary<long, byte[]>(seedIds.Count);
@@ -5298,7 +5310,7 @@ public class SemanticRecommender(
                 var span = index.TagsAt(row);
                 if (!span.IsEmpty)
                 {
-                    shared.SeedTagBlobs[id] = span.ToArray();
+                    shared.SeedTagBlobs[id] = span.ToWideBlob();
                 }
             }
             else
@@ -5309,7 +5321,9 @@ public class SemanticRecommender(
 
         if (missing is not null)
         {
-            var fetched = ReadTagBlobsFromConn(conn, missing);
+            var fetched = store.HasDurableBase || !File.Exists(store.DbPath)
+                ? store.GetTagBlobs(missing)
+                : ReadTagBlobsFromConn(conn, missing);
             foreach (var id in missing)
             {
                 shared.LoadedSeedTagIds.Add(id);

@@ -43,6 +43,8 @@ public record EaseManifest
     [JsonPropertyName("sha256")] public string? Sha256 { get; init; }
 
     [JsonPropertyName("url")] public string? Url { get; init; }
+
+    [JsonPropertyName("compact")] public CompactArtifactManifest? Compact { get; init; }
 }
 
 /// <summary>
@@ -129,7 +131,8 @@ public class EaseInstaller(
             return new EaseResult(false, "install.ease.manifestUnavailable");
         }
 
-        if (manifest is null || string.IsNullOrWhiteSpace(manifest.Url))
+        var compact = SelectCompact(manifest);
+        if (manifest is null || (compact is null && string.IsNullOrWhiteSpace(manifest.Url)))
         {
             return new EaseResult(false, "install.ease.manifestMalformed");
         }
@@ -165,7 +168,8 @@ public class EaseInstaller(
 
         var stagingDir = options.StagingDirectory ?? Path.GetDirectoryName(Path.GetFullPath(options.DatabasePath))!;
         Directory.CreateDirectory(stagingDir);
-        var staging = Path.Combine(stagingDir, "ease-table.db.partial");
+        var staging = Path.Combine(stagingDir, compact is not null ? "ease-table.mkbin.partial" : "ease-table.db.partial");
+        var stagingDurable = Path.Combine(stagingDir, "ease-table.mkweights.partial");
 
         if (!_installGate.Wait(0))
         {
@@ -174,10 +178,21 @@ public class EaseInstaller(
 
         try
         {
-            await DownloadAndDecompressAsync(client, manifest, staging, ct);
-            var weights = ValidateStaged(staging, manifest.WeightCount);
+            long weights;
+            if (compact is not null)
+            {
+                await DownloadAndDecompressAsync(client, compact.Url!, compact.SizeBytes, compact.Sha256, staging, ct);
+                weights = CompactGraphWire.DecodeEaseToDurable(
+                    staging, stagingDurable, EaseCache.SnapshotMagic, SupportedFormatVersion, MinWeights, manifest.WeightCount);
+                await cache.SwapDurableAsync(stagingDurable, ct);
+            }
+            else
+            {
+                await DownloadAndDecompressAsync(client, manifest.Url!, manifest.SizeBytes, manifest.Sha256, staging, ct);
+                weights = ValidateStaged(staging, manifest.WeightCount);
+                await cache.SwapDatabaseAsync(staging, ct);
+            }
 
-            await cache.SwapDatabaseAsync(staging, ct);
             await settings.SetAsync(
                 SettingKeys.RecommendationsEaseGeneratedAt,
                 (manifest.GeneratedAt ?? DateTime.UtcNow).ToString("O", CultureInfo.InvariantCulture),
@@ -194,13 +209,19 @@ public class EaseInstaller(
         finally
         {
             TryDelete(staging);
+            TryDelete(stagingDurable);
             _installGate.Release();
         }
     }
 
+    private static CompactArtifactManifest? SelectCompact(EaseManifest? manifest) =>
+        manifest?.Compact is { WireVersion: >= 1 and <= CompactGraphWire.CurrentWireVersion, Url.Length: > 0 } c
+            ? c
+            : null;
+
     private async Task<bool> IsNewerThanLocalAsync(EaseManifest manifest, CancellationToken ct)
     {
-        if (!File.Exists(options.DatabasePath))
+        if (!cache.HasArtifact)
         {
             return true;
         }
@@ -215,12 +236,12 @@ public class EaseInstaller(
     }
 
     private async Task DownloadAndDecompressAsync(
-        HttpClient client, EaseManifest manifest, string staging, CancellationToken ct)
+        HttpClient client, string url, long sizeBytes, string? expectedSha256, string staging, CancellationToken ct)
     {
         logger.LogInformation(
-            "Downloading the also-finished table ({Size:N0} MB)…", manifest.SizeBytes / 1_000_000);
+            "Downloading the also-finished table ({Size:N0} MB)…", sizeBytes / 1_000_000);
 
-        using var response = await client.GetAsync(manifest.Url, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
 
         using var sha256 = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -232,15 +253,15 @@ public class EaseInstaller(
             await decompressor.CopyToAsync(output, ct);
         }
 
-        if (string.IsNullOrWhiteSpace(manifest.Sha256))
+        if (string.IsNullOrWhiteSpace(expectedSha256))
         {
             return;
         }
 
         var actual = Convert.ToHexStringLower(sha256.GetHashAndReset());
-        if (!string.Equals(actual, manifest.Sha256, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException($"checksum mismatch (expected {manifest.Sha256}, got {actual})");
+            throw new InvalidOperationException($"checksum mismatch (expected {expectedSha256}, got {actual})");
         }
     }
 
