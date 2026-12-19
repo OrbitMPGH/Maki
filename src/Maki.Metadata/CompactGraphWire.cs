@@ -1,9 +1,11 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Serialization;
 using Maki.Metadata.Catalogue;
 using Maki.Metadata.Ease;
+using Maki.Metadata.Embedding;
 using Maki.Metadata.ReaderCohorts;
 using Maki.Metadata.RecoGraph;
 using Microsoft.Data.Sqlite;
@@ -40,6 +42,9 @@ public enum CompactArtifactKind : byte
     Reco = 2,
     Ease = 3,
     Cohorts = 4,
+    TasteVectors = 5,
+    FeelVectors = 6,
+    Embeddings = 7,
 }
 
 /// <summary>
@@ -1459,6 +1464,857 @@ public static class CompactGraphWire
 
         VerifyDurableRead(outDurablePath, durableMagic, ReaderCohortIndex.ReadFrom, "reader cohorts");
         return entryCount;
+    }
+
+    /// <summary>
+    /// Encodes a validated <c>taste-vectors.db</c> or <c>feel-vectors.db</c> export into bit-exact
+    /// compact wire form (delta-varint IDs, byte-transposed scales, dimension-transposed int8 vectors).
+    /// </summary>
+    public static void EncodeItemVectorsFromSqlite(string sqlitePath, string outWirePath, CompactArtifactKind kind)
+    {
+        if (kind is not (CompactArtifactKind.TasteVectors or CompactArtifactKind.FeelVectors))
+        {
+            throw new ArgumentException($"Unsupported item-vector kind {kind}.", nameof(kind));
+        }
+
+        var isFeel = kind == CompactArtifactKind.FeelVectors;
+        var label = isFeel ? "feel vectors" : "taste vectors";
+
+        using var conn = OpenReadOnly(sqlitePath);
+        ArtifactChecks.RefusePerUserTables(conn, "trainer's");
+        if (isFeel)
+        {
+            using var objects = conn.CreateCommand();
+            objects.CommandText = """
+                SELECT COALESCE(GROUP_CONCAT(type || ' ' || name, ', '), '') FROM sqlite_master
+                WHERE name NOT LIKE 'sqlite\_%' ESCAPE '\'
+                  AND NOT (type = 'table' AND name IN ('item_vectors', 'meta'))
+                  AND NOT (type = 'index' AND tbl_name IN ('item_vectors', 'meta'))
+                """;
+            if (objects.ExecuteScalar() is string { Length: > 0 } extra)
+            {
+                throw new InvalidOperationException(
+                    $"Refusing feel vectors carrying unexpected objects: {extra}");
+            }
+        }
+
+        ArtifactChecks.RequireIntegrity(conn, label);
+        ArtifactChecks.RefuseReservedBuild(conn, label);
+
+        var meta = ReadMetaMap(conn);
+        var formatVersion = ParseFormatVersion(meta);
+        var generatedAt = ParseGeneratedAt(meta);
+        var trainingFold = meta.GetValueOrDefault("trainingFold", "");
+        if (string.IsNullOrWhiteSpace(trainingFold) || IsFoldLimited(trainingFold))
+        {
+            throw new InvalidOperationException($"Refusing fold-limited {label} build ('{trainingFold}').");
+        }
+
+        var reserveSpec = meta.GetValueOrDefault("reserveSpec", "none");
+        var bundleVersion = meta.GetValueOrDefault("bundleVersion", "");
+        var schemaVersion = meta.GetValueOrDefault("schemaVersion", "1");
+        var trainedReaders = meta.GetValueOrDefault("trainedReaders", "");
+
+        if (!meta.TryGetValue("dimensions", out var dimRaw)
+            || !int.TryParse(dimRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var dimensions)
+            || dimensions <= 0 || dimensions > 2048
+            || (isFeel && dimensions < 16))
+        {
+            throw new InvalidOperationException($"Invalid {label} dimensions '{dimRaw}'.");
+        }
+
+        int itemCount;
+        using (var cnt = conn.CreateCommand())
+        {
+            cnt.CommandText = "SELECT COUNT(*) FROM item_vectors";
+            cnt.CommandTimeout = 600;
+            itemCount = checked((int)Convert.ToInt64(cnt.ExecuteScalar(), CultureInfo.InvariantCulture));
+        }
+
+        if ((long)itemCount * dimensions > int.MaxValue)
+        {
+            throw new InvalidOperationException($"{label} payload exceeds int32 length ({itemCount} x {dimensions}).");
+        }
+
+        using var idsBuf = NativeBuffer.Alloc((long)itemCount * sizeof(long));
+        using var scalesBuf = NativeBuffer.Alloc((long)itemCount * sizeof(float));
+        using var vecsBuf = NativeBuffer.Alloc((long)itemCount * dimensions);
+        var ids = idsBuf.AsSpan<long>(itemCount);
+        var scales = scalesBuf.AsSpan<float>(itemCount);
+        var vecBytes = vecsBuf.AsSpan<byte>(itemCount * dimensions);
+
+        var handle = conn.Handle ?? throw new InvalidOperationException("SQLite connection is not open.");
+        var idx = 0;
+        using (var query = RawSql.Prepare(handle, "SELECT id, scale, vec FROM item_vectors ORDER BY id ASC"))
+        {
+            var stmt = query.Handle;
+            while (query.Step())
+            {
+                if (idx >= itemCount)
+                {
+                    throw new InvalidOperationException($"{label} row count grew during scan.");
+                }
+
+                var id = raw.sqlite3_column_int64(stmt, 0);
+                if (idx > 0 && id <= ids[idx - 1])
+                {
+                    throw new InvalidOperationException($"{label} IDs are not strictly ascending.");
+                }
+
+                if (raw.sqlite3_column_type(stmt, 1) == raw.SQLITE_NULL
+                    || raw.sqlite3_column_type(stmt, 2) != raw.SQLITE_BLOB)
+                {
+                    throw new InvalidOperationException($"{label} row {id} has missing scale or vector.");
+                }
+
+                var scale = (float)raw.sqlite3_column_double(stmt, 1);
+                if (!float.IsFinite(scale) || scale <= 0f)
+                {
+                    throw new InvalidOperationException($"{label} row {id} has non-positive or non-finite scale.");
+                }
+
+                var blob = raw.sqlite3_column_blob(stmt, 2);
+                if (blob.Length != dimensions)
+                {
+                    throw new InvalidOperationException(
+                        $"{label} row {id} has vector width {blob.Length}, expected {dimensions}.");
+                }
+
+                ids[idx] = id;
+                scales[idx] = scale;
+                blob.CopyTo(vecBytes.Slice(idx * dimensions, dimensions));
+                idx++;
+            }
+        }
+
+        if (idx != itemCount)
+        {
+            throw new InvalidOperationException($"{label} row count mismatch ({idx} vs {itemCount}).");
+        }
+
+        using var fs = new FileStream(outWirePath, FileMode.Create, FileAccess.Write, FileShare.None, StreamBufferSize);
+        using var writer = new BinaryWriter(fs, Encoding.UTF8, leaveOpen: false);
+        WriteHeader(writer, new WireHeader(
+            kind, CurrentWireVersion, formatVersion, generatedAt, trainingFold, reserveSpec, bundleVersion, schemaVersion, trainedReaders));
+        writer.Write(dimensions);
+        writer.Write(itemCount);
+        WriteDeltaIds(writer, ids);
+        WriteTransposedFloat(writer, scales);
+        WriteTransposedBytes(writer, vecBytes, stride: dimensions);
+        writer.Write(WireTrailer);
+    }
+
+    /// <summary>
+    /// Decodes a compact taste or feel wire file directly into a durable memory-mapped
+    /// <see cref="DurableVectorLayer"/> file.
+    /// </summary>
+    public static long DecodeItemVectorsToDurable(
+        string wirePath,
+        string outDurablePath,
+        CompactArtifactKind expectedKind,
+        ulong durableMagic,
+        int maxSupportedSchemaVersion,
+        int maxSupportedFormatVersion,
+        long minItems,
+        long advertisedItems,
+        int minDimensions,
+        int maxDimensions)
+    {
+        var label = expectedKind == CompactArtifactKind.FeelVectors ? "feel vectors" : "taste vectors";
+        using var fs = new FileStream(wirePath, FileMode.Open, FileAccess.Read, FileShare.Read, StreamBufferSize, FileOptions.SequentialScan);
+        using var reader = new BinaryReader(fs, Encoding.UTF8, leaveOpen: false);
+        var header = ReadAndValidateHeader(reader, expectedKind, maxSupportedFormatVersion, label);
+
+        if (string.IsNullOrWhiteSpace(header.TrainingFold) || IsFoldLimited(header.TrainingFold))
+        {
+            throw new InvalidOperationException(
+                $"downloaded {label} is a fold-limited evaluation build ('{header.TrainingFold}'), not a full model");
+        }
+
+        if (!string.IsNullOrWhiteSpace(header.Extra1)
+            && int.TryParse(header.Extra1, NumberStyles.Integer, CultureInfo.InvariantCulture, out var schemaVersion)
+            && schemaVersion > maxSupportedSchemaVersion)
+        {
+            throw new InvalidOperationException(
+                $"downloaded {label} requires schemaVersion {schemaVersion}, but this build supports up to {maxSupportedSchemaVersion}");
+        }
+
+        var dimensions = ReadBoundedInt(reader, minDimensions, maxDimensions, "dimensions");
+        var itemCount = ReadBoundedInt(reader, 0, MaxNodes, "itemCount");
+        ValidateCountFloor(itemCount, minItems, advertisedItems, "vectors", label);
+        if ((long)itemCount * dimensions > int.MaxValue)
+        {
+            throw new InvalidDataException($"downloaded {label} matrix overflows int32 ({itemCount} x {dimensions})");
+        }
+
+        using var idsBuf = NativeBuffer.Alloc((long)itemCount * sizeof(long));
+        using var scalesBuf = NativeBuffer.Alloc((long)itemCount * sizeof(float));
+        using var vecsBuf = NativeBuffer.Alloc((long)itemCount * dimensions);
+        var ids = idsBuf.AsSpan<long>(itemCount);
+        var scales = scalesBuf.AsSpan<float>(itemCount);
+        var vecBytes = vecsBuf.AsSpan<byte>(itemCount * dimensions);
+
+        ReadDeltaIds(reader, ids);
+        ReadTransposedFloat(reader, scales);
+        for (var i = 0; i < itemCount; i++)
+        {
+            if (!float.IsFinite(scales[i]) || scales[i] <= 0f)
+            {
+                throw new InvalidDataException($"downloaded {label} has non-positive or non-finite scale at row {i}");
+            }
+        }
+
+        ReadTransposedBytes(reader, vecBytes, stride: dimensions);
+        RequireTrailerAndEof(reader);
+
+        using (var durable = BeginDurableWrite(outDurablePath, durableMagic))
+        {
+            durable.Writer.Write(dimensions);
+            SnapshotFile.WriteArray(durable.Writer, (ReadOnlySpan<long>)ids);
+            SnapshotFile.WriteArray(durable.Writer, (ReadOnlySpan<float>)scales);
+            SnapshotFile.WriteArray(durable.Writer, MemoryMarshal.Cast<byte, sbyte>(vecBytes));
+            durable.Finish();
+        }
+
+        VerifyDurableRead(outDurablePath, durableMagic, DurableVectorLayer.ReadFrom, label);
+        return itemCount;
+    }
+
+    /// <summary>
+    /// Encodes a validated <c>embeddings.db</c> into compact wire form: 4-bit packed text vectors
+    /// (for 256+ dims, matching <see cref="VectorIndex"/> bit-for-bit) byte-transposed for zstd,
+    /// raw 20-byte SHA-1 hashes, narrow <c>ushort</c> series tags, tag vocabulary, and tag vectors.
+    /// </summary>
+    public static void EncodeEmbeddingsFromSqlite(
+        string sqlitePath,
+        string outWirePath,
+        int expectedDimensions,
+        string? modelVersionOverride = null)
+    {
+        if (expectedDimensions <= 0 || expectedDimensions > 4096)
+        {
+            throw new ArgumentOutOfRangeException(nameof(expectedDimensions));
+        }
+
+        using var conn = OpenReadOnly(sqlitePath);
+        ArtifactChecks.RequireIntegrity(conn, "embedding index");
+
+        var meta = ReadMetaMap(conn);
+        var modelVersion = !string.IsNullOrWhiteSpace(modelVersionOverride)
+            ? modelVersionOverride
+            : meta.GetValueOrDefault("model_version", "");
+        var contentVersion = meta.GetValueOrDefault("content_version", "");
+        if (string.IsNullOrWhiteSpace(contentVersion))
+        {
+            contentVersion = Guid.NewGuid().ToString("N");
+        }
+
+        int rowCount;
+        using (var cnt = conn.CreateCommand())
+        {
+            cnt.CommandText = "SELECT COUNT(*) FROM series_vectors";
+            cnt.CommandTimeout = 600;
+            rowCount = checked((int)Convert.ToInt64(cnt.ExecuteScalar(), CultureInfo.InvariantCulture));
+        }
+
+        var isPacked4Bit = EmbeddingMath.ShouldPack(expectedDimensions);
+        var packedStride = EmbeddingMath.PackedStride(expectedDimensions);
+        if ((long)rowCount * packedStride > int.MaxValue)
+        {
+            throw new InvalidOperationException($"Embedding vector matrix overflows int32 ({rowCount} x {packedStride}).");
+        }
+
+        using var idsBuf = NativeBuffer.Alloc((long)rowCount * sizeof(long));
+        using var scalesBuf = NativeBuffer.Alloc((long)rowCount * sizeof(float));
+        using var vecsBuf = NativeBuffer.Alloc((long)rowCount * packedStride);
+        var ids = idsBuf.AsSpan<long>(rowCount);
+        var scales = scalesBuf.AsSpan<float>(rowCount);
+        var vecBytes = vecsBuf.AsSpan<byte>(rowCount * packedStride);
+
+        var rawHashes = new string[rowCount];
+        var hashesAreSha1 = true;
+
+        var handle = conn.Handle ?? throw new InvalidOperationException("SQLite connection is not open.");
+        var idx = 0;
+        using (var query = RawSql.Prepare(handle, "SELECT id, hash, scale, vec FROM series_vectors ORDER BY id ASC"))
+        {
+            var stmt = query.Handle;
+            while (query.Step())
+            {
+                if (idx >= rowCount)
+                {
+                    throw new InvalidOperationException("series_vectors grew during scan.");
+                }
+
+                var id = raw.sqlite3_column_int64(stmt, 0);
+                if (idx > 0 && id <= ids[idx - 1])
+                {
+                    throw new InvalidOperationException("series_vectors IDs are not strictly ascending.");
+                }
+
+                if (raw.sqlite3_column_type(stmt, 2) == raw.SQLITE_NULL
+                    || raw.sqlite3_column_type(stmt, 3) != raw.SQLITE_BLOB)
+                {
+                    throw new InvalidOperationException($"series_vectors row {id} has missing scale or vector.");
+                }
+
+                var hash = raw.sqlite3_column_text(stmt, 1).utf8_to_string() ?? string.Empty;
+                if (hashesAreSha1 && !IsLowerHexSha1(hash))
+                {
+                    hashesAreSha1 = false;
+                }
+
+                var scale = (float)raw.sqlite3_column_double(stmt, 2);
+                if (!float.IsFinite(scale) || scale < 0f)
+                {
+                    throw new InvalidOperationException($"series_vectors row {id} has invalid scale {scale}.");
+                }
+
+                var blob = raw.sqlite3_column_blob(stmt, 3);
+                if (blob.Length != expectedDimensions)
+                {
+                    throw new InvalidOperationException(
+                        $"series_vectors row {id} has vector width {blob.Length}, expected {expectedDimensions}.");
+                }
+
+                var step = EmbeddingMath.PackQuantized(
+                    MemoryMarshal.Cast<byte, sbyte>(blob),
+                    vecBytes.Slice(idx * packedStride, packedStride));
+
+                ids[idx] = id;
+                rawHashes[idx] = hash;
+                scales[idx] = scale * step;
+                idx++;
+            }
+        }
+
+        if (idx != rowCount)
+        {
+            throw new InvalidOperationException($"series_vectors count mismatch ({idx} vs {rowCount}).");
+        }
+
+        // Read series_tags ordered by id and align onto series_vectors IDs via O(N) merge.
+        using var tagCountsBuf = NativeBuffer.Alloc((long)rowCount * sizeof(int));
+        var tagCounts = tagCountsBuf.AsSpan<int>(rowCount);
+        tagCounts.Clear();
+        var tagsAreNarrow = true;
+        var narrowTags = new PagedBuffer<ushort>();
+        var wideTags = new PagedBuffer<byte>();
+
+        if (TableExists(conn, "series_tags"))
+        {
+            using var tagQuery = RawSql.Prepare(handle, "SELECT id, tags FROM series_tags ORDER BY id ASC");
+            var stmt = tagQuery.Handle;
+            var cursor = 0;
+            while (tagQuery.Step())
+            {
+                var tagId = raw.sqlite3_column_int64(stmt, 0);
+                while (cursor < rowCount && ids[cursor] < tagId)
+                {
+                    cursor++;
+                }
+
+                if (cursor >= rowCount || ids[cursor] != tagId)
+                {
+                    continue;
+                }
+
+                if (raw.sqlite3_column_type(stmt, 1) != raw.SQLITE_BLOB)
+                {
+                    continue;
+                }
+
+                var blob = raw.sqlite3_column_blob(stmt, 1);
+                if (blob.IsEmpty)
+                {
+                    continue;
+                }
+
+                if (blob.Length % TagMath.EntrySize != 0)
+                {
+                    throw new InvalidOperationException($"series_tags row {tagId} has invalid blob length {blob.Length}.");
+                }
+
+                if (tagsAreNarrow)
+                {
+                    if (PackedTags.CanEncodeNarrow(blob))
+                    {
+                        var entries = blob.Length / TagMath.EntrySize;
+                        for (var k = 0; k < blob.Length; k += TagMath.EntrySize)
+                        {
+                            var tid = BinaryPrimitives.ReadInt32LittleEndian(blob[k..]);
+                            narrowTags.Add((ushort)((tid * TagMath.ClassCount) + blob[k + 4]));
+                        }
+
+                        tagCounts[cursor] = entries;
+                    }
+                    else
+                    {
+                        WidenTagAccumulator(narrowTags, tagCounts, wideTags);
+                        tagsAreNarrow = false;
+                        wideTags.AddRange(blob);
+                        tagCounts[cursor] = blob.Length;
+                    }
+                }
+                else
+                {
+                    wideTags.AddRange(blob);
+                    tagCounts[cursor] = blob.Length;
+                }
+            }
+        }
+
+        // Read tag_vocab ordered by id.
+        var vocab = new List<(int Id, TagInfo Info)>();
+        if (TableExists(conn, "tag_vocab"))
+        {
+            foreach (var sql in (string[])[
+                "SELECT id, name, series_count, is_spoiler, category, name_path FROM tag_vocab ORDER BY id ASC",
+                "SELECT id, name, series_count, is_spoiler, '', '' FROM tag_vocab ORDER BY id ASC"])
+            {
+                try
+                {
+                    using var vcmd = conn.CreateCommand();
+                    vcmd.CommandText = sql;
+                    using var r = vcmd.ExecuteReader();
+                    while (r.Read())
+                    {
+                        vocab.Add((
+                            r.GetInt32(0),
+                            new TagInfo(
+                                r.GetString(1),
+                                r.GetInt64(2),
+                                r.GetInt64(3) != 0,
+                                r.IsDBNull(4) ? string.Empty : r.GetString(4),
+                                r.IsDBNull(5) ? string.Empty : r.GetString(5))));
+                    }
+
+                    break;
+                }
+                catch (SqliteException)
+                {
+                    vocab.Clear();
+                }
+            }
+        }
+
+        // Read tag_vectors ordered by id.
+        var tvIdsList = new List<int>();
+        var tvScalesList = new List<float>();
+        var tvDataList = new List<byte>();
+        var tvDims = 0;
+        if (TableExists(conn, "tag_vectors"))
+        {
+            using var tvCmd = conn.CreateCommand();
+            tvCmd.CommandText = "SELECT id, scale, vec FROM tag_vectors ORDER BY id ASC";
+            using var r = tvCmd.ExecuteReader();
+            while (r.Read())
+            {
+                if (r.IsDBNull(1) || r.GetValue(2) is not byte[] blob || blob.Length != expectedDimensions)
+                {
+                    continue;
+                }
+
+                var s = (float)r.GetDouble(1);
+                if (!float.IsFinite(s) || s < 0f)
+                {
+                    continue;
+                }
+
+                tvDims = expectedDimensions;
+                tvIdsList.Add(r.GetInt32(0));
+                tvScalesList.Add(s);
+                tvDataList.AddRange(blob);
+            }
+        }
+
+        using var fs = new FileStream(outWirePath, FileMode.Create, FileAccess.Write, FileShare.None, StreamBufferSize);
+        using var writer = new BinaryWriter(fs, Encoding.UTF8, leaveOpen: false);
+        WriteHeader(writer, new WireHeader(
+            CompactArtifactKind.Embeddings, CurrentWireVersion, FormatVersion: 1, GeneratedAt: DateTime.UtcNow,
+            TrainingFold: "all", ReserveSpec: "none", BundleVersion: "", Extra1: modelVersion, Extra2: contentVersion));
+
+        writer.Write(expectedDimensions);
+        writer.Write(packedStride);
+        writer.Write(isPacked4Bit);
+        writer.Write(hashesAreSha1);
+        writer.Write(rowCount);
+        WriteDeltaIds(writer, ids);
+
+        if (hashesAreSha1)
+        {
+            Span<byte> sha1 = stackalloc byte[DurableEmbeddingBase.Sha1ByteLength];
+            for (var i = 0; i < rowCount; i++)
+            {
+                Convert.FromHexString(rawHashes[i], sha1, out _, out _);
+                writer.Write(sha1);
+            }
+        }
+        else
+        {
+            for (var i = 0; i < rowCount; i++)
+            {
+                writer.Write(rawHashes[i]);
+            }
+        }
+
+        WriteTransposedFloat(writer, scales);
+        WriteTransposedBytes(writer, vecBytes, stride: packedStride);
+
+        writer.Write(tagsAreNarrow);
+        WriteVarIntCounts(writer, tagCounts);
+        if (tagsAreNarrow)
+        {
+            var narrowArr = narrowTags.ToArray();
+            WriteTransposedU16(writer, narrowArr);
+        }
+        else
+        {
+            var wideArr = wideTags.ToArray();
+            writer.Write(wideArr);
+        }
+
+        writer.Write(vocab.Count);
+        var prevVocabId = 0;
+        for (var i = 0; i < vocab.Count; i++)
+        {
+            var (vid, info) = vocab[i];
+            if (i == 0)
+            {
+                writer.Write(vid);
+            }
+            else
+            {
+                var delta = vid - prevVocabId;
+                if (delta <= 0)
+                {
+                    throw new InvalidOperationException("tag_vocab IDs are not strictly ascending.");
+                }
+
+                WriteVarUInt32(writer, (uint)delta);
+            }
+
+            prevVocabId = vid;
+            WriteVarUInt64(writer, (ulong)Math.Max(0, info.SeriesCount));
+            writer.Write(info.IsSpoiler);
+            writer.Write(info.Name);
+            writer.Write(info.Category);
+            writer.Write(info.NamePath);
+        }
+
+        writer.Write(tvDims);
+        writer.Write(tvIdsList.Count);
+        if (tvIdsList.Count > 0)
+        {
+            var tvIdSpan = CollectionsMarshal.AsSpan(tvIdsList);
+            writer.Write(tvIdSpan[0]);
+            for (var i = 1; i < tvIdSpan.Length; i++)
+            {
+                var delta = tvIdSpan[i] - tvIdSpan[i - 1];
+                if (delta <= 0)
+                {
+                    throw new InvalidOperationException("tag_vectors IDs are not strictly ascending.");
+                }
+
+                WriteVarUInt32(writer, (uint)delta);
+            }
+
+            WriteTransposedFloat(writer, CollectionsMarshal.AsSpan(tvScalesList));
+            WriteTransposedBytes(writer, CollectionsMarshal.AsSpan(tvDataList), stride: tvDims);
+        }
+
+        writer.Write(WireTrailer);
+    }
+
+    /// <summary>
+    /// Decodes a compact prebuilt embedding wire file directly into a durable memory-mapped
+    /// <see cref="DurableEmbeddingBase"/> file (<c>embeddings.mkemb</c>).
+    /// </summary>
+    public static long DecodeEmbeddingsToDurable(
+        string wirePath,
+        string outDurablePath,
+        string expectedModelVersion,
+        int expectedDimensions,
+        long minRows,
+        long advertisedRows)
+    {
+        using var fs = new FileStream(wirePath, FileMode.Open, FileAccess.Read, FileShare.Read, StreamBufferSize, FileOptions.SequentialScan);
+        using var reader = new BinaryReader(fs, Encoding.UTF8, leaveOpen: false);
+        var header = ReadAndValidateHeader(reader, CompactArtifactKind.Embeddings, maxSupportedFormatVersion: 1, "embedding index");
+
+        var modelVersion = header.Extra1;
+        if (!string.IsNullOrWhiteSpace(modelVersion)
+            && !string.Equals(modelVersion, expectedModelVersion, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"downloaded index holds vectors from model {modelVersion}, this install uses {expectedModelVersion}");
+        }
+
+        var effectiveModelVersion = string.IsNullOrWhiteSpace(modelVersion) ? expectedModelVersion : modelVersion;
+        var contentVersion = string.IsNullOrWhiteSpace(header.Extra2) ? Guid.NewGuid().ToString("N") : header.Extra2;
+
+        var dimensions = ReadBoundedInt(reader, 1, 4096, "dimensions");
+        if (dimensions != expectedDimensions)
+        {
+            throw new InvalidOperationException(
+                $"downloaded index has {dimensions} dimensions, expected {expectedDimensions}");
+        }
+
+        var packedStride = ReadBoundedInt(reader, 1, 4096, "packedStride");
+        var isPacked4Bit = reader.ReadBoolean();
+        if (isPacked4Bit != EmbeddingMath.ShouldPack(dimensions)
+            || packedStride != EmbeddingMath.PackedStride(dimensions))
+        {
+            throw new InvalidDataException("downloaded index vector packing metadata does not match dimensions");
+        }
+
+        var hashesAreSha1 = reader.ReadBoolean();
+        var rowCount = ReadBoundedInt(reader, 0, MaxNodes, "rowCount");
+        ValidateCountFloor(rowCount, minRows, advertisedRows, "vectors", "embedding index");
+        if ((long)rowCount * packedStride > int.MaxValue)
+        {
+            throw new InvalidDataException($"downloaded index matrix overflows int32 ({rowCount} x {packedStride})");
+        }
+
+        using var idsBuf = NativeBuffer.Alloc((long)rowCount * sizeof(long));
+        using var scalesBuf = NativeBuffer.Alloc((long)rowCount * sizeof(float));
+        using var vecsBuf = NativeBuffer.Alloc((long)rowCount * packedStride);
+        var ids = idsBuf.AsSpan<long>(rowCount);
+        var scales = scalesBuf.AsSpan<float>(rowCount);
+        var vecBytes = vecsBuf.AsSpan<byte>(rowCount * packedStride);
+
+        ReadDeltaIds(reader, ids);
+
+        using var sha1Buf = hashesAreSha1
+            ? NativeBuffer.Alloc((long)rowCount * DurableEmbeddingBase.Sha1ByteLength)
+            : NativeBuffer.Alloc(0);
+        string[]? stringHashes = null;
+        if (hashesAreSha1)
+        {
+            reader.BaseStream.ReadExactly(sha1Buf.AsSpan<byte>(rowCount * DurableEmbeddingBase.Sha1ByteLength));
+        }
+        else
+        {
+            stringHashes = new string[rowCount];
+            for (var i = 0; i < rowCount; i++)
+            {
+                stringHashes[i] = reader.ReadString();
+            }
+        }
+
+        ReadTransposedFloat(reader, scales);
+        for (var i = 0; i < rowCount; i++)
+        {
+            if (!float.IsFinite(scales[i]) || scales[i] < 0f)
+            {
+                throw new InvalidDataException($"downloaded index has invalid scale at row {i}");
+            }
+        }
+
+        ReadTransposedBytes(reader, vecBytes, stride: packedStride);
+
+        var tagsAreNarrow = reader.ReadBoolean();
+        using var tagCountsBuf = NativeBuffer.Alloc((long)rowCount * sizeof(int));
+        var tagCounts = tagCountsBuf.AsSpan<int>(rowCount);
+        var totalTagUnits = ReadVarIntCounts(reader, tagCounts, maxSum: int.MaxValue / 2);
+
+        using var tagOffsetsBuf = NativeBuffer.Alloc((long)(rowCount + 1) * sizeof(int));
+        var tagOffsets = tagOffsetsBuf.AsSpan<int>(rowCount + 1);
+        tagOffsets[0] = 0;
+        for (var i = 0; i < rowCount; i++)
+        {
+            if (!tagsAreNarrow && tagCounts[i] % TagMath.EntrySize != 0)
+            {
+                throw new InvalidDataException($"wide tag blob length {tagCounts[i]} is not a multiple of {TagMath.EntrySize}");
+            }
+
+            tagOffsets[i + 1] = checked(tagOffsets[i] + tagCounts[i]);
+        }
+
+        using var narrowTagsBuf = tagsAreNarrow
+            ? NativeBuffer.Alloc(totalTagUnits * sizeof(ushort))
+            : NativeBuffer.Alloc(0);
+        using var wideTagsBuf = !tagsAreNarrow
+            ? NativeBuffer.Alloc(totalTagUnits)
+            : NativeBuffer.Alloc(0);
+        if (tagsAreNarrow)
+        {
+            ReadTransposedU16(reader, narrowTagsBuf.AsSpan<ushort>((int)totalTagUnits));
+        }
+        else if (totalTagUnits > 0)
+        {
+            reader.BaseStream.ReadExactly(wideTagsBuf.AsSpan<byte>((int)totalTagUnits));
+        }
+
+        var vocabCount = ReadBoundedInt(reader, 0, 1_000_000, "vocabCount");
+        var vocab = new List<(int Id, TagInfo Info)>(vocabCount);
+        var prevVocabId = 0;
+        for (var i = 0; i < vocabCount; i++)
+        {
+            var vid = i == 0 ? reader.ReadInt32() : checked(prevVocabId + (int)ReadVarUInt32(reader));
+            if (i > 0 && vid <= prevVocabId)
+            {
+                throw new InvalidDataException("tag_vocab IDs are not strictly ascending");
+            }
+
+            prevVocabId = vid;
+            var seriesCount = (long)ReadVarUInt64(reader);
+            var isSpoiler = reader.ReadBoolean();
+            var name = reader.ReadString();
+            var category = reader.ReadString();
+            var namePath = reader.ReadString();
+            vocab.Add((vid, new TagInfo(name, seriesCount, isSpoiler, category, namePath)));
+        }
+
+        var tvDims = ReadBoundedInt(reader, 0, 4096, "tagVecDims");
+        var tvCount = ReadBoundedInt(reader, 0, 1_000_000, "tagVecCount");
+        if (tvCount > 0 && (tvDims != dimensions || (long)tvCount * tvDims > int.MaxValue))
+        {
+            throw new InvalidDataException($"tag_vectors dimensions/count invalid ({tvCount} x {tvDims})");
+        }
+
+        using var tvIdsBuf = NativeBuffer.Alloc((long)tvCount * sizeof(int));
+        using var tvScalesBuf = NativeBuffer.Alloc((long)tvCount * sizeof(float));
+        using var tvDataBuf = NativeBuffer.Alloc((long)tvCount * tvDims);
+        var tvIds = tvIdsBuf.AsSpan<int>(tvCount);
+        var tvScales = tvScalesBuf.AsSpan<float>(tvCount);
+        var tvBytes = tvDataBuf.AsSpan<byte>(tvCount * tvDims);
+        if (tvCount > 0)
+        {
+            tvIds[0] = reader.ReadInt32();
+            for (var i = 1; i < tvCount; i++)
+            {
+                var delta = ReadVarUInt32(reader);
+                if (delta == 0)
+                {
+                    throw new InvalidDataException("tag_vectors IDs are not strictly ascending");
+                }
+
+                tvIds[i] = checked(tvIds[i - 1] + (int)delta);
+            }
+
+            ReadTransposedFloat(reader, tvScales);
+            for (var i = 0; i < tvCount; i++)
+            {
+                if (!float.IsFinite(tvScales[i]) || tvScales[i] < 0f)
+                {
+                    throw new InvalidDataException($"tag_vectors has invalid scale at row {i}");
+                }
+            }
+
+            ReadTransposedBytes(reader, tvBytes, stride: tvDims);
+        }
+
+        RequireTrailerAndEof(reader);
+
+        using (var durable = BeginDurableWrite(outDurablePath, DurableEmbeddingBase.Magic))
+        {
+            var w = durable.Writer;
+            w.Write(effectiveModelVersion);
+            w.Write(contentVersion);
+            w.Write(dimensions);
+            w.Write(packedStride);
+            w.Write(isPacked4Bit);
+            w.Write(hashesAreSha1);
+            SnapshotFile.WriteArray(w, (ReadOnlySpan<long>)ids);
+            if (hashesAreSha1)
+            {
+                SnapshotFile.WriteArray(w, (ReadOnlySpan<byte>)sha1Buf.AsSpan<byte>(rowCount * DurableEmbeddingBase.Sha1ByteLength));
+            }
+            else
+            {
+                w.Write(rowCount);
+                for (var i = 0; i < rowCount; i++)
+                {
+                    w.Write(stringHashes![i]);
+                }
+            }
+
+            SnapshotFile.WriteArray(w, (ReadOnlySpan<float>)scales);
+            SnapshotFile.WriteArray(w, (ReadOnlySpan<byte>)vecBytes);
+            w.Write(tagsAreNarrow);
+            if (tagsAreNarrow)
+            {
+                SnapshotFile.WriteArray(w, (ReadOnlySpan<ushort>)narrowTagsBuf.AsSpan<ushort>((int)totalTagUnits));
+            }
+            else
+            {
+                SnapshotFile.WriteArray(w, (ReadOnlySpan<byte>)wideTagsBuf.AsSpan<byte>((int)totalTagUnits));
+            }
+
+            SnapshotFile.WriteArray(w, (ReadOnlySpan<int>)tagOffsets);
+            w.Write(vocab.Count);
+            for (var i = 0; i < vocab.Count; i++)
+            {
+                var (vid, info) = vocab[i];
+                w.Write(vid);
+                w.Write(info.SeriesCount);
+                w.Write(info.IsSpoiler);
+                w.Write(info.Name);
+                w.Write(info.Category);
+                w.Write(info.NamePath);
+            }
+
+            w.Write(tvDims);
+            SnapshotFile.WriteArray(w, (ReadOnlySpan<int>)tvIds);
+            SnapshotFile.WriteArray(w, (ReadOnlySpan<float>)tvScales);
+            SnapshotFile.WriteArray(w, MemoryMarshal.Cast<byte, sbyte>(tvBytes));
+            durable.Finish();
+        }
+
+        VerifyDurableRead(outDurablePath, DurableEmbeddingBase.Magic, DurableEmbeddingBase.ReadFrom, "embedding index");
+        return rowCount;
+    }
+
+    private static bool TableExists(SqliteConnection conn, string name)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND LOWER(name) = LOWER($name)";
+        cmd.Parameters.AddWithValue("$name", name);
+        return cmd.ExecuteScalar() is not null;
+    }
+
+    private static bool IsLowerHexSha1(string value)
+    {
+        if (value.Length != DurableEmbeddingBase.Sha1ByteLength * 2)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static void WidenTagAccumulator(
+        PagedBuffer<ushort> narrowTags, Span<int> tagCounts, PagedBuffer<byte> wideTags)
+    {
+        Span<byte> entry = stackalloc byte[TagMath.EntrySize];
+        for (var c = 0; c < narrowTags.ChunkCount; c++)
+        {
+            var chunk = narrowTags.ChunkAt(c);
+            for (var i = 0; i < chunk.Length; i++)
+            {
+                var packed = chunk[i];
+                var id = packed / TagMath.ClassCount;
+                BinaryPrimitives.WriteInt32LittleEndian(entry, id);
+                entry[4] = (byte)(packed - (id * TagMath.ClassCount));
+                wideTags.AddRange(entry);
+            }
+        }
+
+        narrowTags.Clear();
+        for (var i = 0; i < tagCounts.Length; i++)
+        {
+            tagCounts[i] = checked(tagCounts[i] * TagMath.EntrySize);
+        }
     }
 
     // -------------------------------------------------------------------------

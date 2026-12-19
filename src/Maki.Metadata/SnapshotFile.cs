@@ -27,7 +27,7 @@ namespace Maki.Metadata;
 /// </summary>
 internal static class SnapshotFile
 {
-    private const ulong Trailer = 0x2E444E4549584449; // "IDXIEND."
+    internal const ulong Trailer = 0x2E444E4549584449; // "IDXIEND."
     private const int Alignment = 16;
     private const int StreamBufferSize = 64 * 1024;
 

@@ -1,9 +1,8 @@
-#:package Microsoft.Data.Sqlite@10.0.9
-#:package ZstdSharp.Port@0.8.8
+#:project ../src/Maki.Metadata/Maki.Metadata.csproj
 
 // Validates a local embeddings.db and packs it into a publishable artifact.
 // Driven by publish-embeddings.ps1; run directly with:
-//   dotnet run distribution/embeddings-artifact.cs -- <db> <outDir> <expectedDims> <minRows>
+//   dotnet run distribution/embeddings-artifact.cs -- <db> <outDir> <expectedDims> <minRows> [modelVersion]
 //
 // Everything here is shaped around one Windows PowerShell quirk: it wraps every stderr line from
 // a native command in an ErrorRecord, which under $ErrorActionPreference = "Stop" turns a progress
@@ -15,12 +14,13 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Maki.Metadata;
 using Microsoft.Data.Sqlite;
 using ZstdSharp;
 
 if (args.Length < 4)
 {
-    Console.WriteLine("usage: embeddings-artifact.cs <db> <outDir> <expectedDims> <minRows>");
+    Console.WriteLine("usage: embeddings-artifact.cs <db> <outDir> <expectedDims> <minRows> [modelVersion]");
     return 2;
 }
 
@@ -28,6 +28,7 @@ var dbPath = args[0];
 var outDir = args[1];
 var expectedDims = int.Parse(args[2], CultureInfo.InvariantCulture);
 var minRows = int.Parse(args[3], CultureInfo.InvariantCulture);
+var modelVersionOverride = args.Length >= 5 && !string.IsNullOrWhiteSpace(args[4]) ? args[4].Trim() : null;
 // Vectors are stored int8 with a per-row scale: one byte per dimension.
 var expectedVecBytes = expectedDims;
 
@@ -155,6 +156,33 @@ var manifest = new JsonObject
     ["sha256"] = Sha256(archivePath),
     ["uncompressedSha256"] = Sha256(packedDb),
 };
+
+var wirePath = Path.Combine(outDir, ".embeddings-packing.mkbin");
+var compactArchiveName = $"embeddings-{expectedDims}d-{stamp}.mkbin.zst";
+var compactArchivePath = Path.Combine(outDir, compactArchiveName);
+File.Delete(wirePath);
+File.Delete(compactArchivePath);
+
+CompactGraphWire.EncodeEmbeddingsFromSqlite(packedDb, wirePath, expectedDims, modelVersionOverride);
+Console.WriteLine($"compressing compact wire {new FileInfo(wirePath).Length / 1_000_000.0:F1} MB -> {compactArchiveName}...");
+using (var source = File.OpenRead(wirePath))
+using (var destination = File.Create(compactArchivePath))
+using (var compressor = new CompressionStream(destination, level: 19))
+{
+    source.CopyTo(compressor);
+}
+
+manifest["compact"] = new JsonObject
+{
+    ["wireVersion"] = CompactGraphWire.CurrentWireVersion,
+    ["fileName"] = compactArchiveName,
+    ["sizeBytes"] = new FileInfo(compactArchivePath).Length,
+    ["uncompressedBytes"] = new FileInfo(wirePath).Length,
+    ["sha256"] = Sha256(compactArchivePath),
+    ["uncompressedSha256"] = Sha256(wirePath),
+};
+
+File.Delete(wirePath);
 File.Delete(packedDb);
 
 var manifestPath = Path.Combine(outDir, "manifest.json");

@@ -203,7 +203,7 @@ def main() -> int:
                 if not raw_wire.startswith(b"\x00MKWIRE1"):
                     failures.append(f"compact-wire: unexpected wire magic {raw_wire[:8]!r}")
 
-        # format-and-bundle: formatVersion and bundleVersion flow into manifest.json
+        # format-and-bundle: formatVersion, bundleVersion and compact wire flow into manifest.json for feel
         db = scratch / "bundled.db"
         conn = build_feel(db)
         conn.execute("INSERT INTO meta VALUES ('formatVersion', '1'), ('bundleVersion', '2026-12-17-v10'), ('reserveSpec', 'none')")
@@ -216,6 +216,14 @@ def main() -> int:
             mf = json.loads((out_b / "manifest.json").read_text(encoding="utf-8"))
             if mf.get("formatVersion") != 1 or mf.get("bundleVersion") != "2026-12-17-v10" or mf.get("reserveSpec") != "none":
                 failures.append(f"format-and-bundle: unexpected manifest fields {mf}")
+            fcompact = mf.get("compact") or {}
+            fcompact_file = out_b / fcompact.get("fileName", "")
+            if fcompact.get("wireVersion") != 1 or not fcompact_file.is_file():
+                failures.append(f"format-and-bundle: missing feel compact wire output in manifest {mf}")
+            else:
+                fraw = decompress(fcompact_file.read_bytes())
+                if not fraw.startswith(b"\x00MKWIRE1"):
+                    failures.append(f"format-and-bundle: unexpected feel wire magic {fraw[:8]!r}")
 
         # status subcommand
         st_dir = scratch / "status-dir"

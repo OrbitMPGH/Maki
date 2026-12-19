@@ -151,16 +151,22 @@ public sealed class TasteLayer
     private readonly Column<int> _slots;
     private readonly Column<sbyte> _data;
     private readonly Column<float> _scales;
+    private readonly int _covered;
 
     /// <param name="slots">Per index row, the slot holding its vector, or -1 for none.</param>
-    /// <param name="data">The covered vectors, one per slot, <paramref name="dimensions"/> wide.</param>
+    /// <param name="data">The vectors, one per slot, <paramref name="dimensions"/> wide.</param>
     /// <param name="scales">One non-zero scale per slot.</param>
-    public TasteLayer(Column<int> slots, Column<sbyte> data, Column<float> scales, int dimensions)
+    /// <param name="covered">
+    /// Covered index rows when <paramref name="data"/> is shared from a standalone durable layer
+    /// holding rows outside this index; defaults to <c>scales.Length</c>.
+    /// </param>
+    public TasteLayer(Column<int> slots, Column<sbyte> data, Column<float> scales, int dimensions, int covered = -1)
     {
         _slots = slots;
         _data = data;
         _scales = scales;
         Dimensions = dimensions;
+        _covered = covered >= 0 ? covered : scales.Length;
     }
 
     public int Dimensions { get; }
@@ -169,7 +175,7 @@ public sealed class TasteLayer
     /// How many rows actually carry a vector. Only useful for logging, but the number is the whole
     /// argument for the channel existing, so it is worth being able to print.
     /// </summary>
-    public int Covered => _scales.Length;
+    public int Covered => _covered;
 
     internal Column<int> Slots => _slots;
 
@@ -394,7 +400,7 @@ public sealed class VectorIndex(
         {
             var vectors = taste.Data.Span.ToArray();
             behavioural = Requantize(vectors, bits);
-            layer = new TasteLayer(taste.Slots, vectors, taste.Scales, taste.Dimensions);
+            layer = new TasteLayer(taste.Slots, vectors, taste.Scales, taste.Dimensions, taste.Covered);
         }
 
         return FromQuantized(

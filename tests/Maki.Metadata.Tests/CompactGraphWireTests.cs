@@ -6,9 +6,11 @@ using System.Text.Json;
 using Maki.Metadata.CoRead;
 using Maki.Metadata.Ease;
 using Maki.Metadata.Embedding;
+using Maki.Metadata.Feel;
 using Maki.Metadata.MangaBaka;
 using Maki.Metadata.ReaderCohorts;
 using Maki.Metadata.RecoGraph;
+using Maki.Metadata.Taste;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -862,6 +864,456 @@ public class CompactGraphWireTests : IDisposable
 
         tx.Commit();
         return cohortRows;
+    }
+
+    [Theory]
+    [InlineData(CompactArtifactKind.TasteVectors, 128)]
+    [InlineData(CompactArtifactKind.FeelVectors, 256)]
+    public void ItemVectors_WireRoundTrip_IsBitExact(CompactArtifactKind kind, int dimensions)
+    {
+        var dbPath = Path.Combine(_dir, $"iv-{kind}.db");
+        var wirePath = Path.Combine(_dir, $"iv-{kind}.mkbin");
+        var durablePath = Path.Combine(_dir, $"iv-{kind}.mkvec");
+        SeedItemVectorsDb(dbPath, itemCount: 1100, dimensions: dimensions, scaleOffset: 0.01f);
+
+        CompactGraphWire.EncodeItemVectorsFromSqlite(dbPath, wirePath, kind);
+        var magic = kind == CompactArtifactKind.FeelVectors
+            ? DurableVectorLayer.FeelMagic
+            : DurableVectorLayer.TasteMagic;
+        var decoded = CompactGraphWire.DecodeItemVectorsToDurable(
+            wirePath, durablePath, kind, magic,
+            maxSupportedSchemaVersion: 1, maxSupportedFormatVersion: 1,
+            minItems: 1000, advertisedItems: 1100, minDimensions: 16, maxDimensions: 2048);
+
+        Assert.Equal(1100, decoded);
+        var layer = DurableVectorLayer.TryRead(durablePath, magic);
+        Assert.NotNull(layer);
+        Assert.Equal(dimensions, layer!.Dimensions);
+        Assert.Equal(1100, layer.Count);
+
+        var subsetIds = Enumerable.Range(1, 500).Select(i => (long)(i * 2)).ToArray();
+        var projected = layer.ProjectOnto(subsetIds, out var covered);
+        Assert.NotNull(projected);
+        Assert.Equal(500, covered);
+        Assert.Equal(500, projected!.Covered);
+
+        using var conn = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly;Pooling=False");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT id, scale, vec FROM item_vectors WHERE id = $id";
+        var pId = cmd.Parameters.Add("$id", SqliteType.Integer);
+        for (var r = 0; r < subsetIds.Length; r += 25)
+        {
+            pId.Value = subsetIds[r];
+            using var reader = cmd.ExecuteReader();
+            Assert.True(reader.Read());
+            var expectedScale = (float)reader.GetDouble(1);
+            var expectedVec = (byte[])reader.GetValue(2);
+            Assert.Equal(expectedScale, projected.ScaleAt(r));
+            var actual = projected.VectorAt(r);
+            for (var d = 0; d < dimensions; d++)
+            {
+                Assert.Equal((sbyte)expectedVec[d], actual[d]);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task TasteAndFeelInstallers_CompactInstall_DecouplesAndSkipsVecindexRebuild()
+    {
+        var dumpPath = Path.Combine(_dir, "mangabaka.db");
+        var embDbPath = Path.Combine(_dir, "embeddings.db");
+        var tasteDbPath = Path.Combine(_dir, "taste-vectors.db");
+        var feelDbPath = Path.Combine(_dir, "feel-vectors.db");
+        var stagingDir = Path.Combine(_dir, "staging");
+        Directory.CreateDirectory(stagingDir);
+
+        SeedMiniDumpDb(dumpPath, count: 1050);
+        SeedEmbeddingsDb(embDbPath, count: 1050, dimensions: 256, modelVersion: EmbeddingModelProfile.Base.Version, sha1Hashes: true, wideTag: false);
+
+        var tasteSrc1 = Path.Combine(_dir, "taste-src-1.db");
+        var tasteSrc2 = Path.Combine(_dir, "taste-src-2.db");
+        var feelSrc1 = Path.Combine(_dir, "feel-src-1.db");
+        SeedItemVectorsDb(tasteSrc1, itemCount: 1050, dimensions: 128, scaleOffset: 0.01f);
+        SeedItemVectorsDb(tasteSrc2, itemCount: 1050, dimensions: 128, scaleOffset: 0.05f);
+        SeedItemVectorsDb(feelSrc1, itemCount: 1050, dimensions: 256, scaleOffset: 0.02f);
+
+        var tasteWire1 = Path.Combine(_dir, "taste1.mkbin");
+        var tasteWire2 = Path.Combine(_dir, "taste2.mkbin");
+        var feelWire1 = Path.Combine(_dir, "feel1.mkbin");
+        CompactGraphWire.EncodeItemVectorsFromSqlite(tasteSrc1, tasteWire1, CompactArtifactKind.TasteVectors);
+        CompactGraphWire.EncodeItemVectorsFromSqlite(tasteSrc2, tasteWire2, CompactArtifactKind.TasteVectors);
+        CompactGraphWire.EncodeItemVectorsFromSqlite(feelSrc1, feelWire1, CompactArtifactKind.FeelVectors);
+
+        // Pre-place legacy SQLite files to verify compact install cleans them up.
+        File.Copy(tasteSrc1, tasteDbPath);
+        File.Copy(feelSrc1, feelDbPath);
+
+        var embOptions = new EmbeddingOptions(
+            Path.Combine(_dir, "models"), embDbPath, stagingDir, EmbeddingModelProfile.Base);
+        var dumpOptions = new MangaBakaDumpOptions(dumpPath, stagingDir);
+        var tasteOptions = new TasteVectorOptions(tasteDbPath, stagingDir);
+        var feelOptions = new FeelVectorOptions(feelDbPath, stagingDir);
+        var cache = new VectorIndexCache(embOptions, dumpOptions, NullLogger<VectorIndexCache>.Instance, tasteOptions, feelOptions);
+        var settings = new FakeAppSettings();
+
+        // Install compact taste v1 and feel v1.
+        var tasteUrl1 = "https://example.test/taste1.mkbin.zst";
+        var tasteManifest1 = new TasteVectorManifest
+        {
+            SchemaVersion = 1, FormatVersion = 1, ItemCount = 1050, Dimensions = 128,
+            TrainedReaders = 5000, TrainingFold = "all", GeneratedAt = new DateTime(2026, 12, 18, 0, 0, 0, DateTimeKind.Utc),
+            Url = "https://example.test/legacy-unused.db.zst",
+            Compact = MakeCompactEntry("taste1.mkbin.zst", tasteUrl1, tasteWire1),
+        };
+        var tasteHandler1 = MakeCompactHandler(tasteManifest1, (tasteUrl1, CompressFile(tasteWire1)));
+        var tasteInstaller1 = new TasteVectorInstaller(
+            new StubHttpClientFactory(tasteHandler1), tasteOptions, cache, settings, NullLogger<TasteVectorInstaller>.Instance);
+        var tasteRes1 = await tasteInstaller1.InstallAsync(force: true);
+        Assert.True(tasteRes1.Installed, tasteRes1.Reason);
+        Assert.True(File.Exists(tasteOptions.DurablePath));
+        Assert.False(File.Exists(tasteDbPath));
+
+        var feelUrl1 = "https://example.test/feel1.mkbin.zst";
+        var feelManifest1 = new FeelVectorManifest
+        {
+            SchemaVersion = 1, FormatVersion = 1, ItemCount = 1050, Dimensions = 256,
+            TrainedReaders = 5000, TrainingFold = "all", GeneratedAt = new DateTime(2026, 12, 18, 0, 0, 0, DateTimeKind.Utc),
+            Url = "https://example.test/legacy-unused.db.zst",
+            Compact = MakeCompactEntry("feel1.mkbin.zst", feelUrl1, feelWire1),
+        };
+        var feelHandler1 = MakeCompactHandler(feelManifest1, (feelUrl1, CompressFile(feelWire1)));
+        var feelInstaller1 = new FeelVectorInstaller(
+            new StubHttpClientFactory(feelHandler1), feelOptions, cache, settings, NullLogger<FeelVectorInstaller>.Instance);
+        var feelRes1 = await feelInstaller1.InstallAsync(force: true);
+        Assert.True(feelRes1.Installed, feelRes1.Reason);
+        Assert.True(File.Exists(feelOptions.DurablePath));
+        Assert.False(File.Exists(feelDbPath));
+
+        var idx1 = await cache.GetAsync();
+        Assert.NotNull(idx1);
+        Assert.NotNull(idx1!.Taste);
+        Assert.NotNull(idx1.Feel);
+        Assert.Equal(1050, idx1.Taste!.Covered);
+        Assert.Equal(1050, idx1.Feel!.Covered);
+        var scaleBefore = idx1.Taste.ScaleAt(0);
+        await cache.SnapshotSavedForTest;
+
+        // Verify vecindex file exists and record its timestamp before swapping taste v2.
+        Assert.True(File.Exists(cache.SnapshotPath));
+        var snapStampBefore = new FileInfo(cache.SnapshotPath).LastWriteTimeUtc.Ticks;
+        var snapLengthBefore = new FileInfo(cache.SnapshotPath).Length;
+
+        // Install compact taste v2 -> must NOT delete or rebuild embeddings.vecindex!
+        var tasteUrl2 = "https://example.test/taste2.mkbin.zst";
+        var tasteManifest2 = tasteManifest1 with
+        {
+            GeneratedAt = new DateTime(2026, 12, 19, 0, 0, 0, DateTimeKind.Utc),
+            Compact = MakeCompactEntry("taste2.mkbin.zst", tasteUrl2, tasteWire2),
+        };
+        var tasteHandler2 = MakeCompactHandler(tasteManifest2, (tasteUrl2, CompressFile(tasteWire2)));
+        var tasteInstaller2 = new TasteVectorInstaller(
+            new StubHttpClientFactory(tasteHandler2), tasteOptions, cache, settings, NullLogger<TasteVectorInstaller>.Instance);
+        var tasteRes2 = await tasteInstaller2.InstallAsync(force: false);
+        Assert.True(tasteRes2.Installed, tasteRes2.Reason);
+        Assert.True(File.Exists(cache.SnapshotPath));
+
+        var idx2 = await cache.GetAsync();
+        Assert.NotNull(idx2);
+        Assert.NotNull(idx2!.Taste);
+        Assert.NotEqual(scaleBefore, idx2.Taste!.ScaleAt(0));
+        // Snapshot file was reused, not rewritten.
+        Assert.Equal(snapStampBefore, new FileInfo(cache.SnapshotPath).LastWriteTimeUtc.Ticks);
+        Assert.Equal(snapLengthBefore, new FileInfo(cache.SnapshotPath).Length);
+    }
+
+    [Fact]
+    public async Task Embeddings_CompactBaseAndOverlay_ParityWithLegacyAndOverlayOps()
+    {
+        var dumpPath = Path.Combine(_dir, "emb-dump.db");
+        var legacyEmbPath = Path.Combine(_dir, "legacy-embeddings.db");
+        var compactEmbPath = Path.Combine(_dir, "compact", "embeddings.db");
+        var stagingDir = Path.Combine(_dir, "emb-staging");
+        Directory.CreateDirectory(Path.GetDirectoryName(compactEmbPath)!);
+        Directory.CreateDirectory(stagingDir);
+
+        SeedMiniDumpDb(dumpPath, count: 1050);
+        SeedEmbeddingsDb(legacyEmbPath, count: 1050, dimensions: 256, modelVersion: EmbeddingModelProfile.Base.Version, sha1Hashes: true, wideTag: false);
+
+        var wirePath = Path.Combine(_dir, "embeddings.mkbin");
+        CompactGraphWire.EncodeEmbeddingsFromSqlite(legacyEmbPath, wirePath, 256, EmbeddingModelProfile.Base.Version);
+        var compactUrl = "https://example.test/embeddings.mkbin.zst";
+        var manifest = new PrebuiltIndexManifest
+        {
+            ModelVersion = EmbeddingModelProfile.Base.Version,
+            Dimensions = 256,
+            RowCount = 1050,
+            GeneratedAt = new DateTime(2026, 12, 19, 0, 0, 0, DateTimeKind.Utc),
+            Url = "https://example.test/legacy-unused.db.zst",
+            Compact = MakeCompactEntry("embeddings.mkbin.zst", compactUrl, wirePath),
+        };
+
+        var compactOptions = new EmbeddingOptions(
+            Path.Combine(_dir, "models"), compactEmbPath, stagingDir, EmbeddingModelProfile.Base);
+        var dumpOptions = new MangaBakaDumpOptions(dumpPath, stagingDir);
+        var compactStore = new EmbeddingStore(compactOptions);
+        var compactCache = new VectorIndexCache(compactOptions, dumpOptions, NullLogger<VectorIndexCache>.Instance);
+        var status = new EmbeddingIndexStatus();
+        var settings = new FakeAppSettings();
+
+        var handler = MakeCompactHandler(manifest, (compactUrl, CompressFile(wirePath)));
+        var installer = new PrebuiltIndexInstaller(
+            new StubHttpClientFactory(handler), compactOptions, compactStore, compactCache, status, settings, NullLogger<PrebuiltIndexInstaller>.Instance);
+        var res = await installer.InstallAsync(force: true);
+        Assert.True(res.Installed, res.Reason);
+        Assert.True(File.Exists(compactOptions.DurableBasePath));
+        // Fresh compact install creates NO embeddings.db until local writes happen.
+        Assert.False(File.Exists(compactEmbPath));
+
+        // Compare EmbeddingStore metadata and reads against legacy DB.
+        Assert.Equal(1050, compactStore.Count());
+        Assert.Equal(EmbeddingModelProfile.Base.Version, compactStore.GetModelVersion());
+        var legacyOptions = new EmbeddingOptions(
+            Path.Combine(_dir, "models"), legacyEmbPath, stagingDir, EmbeddingModelProfile.Base);
+        var legacyStore = new EmbeddingStore(legacyOptions);
+        Assert.Equal(legacyStore.GetHashes(), compactStore.GetHashes());
+        Assert.Equal(legacyStore.GetTaggedIds(), compactStore.GetTaggedIds());
+        Assert.Equal(legacyStore.GetVocab(), compactStore.GetVocab());
+        Assert.Equal(legacyStore.GetTagVectorIds(), compactStore.GetTagVectorIds());
+        Assert.Equal(legacyStore.GetTagBlobs([1, 2, 10, 500]), compactStore.GetTagBlobs([1, 2, 10, 500]));
+
+        // Compare built VectorIndex bit-for-bit against legacy SQLite VectorIndex!
+        var legacyCache = new VectorIndexCache(legacyOptions, dumpOptions, NullLogger<VectorIndexCache>.Instance);
+        var legacyIdx = await legacyCache.GetAsync();
+        var compactIdx = await compactCache.GetAsync();
+        Assert.NotNull(legacyIdx);
+        Assert.NotNull(compactIdx);
+        Assert.Equal(legacyIdx!.Count, compactIdx!.Count);
+        for (var r = 0; r < legacyIdx.Count; r++)
+        {
+            Assert.Equal(legacyIdx.IdAt(r), compactIdx.IdAt(r));
+            Assert.Equal(legacyIdx.VectorAt(r), compactIdx.VectorAt(r));
+            Assert.Equal(legacyIdx.TagsAt(r).ToWideBlob(), compactIdx.TagsAt(r).ToWideBlob());
+        }
+
+        // Local overlay writes on top of embeddings.mkemb: UpsertBatch + PruneExcept + UpsertVocab no-op.
+        compactStore.UpsertVocab(legacyStore.GetVocab());
+        Assert.False(File.Exists(compactEmbPath)); // Unchanged vocab must not create overlay DB.
+
+        // Add a brand-new series id 2000 and update existing id 1.
+        var newVec = Enumerable.Range(0, 256).Select(d => d == 0 ? 1f : 0f).ToArray();
+        compactStore.UpsertBatch([(2000L, "deadbeef00000000000000000000000000000001", newVec)]);
+        Assert.True(File.Exists(compactEmbPath));
+        Assert.Equal(1051, compactStore.Count());
+        Assert.NotNull(compactStore.GetVector(2000L));
+
+        // Prune id 5 (from durable base) while keeping the rest + 2000.
+        var keep = Enumerable.Range(1, 1050).Select(i => (long)i).Where(i => i != 5).Append(2000L).ToList();
+        var pruned = compactStore.PruneExcept(keep);
+        Assert.Equal(1, pruned);
+        Assert.Equal(1050, compactStore.Count());
+        Assert.Null(compactStore.GetVector(5));
+        Assert.False(compactStore.GetHashes().ContainsKey(5));
+
+        // VectorIndex rebuilt with overlay excludes pruned id 5.
+        compactCache.Invalidate();
+        var afterPrune = await compactCache.GetAsync();
+        Assert.NotNull(afterPrune);
+        Assert.False(afterPrune!.TryGetRow(5, out _));
+        Assert.Equal(1049, afterPrune.Count); // id 2000 is not in dump
+    }
+
+    [Fact]
+    public void Embeddings_WireRoundTrip_SupportsNonSha1AndWideTags()
+    {
+        var dbPath = Path.Combine(_dir, "emb-narrow.db");
+        var wirePath = Path.Combine(_dir, "emb-narrow.mkbin");
+        var durablePath = Path.Combine(_dir, "emb-narrow.mkemb");
+        SeedEmbeddingsDb(dbPath, count: 60, dimensions: 64, modelVersion: "tiny-64", sha1Hashes: false, wideTag: true);
+
+        CompactGraphWire.EncodeEmbeddingsFromSqlite(dbPath, wirePath, 64, "tiny-64");
+        var rows = CompactGraphWire.DecodeEmbeddingsToDurable(
+            wirePath, durablePath, "tiny-64", 64, minRows: 10, advertisedRows: 60);
+
+        Assert.Equal(60, rows);
+        var durable = DurableEmbeddingBase.TryRead(durablePath);
+        Assert.NotNull(durable);
+        Assert.False(durable!.IsPacked4Bit);
+        Assert.False(durable.HashesAreSha1);
+        Assert.False(durable.Tags.IsNarrow);
+        Assert.Equal("custom-hash-1", durable.HashAt(0));
+        Assert.Equal(20_000, durable.TagsAt(0)[0].Id);
+    }
+
+    private static void SeedItemVectorsDb(string path, int itemCount, int dimensions, float scaleOffset)
+    {
+        using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = $"""
+                CREATE TABLE item_vectors (id INTEGER PRIMARY KEY, scale REAL NOT NULL, vec BLOB NOT NULL);
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                INSERT INTO meta VALUES
+                    ('schemaVersion', '1'), ('formatVersion', '1'), ('reserveSpec', 'none'),
+                    ('generatedAt', '2026-12-18T00:00:00Z'), ('trainingFold', 'all'),
+                    ('trainedReaders', '5000'), ('dimensions', '{dimensions}');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        using (var ins = conn.CreateCommand())
+        {
+            ins.Transaction = tx;
+            ins.CommandText = "INSERT INTO item_vectors VALUES ($id, $s, $v)";
+            var pId = ins.Parameters.Add("$id", SqliteType.Integer);
+            var pS = ins.Parameters.Add("$s", SqliteType.Real);
+            var pV = ins.Parameters.Add("$v", SqliteType.Blob);
+            var vec = new byte[dimensions];
+            for (var id = 1; id <= itemCount; id++)
+            {
+                for (var d = 0; d < dimensions; d++)
+                {
+                    vec[d] = (byte)(sbyte)(((id * 13 + d * 7) % 255) - 127);
+                }
+
+                pId.Value = id;
+                pS.Value = scaleOffset + ((id % 50) * 0.001f);
+                pV.Value = vec;
+                ins.ExecuteNonQuery();
+            }
+        }
+
+        tx.Commit();
+    }
+
+    private static void SeedMiniDumpDb(string path, int count)
+    {
+        using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                CREATE TABLE series (
+                    id INTEGER PRIMARY KEY, state TEXT, rating REAL, total_chapters TEXT,
+                    type TEXT, status TEXT, genres TEXT, authors TEXT, artists TEXT,
+                    popularity_global_current INTEGER, content_rating TEXT, year INTEGER,
+                    published_start_date TEXT);
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        using (var ins = conn.CreateCommand())
+        {
+            ins.Transaction = tx;
+            ins.CommandText = """
+                INSERT INTO series VALUES ($id, 'active', 80.5, '24', 'manga', 'completed',
+                    '["Action","Drama"]', '["Author A"]', '["Artist B"]', $pop, 'safe', 2020, '2020-05-01')
+                """;
+            var pId = ins.Parameters.Add("$id", SqliteType.Integer);
+            var pPop = ins.Parameters.Add("$pop", SqliteType.Integer);
+            for (var id = 1; id <= count; id++)
+            {
+                pId.Value = id;
+                pPop.Value = id;
+                ins.ExecuteNonQuery();
+            }
+        }
+
+        tx.Commit();
+    }
+
+    private static void SeedEmbeddingsDb(string path, int count, int dimensions, string modelVersion, bool sha1Hashes, bool wideTag)
+    {
+        using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                CREATE TABLE series_vectors (id INTEGER PRIMARY KEY, hash TEXT NOT NULL, scale REAL NOT NULL, vec BLOB NOT NULL);
+                CREATE TABLE series_tags (id INTEGER PRIMARY KEY, tags BLOB NOT NULL);
+                CREATE TABLE tag_vocab (id INTEGER PRIMARY KEY, name TEXT NOT NULL, series_count INTEGER NOT NULL, is_spoiler INTEGER NOT NULL, category TEXT NOT NULL DEFAULT '', name_path TEXT NOT NULL DEFAULT '');
+                CREATE TABLE tag_vectors (id INTEGER PRIMARY KEY, scale REAL NOT NULL, vec BLOB NOT NULL);
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        using (var m = conn.CreateCommand())
+        {
+            m.Transaction = tx;
+            m.CommandText = "INSERT INTO meta VALUES ('model_version', $mv), ('content_version', 'cv-1'), ('vector_count', $vc)";
+            m.Parameters.AddWithValue("$mv", modelVersion);
+            m.Parameters.AddWithValue("$vc", $"{count}:cv-1");
+            m.ExecuteNonQuery();
+        }
+
+        using (var iv = conn.CreateCommand())
+        {
+            iv.Transaction = tx;
+            iv.CommandText = "INSERT INTO tag_vocab VALUES (1, 'Action', 500, 0, 'Themes', 'Themes > Action'), (2, 'Mystery', 300, 0, 'Themes', 'Themes > Mystery')";
+            iv.ExecuteNonQuery();
+        }
+
+        var tvVec = new byte[dimensions];
+        for (var d = 0; d < dimensions; d++)
+        {
+            tvVec[d] = (byte)(sbyte)(((d * 11) % 255) - 127);
+        }
+
+        using (var itv = conn.CreateCommand())
+        {
+            itv.Transaction = tx;
+            itv.CommandText = "INSERT INTO tag_vectors VALUES (1, 0.015, $v), (2, 0.02, $v)";
+            itv.Parameters.AddWithValue("$v", tvVec);
+            itv.ExecuteNonQuery();
+        }
+
+        using var sv = conn.CreateCommand();
+        sv.Transaction = tx;
+        sv.CommandText = "INSERT INTO series_vectors VALUES ($id, $h, $s, $v)";
+        var pId = sv.Parameters.Add("$id", SqliteType.Integer);
+        var pH = sv.Parameters.Add("$h", SqliteType.Text);
+        var pS = sv.Parameters.Add("$s", SqliteType.Real);
+        var pV = sv.Parameters.Add("$v", SqliteType.Blob);
+
+        using var st = conn.CreateCommand();
+        st.Transaction = tx;
+        st.CommandText = "INSERT INTO series_tags VALUES ($id, $t)";
+        var tId = st.Parameters.Add("$id", SqliteType.Integer);
+        var tBlob = st.Parameters.Add("$t", SqliteType.Blob);
+
+        var vec = new byte[dimensions];
+        for (var id = 1; id <= count; id++)
+        {
+            for (var d = 0; d < dimensions; d++)
+            {
+                vec[d] = (byte)(sbyte)(((id * 19 + d * 5) % 255) - 127);
+            }
+
+            pId.Value = id;
+            pH.Value = sha1Hashes
+                ? Convert.ToHexStringLower(SHA1.HashData(Encoding.UTF8.GetBytes($"series-{id}")))
+                : $"custom-hash-{id}";
+            pS.Value = 0.01f + ((id % 40) * 0.0005f);
+            pV.Value = vec;
+            sv.ExecuteNonQuery();
+
+            var tags = wideTag && id == 1
+                ? TagMath.Pack([(20_000, (byte)3), (1, (byte)2)])
+                : TagMath.Pack([(1, (byte)(id % 4)), (2, (byte)((id + 1) % 4))]);
+            tId.Value = id;
+            tBlob.Value = tags;
+            st.ExecuteNonQuery();
+        }
+
+        tx.Commit();
     }
 
     private static byte[] CompressFile(string path)

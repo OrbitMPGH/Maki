@@ -750,7 +750,7 @@ manifest["uncompressedBytes"] = new FileInfo(dbPath).Length;
 manifest["sha256"] = Sha256(archivePath);
 manifest["uncompressedSha256"] = Sha256(dbPath);
 
-if (kind is "reco" or "coread" or "ease" or "cohorts")
+if (kind is "reco" or "coread" or "ease" or "cohorts" or "taste" or "feel")
 {
     var wirePath = Path.Combine(outDir, $".{kind}-packing.mkbin");
     var compactArchiveName = $"{baseName}-{stamp}.mkbin.zst";
@@ -771,6 +771,12 @@ if (kind is "reco" or "coread" or "ease" or "cohorts")
             break;
         case "cohorts":
             CompactGraphWire.EncodeCohortsFromSqlite(dbPath, wirePath);
+            break;
+        case "taste":
+            CompactGraphWire.EncodeItemVectorsFromSqlite(dbPath, wirePath, CompactArtifactKind.TasteVectors);
+            break;
+        case "feel":
+            CompactGraphWire.EncodeItemVectorsFromSqlite(dbPath, wirePath, CompactArtifactKind.FeelVectors);
             break;
     }
 

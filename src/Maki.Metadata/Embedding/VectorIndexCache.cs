@@ -146,12 +146,35 @@ public sealed class VectorIndexCache(
         && info.LastWriteTimeUtc.Ticks == empty.DumpTicks && info.Length == empty.DumpLength
         && empty.Generation == Interlocked.Read(ref _generation) && empty.Vectors == VectorFileStamp();
 
+    private bool HasVectorSource => File.Exists(options.DurableBasePath) || File.Exists(options.VectorDbPath);
+
     /// <summary>
     /// The vector database's content version, the same one the snapshot key carries. File times
     /// cannot stand in: a checkpoint or a reader moves them without changing anything stored.
     /// </summary>
     private string VectorFileStamp()
     {
+        if (DurableEmbeddingBase.TryReadMeta(options.DurableBasePath) is { } baseMeta)
+        {
+            var overlay = "-";
+            if (File.Exists(options.VectorDbPath))
+            {
+                try
+                {
+                    SqliteKeeper.For(options.VectorDbPath).Attach();
+                    using var conn = new SqliteConnection($"Data Source={options.VectorDbPath};Mode=ReadOnly;Pooling=False");
+                    conn.Open();
+                    overlay = ContentStamp(conn);
+                }
+                catch (SqliteException)
+                {
+                    overlay = "-";
+                }
+            }
+
+            return $"mkemb:{baseMeta.ContentVersion}:{baseMeta.RowCount}+{overlay}";
+        }
+
         try
         {
             SqliteKeeper.For(options.VectorDbPath).Attach();
@@ -303,6 +326,7 @@ public sealed class VectorIndexCache(
             }
 
             File.Move(stagedPath, livePath, overwrite: true);
+            SnapshotFile.TryDelete(Path.ChangeExtension(livePath, ".mkvec"));
             lock (_publish)
             {
                 _generation++;
@@ -316,6 +340,124 @@ public sealed class VectorIndexCache(
         }
 
         logger.LogDebug("Replaced {Path} and invalidated the search vector index", livePath);
+    }
+
+    /// <summary>
+    /// Atomically installs a decoupled durable taste or feel layer (<c>.mkvec</c>) and removes any
+    /// superseded legacy SQLite file. Does not delete <c>embeddings.vecindex</c>: external durable
+    /// layers are projected on reload in under a millisecond with zero index rebuild.
+    /// </summary>
+    public async Task ReplaceDurableLayerAsync(
+        string stagedDurablePath, string liveDurablePath, string legacyDbPath, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            await _builds.DrainAsync();
+            Directory.CreateDirectory(Path.GetDirectoryName(liveDurablePath)!);
+            SnapshotFile.ReplaceFile(stagedDurablePath, liveDurablePath);
+            SqliteConnection.ClearAllPools();
+            SnapshotFile.TryDelete(legacyDbPath);
+            SnapshotFile.TryDelete(legacyDbPath + "-wal");
+            SnapshotFile.TryDelete(legacyDbPath + "-shm");
+            lock (_publish)
+            {
+                _generation++;
+                _loaded = null;
+            }
+        }
+        finally
+        {
+            _lock.Release();
+        }
+
+        logger.LogDebug("Replaced durable layer {Path} and dropped loaded search vector index", liveDurablePath);
+    }
+
+    /// <summary>
+    /// Installs a compact durable prebuilt embedding base (<c>embeddings.mkemb</c>), shrinks any
+    /// existing local SQLite overlay (<c>embeddings.db</c>) to an empty schema in place (preserving
+    /// <see cref="SqliteKeeper"/>'s inode and <c>-shm</c>), and invalidates the cached index.
+    /// </summary>
+    public async Task<bool> SwapDurableBaseAsync(
+        string stagedBasePath, EmbeddingStore? store = null, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            await _builds.DrainAsync();
+            lock (_publish)
+            {
+                _generation++;
+                _loaded = null;
+                DeleteSnapshot();
+            }
+
+            if (File.Exists(options.VectorDbPath))
+            {
+                SqliteConnection.ClearAllPools();
+                var emptyOverlay = Path.Combine(
+                    options.StagingDirectory, $"embeddings-empty-overlay.{Guid.NewGuid():N}.db");
+                try
+                {
+                    Directory.CreateDirectory(options.StagingDirectory);
+                    CreateEmptyOverlayDb(emptyOverlay);
+                    var copy = CopyInto(emptyOverlay);
+                    if (copy == CopyResult.Busy)
+                    {
+                        logger.LogInformation(
+                            "Did not swap in the new embedding base: {Path} overlay is being written to",
+                            options.VectorDbPath);
+                        return false;
+                    }
+
+                    if (copy == CopyResult.Unusable)
+                    {
+                        using var keeperClosed = SqliteKeeper.For(options.VectorDbPath).Suspend();
+                        foreach (var sidecar in new[] { options.VectorDbPath + "-wal", options.VectorDbPath + "-shm" })
+                        {
+                            SnapshotFile.TryDelete(sidecar);
+                        }
+
+                        SnapshotFile.TryDelete(options.VectorDbPath);
+                    }
+                }
+                finally
+                {
+                    SnapshotFile.TryDelete(emptyOverlay);
+                    SnapshotFile.TryDelete(emptyOverlay + "-wal");
+                    SnapshotFile.TryDelete(emptyOverlay + "-shm");
+                }
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(options.DurableBasePath)!);
+            SnapshotFile.ReplaceFile(stagedBasePath, options.DurableBasePath);
+            store?.InvalidateCache();
+            logger.LogInformation("Swapped in a new durable embedding base at {Path}", options.DurableBasePath);
+            return true;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    private static void CreateEmptyOverlayDb(string path)
+    {
+        using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            PRAGMA journal_mode=DELETE;
+            CREATE TABLE series_vectors (id INTEGER PRIMARY KEY, hash TEXT NOT NULL, scale REAL NOT NULL, vec BLOB NOT NULL);
+            CREATE TABLE series_tags (id INTEGER PRIMARY KEY, tags BLOB NOT NULL);
+            CREATE TABLE tag_vocab (id INTEGER PRIMARY KEY, name TEXT NOT NULL, series_count INTEGER NOT NULL, is_spoiler INTEGER NOT NULL, category TEXT NOT NULL DEFAULT '', name_path TEXT NOT NULL DEFAULT '');
+            CREATE TABLE tag_vectors (id INTEGER PRIMARY KEY, scale REAL NOT NULL, vec BLOB NOT NULL);
+            CREATE TABLE pruned_ids (id INTEGER PRIMARY KEY);
+            CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            INSERT INTO meta (key, value) VALUES ('vector_count', '0:');
+            """;
+        cmd.ExecuteNonQuery();
     }
 
     /// <summary>
@@ -371,6 +513,7 @@ public sealed class VectorIndexCache(
                 File.Move(stagedPath, options.VectorDbPath, overwrite: true);
             }
 
+            SnapshotFile.TryDelete(options.DurableBasePath);
             logger.LogInformation("Swapped in a new vector database at {Path}", options.VectorDbPath);
             return true;
         }
@@ -451,7 +594,7 @@ public sealed class VectorIndexCache(
                     return raced.Index;
                 }
 
-                if (!File.Exists(options.VectorDbPath) || DumpInfo() is null || KnownEmpty())
+                if (!HasVectorSource || DumpInfo() is null || KnownEmpty())
                 {
                     return null;
                 }
@@ -600,6 +743,11 @@ public sealed class VectorIndexCache(
         long dumpTicks, long dumpLength, long generation, CancellationToken ct)
     {
         var started = DateTime.UtcNow;
+        if (DurableEmbeddingBase.TryReadMeta(options.DurableBasePath) is { } baseMeta)
+        {
+            return BuildFromDurableBase(baseMeta, dumpTicks, dumpLength, generation, started, ct);
+        }
+
         SqliteKeeper.For(options.VectorDbPath).Attach();
         using var conn = new SqliteConnection($"Data Source={options.VectorDbPath};Mode=ReadOnly;Pooling=False");
         conn.Open();
@@ -1114,9 +1262,25 @@ public sealed class VectorIndexCache(
         scanned.AuthorsById.Clear();
 
         var idSpan = scanned.NativeIds!.AsSpan<long>(rows);
-        StreamLayerToSnapshot(writer, idSpan, tasteOptions?.DatabasePath, "behavioural");
-        StreamLayerToSnapshot(writer, idSpan, FeelDatabasePath(), FeelLabel);
-        StreamFranchisesToSnapshot(writer, conn, idSpan);
+        if (TasteDurablePath() is not null)
+        {
+            writer.Write(false);
+        }
+        else
+        {
+            StreamLayerToSnapshot(writer, idSpan, tasteOptions?.DatabasePath, "behavioural");
+        }
+
+        if (FeelDurablePath() is not null)
+        {
+            writer.Write(false);
+        }
+        else
+        {
+            StreamLayerToSnapshot(writer, idSpan, FeelDatabasePath(), FeelLabel);
+        }
+
+        StreamFranchisesToSnapshot(writer, conn, "dump", idSpan);
         scanned.NativeIds!.Dispose();
 
         var tagVocabulary = ReadTagVocabulary(conn);
@@ -1193,11 +1357,753 @@ public sealed class VectorIndexCache(
                 years, ratings, chapters, typeIdx, statusIdx,
                 genres, authors, artists, popularity, tags, contentRatingIdx, [], startDays),
             scanned.TypeIds, scanned.StatusIds, scanned.GenreIds, new NameMap(scanned.AuthorsById), scanned.ContentRatingIds,
-            LoadLayer(ids, tasteOptions?.DatabasePath, "behavioural"),
-            LoadLayer(ids, FeelDatabasePath(), FeelLabel),
+            TasteDurablePath() is not null ? null : LoadLayer(ids, tasteOptions?.DatabasePath, "behavioural"),
+            FeelDurablePath() is not null ? null : LoadLayer(ids, FeelDatabasePath(), FeelLabel),
             tagVocabulary.Tags,
             tagVocabulary.Subtrees);
         return (Assemble(parts, conn), parts, key);
+    }
+
+    private (VectorIndex? Index, VectorIndexParts? Fresh, string Key, string Vectors) BuildFromDurableBase(
+        DurableEmbeddingMeta baseMeta, long dumpTicks, long dumpLength, long generation, DateTime started, CancellationToken ct)
+    {
+        SqliteConnection? overlayConn = null;
+        try
+        {
+            var overlayStamp = "none";
+            int? overlayCount = 0;
+            string? overlayModelVersion = null;
+            if (File.Exists(options.VectorDbPath))
+            {
+                SqliteKeeper.For(options.VectorDbPath).Attach();
+                overlayConn = new SqliteConnection($"Data Source={options.VectorDbPath};Mode=ReadOnly;Pooling=False");
+                overlayConn.Open();
+                var ovMeta = ReadVectorMeta(overlayConn);
+                overlayStamp = ovMeta.ContentStamp;
+                overlayCount = ovMeta.StoredCount;
+                overlayModelVersion = ovMeta.ModelVersion;
+            }
+
+            var effectiveModel = !string.IsNullOrWhiteSpace(overlayModelVersion)
+                ? overlayModelVersion
+                : baseMeta.ModelVersion;
+            var combinedStamp = $"mkemb:{baseMeta.ContentVersion}:{baseMeta.RowCount}+{overlayStamp}";
+            var meta = new VectorMeta(combinedStamp, null, effectiveModel);
+
+            if (!string.IsNullOrWhiteSpace(effectiveModel)
+                && !string.Equals(effectiveModel, options.ModelVersion, StringComparison.OrdinalIgnoreCase))
+            {
+                logger.LogWarning(
+                    "The vector database holds {Stored} vectors but this install embeds queries with {Current}; "
+                    + "search ranks poorly until the prebuilt index is installed or the index is rebuilt",
+                    effectiveModel, options.ModelVersion);
+            }
+
+            var key = SnapshotKey(meta, dumpTicks, dumpLength);
+            if (TryReadSnapshot(SnapshotPath, key) is { } saved)
+            {
+                logger.LogInformation(
+                    "Loaded the search vector index from its snapshot: {Rows} series × {Dim} dims in {Elapsed:F1}s",
+                    saved.Ids.Length, saved.Dimensions, (DateTime.UtcNow - started).TotalSeconds);
+                return (Assemble(saved, overlayConn, durableBase: null), null, key, meta.ContentStamp);
+            }
+
+            var durable = DurableEmbeddingBase.TryRead(options.DurableBasePath);
+            if (durable is null)
+            {
+                logger.LogWarning("Durable embedding base at {Path} could not be read", options.DurableBasePath);
+                return (null, null, key, meta.ContentStamp);
+            }
+
+            _scanning = true;
+
+            var dimensions = options.Dimensions;
+            var stride = EmbeddingMath.PackedStride(dimensions);
+            var overlay = ReadOverlayEntries(overlayConn, dimensions);
+            var total = durable.Count + overlay.ExtraIds.Count;
+            if (total == 0)
+            {
+                logger.LogInformation("Search vector index empty: nothing embedded yet");
+                return (null, null, key, meta.ContentStamp);
+            }
+
+            var cells = (long)total * dimensions;
+            if (cells > int.MaxValue)
+            {
+                logger.LogWarning("Vector index too large to hold in memory ({Cells} cells)", cells);
+                return (null, null, key, meta.ContentStamp);
+            }
+
+            using var dumpConn = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = dumpOptions.DatabasePath,
+                Mode = SqliteOpenMode.ReadOnly,
+                Pooling = false,
+            }.ToString());
+            dumpConn.Open();
+
+            if (SnapshotFile.IsMappingEnabled)
+            {
+                try
+                {
+                    var streamed = BuildStreamedFromDurable(
+                        durable, overlay, dumpConn, overlayConn, total, dimensions, stride, key, generation, started, ct);
+                    if (streamed.Handled)
+                    {
+                        return (streamed.Index, null, key, meta.ContentStamp);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+                {
+                    logger.LogInformation(ex, "Could not stream the search vector snapshot; falling back to an in-memory build");
+                }
+            }
+
+            var (inMemIndex, inMemFresh, inMemKey) = BuildInMemoryFromDurable(
+                durable, overlay, dumpConn, overlayConn, total, dimensions, stride, key, started, ct);
+            return (inMemIndex, inMemFresh, inMemKey, meta.ContentStamp);
+        }
+        finally
+        {
+            overlayConn?.Dispose();
+        }
+    }
+
+    private sealed record OverlayEntries(
+        HashSet<long> PrunedIds,
+        Dictionary<long, (float Scale, byte[] Vec)> Vectors,
+        Dictionary<long, byte[]> Tags,
+        List<long> ExtraIds,
+        int MismatchedVectors);
+
+    private static OverlayEntries ReadOverlayEntries(SqliteConnection? overlayConn, int expectedDimensions)
+    {
+        var pruned = new HashSet<long>();
+        var vectors = new Dictionary<long, (float Scale, byte[] Vec)>();
+        var tags = new Dictionary<long, byte[]>();
+        var extraIds = new List<long>();
+        var mismatched = 0;
+
+        if (overlayConn is null)
+        {
+            return new OverlayEntries(pruned, vectors, tags, extraIds, 0);
+        }
+
+        pruned = EmbeddingStore.ReadPrunedIds(overlayConn);
+
+        try
+        {
+            using var vcmd = overlayConn.CreateCommand();
+            vcmd.CommandText = "SELECT id, scale, vec FROM series_vectors ORDER BY id ASC";
+            using var r = vcmd.ExecuteReader();
+            while (r.Read())
+            {
+                if (r.IsDBNull(1) || r.GetValue(2) is not byte[] blob)
+                {
+                    continue;
+                }
+
+                if (blob.Length != expectedDimensions)
+                {
+                    mismatched++;
+                    continue;
+                }
+
+                var id = r.GetInt64(0);
+                vectors[id] = ((float)r.GetDouble(1), blob);
+                extraIds.Add(id);
+            }
+        }
+        catch (SqliteException)
+        {
+        }
+
+        try
+        {
+            using var tcmd = overlayConn.CreateCommand();
+            tcmd.CommandText = "SELECT id, tags FROM series_tags";
+            using var r = tcmd.ExecuteReader();
+            while (r.Read())
+            {
+                if (r.GetValue(1) is byte[] blob)
+                {
+                    tags[r.GetInt64(0)] = blob;
+                }
+            }
+        }
+        catch (SqliteException)
+        {
+        }
+
+        return new OverlayEntries(pruned, vectors, tags, extraIds, mismatched);
+    }
+
+    private BaseScanResult ScanBaseColumnsFromDurable(
+        DurableEmbeddingBase durable,
+        OverlayEntries overlay,
+        SqliteConnection dumpConn,
+        int total,
+        int dimensions,
+        int stride,
+        Stream? vectorStream,
+        CancellationToken ct)
+    {
+        var streamed = vectorStream is not null;
+        NativeBuffer? nativeIds = null;
+        long[]? managedIds = null;
+        byte[]? managedData = null;
+        try
+        {
+            if (streamed)
+            {
+                nativeIds = NativeBuffer.Alloc((long)total * sizeof(long));
+            }
+            else
+            {
+                managedIds = new long[total];
+                managedData = new byte[(long)total * stride];
+            }
+
+            var scales = new PagedBuffer<float>();
+            var years = new PagedBuffer<int>();
+            var ratings = new PagedBuffer<float>();
+            var chapters = new PagedBuffer<int>();
+            var typeIdx = new PagedBuffer<byte>();
+            var statusIdx = new PagedBuffer<byte>();
+            var genreValues = new PagedBuffer<int>();
+            var genreOffsets = new PagedBuffer<int>();
+            genreOffsets.Add(0);
+            var authorValues = new PagedBuffer<int>();
+            var authorOffsets = new PagedBuffer<int>();
+            authorOffsets.Add(0);
+            var artistValues = new PagedBuffer<int>();
+            var artistOffsets = new PagedBuffer<int>();
+            artistOffsets.Add(0);
+            var popularity = new PagedBuffer<int>();
+            var tagsAreNarrow = true;
+            var narrowTags = new PagedBuffer<ushort>();
+            var tagBytes = new PagedBuffer<byte>();
+            var tagOffsets = new PagedBuffer<int>();
+            tagOffsets.Add(0);
+            var contentRatingIdx = new PagedBuffer<byte>();
+            var startDays = new PagedBuffer<int>();
+
+            var typeIds = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+            var typeLookup = typeIds.GetAlternateLookup<ReadOnlySpan<char>>();
+            var statusIds = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+            var statusLookup = statusIds.GetAlternateLookup<ReadOnlySpan<char>>();
+            var genreIds = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var genreLookup = genreIds.GetAlternateLookup<ReadOnlySpan<char>>();
+            var contentRatingIds = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+            var contentRatingLookup = contentRatingIds.GetAlternateLookup<ReadOnlySpan<char>>();
+            var authorIds = new Catalogue.ShardedStringMap<int>(ignoreCase: true);
+            var authorsById = new Catalogue.PagedList<string>();
+
+            var dumpTable = MangaBakaDumpService.BrowseSource(dumpConn, "main");
+            var startDateColumn = HasDumpColumn(dumpConn, dumpTable, "published_start_date", schema: "main")
+                ? "d.published_start_date"
+                : "NULL";
+
+            var charScratch = new char[256];
+            var plainSlicesScratch = new List<(int Start, int Length)>(8);
+            var escapedNamesScratch = new List<string>(8);
+            var writeBuf = streamed ? new byte[Math.Max(65_536, stride)] : null;
+            var writePos = 0;
+            var rows = 0;
+            var mismatched = overlay.MismatchedVectors;
+            var baseMatchesDims = durable.Dimensions == dimensions
+                && durable.IsPacked4Bit == EmbeddingMath.ShouldPack(dimensions)
+                && durable.PackedStride == stride;
+
+            var useSequentialScan = string.Equals(dumpTable, "maki_browse", StringComparison.OrdinalIgnoreCase);
+            var sql = useSequentialScan
+                ? $"""
+                    SELECT d.year, d.rating, d.total_chapters, d.type, d.status,
+                           d.genres, d.authors, d.popularity_global_current, d.content_rating,
+                           d.artists, {startDateColumn}, d.id
+                    FROM main.{dumpTable} d
+                    WHERE {CandidateWhere}
+                    ORDER BY d.id
+                    """
+                : $"""
+                    SELECT d.year, d.rating, d.total_chapters, d.type, d.status,
+                           d.genres, d.authors, d.popularity_global_current, d.content_rating,
+                           d.artists, {startDateColumn}
+                    FROM main.{dumpTable} d
+                    WHERE d.id = ?1 AND {CandidateWhere}
+                    """;
+            raw.sqlite3_busy_timeout(dumpConn.Handle, RawSql.DumpScanBusyTimeoutMs);
+            using (var query = RawSql.Prepare(dumpConn.Handle, sql))
+            {
+                var stmt = query.Handle;
+                var idSpan = streamed ? nativeIds!.AsSpan<long>(total) : managedIds.AsSpan();
+                var dataSpan = streamed ? Span<byte>.Empty : managedData.AsSpan();
+                var baseIds = durable.Ids.Span;
+                var extraIds = overlay.ExtraIds;
+                var bi = 0;
+                var ei = 0;
+                var tick = 0;
+                var hasDumpRow = false;
+                var dumpRowId = long.MinValue;
+                if (useSequentialScan)
+                {
+                    hasDumpRow = query.Step();
+                    dumpRowId = hasDumpRow ? raw.sqlite3_column_int64(stmt, 11) : long.MaxValue;
+                }
+
+                while (bi < baseIds.Length || ei < extraIds.Count)
+                {
+                    if ((++tick & 1023) == 0)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                    }
+
+                    long id;
+                    var baseRow = -1;
+                    var hasOverlayVec = false;
+                    if (bi < baseIds.Length && (ei >= extraIds.Count || baseIds[bi] < extraIds[ei]))
+                    {
+                        id = baseIds[bi];
+                        baseRow = bi++;
+                    }
+                    else if (ei < extraIds.Count && (bi >= baseIds.Length || extraIds[ei] < baseIds[bi]))
+                    {
+                        id = extraIds[ei++];
+                        hasOverlayVec = true;
+                    }
+                    else
+                    {
+                        id = baseIds[bi];
+                        baseRow = bi++;
+                        ei++;
+                        hasOverlayVec = true;
+                    }
+
+                    if (!hasOverlayVec && overlay.PrunedIds.Contains(id))
+                    {
+                        continue;
+                    }
+
+                    if (!hasOverlayVec && !baseMatchesDims)
+                    {
+                        mismatched++;
+                        continue;
+                    }
+
+                    if (rows >= total)
+                    {
+                        continue;
+                    }
+
+                    if (useSequentialScan)
+                    {
+                        while (hasDumpRow && dumpRowId < id)
+                        {
+                            hasDumpRow = query.Step();
+                            dumpRowId = hasDumpRow ? raw.sqlite3_column_int64(stmt, 11) : long.MaxValue;
+                        }
+
+                        if (!hasDumpRow || dumpRowId != id)
+                        {
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        raw.sqlite3_reset(stmt);
+                        raw.sqlite3_bind_int64(stmt, 1, id);
+                        if (!query.Step())
+                        {
+                            continue;
+                        }
+                    }
+
+                    idSpan[rows] = id;
+                    float finalScale;
+                    if (hasOverlayVec)
+                    {
+                        var (ovScale, ovBlob) = overlay.Vectors[id];
+                        if (streamed)
+                        {
+                            if (writePos + stride > writeBuf!.Length)
+                            {
+                                vectorStream!.Write(writeBuf, 0, writePos);
+                                writePos = 0;
+                            }
+
+                            var step = EmbeddingMath.PackQuantized(
+                                MemoryMarshal.Cast<byte, sbyte>(ovBlob.AsSpan()),
+                                writeBuf.AsSpan(writePos, stride));
+                            writePos += stride;
+                            finalScale = ovScale * step;
+                        }
+                        else
+                        {
+                            var step = EmbeddingMath.PackQuantized(
+                                MemoryMarshal.Cast<byte, sbyte>(ovBlob.AsSpan()),
+                                dataSpan.Slice(rows * stride, stride));
+                            finalScale = ovScale * step;
+                        }
+                    }
+                    else
+                    {
+                        var packedRow = durable.PackedVectorSpan(baseRow);
+                        if (streamed)
+                        {
+                            if (writePos + stride > writeBuf!.Length)
+                            {
+                                vectorStream!.Write(writeBuf, 0, writePos);
+                                writePos = 0;
+                            }
+
+                            packedRow.CopyTo(writeBuf.AsSpan(writePos, stride));
+                            writePos += stride;
+                        }
+                        else
+                        {
+                            packedRow.CopyTo(dataSpan.Slice(rows * stride, stride));
+                        }
+
+                        finalScale = durable.Scales[baseRow];
+                    }
+
+                    scales.Add(finalScale);
+                    years.Add(raw.sqlite3_column_type(stmt, 0) == raw.SQLITE_NULL ? VectorIndex.Unknown : raw.sqlite3_column_int(stmt, 0));
+                    ratings.Add((float)raw.sqlite3_column_double(stmt, 1));
+                    chapters.Add(ParseCountUtf8(ColumnUtf8(stmt, 2)) ?? VectorIndex.Unknown);
+                    typeIdx.Add(InternUtf8(typeIds, typeLookup, ColumnUtf8(stmt, 3), ref charScratch));
+                    statusIdx.Add(InternUtf8(statusIds, statusLookup, ColumnUtf8(stmt, 4), ref charScratch));
+                    ParseNamesUtf8(ColumnUtf8(stmt, 5), genreIds, genreLookup, genreValues, ref charScratch, plainSlicesScratch, escapedNamesScratch);
+                    genreOffsets.Add(genreValues.Count);
+
+                    if (overlay.Tags.TryGetValue(id, out var ovTags))
+                    {
+                        AppendWideTags(ovTags, ref tagsAreNarrow, narrowTags, ref tagOffsets, tagBytes);
+                    }
+                    else if (baseRow >= 0)
+                    {
+                        var slice = durable.TagsAt(baseRow);
+                        if (!slice.IsEmpty)
+                        {
+                            if (slice.IsNarrow && tagsAreNarrow)
+                            {
+                                narrowTags.AddRange(slice.NarrowSpan);
+                            }
+                            else if (!slice.IsNarrow)
+                            {
+                                AppendWideTags(slice.WideSpan, ref tagsAreNarrow, narrowTags, ref tagOffsets, tagBytes);
+                            }
+                            else
+                            {
+                                tagBytes.AddRange(slice.ToWideBlob());
+                            }
+                        }
+                    }
+
+                    tagOffsets.Add(tagsAreNarrow ? narrowTags.Count : tagBytes.Count);
+                    ParseAuthorNamesUtf8(ColumnUtf8(stmt, 6), authorIds, authorsById, authorValues, ref charScratch, plainSlicesScratch, escapedNamesScratch);
+                    authorOffsets.Add(authorValues.Count);
+                    ParseAuthorNamesUtf8(ColumnUtf8(stmt, 9), authorIds, authorsById, artistValues, ref charScratch, plainSlicesScratch, escapedNamesScratch);
+                    artistOffsets.Add(artistValues.Count);
+                    popularity.Add(raw.sqlite3_column_type(stmt, 7) == raw.SQLITE_NULL ? VectorIndex.Unknown : raw.sqlite3_column_int(stmt, 7));
+                    contentRatingIdx.Add(InternUtf8(contentRatingIds, contentRatingLookup, ColumnUtf8(stmt, 8), ref charScratch));
+                    startDays.Add(ParseStartDayUtf8(ColumnUtf8(stmt, 10)) ?? VectorIndex.Unknown);
+                    rows++;
+                }
+
+                if (streamed && writePos > 0)
+                {
+                    vectorStream!.Write(writeBuf!, 0, writePos);
+                }
+            }
+
+            if (!streamed && rows < total)
+            {
+                Array.Resize(ref managedIds, rows);
+                Array.Resize(ref managedData, rows * stride);
+            }
+
+            authorIds.Clear();
+
+            return new BaseScanResult(
+                nativeIds, managedIds, managedData,
+                scales, years, ratings, chapters, typeIdx, statusIdx,
+                genreValues, genreOffsets, authorValues, authorOffsets, artistValues, artistOffsets,
+                popularity, tagsAreNarrow, narrowTags, tagBytes, tagOffsets, contentRatingIdx, startDays,
+                typeIds, statusIds, genreIds, authorsById, contentRatingIds, rows, mismatched);
+        }
+        catch
+        {
+            nativeIds?.Dispose();
+            throw;
+        }
+    }
+
+    private static void AppendWideTags(
+        ReadOnlySpan<byte> tags,
+        ref bool tagsAreNarrow,
+        PagedBuffer<ushort> narrowTags,
+        ref PagedBuffer<int> tagOffsets,
+        PagedBuffer<byte> tagBytes)
+    {
+        if (tags.IsEmpty)
+        {
+            return;
+        }
+
+        if (tagsAreNarrow)
+        {
+            if (PackedTags.CanEncodeNarrow(tags))
+            {
+                for (var i = 0; i < tags.Length; i += TagMath.EntrySize)
+                {
+                    var tid = BinaryPrimitives.ReadInt32LittleEndian(tags[i..]);
+                    narrowTags.Add((ushort)((tid * TagMath.ClassCount) + tags[i + 4]));
+                }
+            }
+            else
+            {
+                WidenScannedTags(narrowTags, ref tagOffsets, tagBytes);
+                tagsAreNarrow = false;
+                tagBytes.AddRange(tags);
+            }
+        }
+        else
+        {
+            tagBytes.AddRange(tags);
+        }
+    }
+
+    private (bool Handled, VectorIndex? Index) BuildStreamedFromDurable(
+        DurableEmbeddingBase durable,
+        OverlayEntries overlay,
+        SqliteConnection dumpConn,
+        SqliteConnection? overlayConn,
+        int total,
+        int dimensions,
+        int stride,
+        string key,
+        long generation,
+        DateTime started,
+        CancellationToken ct)
+    {
+        using var temp = SnapshotFile.BeginSave(SnapshotPath, VectorIndexSnapshot.SnapshotMagic, key);
+        var writer = temp.Writer;
+        var stream = writer.BaseStream;
+
+        var rowsPos = stream.Position;
+        writer.Write(total);
+        writer.Write(dimensions);
+        var idsHeaderPos = stream.Position;
+        SnapshotFile.WriteArrayHeader(writer, total);
+        var idsPayloadPos = stream.Position;
+        var dataHeaderPos = idsPayloadPos + ((long)total * sizeof(long));
+        stream.Position = dataHeaderPos;
+        SnapshotFile.WriteArrayHeader(writer, checked(total * stride));
+        var dataPayloadPos = stream.Position;
+
+        using var scanned = ScanBaseColumnsFromDurable(durable, overlay, dumpConn, total, dimensions, stride, stream, ct);
+        var rows = scanned.Rows;
+        var mismatched = scanned.Mismatched;
+        if (rows == 0)
+        {
+            logger.LogInformation(
+                "Search vector index empty: no eligible catalogue rows with usable vectors " +
+                "({Mismatched} stored vector(s) have the wrong model width)",
+                mismatched);
+            return (true, null);
+        }
+
+        var dataBytes = (long)rows * stride;
+        if (rows == total)
+        {
+            var afterDataPos = stream.Position;
+            stream.Position = idsPayloadPos;
+            stream.Write(MemoryMarshal.AsBytes(scanned.NativeIds!.AsSpan<long>(rows)));
+            stream.Position = afterDataPos;
+        }
+        else
+        {
+            stream.Position = rowsPos;
+            writer.Write(rows);
+            writer.Flush();
+
+            stream.Position = idsHeaderPos;
+            SnapshotFile.WriteArray(writer, scanned.NativeIds!.AsSpan<long>(rows));
+            SnapshotFile.WriteArrayHeader(writer, checked((int)dataBytes));
+            var newDataPayloadPos = stream.Position;
+            if (newDataPayloadPos < dataPayloadPos)
+            {
+                ShiftStreamLeft(stream, dataPayloadPos, newDataPayloadPos, dataBytes);
+            }
+            else
+            {
+                stream.Position = newDataPayloadPos + dataBytes;
+            }
+
+            stream.SetLength(stream.Position);
+        }
+
+        scanned.Scales.WriteTo(writer);
+        scanned.Years.WriteTo(writer);
+        scanned.Ratings.WriteTo(writer);
+        scanned.Chapters.WriteTo(writer);
+        scanned.TypeIdx.WriteTo(writer);
+        scanned.StatusIdx.WriteTo(writer);
+        var narrowGenres = scanned.GenreIds.Count <= byte.MaxValue + 1;
+        writer.Write(narrowGenres);
+        if (narrowGenres)
+        {
+            WriteNarrowBytes(writer, scanned.GenreValues);
+        }
+        else
+        {
+            scanned.GenreValues.WriteTo(writer);
+        }
+
+        scanned.GenreOffsets.WriteTo(writer);
+        scanned.AuthorValues.WriteTo(writer);
+        scanned.AuthorOffsets.WriteTo(writer);
+        scanned.ArtistValues.WriteTo(writer);
+        scanned.ArtistOffsets.WriteTo(writer);
+        scanned.Popularity.WriteTo(writer);
+        writer.Write(scanned.TagsAreNarrow);
+        if (scanned.TagsAreNarrow)
+        {
+            scanned.NarrowTags.WriteTo(writer);
+        }
+        else
+        {
+            scanned.TagBytes.WriteTo(writer);
+        }
+
+        scanned.TagOffsets.WriteTo(writer);
+        scanned.ContentRatingIdx.WriteTo(writer);
+        scanned.StartDays.WriteTo(writer);
+
+        VectorIndexSnapshot.Vocabulary(writer, scanned.TypeIds, (w, v) => w.Write(v));
+        VectorIndexSnapshot.Vocabulary(writer, scanned.StatusIds, (w, v) => w.Write(v));
+        VectorIndexSnapshot.Vocabulary(writer, scanned.GenreIds, (w, v) => w.Write(v));
+        NameMap.WriteFromStrings(writer, scanned.AuthorsById);
+
+        VectorIndexSnapshot.Vocabulary(writer, scanned.ContentRatingIds, (w, v) => w.Write(v));
+
+        scanned.ReleaseColumnsExceptIds();
+        scanned.TypeIds.Clear();
+        scanned.StatusIds.Clear();
+        scanned.GenreIds.Clear();
+        scanned.ContentRatingIds.Clear();
+        scanned.AuthorsById.Clear();
+
+        var idSpan = scanned.NativeIds!.AsSpan<long>(rows);
+        if (TasteDurablePath() is not null)
+        {
+            writer.Write(false);
+        }
+        else
+        {
+            StreamLayerToSnapshot(writer, idSpan, tasteOptions?.DatabasePath, "behavioural");
+        }
+
+        if (FeelDurablePath() is not null)
+        {
+            writer.Write(false);
+        }
+        else
+        {
+            StreamLayerToSnapshot(writer, idSpan, FeelDatabasePath(), FeelLabel);
+        }
+
+        StreamFranchisesToSnapshot(writer, dumpConn, "main", idSpan);
+        scanned.NativeIds!.Dispose();
+
+        var tagVocabulary = ReadTagVocabulary(durable, overlayConn);
+        if (tagVocabulary.Tags.Count > 0 || tagVocabulary.Subtrees.Count > 0)
+        {
+            VectorIndexSnapshot.WriteTagVocab(writer, tagVocabulary.Tags, tagVocabulary.Subtrees);
+        }
+
+        var loaded = SnapshotFile.PublishAndLoad(
+            temp, SnapshotPath, _publish, () => generation == _generation, path => TryReadSnapshot(path, key),
+            logger, "search vector");
+        if (loaded is null)
+        {
+            return (false, null);
+        }
+
+        logger.LogInformation(
+            "Built the search vector index: {Rows} series × {Dim} dims ({Mb:F0} MB) in {Elapsed:F1}s" +
+            "{Stale}",
+            rows, dimensions, rows * (double)stride / (1024 * 1024), (DateTime.UtcNow - started).TotalSeconds,
+            mismatched > 0 ? $"; skipped {mismatched} vector(s) from an older model" : string.Empty);
+
+        return (true, Assemble(loaded, overlayConn, durable));
+    }
+
+    private (VectorIndex? Index, VectorIndexParts? Fresh, string Key) BuildInMemoryFromDurable(
+        DurableEmbeddingBase durable,
+        OverlayEntries overlay,
+        SqliteConnection dumpConn,
+        SqliteConnection? overlayConn,
+        int total,
+        int dimensions,
+        int stride,
+        string key,
+        DateTime started,
+        CancellationToken ct)
+    {
+        using var scanned = ScanBaseColumnsFromDurable(durable, overlay, dumpConn, total, dimensions, stride, vectorStream: null, ct);
+        var rows = scanned.Rows;
+        var mismatched = scanned.Mismatched;
+        if (rows == 0)
+        {
+            logger.LogInformation(
+                "Search vector index empty: no eligible catalogue rows with usable vectors " +
+                "({Mismatched} stored vector(s) have the wrong model width)",
+                mismatched);
+            return (null, null, key);
+        }
+
+        var ids = scanned.ManagedIds!;
+        var data = scanned.ManagedData!;
+        var scales = scanned.Scales.ToArray();
+        var years = scanned.Years.ToArray();
+        var ratings = scanned.Ratings.ToArray();
+        var chapters = scanned.Chapters.ToArray();
+        var typeIdx = scanned.TypeIdx.ToArray();
+        var statusIdx = scanned.StatusIdx.ToArray();
+        var genres = PackedGenres.FromParts(scanned.GenreValues.ToArray(), scanned.GenreOffsets.ToArray());
+        var authors = JaggedInts.FromParts(scanned.AuthorValues.ToArray(), scanned.AuthorOffsets.ToArray());
+        var artists = JaggedInts.FromParts(scanned.ArtistValues.ToArray(), scanned.ArtistOffsets.ToArray());
+        var popularity = scanned.Popularity.ToArray();
+        var tags = scanned.TagsAreNarrow
+            ? PackedTags.FromNarrow(scanned.NarrowTags.ToArray(), scanned.TagOffsets.ToArray())
+            : PackedTags.FromWide(scanned.TagBytes.ToArray(), scanned.TagOffsets.ToArray());
+        var contentRatingIdx = scanned.ContentRatingIdx.ToArray();
+        var startDays = scanned.StartDays.ToArray();
+        scanned.Dispose();
+
+        logger.LogInformation(
+            "Built the search vector index: {Rows} series × {Dim} dims ({Mb:F0} MB) in {Elapsed:F1}s" +
+            "{Stale}",
+            rows, dimensions, rows * (double)stride / (1024 * 1024), (DateTime.UtcNow - started).TotalSeconds,
+            mismatched > 0 ? $"; skipped {mismatched} vector(s) from an older model" : string.Empty);
+
+        var tagVocabulary = ReadTagVocabulary(durable, overlayConn);
+        var parts = new VectorIndexParts(
+            ids,
+            data,
+            scales,
+            dimensions,
+            new VectorIndexColumns(
+                years, ratings, chapters, typeIdx, statusIdx,
+                genres, authors, artists, popularity, tags, contentRatingIdx, [], startDays),
+            scanned.TypeIds, scanned.StatusIds, scanned.GenreIds, new NameMap(scanned.AuthorsById), scanned.ContentRatingIds,
+            TasteDurablePath() is not null ? null : LoadLayer(ids, tasteOptions?.DatabasePath, "behavioural"),
+            FeelDurablePath() is not null ? null : LoadLayer(ids, FeelDatabasePath(), FeelLabel),
+            tagVocabulary.Tags,
+            tagVocabulary.Subtrees);
+        return (Assemble(parts, overlayConn, durable), parts, key);
     }
 
     private static void WidenScannedTags(
@@ -1271,18 +2177,85 @@ public sealed class VectorIndexCache(
         return string.IsNullOrWhiteSpace(dir) ? null : Path.Combine(dir, "feel-vectors.db");
     }
 
+    private string? TasteDurablePath()
+    {
+        var path = tasteOptions?.DurablePath;
+        return !string.IsNullOrWhiteSpace(path) && File.Exists(path) ? path : null;
+    }
+
+    private string? FeelDurablePath()
+    {
+        var db = FeelDatabasePath();
+        if (string.IsNullOrWhiteSpace(db))
+        {
+            return null;
+        }
+
+        var durable = Path.ChangeExtension(db, ".mkvec");
+        return File.Exists(durable) ? durable : null;
+    }
+
+    private TasteLayer? AttachDurableLayer(ReadOnlySpan<long> ids, string path, ulong magic, string label)
+    {
+        try
+        {
+            DuringLayerReadForTest?.Invoke(label);
+            var durable = DurableVectorLayer.TryRead(path, magic);
+            if (durable is null)
+            {
+                logger.LogWarning("Durable {Label} vectors at {Path} could not be read; the layer stays off", label, path);
+                return null;
+            }
+
+            var layer = durable.ProjectOnto(ids, out var covered);
+            var share = ids.Length == 0 ? 0 : (double)covered / ids.Length;
+            logger.LogInformation(
+                "Attached durable {Label} vectors: {Covered} of {Rows} index rows ({Percent:P1}), {Dim} dims",
+                label, covered, ids.Length, share, durable.Dimensions);
+            if (label == FeelLabel && covered > 0 && share < FeelCoverageWarning)
+            {
+                logger.LogWarning(
+                    "Feel vectors cover {Percent:P1} of the index; {Missing} series rank on text vectors until feel-vectors-latest is rebuilt",
+                    share, ids.Length - covered);
+            }
+
+            return layer;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not attach durable {Label} vectors at {Path}; the layer stays off", label, path);
+            return null;
+        }
+    }
+
     /// <summary>
     /// The index over <paramref name="parts"/>, with the pieces that are read live whichever way
-    /// the parts arrived: the tag vocabulary (a few thousand rows) and the franchise components
-    /// (deferred to first use). The behavioural layer travels in the parts, so it is mapped from the
-    /// snapshot too; the snapshot key carries the taste file's stamp for that reason.
+    /// the parts arrived: the tag vocabulary (a few thousand rows), decoupled durable taste/feel
+    /// layers, and the franchise components (deferred to first use).
     /// </summary>
-    private VectorIndex Assemble(VectorIndexParts parts, SqliteConnection conn)
+    private VectorIndex Assemble(VectorIndexParts parts, SqliteConnection? conn, DurableEmbeddingBase? durableBase = null)
     {
         var tagVocabulary = parts.TagVocab is not null && parts.TagSubtrees is not null
             ? (Tags: parts.TagVocab, Subtrees: parts.TagSubtrees)
-            : ReadTagVocabulary(conn);
+            : durableBase is not null
+                ? ReadTagVocabulary(durableBase, conn)
+                : conn is not null
+                    ? ReadTagVocabulary(conn)
+                    : (Tags: (IReadOnlyDictionary<string, int[]>)new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase),
+                       Subtrees: (IReadOnlyDictionary<string, int[]>)new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase));
         var ids = parts.Ids;
+        var taste = parts.Taste;
+        if (taste is null && TasteDurablePath() is { } tasteDurable)
+        {
+            taste = AttachDurableLayer(ids.Span, tasteDurable, DurableVectorLayer.TasteMagic, "behavioural");
+        }
+
+        var feel = parts.Feel;
+        if (feel is null && FeelDurablePath() is { } feelDurable)
+        {
+            feel = AttachDurableLayer(ids.Span, feelDurable, DurableVectorLayer.FeelMagic, FeelLabel);
+        }
+
         var hasPreloadedFranchises = parts.Columns.Franchise.Length == ids.Length;
         return new VectorIndex(
             ids,
@@ -1293,9 +2266,9 @@ public sealed class VectorIndexCache(
             new VectorIndexVocabularies(
                 parts.Types, parts.Statuses, parts.Genres, parts.Authors, tagVocabulary.Tags,
                 parts.ContentRatings, tagVocabulary.Subtrees),
-            parts.Taste,
+            taste,
             franchiseLoader: hasPreloadedFranchises ? null : () => LoadFranchises(ids),
-            feel: parts.Feel);
+            feel: feel);
     }
 
     /// <summary>
@@ -1307,13 +2280,17 @@ public sealed class VectorIndexCache(
     private string SnapshotKey(VectorMeta meta, long dumpTicks, long dumpLength)
     {
         var tastePath = tasteOptions?.DatabasePath;
-        var taste = !string.IsNullOrWhiteSpace(tastePath) && new FileInfo(tastePath) is { Exists: true } tasteFile
-            ? $"taste:{tasteFile.LastWriteTimeUtc.Ticks}:{tasteFile.Length}"
-            : "taste:none";
+        var taste = TasteDurablePath() is not null
+            ? "taste:external"
+            : !string.IsNullOrWhiteSpace(tastePath) && new FileInfo(tastePath) is { Exists: true } tasteFile
+                ? $"taste:{tasteFile.LastWriteTimeUtc.Ticks}:{tasteFile.Length}"
+                : "taste:none";
         var feelPath = FeelDatabasePath();
-        var feel = !string.IsNullOrWhiteSpace(feelPath) && new FileInfo(feelPath) is { Exists: true } feelFile
-            ? $"feel:{feelFile.LastWriteTimeUtc.Ticks}:{feelFile.Length}"
-            : "feel:none";
+        var feel = FeelDurablePath() is not null
+            ? "feel:external"
+            : !string.IsNullOrWhiteSpace(feelPath) && new FileInfo(feelPath) is { Exists: true } feelFile
+                ? $"feel:{feelFile.LastWriteTimeUtc.Ticks}:{feelFile.Length}"
+                : "feel:none";
 
         return string.Join('|',
             SnapshotFile.BuildIdentity, $"{dumpTicks}:{dumpLength}", meta.ContentStamp, meta.ModelVersion ?? "-",
@@ -1425,12 +2402,13 @@ public sealed class VectorIndexCache(
     /// SQLite reads. Dumps without <c>maki_franchise</c> keep the lazy <see cref="LoadFranchises"/>
     /// fallback so a cold build never triggers a full <c>series</c> scan.
     /// </summary>
-    private void StreamFranchisesToSnapshot(BinaryWriter writer, SqliteConnection conn, ReadOnlySpan<long> ids)
+    private void StreamFranchisesToSnapshot(
+        BinaryWriter writer, SqliteConnection conn, string schema, ReadOnlySpan<long> ids)
     {
         try
         {
             using var check = conn.CreateCommand();
-            check.CommandText = $"SELECT 1 FROM dump.sqlite_master WHERE type = 'table' AND name = '{FranchiseGraph.TableName}'";
+            check.CommandText = $"SELECT 1 FROM {schema}.sqlite_master WHERE type = 'table' AND name = '{FranchiseGraph.TableName}'";
             if (check.ExecuteScalar() is null)
             {
                 writer.Write(false);
@@ -1440,7 +2418,7 @@ public sealed class VectorIndexCache(
             using var buf = NativeBuffer.Alloc((long)ids.Length * sizeof(int));
             var franchise = buf.AsSpan<int>(ids.Length);
             franchise.Fill(VectorIndex.Unknown);
-            var covered = FillFranchisesFromTable(conn, "dump", ids, franchise);
+            var covered = FillFranchisesFromTable(conn, schema, ids, franchise);
 
             writer.Write(true);
             SnapshotFile.WriteArray(writer, (ReadOnlySpan<int>)franchise);
@@ -1917,6 +2895,55 @@ public sealed class VectorIndexCache(
     /// — the honest answer for a filter whose vocabulary isn't there, and the next indexing pass
     /// writes it.
     /// </summary>
+    private static (IReadOnlyDictionary<string, int[]> Tags, IReadOnlyDictionary<string, int[]> Subtrees)
+        ReadTagVocabulary(DurableEmbeddingBase durable, SqliteConnection? overlayConn)
+    {
+        var merged = new Dictionary<int, (string Name, string Path)>(durable.TagVocab.Count);
+        foreach (var (id, info) in durable.TagVocab)
+        {
+            if (!string.IsNullOrWhiteSpace(info.Name))
+            {
+                merged[id] = (info.Name, info.NamePath);
+            }
+        }
+
+        if (overlayConn is not null)
+        {
+            foreach (var sql in (string[])["SELECT id, name, name_path FROM tag_vocab", "SELECT id, name, '' FROM tag_vocab"])
+            {
+                try
+                {
+                    using var cmd = overlayConn.CreateCommand();
+                    cmd.CommandText = sql;
+                    using var reader = cmd.ExecuteReader();
+                    while (reader.Read())
+                    {
+                        if (GetString(reader, 1) is { } name && !string.IsNullOrWhiteSpace(name))
+                        {
+                            merged[reader.GetInt32(0)] = (name, GetString(reader, 2) ?? string.Empty);
+                        }
+                    }
+
+                    break;
+                }
+                catch (SqliteException)
+                {
+                }
+            }
+        }
+
+        var entries = new List<(int Id, string Name, string Path)>(merged.Count);
+        foreach (var (id, (name, path)) in merged)
+        {
+            entries.Add((id, name, path));
+        }
+
+        return (
+            entries.GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.Select(e => e.Id).ToArray(), StringComparer.OrdinalIgnoreCase),
+            TagSubtrees.Build(entries));
+    }
+
     private static (IReadOnlyDictionary<string, int[]> Tags, IReadOnlyDictionary<string, int[]> Subtrees)
         ReadTagVocabulary(SqliteConnection conn)
     {
@@ -2509,10 +3536,10 @@ public sealed class VectorIndexCache(
         reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
 
     /// <summary>total_chapters is TEXT and may be fractional (see the dump notes).</summary>
-    private static bool HasDumpColumn(SqliteConnection conn, string table, string column)
+    private static bool HasDumpColumn(SqliteConnection conn, string table, string column, string schema = "dump")
     {
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = $"PRAGMA dump.table_info({table})";
+        cmd.CommandText = $"PRAGMA {schema}.table_info({table})";
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
