@@ -120,19 +120,7 @@ internal static class SnapshotFile
         public void Commit(string targetPath)
         {
             Finish();
-            try
-            {
-                File.Move(tempPath, targetPath, overwrite: true);
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException
-                                       && ex is not FileNotFoundException && File.Exists(tempPath) && File.Exists(targetPath))
-            {
-                // Windows refuses to move over a file that is mapped, but lets it be deleted because
-                // every mapping opens it with FileShare.Delete; the old mapping keeps reading.
-                File.Delete(targetPath);
-                File.Move(tempPath, targetPath);
-            }
-
+            ReplaceFile(tempPath, targetPath);
             _committed = true;
         }
 
@@ -357,6 +345,25 @@ internal static class SnapshotFile
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+        }
+    }
+
+    /// <summary>
+    /// Atomically replaces <paramref name="targetPath"/> with <paramref name="sourcePath"/>,
+    /// handling Windows' refusal to move over a currently memory-mapped file (opened with
+    /// <see cref="FileShare.Delete"/> so delete-then-move succeeds while old mappings keep reading).
+    /// </summary>
+    public static void ReplaceFile(string sourcePath, string targetPath)
+    {
+        try
+        {
+            File.Move(sourcePath, targetPath, overwrite: true);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException
+                                   && ex is not FileNotFoundException && File.Exists(sourcePath) && File.Exists(targetPath))
+        {
+            File.Delete(targetPath);
+            File.Move(sourcePath, targetPath);
         }
     }
 

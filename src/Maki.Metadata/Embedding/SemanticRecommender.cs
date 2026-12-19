@@ -1477,7 +1477,7 @@ public class SemanticRecommender(
     /// <see cref="RecommenderTuning.GenreChannelIsRawSum"/> asks for and nothing in the app does.
     /// </param>
     private static double GenreScore(
-        ReadOnlySpan<int> candidateGenres, Dictionary<int, double> profile, double profileNorm)
+        GenreSlice candidateGenres, Dictionary<int, double> profile, double profileNorm)
     {
         if (candidateGenres.Length == 0)
         {
@@ -5172,7 +5172,7 @@ public class SemanticRecommender(
                     var span = index.TagsAt(row);
                     if (!span.IsEmpty)
                     {
-                        map[id] = span.ToArray();
+                        map[id] = span.ToWideBlob();
                     }
                 }
                 else
@@ -5217,7 +5217,7 @@ public class SemanticRecommender(
                 var span = index.TagsAt(row);
                 if (!span.IsEmpty)
                 {
-                    shared.SeedTagBlobs[id] = span.ToArray();
+                    shared.SeedTagBlobs[id] = span.ToWideBlob();
                 }
             }
             else

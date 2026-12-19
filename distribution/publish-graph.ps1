@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Exports, validates and (optionally) publishes the crowd graphs Maki's recommendation engine
   reads, so users get each channel in a download instead of a fetch measured in days.
@@ -318,6 +318,15 @@ foreach ($g in $selected) {
   $manifest | Add-Member -NotePropertyName url -NotePropertyValue `
     "https://github.com/$repoSlug/releases/download/$($g.Tag)/$($manifest.fileName)" -Force
 
+  $compactArchivePath = $null
+  $compactFileName = $null
+  if ($manifest.PSObject.Properties.Name -contains "compact" -and $manifest.compact) {
+    $compactFileName = $manifest.compact.fileName
+    $compactArchivePath = Join-Path $outDir $compactFileName
+    $manifest.compact | Add-Member -NotePropertyName url -NotePropertyValue `
+      "https://github.com/$repoSlug/releases/download/$($g.Tag)/$compactFileName" -Force
+  }
+
   # Not Set-Content -Encoding utf8: Windows PowerShell writes a BOM, and .NET's Utf8JsonReader
   # treats a leading BOM as an invalid start of a value - the client would fail to parse this.
   [System.IO.File]::WriteAllText(
@@ -327,6 +336,9 @@ foreach ($g in $selected) {
 
   Write-Host ""
   Write-Host "  artifact : $archivePath ($([math]::Round((Get-Item $archivePath).Length / 1MB, 1)) MB)"
+  if ($compactArchivePath) {
+    Write-Host "  compact  : $compactArchivePath ($([math]::Round((Get-Item $compactArchivePath).Length / 1MB, 1)) MB)"
+  }
   # Each kind counts a different thing, and printing a graph's field names against a taste or
   # cohort manifest rendered as "pairs : over series" - an empty line that reads like a broken pack
   # rather than like the wrong field.
@@ -346,7 +358,7 @@ foreach ($g in $selected) {
   Write-Host ""
 
   $built += [pscustomobject]@{
-    Profile = $g; ArchivePath = $archivePath; ManifestPath = $manifestPath; FileName = $manifest.fileName
+    Profile = $g; ArchivePath = $archivePath; CompactArchivePath = $compactArchivePath; ManifestPath = $manifestPath; FileName = $manifest.fileName; CompactFileName = $compactFileName
   }
 }
 
@@ -357,7 +369,8 @@ if (-not $Publish) {
 
 Write-Host "About to upload to ${repoSlug}:" -ForegroundColor Yellow
 foreach ($b in $built) {
-  Write-Host "  $($b.Profile.Name) -> tag '$($b.Profile.Tag)': $($b.FileName) + manifest.json"
+  $assetsText = if ($b.CompactFileName) { "$($b.FileName) + $($b.CompactFileName) + manifest.json" } else { "$($b.FileName) + manifest.json" }
+  Write-Host "  $($b.Profile.Name) -> tag '$($b.Profile.Tag)': $assetsText"
 }
 Write-Host "This is public and replaces whatever is on those tags now." -ForegroundColor Yellow
 if (-not (Confirm-Step "Upload?")) {
@@ -375,7 +388,10 @@ foreach ($b in $built) {
     if ($LASTEXITCODE -ne 0) { throw "gh release create failed for $($b.Profile.Tag)" }
   }
 
-  & gh release upload $b.Profile.Tag $b.ArchivePath $b.ManifestPath --clobber
+  $uploadFiles = @($b.ArchivePath)
+  if ($b.CompactArchivePath) { $uploadFiles += $b.CompactArchivePath }
+  $uploadFiles += $b.ManifestPath
+  & gh release upload $b.Profile.Tag @uploadFiles --clobber
   if ($LASTEXITCODE -ne 0) { throw "gh release upload failed for $($b.Profile.Tag)" }
   Write-Host "Uploaded $($b.Profile.Name): https://github.com/$repoSlug/releases/download/$($b.Profile.Tag)/manifest.json" -ForegroundColor Green
 }

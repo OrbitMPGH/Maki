@@ -858,18 +858,54 @@ public class SemanticSearcher(
     }
 
     private static double ScoreAgainstQueryTagsFast(
-        ReadOnlySpan<byte> candidateBlob,
+        TagSlice candidateTags,
         (int Id, double Wanted, double Idf)[] entries,
         double profileNorm,
         ReadOnlySpan<ulong> tagMask)
     {
-        if (candidateBlob.Length == 0 || candidateBlob.Length % TagMath.EntrySize != 0)
+        if (candidateTags.IsEmpty)
         {
             return 0;
         }
 
         var dot = 0.0;
         var hasMask = !tagMask.IsEmpty;
+        if (candidateTags.IsNarrow)
+        {
+            var narrow = candidateTags.NarrowSpan;
+            for (var i = 0; i < narrow.Length; i++)
+            {
+                var packed = narrow[i];
+                var id = packed / TagMath.ClassCount;
+                if (hasMask)
+                {
+                    var wordIdx = id >> 6;
+                    if ((uint)wordIdx >= (uint)tagMask.Length || (tagMask[wordIdx] & (1UL << (id & 63))) == 0)
+                    {
+                        continue;
+                    }
+                }
+
+                var cls = (byte)(packed - (id * TagMath.ClassCount));
+                for (var j = 0; j < entries.Length; j++)
+                {
+                    if (entries[j].Id == id)
+                    {
+                        dot += entries[j].Wanted * TagMath.ClassWeight(cls) * entries[j].Idf;
+                        break;
+                    }
+                }
+            }
+
+            return dot <= 0 ? 0 : dot / (profileNorm * profileNorm);
+        }
+
+        var candidateBlob = candidateTags.WideSpan;
+        if (candidateBlob.Length % TagMath.EntrySize != 0)
+        {
+            return 0;
+        }
+
         for (var i = 0; i < candidateBlob.Length; i += TagMath.EntrySize)
         {
             var id = BinaryPrimitives.ReadInt32LittleEndian(candidateBlob[i..]);

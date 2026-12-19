@@ -41,6 +41,8 @@ public record ReaderCohortManifest
     [JsonPropertyName("sha256")] public string? Sha256 { get; init; }
 
     [JsonPropertyName("url")] public string? Url { get; init; }
+
+    [JsonPropertyName("compact")] public CompactArtifactManifest? Compact { get; init; }
 }
 
 /// <summary>
@@ -143,7 +145,8 @@ public class ReaderCohortInstaller(
             return new ReaderCohortResult(false, "install.readerCohorts.manifestUnavailable");
         }
 
-        if (manifest is null || string.IsNullOrWhiteSpace(manifest.Url))
+        var compact = SelectCompact(manifest);
+        if (manifest is null || (compact is null && string.IsNullOrWhiteSpace(manifest.Url)))
         {
             return new ReaderCohortResult(false, "install.readerCohorts.manifestMalformed");
         }
@@ -178,7 +181,8 @@ public class ReaderCohortInstaller(
         }
 
         Directory.CreateDirectory(options.StagingDirectory);
-        var staging = Path.Combine(options.StagingDirectory, "reader-cohorts.db.partial");
+        var staging = Path.Combine(options.StagingDirectory, compact is not null ? "reader-cohorts.mkbin.partial" : "reader-cohorts.db.partial");
+        var stagingDurable = Path.Combine(options.StagingDirectory, "reader-cohorts.mkcohorts.partial");
 
         if (!_installGate.Wait(0))
         {
@@ -187,10 +191,21 @@ public class ReaderCohortInstaller(
 
         try
         {
-            await DownloadAndDecompressAsync(client, manifest, staging, ct);
-            var rows = ValidateStaged(staging, manifest);
+            long rows;
+            if (compact is not null)
+            {
+                await DownloadAndDecompressAsync(client, compact.Url!, compact.SizeBytes, compact.Sha256, staging, ct);
+                rows = CompactGraphWire.DecodeCohortsToDurable(
+                    staging, stagingDurable, ReaderCohortCache.SnapshotMagic, SupportedFormatVersion, MinCohortItems, manifest.CohortItemCount);
+                await cache.SwapDurableAsync(stagingDurable, ct);
+            }
+            else
+            {
+                await DownloadAndDecompressAsync(client, manifest.Url!, manifest.SizeBytes, manifest.Sha256, staging, ct);
+                rows = ValidateStaged(staging, manifest);
+                await cache.SwapDatabaseAsync(staging, ct);
+            }
 
-            await cache.SwapDatabaseAsync(staging, ct);
             await settings.SetAsync(
                 SettingKeys.RecommendationsReaderCohortsGeneratedAt,
                 (manifest.GeneratedAt ?? DateTime.UtcNow).ToString("O", CultureInfo.InvariantCulture),
@@ -208,9 +223,15 @@ public class ReaderCohortInstaller(
         finally
         {
             TryDelete(staging);
+            TryDelete(stagingDurable);
             _installGate.Release();
         }
     }
+
+    private static CompactArtifactManifest? SelectCompact(ReaderCohortManifest? manifest) =>
+        manifest?.Compact is { WireVersion: >= 1 and <= CompactGraphWire.CurrentWireVersion, Url.Length: > 0 } c
+            ? c
+            : null;
 
     /// <summary>
     /// A build that held a slice of readers out on purpose. "all" is the only full one; anything
@@ -226,7 +247,7 @@ public class ReaderCohortInstaller(
     /// </summary>
     private async Task<bool> IsNewerThanLocalAsync(ReaderCohortManifest manifest, CancellationToken ct)
     {
-        if (!File.Exists(options.DatabasePath))
+        if (!cache.HasArtifact)
         {
             return true;
         }
@@ -244,12 +265,12 @@ public class ReaderCohortInstaller(
     }
 
     private async Task DownloadAndDecompressAsync(
-        HttpClient client, ReaderCohortManifest manifest, string staging, CancellationToken ct)
+        HttpClient client, string url, long sizeBytes, string? expectedSha256, string staging, CancellationToken ct)
     {
         logger.LogInformation(
-            "Downloading reader cohorts ({Size:N0} MB)…", manifest.SizeBytes / 1_000_000);
+            "Downloading reader cohorts ({Size:N0} MB)…", sizeBytes / 1_000_000);
 
-        using var response = await client.GetAsync(manifest.Url, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
 
         // Hash the compressed bytes as they stream past, so a truncated or tampered artifact is
@@ -263,15 +284,15 @@ public class ReaderCohortInstaller(
             await decompressor.CopyToAsync(output, ct);
         }
 
-        if (string.IsNullOrWhiteSpace(manifest.Sha256))
+        if (string.IsNullOrWhiteSpace(expectedSha256))
         {
             return;
         }
 
         var actual = Convert.ToHexStringLower(sha256.GetHashAndReset());
-        if (!string.Equals(actual, manifest.Sha256, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException($"checksum mismatch (expected {manifest.Sha256}, got {actual})");
+            throw new InvalidOperationException($"checksum mismatch (expected {expectedSha256}, got {actual})");
         }
     }
 

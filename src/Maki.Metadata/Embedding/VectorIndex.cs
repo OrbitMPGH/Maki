@@ -101,7 +101,7 @@ public sealed record VectorIndexColumns(
     Column<int> Chapters,
     Column<byte> Types,
     Column<byte> Statuses,
-    JaggedInts Genres,
+    PackedGenres Genres,
     JaggedInts Authors,
     JaggedInts Artists,
     Column<int> Popularity,
@@ -481,8 +481,8 @@ public sealed class VectorIndex(
     /// <summary>How many distinct types the index interns; type ids run below it.</summary>
     public int TypeCount => vocabularies.Types.Count == 0 ? 0 : vocabularies.Types.Values.Max() + 1;
 
-    /// <summary>The row's interned genre ids — resolve names through <see cref="TryGetGenreId"/>.</summary>
-    public ReadOnlySpan<int> GenresAt(int row) => columns.Genres[row];
+    /// <summary>The row's interned genre ids; resolve names through <see cref="TryGetGenreId"/>.</summary>
+    public GenreSlice GenresAt(int row) => columns.Genres[row];
 
     /// <summary>The row's interned author ids — resolve names through <see cref="TryGetAuthorId"/>.</summary>
     public ReadOnlySpan<int> AuthorsAt(int row) => columns.Authors[row];
@@ -491,7 +491,7 @@ public sealed class VectorIndex(
     public ReadOnlySpan<int> ArtistsAt(int row) => columns.Artists[row];
 
     /// <summary>The row's packed tags (<see cref="TagMath"/>), empty when it has none.</summary>
-    public ReadOnlySpan<byte> TagsAt(int row) => columns.Tags[row];
+    public TagSlice TagsAt(int row) => columns.Tags[row];
 
     /// <summary>
     /// The row's same-work component, or <see cref="Unknown"/> when it is in no franchise. Shared by

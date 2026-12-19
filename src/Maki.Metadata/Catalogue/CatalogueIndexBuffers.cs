@@ -169,6 +169,11 @@ internal sealed class PagedBuffer<T> where T : unmanaged
 
     public int Count { get; private set; }
 
+    internal int ChunkCount => _chunks.Count;
+
+    internal ReadOnlySpan<T> ChunkAt(int index) =>
+        _chunks[index].AsSpan(0, index == _chunks.Count - 1 ? _offset : _chunks[index].Length);
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Add(T value)
     {

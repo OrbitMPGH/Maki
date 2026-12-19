@@ -85,7 +85,7 @@ public class VectorIndexSnapshotTests : IDisposable
                 .Append(index.PopularityAt(row)).Append('|').Append(index.YearAt(row)).Append('|')
                 .Append(index.StartDayAt(row)).Append('|').AppendJoin(',', index.GenresAt(row).ToArray()).Append('|')
                 .AppendJoin(',', index.AuthorsAt(row).ToArray()).Append('|').AppendJoin(',', index.ArtistsAt(row).ToArray()).Append('|')
-                .Append(Convert.ToHexString(index.TagsAt(row))).Append('|');
+                .Append(Convert.ToHexString(index.TagsAt(row).ToWideBlob())).Append('|');
             foreach (var filters in new RecommendationFilters[]
             {
                 new(Types: ["manhwa"]), new(Statuses: ["hiatus"]), new(MinChapters: 10), new(YearMin: 2000),

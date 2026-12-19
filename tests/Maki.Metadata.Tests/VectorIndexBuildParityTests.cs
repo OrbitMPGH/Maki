@@ -13,7 +13,8 @@ namespace Maki.Metadata.Tests;
 /// <summary>
 /// Pins the bytes of the search vector snapshot a build writes for a fixed catalogue, so a change
 /// to how <see cref="VectorIndexCache"/> builds the index in memory cannot change what it builds.
-/// The expected hashes reflect the MAKINDX3 layout (mapped author NameMap and optional mapped franchise column).
+/// The expected hashes reflect the MAKINDX4 layout (narrow PackedGenres and PackedTags with wide fallbacks,
+/// mapped author NameMap, and optional mapped franchise column).
 /// </summary>
 public class VectorIndexBuildParityTests : IDisposable
 {
@@ -38,9 +39,9 @@ public class VectorIndexBuildParityTests : IDisposable
     }
 
     [Theory]
-    [InlineData(160, "3B2A254765EC5C21EDE18D41E53928B03259647244CAB63106C70A550B3328A8")]
-    [InlineData(90, "FBD03B565B7B1FF8FD807CF19F0411967C12EF6ED8ECA3ED9EDBE578548A7C85")]
-    [InlineData(20, "1FA95BFE6C740FC68E77A8530C32005D38047D45B79329586E5B94A322851B7C")]
+    [InlineData(160, "F199389D12CD83F8475A05FDB4D585547D5280E01B8BF8CA42794E8224F955EE")]
+    [InlineData(90, "AFB799BC5D29E7A728D6044886E00858DD749B83CC23C8764CC7814238301598")]
+    [InlineData(20, "C2D5391325CACEB9073229D839824A8386EA3A11A96336622CE03611A905CEAB")]
     public async Task The_built_snapshot_matches_the_recorded_bytes(int tagLengths, string expected)
     {
         Seed(tagLengths);

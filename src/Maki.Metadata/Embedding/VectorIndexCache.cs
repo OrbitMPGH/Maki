@@ -1,5 +1,6 @@
 using Maki.Core.Io;
 using Maki.Core;
+using System.Buffers.Binary;
 using System.Buffers.Text;
 using System.Globalization;
 using System.Runtime.CompilerServices;
@@ -713,6 +714,8 @@ public sealed class VectorIndexCache(
         PagedBuffer<int> artistValues,
         PagedBuffer<int> artistOffsets,
         PagedBuffer<int> popularity,
+        bool tagsAreNarrow,
+        PagedBuffer<ushort> narrowTags,
         PagedBuffer<byte> tagBytes,
         PagedBuffer<int> tagOffsets,
         PagedBuffer<byte> contentRatingIdx,
@@ -741,6 +744,8 @@ public sealed class VectorIndexCache(
         public PagedBuffer<int> ArtistValues { get; } = artistValues;
         public PagedBuffer<int> ArtistOffsets { get; } = artistOffsets;
         public PagedBuffer<int> Popularity { get; } = popularity;
+        public bool TagsAreNarrow { get; } = tagsAreNarrow;
+        public PagedBuffer<ushort> NarrowTags { get; } = narrowTags;
         public PagedBuffer<byte> TagBytes { get; } = tagBytes;
         public PagedBuffer<int> TagOffsets { get; } = tagOffsets;
         public PagedBuffer<byte> ContentRatingIdx { get; } = contentRatingIdx;
@@ -769,6 +774,7 @@ public sealed class VectorIndexCache(
             ArtistValues.Clear();
             ArtistOffsets.Clear();
             Popularity.Clear();
+            NarrowTags.Clear();
             TagBytes.Clear();
             TagOffsets.Clear();
             ContentRatingIdx.Clear();
@@ -817,6 +823,8 @@ public sealed class VectorIndexCache(
             var artistOffsets = new PagedBuffer<int>();
             artistOffsets.Add(0);
             var popularity = new PagedBuffer<int>();
+            var tagsAreNarrow = true;
+            var narrowTags = new PagedBuffer<ushort>();
             var tagBytes = new PagedBuffer<byte>();
             var tagOffsets = new PagedBuffer<int>();
             tagOffsets.Add(0);
@@ -918,11 +926,31 @@ public sealed class VectorIndexCache(
                         var tags = raw.sqlite3_column_blob(stmt, 9);
                         if (!tags.IsEmpty)
                         {
-                            tagBytes.AddRange(tags);
+                            if (tagsAreNarrow)
+                            {
+                                if (PackedTags.CanEncodeNarrow(tags))
+                                {
+                                    for (var i = 0; i < tags.Length; i += TagMath.EntrySize)
+                                    {
+                                        var id = BinaryPrimitives.ReadInt32LittleEndian(tags[i..]);
+                                        narrowTags.Add((ushort)((id * TagMath.ClassCount) + tags[i + 4]));
+                                    }
+                                }
+                                else
+                                {
+                                    WidenScannedTags(narrowTags, ref tagOffsets, tagBytes);
+                                    tagsAreNarrow = false;
+                                    tagBytes.AddRange(tags);
+                                }
+                            }
+                            else
+                            {
+                                tagBytes.AddRange(tags);
+                            }
                         }
                     }
 
-                    tagOffsets.Add(tagBytes.Count);
+                    tagOffsets.Add(tagsAreNarrow ? narrowTags.Count : tagBytes.Count);
                     ParseAuthorNamesUtf8(ColumnUtf8(stmt, 10), authorIds, authorsById, authorValues, ref charScratch, plainSlicesScratch, escapedNamesScratch);
                     authorOffsets.Add(authorValues.Count);
                     ParseAuthorNamesUtf8(ColumnUtf8(stmt, 13), authorIds, authorsById, artistValues, ref charScratch, plainSlicesScratch, escapedNamesScratch);
@@ -951,7 +979,7 @@ public sealed class VectorIndexCache(
                 nativeIds, managedIds, managedData,
                 scales, years, ratings, chapters, typeIdx, statusIdx,
                 genreValues, genreOffsets, authorValues, authorOffsets, artistValues, artistOffsets,
-                popularity, tagBytes, tagOffsets, contentRatingIdx, startDays,
+                popularity, tagsAreNarrow, narrowTags, tagBytes, tagOffsets, contentRatingIdx, startDays,
                 typeIds, statusIds, genreIds, authorsById, contentRatingIds, rows, mismatched);
         }
         catch
@@ -1039,14 +1067,33 @@ public sealed class VectorIndexCache(
         scanned.Chapters.WriteTo(writer);
         scanned.TypeIdx.WriteTo(writer);
         scanned.StatusIdx.WriteTo(writer);
-        scanned.GenreValues.WriteTo(writer);
+        var narrowGenres = scanned.GenreIds.Count <= byte.MaxValue + 1;
+        writer.Write(narrowGenres);
+        if (narrowGenres)
+        {
+            WriteNarrowBytes(writer, scanned.GenreValues);
+        }
+        else
+        {
+            scanned.GenreValues.WriteTo(writer);
+        }
+
         scanned.GenreOffsets.WriteTo(writer);
         scanned.AuthorValues.WriteTo(writer);
         scanned.AuthorOffsets.WriteTo(writer);
         scanned.ArtistValues.WriteTo(writer);
         scanned.ArtistOffsets.WriteTo(writer);
         scanned.Popularity.WriteTo(writer);
-        scanned.TagBytes.WriteTo(writer);
+        writer.Write(scanned.TagsAreNarrow);
+        if (scanned.TagsAreNarrow)
+        {
+            scanned.NarrowTags.WriteTo(writer);
+        }
+        else
+        {
+            scanned.TagBytes.WriteTo(writer);
+        }
+
         scanned.TagOffsets.WriteTo(writer);
         scanned.ContentRatingIdx.WriteTo(writer);
         scanned.StartDays.WriteTo(writer);
@@ -1119,11 +1166,13 @@ public sealed class VectorIndexCache(
         var chapters = scanned.Chapters.ToArray();
         var typeIdx = scanned.TypeIdx.ToArray();
         var statusIdx = scanned.StatusIdx.ToArray();
-        var genres = JaggedInts.FromParts(scanned.GenreValues.ToArray(), scanned.GenreOffsets.ToArray());
+        var genres = PackedGenres.FromParts(scanned.GenreValues.ToArray(), scanned.GenreOffsets.ToArray());
         var authors = JaggedInts.FromParts(scanned.AuthorValues.ToArray(), scanned.AuthorOffsets.ToArray());
         var artists = JaggedInts.FromParts(scanned.ArtistValues.ToArray(), scanned.ArtistOffsets.ToArray());
         var popularity = scanned.Popularity.ToArray();
-        var tags = new PackedTags(scanned.TagBytes.ToArray(), scanned.TagOffsets.ToArray());
+        var tags = scanned.TagsAreNarrow
+            ? PackedTags.FromNarrow(scanned.NarrowTags.ToArray(), scanned.TagOffsets.ToArray())
+            : PackedTags.FromWide(scanned.TagBytes.ToArray(), scanned.TagOffsets.ToArray());
         var contentRatingIdx = scanned.ContentRatingIdx.ToArray();
         var startDays = scanned.StartDays.ToArray();
         scanned.Dispose();
@@ -1149,6 +1198,61 @@ public sealed class VectorIndexCache(
             tagVocabulary.Tags,
             tagVocabulary.Subtrees);
         return (Assemble(parts, conn), parts, key);
+    }
+
+    private static void WidenScannedTags(
+        PagedBuffer<ushort> narrowTags, ref PagedBuffer<int> tagOffsets, PagedBuffer<byte> wideTags)
+    {
+        Span<byte> entry = stackalloc byte[TagMath.EntrySize];
+        for (var c = 0; c < narrowTags.ChunkCount; c++)
+        {
+            var chunk = narrowTags.ChunkAt(c);
+            for (var i = 0; i < chunk.Length; i++)
+            {
+                var packed = chunk[i];
+                var id = packed / TagMath.ClassCount;
+                BinaryPrimitives.WriteInt32LittleEndian(entry, id);
+                entry[4] = (byte)(packed - (id * TagMath.ClassCount));
+                wideTags.AddRange(entry);
+            }
+        }
+
+        narrowTags.Clear();
+        var wideOffsets = new PagedBuffer<int>();
+        for (var c = 0; c < tagOffsets.ChunkCount; c++)
+        {
+            var chunk = tagOffsets.ChunkAt(c);
+            for (var i = 0; i < chunk.Length; i++)
+            {
+                wideOffsets.Add(checked(chunk[i] * TagMath.EntrySize));
+            }
+        }
+
+        tagOffsets.Clear();
+        tagOffsets = wideOffsets;
+    }
+
+    private static void WriteNarrowBytes(BinaryWriter writer, PagedBuffer<int> values)
+    {
+        SnapshotFile.WriteArrayHeader(writer, values.Count);
+        var stream = writer.BaseStream;
+        var scratch = new byte[16_384];
+        for (var c = 0; c < values.ChunkCount; c++)
+        {
+            var chunk = values.ChunkAt(c);
+            var pos = 0;
+            while (pos < chunk.Length)
+            {
+                var take = Math.Min(scratch.Length, chunk.Length - pos);
+                for (var i = 0; i < take; i++)
+                {
+                    scratch[i] = (byte)chunk[pos + i];
+                }
+
+                stream.Write(scratch, 0, take);
+                pos += take;
+            }
+        }
     }
 
     private const string FeelLabel = "feel";

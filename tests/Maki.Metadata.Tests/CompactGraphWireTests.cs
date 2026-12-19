@@ -1,0 +1,932 @@
+using System.Buffers.Binary;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Maki.Metadata.CoRead;
+using Maki.Metadata.Ease;
+using Maki.Metadata.Embedding;
+using Maki.Metadata.MangaBaka;
+using Maki.Metadata.ReaderCohorts;
+using Maki.Metadata.RecoGraph;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+using ZstdSharp;
+
+namespace Maki.Metadata.Tests;
+
+public class CompactGraphWireTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateDirectory(
+        Path.Combine(Path.GetTempPath(), "maki-compact-wire-" + Guid.NewGuid().ToString("N"))).FullName;
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        try
+        {
+            Directory.Delete(_dir, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    [Fact]
+    public async Task Coread_compact_round_trip_is_bit_exact_with_sqlite()
+    {
+        var dbPath = Path.Combine(_dir, "coread-edges.db");
+        SeedCoreadDb(dbPath, pairCount: 1500);
+
+        var legacyCache = new CoReadCache(new CoReadOptions(dbPath, _dir), NullLogger<CoReadCache>.Instance);
+        var legacy = (await legacyCache.GetAsync())!;
+
+        var wirePath = Path.Combine(_dir, "coread.mkbin");
+        CompactGraphWire.EncodeCoreadFromSqlite(dbPath, wirePath);
+
+        var durableDir = Directory.CreateDirectory(Path.Combine(_dir, "coread-durable")).FullName;
+        var durableDbPath = Path.Combine(durableDir, "coread-edges.db");
+        var durableCache = new CoReadCache(new CoReadOptions(durableDbPath, durableDir), NullLogger<CoReadCache>.Instance);
+        var stagedDurable = Path.Combine(durableDir, "staged.mkpairs");
+
+        var decodedPairs = CompactGraphWire.DecodeCoreadToDurable(
+            wirePath, stagedDurable, CoReadCache.SnapshotMagic, maxSupportedFormatVersion: 1, minPairs: 100, advertisedPairs: 1500);
+        Assert.Equal(1500, decodedPairs);
+        await durableCache.SwapDurableAsync(stagedDurable);
+
+        Assert.True(durableCache.HasArtifact);
+        Assert.False(File.Exists(durableDbPath));
+        Assert.True(File.Exists(durableCache.DurablePath));
+
+        var compact = (await durableCache.GetAsync())!;
+        AssertPairGraphsIdentical(legacy, compact);
+    }
+
+    [Fact]
+    public async Task Reco_compact_round_trip_is_bit_exact_with_sqlite_including_mal_rescaling()
+    {
+        var dbPath = Path.Combine(_dir, "reco-edges.db");
+        SeedRecoDb(dbPath, pairCount: 1200);
+
+        var legacyCache = new RecoGraphCache(new RecoGraphOptions(dbPath, _dir), NullLogger<RecoGraphCache>.Instance);
+        var legacy = (await legacyCache.GetAsync())!;
+
+        var wirePath = Path.Combine(_dir, "reco.mkbin");
+        CompactGraphWire.EncodeRecoFromSqlite(dbPath, wirePath);
+
+        var durableDir = Directory.CreateDirectory(Path.Combine(_dir, "reco-durable")).FullName;
+        var durableDbPath = Path.Combine(durableDir, "reco-edges.db");
+        var durableCache = new RecoGraphCache(new RecoGraphOptions(durableDbPath, durableDir), NullLogger<RecoGraphCache>.Instance);
+        var stagedDurable = Path.Combine(durableDir, "staged.mkpairs");
+
+        var decodedPairs = CompactGraphWire.DecodeRecoToDurable(
+            wirePath, stagedDurable, RecoGraphCache.SnapshotMagic, maxSupportedFormatVersion: 1, minPairs: 100, advertisedPairs: 1200);
+        Assert.Equal(1200, decodedPairs);
+        await durableCache.SwapDurableAsync(stagedDurable);
+
+        Assert.True(durableCache.HasArtifact);
+        Assert.False(File.Exists(durableDbPath));
+        var compact = (await durableCache.GetAsync())!;
+        AssertPairGraphsIdentical(legacy, compact);
+    }
+
+    [Fact]
+    public async Task Ease_compact_round_trip_is_bit_exact_with_sqlite()
+    {
+        var dbPath = Path.Combine(_dir, "ease-table.db");
+        SeedEaseDb(dbPath, itemCount: 120, perSeed: 12);
+
+        var legacyCache = new EaseCache(new EaseOptions(dbPath, _dir), NullLogger<EaseCache>.Instance);
+        var legacy = (await legacyCache.GetAsync())!;
+
+        var wirePath = Path.Combine(_dir, "ease.mkbin");
+        CompactGraphWire.EncodeEaseFromSqlite(dbPath, wirePath);
+
+        var durableDir = Directory.CreateDirectory(Path.Combine(_dir, "ease-durable")).FullName;
+        var durableDbPath = Path.Combine(durableDir, "ease-table.db");
+        var durableCache = new EaseCache(new EaseOptions(durableDbPath, durableDir), NullLogger<EaseCache>.Instance);
+        var stagedDurable = Path.Combine(durableDir, "staged.mkweights");
+
+        var decodedWeights = CompactGraphWire.DecodeEaseToDurable(
+            wirePath, stagedDurable, EaseCache.SnapshotMagic, maxSupportedFormatVersion: 1, minWeights: 100, advertisedWeights: 120 * 12);
+        Assert.Equal(120 * 12, decodedWeights);
+        await durableCache.SwapDurableAsync(stagedDurable);
+
+        Assert.True(durableCache.HasArtifact);
+        Assert.False(File.Exists(durableDbPath));
+        var compact = (await durableCache.GetAsync())!;
+
+        Assert.Equal(legacy.Count, compact.Count);
+        Assert.Equal(legacy.WeightCount, compact.WeightCount);
+        for (var id = 1L; id <= 120; id++)
+        {
+            Assert.True(legacy.TryGetSeed(id, out var sA));
+            Assert.True(compact.TryGetSeed(id, out var sB));
+            var tA = legacy.TargetsAt(sA);
+            var tB = compact.TargetsAt(sB);
+            var wA = legacy.WeightsAt(sA);
+            var wB = compact.WeightsAt(sB);
+            Assert.Equal(tA.Length, tB.Length);
+            Assert.Equal(wA.Length, wB.Length);
+            for (var i = 0; i < tA.Length; i++)
+            {
+                Assert.Equal(tA[i], tB[i]);
+                Assert.Equal(BitConverter.SingleToInt32Bits(wA[i]), BitConverter.SingleToInt32Bits(wB[i]));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cohorts_compact_round_trip_is_bit_exact_with_sqlite_in_narrow_and_wide_count_modes(bool wideCounts)
+    {
+        var dbPath = Path.Combine(_dir, wideCounts ? "cohorts-wide.db" : "cohorts-narrow.db");
+        var cohortRows = SeedCohortsDb(dbPath, seriesCount: 150, cohortCount: 6, wideCounts: wideCounts);
+
+        var legacyCache = new ReaderCohortCache(new ReaderCohortOptions(dbPath, _dir), NullLogger<ReaderCohortCache>.Instance);
+        var legacy = (await legacyCache.GetAsync())!;
+
+        var wirePath = Path.Combine(_dir, wideCounts ? "cohorts-wide.mkbin" : "cohorts-narrow.mkbin");
+        CompactGraphWire.EncodeCohortsFromSqlite(dbPath, wirePath);
+
+        var durableDir = Directory.CreateDirectory(Path.Combine(_dir, wideCounts ? "cohorts-wide-dur" : "cohorts-narrow-dur")).FullName;
+        var durableDbPath = Path.Combine(durableDir, "reader-cohorts.db");
+        var durableCache = new ReaderCohortCache(new ReaderCohortOptions(durableDbPath, durableDir), NullLogger<ReaderCohortCache>.Instance);
+        var stagedDurable = Path.Combine(durableDir, "staged.mkcohorts");
+
+        var decodedRows = CompactGraphWire.DecodeCohortsToDurable(
+            wirePath, stagedDurable, ReaderCohortCache.SnapshotMagic, maxSupportedFormatVersion: 1, minCohortItems: 50, advertisedCohortItems: cohortRows);
+        Assert.Equal(cohortRows, decodedRows);
+        await durableCache.SwapDurableAsync(stagedDurable);
+
+        Assert.True(durableCache.HasArtifact);
+        Assert.False(File.Exists(durableDbPath));
+        var compact = (await durableCache.GetAsync())!;
+
+        Assert.Equal(!wideCounts, compact.IsNarrowCounts);
+        Assert.True(compact.IsDictMeans);
+        Assert.Equal(legacy.CohortCount, compact.CohortCount);
+        Assert.Equal(legacy.Count, compact.Count);
+        Assert.Equal(legacy.EntryCount, compact.EntryCount);
+        Assert.Equal(legacy.TotalReaders, compact.TotalReaders);
+        Assert.Equal(legacy.CompletionP99, compact.CompletionP99);
+        Assert.Equal(legacy.CohortReaders, compact.CohortReaders);
+
+        for (var id = 1L; id <= 150; id++)
+        {
+            Assert.True(legacy.TryGetSlot(id, out var slotA));
+            Assert.True(compact.TryGetSlot(id, out var slotB));
+            Assert.Equal(legacy.GlobalCompletionsAt(slotA), compact.GlobalCompletionsAt(slotB));
+            Assert.Equal(legacy.GlobalRatersAt(slotA), compact.GlobalRatersAt(slotB));
+            Assert.Equal(
+                MeanBits(legacy.GlobalMeanAt(slotA)),
+                MeanBits(compact.GlobalMeanAt(slotB)));
+
+            var eA = legacy.EntriesAt(slotA).ToList();
+            var eB = compact.EntriesAt(slotB).ToList();
+            Assert.Equal(eA.Count, eB.Count);
+            for (var i = 0; i < eA.Count; i++)
+            {
+                Assert.Equal(eA[i].Cohort, eB[i].Cohort);
+                Assert.Equal(eA[i].Completions, eB[i].Completions);
+                Assert.Equal(eA[i].Raters, eB[i].Raters);
+                Assert.Equal(MeanBits(eA[i].Mean), MeanBits(eB[i].Mean));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task All_four_installers_prefer_compact_delete_legacy_db_and_fall_back_when_unsupported()
+    {
+        // 1) CoRead installer: compact install deletes pre-existing legacy .db, reloads without .db.
+        var coreadDir = Directory.CreateDirectory(Path.Combine(_dir, "inst-coread")).FullName;
+        var coreadSrc = Path.Combine(_dir, "src-coread.db");
+        SeedCoreadDb(coreadSrc, pairCount: 1500);
+        var coreadWire = Path.Combine(_dir, "src-coread.mkbin");
+        CompactGraphWire.EncodeCoreadFromSqlite(coreadSrc, coreadWire);
+        var coreadDbPath = Path.Combine(coreadDir, "coread-edges.db");
+        File.Copy(coreadSrc, coreadDbPath);
+
+        var coreadCache = new CoReadCache(new CoReadOptions(coreadDbPath, coreadDir), NullLogger<CoReadCache>.Instance);
+        var coreadHandler = MakeCompactHandler(
+            new
+            {
+                pairCount = 1500L,
+                seriesCount = 100L,
+                userCount = 1000L,
+                schemaVersion = 1,
+                formatVersion = 1,
+                generatedAt = "2026-12-18T00:00:00Z",
+                fileName = "coread-edges.db.zst",
+                url = "https://example.test/coread-edges.db.zst",
+                sizeBytes = 0L,
+                uncompressedBytes = 0L,
+                sha256 = "",
+                uncompressedSha256 = "",
+                compact = MakeCompactEntry("coread-edges.mkbin.zst", "https://example.test/coread-edges.mkbin.zst", coreadWire),
+            },
+            ("https://example.test/coread-edges.mkbin.zst", CompressFile(coreadWire)),
+            ("https://example.test/coread-edges.db.zst", CompressFile(coreadSrc)));
+
+        var coreadInstaller = new CoReadInstaller(
+            new StubHttpClientFactory(coreadHandler),
+            new CoReadOptions(coreadDbPath, coreadDir),
+            coreadCache,
+            new FakeAppSettings(),
+            NullLogger<CoReadInstaller>.Instance);
+
+        var coreadResult = await coreadInstaller.InstallAsync(force: true);
+        Assert.True(coreadResult.Installed, coreadResult.Reason);
+        Assert.True(File.Exists(coreadCache.DurablePath));
+        Assert.False(File.Exists(coreadDbPath));
+        Assert.Contains("https://example.test/coread-edges.mkbin.zst", coreadHandler.RequestedUrls);
+        Assert.DoesNotContain("https://example.test/coread-edges.db.zst", coreadHandler.RequestedUrls);
+        Assert.NotNull(await coreadCache.GetAsync());
+
+        // Unsupported wireVersion falls back to legacy .db.zst and removes stale durable file.
+        var coreadLegacyZst = CompressFile(coreadSrc);
+        var coreadFallbackHandler = MakeCompactHandler(
+            new
+            {
+                pairCount = 1500L,
+                seriesCount = 100L,
+                userCount = 1000L,
+                schemaVersion = 1,
+                formatVersion = 1,
+                generatedAt = "2026-12-19T00:00:00Z",
+                fileName = "coread-edges.db.zst",
+                url = "https://example.test/coread-edges.db.zst",
+                sizeBytes = (long)coreadLegacyZst.Length,
+                uncompressedBytes = new FileInfo(coreadSrc).Length,
+                sha256 = Sha256Hex(coreadLegacyZst),
+                uncompressedSha256 = Sha256Hex(File.ReadAllBytes(coreadSrc)),
+                compact = MakeCompactEntry("coread-edges.mkbin.zst", "https://example.test/coread-edges.mkbin.zst", coreadWire, wireVersion: 99),
+            },
+            ("https://example.test/coread-edges.db.zst", coreadLegacyZst));
+
+        var coreadFallbackInstaller = new CoReadInstaller(
+            new StubHttpClientFactory(coreadFallbackHandler),
+            new CoReadOptions(coreadDbPath, coreadDir),
+            coreadCache,
+            new FakeAppSettings(),
+            NullLogger<CoReadInstaller>.Instance);
+
+        var fallbackResult = await coreadFallbackInstaller.InstallAsync(force: true);
+        Assert.True(fallbackResult.Installed, fallbackResult.Reason);
+        Assert.True(File.Exists(coreadDbPath));
+        Assert.False(File.Exists(coreadCache.DurablePath));
+        Assert.Contains("https://example.test/coread-edges.db.zst", coreadFallbackHandler.RequestedUrls);
+
+        // 2) RecoGraph installer
+        var recoDir = Directory.CreateDirectory(Path.Combine(_dir, "inst-reco")).FullName;
+        var recoSrc = Path.Combine(_dir, "src-reco.db");
+        SeedRecoDb(recoSrc, pairCount: 1200);
+        var recoWire = Path.Combine(_dir, "src-reco.mkbin");
+        CompactGraphWire.EncodeRecoFromSqlite(recoSrc, recoWire);
+        var recoDbPath = Path.Combine(recoDir, "reco-edges.db");
+        var recoCache = new RecoGraphCache(new RecoGraphOptions(recoDbPath, recoDir), NullLogger<RecoGraphCache>.Instance);
+        var recoHandler = MakeCompactHandler(
+            new
+            {
+                pairCount = 1200L,
+                seriesCount = 100L,
+                reciprocalCount = 400L,
+                providers = "anilist,mal",
+                schemaVersion = 1,
+                formatVersion = 1,
+                generatedAt = "2026-12-18T00:00:00Z",
+                fileName = "reco-edges.db.zst",
+                url = "https://example.test/reco-edges.db.zst",
+                sizeBytes = 0L,
+                uncompressedBytes = 0L,
+                sha256 = "",
+                uncompressedSha256 = "",
+                compact = MakeCompactEntry("reco-edges.mkbin.zst", "https://example.test/reco-edges.mkbin.zst", recoWire),
+            },
+            ("https://example.test/reco-edges.mkbin.zst", CompressFile(recoWire)));
+        var recoInstaller = new RecoGraphInstaller(
+            new StubHttpClientFactory(recoHandler),
+            new RecoGraphOptions(recoDbPath, recoDir),
+            recoCache,
+            new FakeAppSettings(),
+            NullLogger<RecoGraphInstaller>.Instance);
+        var recoRes = await recoInstaller.InstallAsync(force: true);
+        Assert.True(recoRes.Installed, recoRes.Reason);
+        Assert.True(File.Exists(recoCache.DurablePath));
+        Assert.False(File.Exists(recoDbPath));
+        Assert.NotNull(await recoCache.GetAsync());
+
+        // 3) Ease installer (meets MinWeights = 100,000 floor)
+        var easeDir = Directory.CreateDirectory(Path.Combine(_dir, "inst-ease")).FullName;
+        var easeSrc = Path.Combine(_dir, "src-ease.db");
+        SeedEaseDb(easeSrc, itemCount: 2000, perSeed: 50);
+        var easeWire = Path.Combine(_dir, "src-ease.mkbin");
+        CompactGraphWire.EncodeEaseFromSqlite(easeSrc, easeWire);
+        var easeDbPath = Path.Combine(easeDir, "ease-table.db");
+        var easeCache = new EaseCache(new EaseOptions(easeDbPath, easeDir), NullLogger<EaseCache>.Instance);
+        var easeHandler = MakeCompactHandler(
+            new
+            {
+                weightCount = 100_000L,
+                itemCount = 2000L,
+                trainingFold = "all",
+                trainedReaders = 5000L,
+                schemaVersion = 1,
+                formatVersion = 1,
+                generatedAt = "2026-12-18T00:00:00Z",
+                fileName = "ease-table.db.zst",
+                url = "https://example.test/ease-table.db.zst",
+                sizeBytes = 0L,
+                uncompressedBytes = 0L,
+                sha256 = "",
+                uncompressedSha256 = "",
+                compact = MakeCompactEntry("ease-table.mkbin.zst", "https://example.test/ease-table.mkbin.zst", easeWire),
+            },
+            ("https://example.test/ease-table.mkbin.zst", CompressFile(easeWire)));
+        var easeInstaller = new EaseInstaller(
+            new StubHttpClientFactory(easeHandler),
+            new EaseOptions(easeDbPath, easeDir),
+            easeCache,
+            new FakeAppSettings(),
+            NullLogger<EaseInstaller>.Instance);
+        var easeRes = await easeInstaller.InstallAsync(force: true);
+        Assert.True(easeRes.Installed, easeRes.Reason);
+        Assert.True(File.Exists(easeCache.DurablePath));
+        Assert.False(File.Exists(easeDbPath));
+        Assert.NotNull(await easeCache.GetAsync());
+
+        // 4) ReaderCohort installer (meets MinCohortItems = 1000 floor)
+        var cohortDir = Directory.CreateDirectory(Path.Combine(_dir, "inst-cohorts")).FullName;
+        var cohortSrc = Path.Combine(_dir, "src-cohorts.db");
+        var cohortRows = SeedCohortsDb(cohortSrc, seriesCount: 500, cohortCount: 6, wideCounts: false);
+        Assert.True(cohortRows >= 1000);
+        var cohortWire = Path.Combine(_dir, "src-cohorts.mkbin");
+        CompactGraphWire.EncodeCohortsFromSqlite(cohortSrc, cohortWire);
+        var cohortDbPath = Path.Combine(cohortDir, "reader-cohorts.db");
+        var cohortCache = new ReaderCohortCache(new ReaderCohortOptions(cohortDbPath, cohortDir), NullLogger<ReaderCohortCache>.Instance);
+        var cohortHandler = MakeCompactHandler(
+            new
+            {
+                cohortItemCount = (long)cohortRows,
+                itemCount = 500L,
+                cohortCount = 6,
+                trainedReaders = 5000L,
+                trainingFold = "all",
+                schemaVersion = 1,
+                formatVersion = 1,
+                generatedAt = "2026-12-18T00:00:00Z",
+                fileName = "reader-cohorts.db.zst",
+                url = "https://example.test/reader-cohorts.db.zst",
+                sizeBytes = 0L,
+                uncompressedBytes = 0L,
+                sha256 = "",
+                uncompressedSha256 = "",
+                compact = MakeCompactEntry("reader-cohorts.mkbin.zst", "https://example.test/reader-cohorts.mkbin.zst", cohortWire),
+            },
+            ("https://example.test/reader-cohorts.mkbin.zst", CompressFile(cohortWire)));
+        var cohortInstaller = new ReaderCohortInstaller(
+            new StubHttpClientFactory(cohortHandler),
+            new ReaderCohortOptions(cohortDbPath, cohortDir),
+            cohortCache,
+            new FakeAppSettings(),
+            NullLogger<ReaderCohortInstaller>.Instance);
+        var cohortRes = await cohortInstaller.InstallAsync(force: true);
+        Assert.True(cohortRes.Installed, cohortRes.Reason);
+        Assert.True(File.Exists(cohortCache.DurablePath));
+        Assert.False(File.Exists(cohortDbPath));
+        Assert.NotNull(await cohortCache.GetAsync());
+    }
+
+    [Fact]
+    public void Wire_decoder_rejects_corrupt_truncated_trailing_and_wrong_kind_files()
+    {
+        var dbPath = Path.Combine(_dir, "reject-coread.db");
+        SeedCoreadDb(dbPath, pairCount: 200);
+        var wirePath = Path.Combine(_dir, "reject-coread.mkbin");
+        CompactGraphWire.EncodeCoreadFromSqlite(dbPath, wirePath);
+        var original = File.ReadAllBytes(wirePath);
+
+        // Wrong kind (decoding coread wire as reco)
+        Assert.Throws<InvalidDataException>(() =>
+            CompactGraphWire.DecodeRecoToDurable(wirePath, Path.Combine(_dir, "bad1.mkpairs"), RecoGraphCache.SnapshotMagic, 1, 10, 200));
+
+        // Truncated wire
+        var truncPath = Path.Combine(_dir, "trunc.mkbin");
+        File.WriteAllBytes(truncPath, original[..^5]);
+        Assert.ThrowsAny<Exception>(() =>
+            CompactGraphWire.DecodeCoreadToDurable(truncPath, Path.Combine(_dir, "bad2.mkpairs"), CoReadCache.SnapshotMagic, 1, 10, 200));
+
+        // Trailing garbage bytes
+        var trailPath = Path.Combine(_dir, "trail.mkbin");
+        File.WriteAllBytes(trailPath, [.. original, 0xAB]);
+        Assert.Throws<InvalidDataException>(() =>
+            CompactGraphWire.DecodeCoreadToDurable(trailPath, Path.Combine(_dir, "bad3.mkpairs"), CoReadCache.SnapshotMagic, 1, 10, 200));
+
+        // Wrong magic
+        var badMagic = (byte[])original.Clone();
+        badMagic[0] ^= 0xFF;
+        var badMagicPath = Path.Combine(_dir, "badmagic.mkbin");
+        File.WriteAllBytes(badMagicPath, badMagic);
+        Assert.Throws<InvalidDataException>(() =>
+            CompactGraphWire.DecodeCoreadToDurable(badMagicPath, Path.Combine(_dir, "bad4.mkpairs"), CoReadCache.SnapshotMagic, 1, 10, 200));
+
+        // Unsupported wireVersion (byte offset 9..10: 8-byte magic + 1-byte kind + 2-byte wireVersion)
+        var badVer = (byte[])original.Clone();
+        BinaryPrimitives.WriteUInt16LittleEndian(badVer.AsSpan(9), 99);
+        var badVerPath = Path.Combine(_dir, "badver.mkbin");
+        File.WriteAllBytes(badVerPath, badVer);
+        Assert.ThrowsAny<Exception>(() =>
+            CompactGraphWire.DecodeCoreadToDurable(badVerPath, Path.Combine(_dir, "bad5.mkpairs"), CoReadCache.SnapshotMagic, 1, 10, 200));
+
+        // Advertised count mismatch (< 95% of expected)
+        Assert.Throws<InvalidOperationException>(() =>
+            CompactGraphWire.DecodeCoreadToDurable(wirePath, Path.Combine(_dir, "bad6.mkpairs"), CoReadCache.SnapshotMagic, 1, 10, 500));
+
+        // Below minimum floor
+        Assert.Throws<InvalidOperationException>(() =>
+            CompactGraphWire.DecodeCoreadToDurable(wirePath, Path.Combine(_dir, "bad7.mkpairs"), CoReadCache.SnapshotMagic, 1, 300, 200));
+    }
+
+    [Fact]
+    public void Wire_encoder_rejects_reserved_and_fold_limited_databases()
+    {
+        var easeDb = Path.Combine(_dir, "ease-fold.db");
+        SeedEaseDb(easeDb, itemCount: 50, perSeed: 5);
+        using (var conn = new SqliteConnection($"Data Source={easeDb};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE meta SET value = 'train' WHERE key = 'trainingFold'";
+            cmd.ExecuteNonQuery();
+        }
+
+        Assert.Throws<InvalidOperationException>(() =>
+            CompactGraphWire.EncodeEaseFromSqlite(easeDb, Path.Combine(_dir, "ease-fold.mkbin")));
+
+        var cohortDb = Path.Combine(_dir, "cohort-res.db");
+        SeedCohortsDb(cohortDb, seriesCount: 50, cohortCount: 3, wideCounts: false);
+        using (var conn = new SqliteConnection($"Data Source={cohortDb};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "INSERT OR REPLACE INTO meta VALUES ('tasteReserveSpec', 'maki-reserve-v2:1500')";
+            cmd.ExecuteNonQuery();
+        }
+
+        Assert.Throws<InvalidOperationException>(() =>
+            CompactGraphWire.EncodeCohortsFromSqlite(cohortDb, Path.Combine(_dir, "cohort-res.mkbin")));
+    }
+
+    [Fact]
+    public void PackedTags_narrow_and_wide_are_bit_exact_across_all_tagmath_operations()
+    {
+        byte[]?[] narrowBlobs =
+        [
+            null,
+            TagMath.Pack([(0, TagMath.Unweighted), (1, TagMath.Incidental), (42, TagMath.Recurrent), (13_106, TagMath.Core)]),
+            TagMath.Pack([(10, TagMath.Defining), (42, TagMath.Core), (10, TagMath.Incidental)]),
+            [],
+        ];
+
+        var narrow = PackedTags.From(narrowBlobs);
+        Assert.True(narrow.IsNarrow);
+        Assert.True(narrow.IsValid);
+
+        var wideOffsets = new int[narrowBlobs.Length + 1];
+        for (var i = 0; i < narrowBlobs.Length; i++)
+        {
+            wideOffsets[i + 1] = wideOffsets[i] + (narrowBlobs[i]?.Length ?? 0);
+        }
+
+        var wideBytes = new byte[wideOffsets[^1]];
+        for (var i = 0; i < narrowBlobs.Length; i++)
+        {
+            narrowBlobs[i]?.CopyTo(wideBytes, wideOffsets[i]);
+        }
+
+        var wide = PackedTags.FromWide(wideBytes, wideOffsets);
+        Assert.False(wide.IsNarrow);
+        Assert.True(wide.IsValid);
+
+        // Out-of-range id triggers wide fallback automatically
+        var overflowBlobs = new byte[]?[] { TagMath.Pack([(13_107, TagMath.Core)]) };
+        Assert.False(PackedTags.From(overflowBlobs).IsNarrow);
+
+        // Out-of-range class triggers wide fallback automatically
+        var badClassBlobs = new byte[]?[] { TagMath.Pack([(5, 5)]) };
+        Assert.False(PackedTags.From(badClassBlobs).IsNarrow);
+
+        // Malformed blob length triggers wide fallback automatically
+        var malformed = PackedTags.From([new byte[] { 1, 2, 3, 4 }]);
+        Assert.False(malformed.IsNarrow);
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, malformed[0].ToWideBlob());
+
+        var vocab = new Dictionary<int, TagInfo>
+        {
+            [0] = new("Zero", 10, false, "Themes", "Themes > Zero"),
+            [1] = new("One", 20, false, "Themes", "Themes > One"),
+            [10] = new("Ten", 30, false, "Settings", "Settings > Ten"),
+            [42] = new("FortyTwo", 5, false, "Themes", "Themes > Sub > FortyTwo"),
+            [13_106] = new("Max", 2, false, "Work Info", "Work Info > Max"),
+        };
+        double Idf(int id) => vocab.TryGetValue(id, out var info) ? Math.Log(1000.0 / info.SeriesCount) : 1.0;
+        var tree = TagMath.TagTree.Build(vocab, decay: 0.5, includeSelf: false, activeCount: 1000);
+        var profile = TagMath.BuildProfile([(narrowBlobs[1]!, 1.0), (narrowBlobs[2]!, 0.5)], Idf, tree: tree);
+        var lookup = TagMath.TagScoreLookup.Build(vocab, 1000, storyBoost: 1.5, formatBoost: 1.2);
+        var prepared = lookup.Prepare(profile);
+
+        for (var row = 0; row < narrowBlobs.Length; row++)
+        {
+            var nSlice = narrow[row];
+            var wSlice = wide[row];
+            Assert.Equal(wSlice.ToWideBlob(), nSlice.ToWideBlob());
+            Assert.Equal(TagMath.Unpack(wSlice), TagMath.Unpack(nSlice));
+            Assert.Equal(TagMath.MaxClassOf(wSlice, [10, 42]), TagMath.MaxClassOf(nSlice, [10, 42]));
+            Assert.Equal(TagMath.ContainsAny(wSlice, [10, 42], TagMath.Defining), TagMath.ContainsAny(nSlice, [10, 42], TagMath.Defining));
+            Assert.Equal(TagMath.ContainsAll(wSlice, [[42], [10]]), TagMath.ContainsAll(nSlice, [[42], [10]]));
+            Assert.Equal(
+                BitConverter.DoubleToInt64Bits(TagMath.Score(wSlice, profile, Idf)),
+                BitConverter.DoubleToInt64Bits(TagMath.Score(nSlice, profile, Idf)));
+            Assert.Equal(
+                BitConverter.DoubleToInt64Bits(TagMath.Score(wSlice, profile, Idf, tree: tree)),
+                BitConverter.DoubleToInt64Bits(TagMath.Score(nSlice, profile, Idf, tree: tree)));
+            Assert.Equal(
+                BitConverter.DoubleToInt64Bits(TagMath.Score(wSlice, prepared, lookup)),
+                BitConverter.DoubleToInt64Bits(TagMath.Score(nSlice, prepared, lookup)));
+            Assert.Equal(
+                BitConverter.DoubleToInt64Bits(TagMath.Score(wSlice, prepared, lookup, tree: tree)),
+                BitConverter.DoubleToInt64Bits(TagMath.Score(nSlice, prepared, lookup, tree: tree)));
+        }
+    }
+
+    [Fact]
+    public async Task PackedGenres_and_PackedTags_narrow_streamed_build_matches_snapshot_rewrite_byte_for_byte()
+    {
+        var dumpPath = Path.Combine(_dir, "narrow-dump.db");
+        var vecPath = Path.Combine(_dir, "narrow-vec.db");
+        using (var conn = new SqliteConnection($"Data Source={dumpPath};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE series (
+                    id INTEGER PRIMARY KEY, state TEXT, rating REAL, content_rating TEXT, type TEXT,
+                    status TEXT, year INTEGER, total_chapters TEXT, genres TEXT, authors TEXT, artists TEXT,
+                    popularity_global_current INTEGER, published_start_date TEXT);
+                INSERT INTO series VALUES (1,'active',85,'safe','manga','completed',2020,'10','["Drama","Action","Drama"]','["Miura"]','["Miura"]',10,'2020-01-01');
+                INSERT INTO series VALUES (2,'active',75,'safe','manhwa','releasing',2021,'20','["Action"]','["Oda"]','[]',20,'2021-01-01');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        var store = new EmbeddingStore(new EmbeddingOptions(_dir, vecPath, _dir, EmbeddingModelProfile.Base));
+        store.EnsureSchema();
+        store.UpsertBatch([(1L, "h1", [0.5f, 0.5f, 0.5f, 0.5f]), (2L, "h2", [0.2f, 0.8f, 0.1f, 0.0f])]);
+        store.UpsertTagsBatch([
+            (1L, TagMath.Pack([(5, TagMath.Core), (13_106, TagMath.Defining)])),
+            (2L, TagMath.Pack([(0, TagMath.Unweighted), (42, TagMath.Recurrent)])),
+        ]);
+
+        var cache = new VectorIndexCache(
+            new EmbeddingOptions(_dir, vecPath, _dir, EmbeddingModelProfile.Base with { Dimensions = 4 }),
+            new MangaBakaDumpOptions(dumpPath, _dir),
+            NullLogger<VectorIndexCache>.Instance);
+
+        var built = (await cache.GetAsync())!;
+        await cache.SnapshotSavedForTest;
+
+        Assert.Equal([0, 1, 0], built.GenresAt(0).ToArray());
+        Assert.True(built.TagsAt(0).IsNarrow);
+        Assert.Equal([(5, TagMath.Core), (13_106, TagMath.Defining)], TagMath.Unpack(built.TagsAt(0)));
+        Assert.Equal([(0, TagMath.Unweighted), (42, TagMath.Recurrent)], TagMath.Unpack(built.TagsAt(1)));
+
+        string key;
+        using (var fs = File.OpenRead(cache.SnapshotPath))
+        using (var br = new BinaryReader(fs, Encoding.UTF8))
+        {
+            Assert.Equal(VectorIndexSnapshot.SnapshotMagic, br.ReadUInt64());
+            key = br.ReadString();
+        }
+
+        var parts = VectorIndexSnapshot.TryRead(cache.SnapshotPath, key)!;
+        Assert.True(parts.Columns.Genres.IsNarrow);
+        Assert.True(parts.Columns.Tags.IsNarrow);
+
+        var rewritten = Path.Combine(_dir, "rewritten.vecindex");
+        VectorIndexSnapshot.Write(rewritten, key, parts);
+        Assert.Equal(File.ReadAllBytes(cache.SnapshotPath), File.ReadAllBytes(rewritten));
+
+        // Wide genre fallback when > 256 genres exist
+        var wideGenres = PackedGenres.From([[0, 256, 300], []]);
+        Assert.False(wideGenres.IsNarrow);
+        Assert.True(wideGenres.IsValid);
+        Assert.Equal([0, 256, 300], wideGenres[0].ToArray());
+    }
+
+    private static int? MeanBits(float? mean) => mean.HasValue ? BitConverter.SingleToInt32Bits(mean.Value) : null;
+
+    private static void AssertPairGraphsIdentical(PairGraphIndex a, PairGraphIndex b)
+    {
+        Assert.Equal(a.Count, b.Count);
+        Assert.Equal(a.EdgeCount, b.EdgeCount);
+        for (var node = 0; node < a.Count; node++)
+        {
+            Assert.Equal(a.IdAt(node), b.IdAt(node));
+            var ea = a.EdgesAt(node);
+            var eb = b.EdgesAt(node);
+            Assert.Equal(ea.Length, eb.Length);
+            for (var i = 0; i < ea.Length; i++)
+            {
+                Assert.Equal(a.IdAt(ea.Neighbour(i)), b.IdAt(eb.Neighbour(i)));
+                Assert.Equal(BitConverter.SingleToInt32Bits(ea.Weight(i)), BitConverter.SingleToInt32Bits(eb.Weight(i)));
+            }
+        }
+    }
+
+    private static void SeedCoreadDb(string path, int pairCount)
+    {
+        using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                CREATE TABLE pair (a_id INTEGER NOT NULL, b_id INTEGER NOT NULL, strength REAL NOT NULL, co_readers INTEGER NOT NULL, PRIMARY KEY (a_id, b_id));
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                INSERT INTO meta VALUES ('schemaVersion', '1'), ('formatVersion', '1'), ('reserveSpec', 'none'),
+                    ('generatedAt', '2026-12-18T00:00:00Z'), ('userCount', '1000');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        using (var ins = conn.CreateCommand())
+        {
+            ins.Transaction = tx;
+            ins.CommandText = "INSERT INTO pair VALUES ($a, $b, $s, $c)";
+            var pA = ins.Parameters.Add("$a", SqliteType.Integer);
+            var pB = ins.Parameters.Add("$b", SqliteType.Integer);
+            var pS = ins.Parameters.Add("$s", SqliteType.Real);
+            var pC = ins.Parameters.Add("$c", SqliteType.Integer);
+            var written = 0;
+            for (var a = 1; written < pairCount; a++)
+            {
+                for (var b = a + 1; b <= a + 30 && written < pairCount; b++)
+                {
+                    pA.Value = a;
+                    pB.Value = b;
+                    pS.Value = 0.05 + ((((a * 31) + (b * 17)) % 950) / 1000.0);
+                    pC.Value = 5 + (written % 100);
+                    ins.ExecuteNonQuery();
+                    written++;
+                }
+            }
+        }
+
+        tx.Commit();
+    }
+
+    private static void SeedRecoDb(string path, int pairCount)
+    {
+        using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                CREATE TABLE pair (
+                    a_id INTEGER NOT NULL, b_id INTEGER NOT NULL,
+                    anilist_votes INTEGER NOT NULL, mal_votes INTEGER NOT NULL,
+                    reciprocal INTEGER NOT NULL, PRIMARY KEY (a_id, b_id));
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                INSERT INTO meta VALUES ('schemaVersion', '1'), ('formatVersion', '1'), ('reserveSpec', 'none'),
+                    ('generatedAt', '2026-12-18T00:00:00Z'), ('providers', 'anilist,mal');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        using (var ins = conn.CreateCommand())
+        {
+            ins.Transaction = tx;
+            ins.CommandText = "INSERT INTO pair VALUES ($a, $b, $av, $mv, $r)";
+            var pA = ins.Parameters.Add("$a", SqliteType.Integer);
+            var pB = ins.Parameters.Add("$b", SqliteType.Integer);
+            var pAv = ins.Parameters.Add("$av", SqliteType.Integer);
+            var pMv = ins.Parameters.Add("$mv", SqliteType.Integer);
+            var pR = ins.Parameters.Add("$r", SqliteType.Integer);
+            var written = 0;
+            for (var a = 1; written < pairCount; a++)
+            {
+                for (var b = a + 1; b <= a + 25 && written < pairCount; b++)
+                {
+                    pA.Value = a;
+                    pB.Value = b;
+                    var mode = written % 3;
+                    pAv.Value = mode == 0 ? 1 + (written % 40) : 0;
+                    pMv.Value = mode != 0 ? 1 + (written % 15) : 0;
+                    pR.Value = written % 2;
+                    ins.ExecuteNonQuery();
+                    written++;
+                }
+            }
+        }
+
+        tx.Commit();
+    }
+
+    private static void SeedEaseDb(string path, int itemCount, int perSeed)
+    {
+        using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                CREATE TABLE weight (seed_id INTEGER NOT NULL, item_id INTEGER NOT NULL, weight REAL NOT NULL, PRIMARY KEY (seed_id, item_id));
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                INSERT INTO meta VALUES ('schemaVersion', '1'), ('formatVersion', '1'), ('reserveSpec', 'none'),
+                    ('generatedAt', '2026-12-18T00:00:00Z'), ('trainingFold', 'all'), ('trainedReaders', '5000');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        using (var ins = conn.CreateCommand())
+        {
+            ins.Transaction = tx;
+            ins.CommandText = "INSERT INTO weight VALUES ($s, $t, $w)";
+            var pS = ins.Parameters.Add("$s", SqliteType.Integer);
+            var pT = ins.Parameters.Add("$t", SqliteType.Integer);
+            var pW = ins.Parameters.Add("$w", SqliteType.Real);
+            for (var s = 1; s <= itemCount; s++)
+            {
+                for (var k = 1; k <= perSeed; k++)
+                {
+                    var t = ((s + (k * 3) - 1) % itemCount) + 1;
+                    if (t == s)
+                    {
+                        t = (t % itemCount) + 1;
+                    }
+
+                    var w = ((s * 17) + (k * 13)) % 2 == 0
+                        ? 0.001f + (k * 0.0137f)
+                        : -(0.002f + (k * 0.0073f));
+                    pS.Value = s;
+                    pT.Value = t;
+                    pW.Value = w;
+                    ins.ExecuteNonQuery();
+                }
+            }
+        }
+
+        tx.Commit();
+    }
+
+    private static int SeedCohortsDb(string path, int seriesCount, int cohortCount, bool wideCounts)
+    {
+        using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                CREATE TABLE cohort (cohort INTEGER PRIMARY KEY, readers INTEGER NOT NULL);
+                CREATE TABLE cohort_item (id INTEGER NOT NULL, cohort INTEGER NOT NULL, completions INTEGER NOT NULL, raters INTEGER NOT NULL, mean REAL, PRIMARY KEY (id, cohort));
+                CREATE TABLE item_global (id INTEGER PRIMARY KEY, completions INTEGER NOT NULL, raters INTEGER NOT NULL, mean REAL);
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                INSERT INTO meta VALUES ('schemaVersion', '1'), ('formatVersion', '1'), ('reserveSpec', 'none'),
+                    ('tasteReserveSpec', 'none'), ('tasteTrainingFold', 'all'),
+                    ('generatedAt', '2026-12-18T00:00:00Z'), ('trainingFold', 'all'),
+                    ('trainedReaders', '5000'), ('completionP99', '350');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        for (var c = 0; c < cohortCount; c++)
+        {
+            using var ins = conn.CreateCommand();
+            ins.Transaction = tx;
+            ins.CommandText = "INSERT INTO cohort VALUES ($c, $r)";
+            ins.Parameters.AddWithValue("$c", c);
+            ins.Parameters.AddWithValue("$r", 500 + (c * 100));
+            ins.ExecuteNonQuery();
+        }
+
+        using var insGlobal = conn.CreateCommand();
+        insGlobal.Transaction = tx;
+        insGlobal.CommandText = "INSERT INTO item_global VALUES ($id, $c, $r, $m)";
+        var gId = insGlobal.Parameters.Add("$id", SqliteType.Integer);
+        var gC = insGlobal.Parameters.Add("$c", SqliteType.Integer);
+        var gR = insGlobal.Parameters.Add("$r", SqliteType.Integer);
+        var gM = insGlobal.Parameters.Add("$m", SqliteType.Real);
+
+        using var insRow = conn.CreateCommand();
+        insRow.Transaction = tx;
+        insRow.CommandText = "INSERT INTO cohort_item VALUES ($id, $co, $c, $r, $m)";
+        var rId = insRow.Parameters.Add("$id", SqliteType.Integer);
+        var rCo = insRow.Parameters.Add("$co", SqliteType.Integer);
+        var rC = insRow.Parameters.Add("$c", SqliteType.Integer);
+        var rR = insRow.Parameters.Add("$r", SqliteType.Integer);
+        var rM = insRow.Parameters.Add("$m", SqliteType.Real);
+
+        var cohortRows = 0;
+        for (var id = 1; id <= seriesCount; id++)
+        {
+            var baseCount = wideCounts && id == 1 ? 80_000 : 10 + (id % 400);
+            gId.Value = id;
+            gC.Value = baseCount;
+            gR.Value = baseCount / 2;
+            gM.Value = id % 7 == 0 ? DBNull.Value : (double)(float)(55.0 + ((id * 1.3719) % 40.0));
+            insGlobal.ExecuteNonQuery();
+
+            for (var c = 0; c < cohortCount; c++)
+            {
+                if ((id + c) % 2 == 0)
+                {
+                    continue;
+                }
+
+                rId.Value = id;
+                rCo.Value = c;
+                rC.Value = (wideCounts && id == 1 && c == 1) ? 70_000 : 5 + ((id + c) % 100);
+                rR.Value = 5 + (((id * 3) + c) % 40);
+                rM.Value = (id + c) % 5 == 0 ? DBNull.Value : (double)(float)(60.0 + (((id * 11) + (c * 7)) % 39) + 0.123456f);
+                insRow.ExecuteNonQuery();
+                cohortRows++;
+            }
+        }
+
+        tx.Commit();
+        return cohortRows;
+    }
+
+    private static byte[] CompressFile(string path)
+    {
+        using var compressor = new Compressor(3);
+        return compressor.Wrap(File.ReadAllBytes(path)).ToArray();
+    }
+
+    private static string Sha256Hex(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+
+    private static CompactArtifactManifest MakeCompactEntry(string fileName, string url, string wirePath, int wireVersion = CompactGraphWire.CurrentWireVersion)
+    {
+        var raw = File.ReadAllBytes(wirePath);
+        var compressed = CompressFile(wirePath);
+        return new CompactArtifactManifest
+        {
+            WireVersion = wireVersion,
+            FileName = fileName,
+            Url = url,
+            SizeBytes = compressed.Length,
+            UncompressedBytes = raw.Length,
+            Sha256 = Sha256Hex(compressed),
+            UncompressedSha256 = Sha256Hex(raw),
+        };
+    }
+
+    private static RoutingHandler MakeCompactHandler(object manifestObj, params (string Url, byte[] Body)[] files)
+    {
+        var manifestBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(manifestObj, new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        }));
+        var map = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (url, body) in files)
+        {
+            map[url] = body;
+        }
+
+        return new RoutingHandler(manifestBytes, map);
+    }
+
+    private sealed class StubHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
+
+    private sealed class RoutingHandler(byte[] manifest, Dictionary<string, byte[]> files) : HttpMessageHandler
+    {
+        public List<string> RequestedUrls { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var url = request.RequestUri!.AbsoluteUri;
+            RequestedUrls.Add(url);
+            if (url.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(manifest),
+                });
+            }
+
+            return Task.FromResult(files.TryGetValue(url, out var body)
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(body) }
+                : new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
+    }
+}

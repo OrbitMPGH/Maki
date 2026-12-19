@@ -164,8 +164,44 @@ def main() -> int:
         c_res = subprocess.run(
             ["dotnet", "run", str(TOOL), "--", "cohorts", str(cdb), str(scratch / "out-cohort-res"), "1"],
             capture_output=True, text=True, cwd=REPO)
-        if c_res.returncode != 1 or "tasteReserveSpec" not in c_res.stdout or archive(scratch / "out-cohort-res") is not None:
+        if c_res.returncode != 1 or "tasteReserveSpec" not in c_res.stdout or archive(scratch / "out-cohort-res") is not None or list((scratch / "out-cohort-res").glob("*.mkbin.zst")):
             failures.append(f"cohort-inherited-reserve: expected refusal, got exit {c_res.returncode}\n{c_res.stdout}")
+
+        # compact-wire: cohorts packs both legacy .db.zst and compact .mkbin.zst with matching manifest fields
+        cdb_ok = scratch / "cohort-ok.db"
+        cconn_ok = sqlite3.connect(cdb_ok)
+        cconn_ok.executescript("""
+            CREATE TABLE cohort (cohort INTEGER PRIMARY KEY, readers INTEGER NOT NULL);
+            CREATE TABLE cohort_item (id INTEGER NOT NULL, cohort INTEGER NOT NULL, completions INTEGER NOT NULL, raters INTEGER NOT NULL, mean REAL, PRIMARY KEY (id, cohort));
+            CREATE TABLE item_global (id INTEGER PRIMARY KEY, completions INTEGER NOT NULL, raters INTEGER NOT NULL, mean REAL);
+            CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            INSERT INTO meta VALUES
+                ('schemaVersion', '1'), ('formatVersion', '1'), ('generatedAt', '2026-12-17T00:00:00Z'),
+                ('trainingFold', 'all'), ('reserveSpec', 'none'),
+                ('tasteTrainingFold', 'all'), ('tasteReserveSpec', 'none'),
+                ('completionP99', '100'), ('minCohortRaters', '5'), ('trainedReaders', '5000');
+            INSERT INTO cohort VALUES (0, 5000);
+            INSERT INTO item_global VALUES (1, 100, 50, 80.0);
+            INSERT INTO cohort_item VALUES (1, 0, 100, 50, 80.0);
+        """)
+        cconn_ok.commit()
+        cconn_ok.close()
+        out_c = scratch / "out-cohort-ok"
+        c_ok = subprocess.run(
+            ["dotnet", "run", str(TOOL), "--", "cohorts", str(cdb_ok), str(out_c), "1"],
+            capture_output=True, text=True, cwd=REPO)
+        if c_ok.returncode != 0:
+            failures.append(f"compact-wire: expected exit 0, got {c_ok.returncode}\n{c_ok.stdout}\n{c_ok.stderr}")
+        else:
+            cmf = json.loads((out_c / "manifest.json").read_text(encoding="utf-8"))
+            compact = cmf.get("compact") or {}
+            compact_file = out_c / compact.get("fileName", "")
+            if compact.get("wireVersion") != 1 or not compact_file.is_file():
+                failures.append(f"compact-wire: missing compact wire output in manifest {cmf}")
+            else:
+                raw_wire = decompress(compact_file.read_bytes())
+                if not raw_wire.startswith(b"\x00MKWIRE1"):
+                    failures.append(f"compact-wire: unexpected wire magic {raw_wire[:8]!r}")
 
         # format-and-bundle: formatVersion and bundleVersion flow into manifest.json
         db = scratch / "bundled.db"
@@ -196,7 +232,7 @@ def main() -> int:
     for failure in failures:
         print(f"FAIL {failure}")
     if not failures:
-        print("ok: clean, extra, wal-drop, reserve-refusal, cohort-inherited-reserve, format-and-bundle, status")
+        print("ok: clean, extra, wal-drop, reserve-refusal, cohort-inherited-reserve, compact-wire, format-and-bundle, status")
     return 1 if failures else 0
 
 
